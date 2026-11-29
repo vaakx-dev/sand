@@ -2,10 +2,25 @@ import { filesInput, promptWithFiles } from '@sand/attachments/contract'
 import { historyItem, historyReading, historyText, itemText, threadLinkNote } from '@sand/chats/contract'
 import { compactTimeoutMs, contextCompact } from '@sand/compaction/contract'
 import type { McpGroup, McpTool, McpToolContext } from '@sand/mcp-server/contract'
-import { historyRead, itemRead, pendingActions, readLimit, threadList, threadPending, threadSend, threadStart, threadStop, threadUpdate, waitThread } from '@sand/orchestrator/contract'
+import {
+  historyRead,
+  itemRead,
+  pendingActions,
+  readLimit,
+  sentText,
+  stateText,
+  threadList,
+  threadPending,
+  threadSend,
+  threadStart,
+  threadStop,
+  threadUpdate,
+  waitThread,
+} from '@sand/orchestrator/contract'
 import { oneLine } from '@sand/util'
 import { resolve } from 'node:path'
 import { z } from 'zod'
+import { compactText, pendingText, stopText, threadLine, threadsText } from './text'
 
 export const group: McpGroup = { name: 'threads', label: 'Threads', summary: 'list, start, message, wait for, stop and manage threads, the user-facing work in sand' }
 
@@ -125,7 +140,7 @@ export const threadTools: McpTool[] = [
     parts: [{ feature: 'pcs', description: 'Covers all your reachable PCs.' }],
     access: 'read',
     group: group.name,
-    run: (input, { call }) => call(threadList, input),
+    run: async (input, { call }) => threadsText(await call(threadList, input)),
   } satisfies McpTool<typeof listInput>,
   {
     name: 'thread_start',
@@ -154,7 +169,7 @@ export const threadTools: McpTool[] = [
         origin: 'mcp',
         clientRequestId: requestId(clientRequestId),
       })
-      return { ...started, link: threadLinkNote(started.thread, input.title ?? oneLine(prompt, LINK_TITLE_LENGTH)) }
+      return `${sentText(started, 'thread')}\n${threadLinkNote(started.thread, input.title ?? oneLine(prompt, LINK_TITLE_LENGTH))}`
     },
   } satisfies McpTool<typeof startInput>,
   {
@@ -164,7 +179,10 @@ export const threadTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     run: async ({ thread, clientRequestId, prompt, files, ...input }, { call, here }) =>
-      call(threadSend, { session: thread, ...input, prompt: await promptWithFiles(call, prompt, files, here), origin: 'mcp', clientRequestId: requestId(clientRequestId) }),
+      sentText(
+        await call(threadSend, { session: thread, ...input, prompt: await promptWithFiles(call, prompt, files, here), origin: 'mcp', clientRequestId: requestId(clientRequestId) }),
+        'thread',
+      ),
   } satisfies McpTool<typeof sendInput>,
   {
     name: 'thread_wait',
@@ -173,8 +191,8 @@ export const threadTools: McpTool[] = [
     input: waitInput,
     access: 'read',
     group: group.name,
-    run: ({ thread, until = 'attention', timeoutSeconds = waitSeconds }, { call, signal }) =>
-      waitThread(call, thread, until, Date.now() + timeoutSeconds * 1000, signal),
+    run: async ({ thread, until = 'attention', timeoutSeconds = waitSeconds }, { call, signal }) =>
+      stateText(await waitThread(call, thread, until, Date.now() + timeoutSeconds * 1000, signal), 'thread'),
   } satisfies McpTool<typeof waitInput>,
   {
     name: 'thread_stop',
@@ -182,7 +200,7 @@ export const threadTools: McpTool[] = [
     input: stopInput,
     access: 'operate',
     group: group.name,
-    run: async ({ thread }, { call }) => ({ thread, stopped: await call(threadStop, { session: thread }) }),
+    run: async ({ thread }, { call }) => stopText(thread, await call(threadStop, { session: thread })),
   } satisfies McpTool<typeof stopInput>,
   {
     name: 'thread_pending',
@@ -190,7 +208,7 @@ export const threadTools: McpTool[] = [
     input: pendingInput,
     access: 'operate',
     group: group.name,
-    run: async ({ thread, pending, action }, { call }) => ({ thread, pending, changed: await call(threadPending, { session: thread, pending, action }) }),
+    run: async ({ thread, pending, action }, { call }) => pendingText({ thread, pending, action, changed: await call(threadPending, { session: thread, pending, action }) }),
   } satisfies McpTool<typeof pendingInput>,
   {
     name: 'thread_update',
@@ -199,13 +217,15 @@ export const threadTools: McpTool[] = [
     parts: [{ feature: 'worktrees', fields: ['worktree', 'branch'] }],
     access: 'operate',
     group: group.name,
-    run: ({ thread, snoozeUntil, fast, ...patch }, { call }) =>
-      call(threadUpdate, {
+    run: async ({ thread, snoozeUntil, fast, ...patch }, { call }) => {
+      const updated = await call(threadUpdate, {
         session: thread,
         ...patch,
         ...(snoozeUntil !== undefined && { snoozed: snoozeUntil === null ? null : Date.parse(snoozeUntil) }),
         ...(fast !== undefined && { speed: fast ? 'fast' : 'normal' }),
-      }),
+      })
+      return `Updated thread ${threadLine(updated)}`
+    },
   } satisfies McpTool<typeof updateInput>,
   {
     name: 'chat_compact',
@@ -215,7 +235,7 @@ export const threadTools: McpTool[] = [
     feature: 'compaction',
     access: 'operate',
     group: group.name,
-    run: (input, { call }) => call(contextCompact, chatOf(input), { timeout: compactTimeoutMs }),
+    run: async (input, { call }) => compactText(await call(contextCompact, chatOf(input), { timeout: compactTimeoutMs })),
   } satisfies McpTool<typeof compactInput>,
   {
     name: 'history_read',

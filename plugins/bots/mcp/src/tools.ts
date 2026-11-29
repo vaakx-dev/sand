@@ -1,10 +1,10 @@
 import { filesInput, promptWithFiles } from '@sand/attachments/contract'
 import { botCreate, botDelete, botList, botUpdate } from '@sand/bots/contract'
 import type { McpGroup, McpTool, McpTools } from '@sand/mcp-server/contract'
-import { type Sent, threadSend, type ThreadState, threadStop, waitThread } from '@sand/orchestrator/contract'
+import { sentText, stateText, threadSend, threadStop, waitThread } from '@sand/orchestrator/contract'
 import { joinDisposers } from '@sand/util'
 import { z } from 'zod'
-import { rowOf } from './row'
+import { botLine, botsText } from './text'
 
 const group: McpGroup = { name: 'bots', label: 'Bots', summary: "list, make and delete the user's bots, hand one a task, stop its turn and change its name, projects or limits" }
 
@@ -37,8 +37,6 @@ const updateInput = profile.extend({ bot: self, paused: z.boolean().optional().d
 
 const oneInput = z.object({ bot })
 
-const asBot = <T extends Sent | ThreadState>({ thread, ...rest }: T) => ({ bot: thread, ...rest })
-
 export const botTools: McpTool[] = [
   {
     name: 'bot_list',
@@ -46,7 +44,7 @@ export const botTools: McpTool[] = [
     input: listInput,
     access: 'read',
     group: group.name,
-    run: async (_, { call }) => (await call(botList, {})).map(rowOf),
+    run: async (_, { call }) => botsText(await call(botList, {})),
   } satisfies McpTool<typeof listInput>,
   {
     name: 'bot_send',
@@ -57,8 +55,8 @@ export const botTools: McpTool[] = [
     async run({ bot, prompt, files, timeoutSeconds = waitSeconds, clientRequestId = Bun.randomUUIDv7() }, { call, signal, here, actor }) {
       if (actor?.id === bot) throw new Error("A bot can't message itself")
       const sent = await call(threadSend, { session: bot, prompt: await promptWithFiles(call, prompt, files, here), origin: 'mcp', clientRequestId })
-      if (actor) return asBot(sent)
-      return asBot(await waitThread(call, bot, 'end', Date.now() + timeoutSeconds * 1000, signal))
+      if (actor) return sentText(sent, 'bot')
+      return stateText(await waitThread(call, bot, 'end', Date.now() + timeoutSeconds * 1000, signal), 'bot')
     },
   } satisfies McpTool<typeof sendInput>,
   {
@@ -67,7 +65,7 @@ export const botTools: McpTool[] = [
     input: createInput,
     access: 'operate',
     group: group.name,
-    run: async (input, { call }) => rowOf(await call(botCreate, input)),
+    run: async (input, { call }) => `Made bot ${botLine(await call(botCreate, input))}`,
   } satisfies McpTool<typeof createInput>,
   {
     name: 'bot_delete',
@@ -75,7 +73,7 @@ export const botTools: McpTool[] = [
     input: oneInput,
     access: 'operate',
     group: group.name,
-    run: (input, { call }) => call(botDelete, input),
+    run: async ({ bot }, { call }) => ((await call(botDelete, { bot })) ? `Deleted bot ${bot}.` : `No bot ${bot}.`),
   } satisfies McpTool<typeof oneInput>,
   {
     name: 'bot_interrupt',
@@ -83,7 +81,7 @@ export const botTools: McpTool[] = [
     input: oneInput,
     access: 'operate',
     group: group.name,
-    run: ({ bot }, { call }) => call(threadStop, { session: bot }),
+    run: async ({ bot }, { call }) => ((await call(threadStop, { session: bot })) ? `Stopped bot ${bot}'s turn.` : `Bot ${bot} had no running turn.`),
   } satisfies McpTool<typeof oneInput>,
   {
     name: 'bot_update',
@@ -93,7 +91,7 @@ export const botTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     always: ['bot'],
-    run: async ({ bot, ...patch }, { call }) => rowOf(await call(botUpdate, { bot, patch })),
+    run: async ({ bot, ...patch }, { call }) => `Updated bot ${botLine(await call(botUpdate, { bot, patch }))}`,
   } satisfies McpTool<typeof updateInput>,
 ]
 

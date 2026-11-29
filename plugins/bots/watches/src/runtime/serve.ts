@@ -34,7 +34,7 @@ export const serveWatches = (ctx: BotWatchesContext, server: Server) => {
   }
 
   const kindsOf = (): BotWatchKind[] =>
-    ctx.watches.kinds().map(({ name, label, description, input }) => ({ kind: name, label, description, input: z.toJSONSchema(input) }))
+    ctx.watches.kinds().map(({ name, label, description, input }) => ({ kind: name, label, description, input: z.toJSONSchema(input, { io: 'input' }) }))
 
   return joinDisposers(
     server.handle(botWatchList, ({ bot }, { actor }) => listed(bot ?? callerBot(actor))),

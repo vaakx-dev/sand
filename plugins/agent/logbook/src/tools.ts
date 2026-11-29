@@ -1,7 +1,7 @@
 import type { McpGroup, McpTool, McpTools } from '@sand/mcp-server/contract'
-import { joinDisposers } from '@sand/util'
+import { joinDisposers, timestamp } from '@sand/util'
 import { z } from 'zod'
-import { detailsLimit, type Entry, logbookAdd, logbookChange, logbookRemove, logbookSearch, logbookTags, searchLimit, tagLimit, tagsMost, titleLimit, linksMost } from './contract'
+import { detailsLimit, type Entry, logbookAdd, logbookChange, logbookRemove, logbookSearch, logbookTags, searchLimit, tagLimit, type TagUse, tagsMost, titleLimit, linksMost } from './contract'
 
 const group: McpGroup = { name: 'logbook', label: 'Logbook', summary: 'add to, search, change and remove from the Logbook, the dated record of finished work' }
 
@@ -61,16 +61,20 @@ const searchRules = 'Search the Logbook, newest first, to find what was done or 
 
 const startOf = (date: string) => new Date(`${date}T00:00`).getTime()
 
-const shown = ({ id, at, project, author, title, details, links, tags }: Entry) => ({
-  id,
-  date: new Date(at).toISOString(),
-  project,
-  ...(author && { author: author.name }),
-  title,
-  ...(details && { details }),
-  ...(links.length && { links }),
-  ...(tags.length && { tags }),
-})
+const entryText = ({ id, at, project, author, title, details, links, tags }: Entry) =>
+  [
+    [id, timestamp(at), project && `project ${project}`, author && `by ${author.name}`].filter(Boolean).join(', '),
+    title,
+    details,
+    links.length && `Links: ${links.join(' ')}`,
+    tags.length && `Tags: ${tags.join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+const entriesText = (entries: Entry[]) => (entries.length ? entries.map(entryText).join('\n\n') : 'No entries.')
+
+const tagsText = (uses: TagUse[]) => (uses.length ? uses.map(({ tag, count }) => `${tag} (${count})`).join(', ') : 'No tags.')
 
 const logbookTools: McpTool[] = [
   {
@@ -80,7 +84,10 @@ const logbookTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     always,
-    run: async (input, { call }) => shown(await call(logbookAdd, input)),
+    run: async (input, { call }) => {
+      const { id, title } = await call(logbookAdd, input)
+      return `Added entry ${id}: ${title}`
+    },
   } satisfies McpTool<typeof addInput>,
   {
     name: 'logbook_search',
@@ -91,7 +98,7 @@ const logbookTools: McpTool[] = [
     always,
     run: async ({ from, to, ...input }, { call }) => {
       const found = await call(logbookSearch, { ...input, ...(from && { from: startOf(from) }), ...(to && { to: startOf(to) }) })
-      return found.map(shown)
+      return entriesText(found)
     },
   } satisfies McpTool<typeof searchInput>,
   {
@@ -101,7 +108,7 @@ const logbookTools: McpTool[] = [
     access: 'read',
     group: group.name,
     always,
-    run: (input, { call }) => call(logbookTags, input),
+    run: async (input, { call }) => tagsText(await call(logbookTags, input)),
   } satisfies McpTool<typeof tagsInput>,
   {
     name: 'logbook_change',
@@ -110,7 +117,10 @@ const logbookTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     always,
-    run: async (input, { call }) => shown(await call(logbookChange, input)),
+    run: async (input, { call }) => {
+      const { id, title } = await call(logbookChange, input)
+      return `Changed entry ${id}: ${title}`
+    },
   } satisfies McpTool<typeof changeInput>,
   {
     name: 'logbook_remove',
@@ -121,7 +131,7 @@ const logbookTools: McpTool[] = [
     always,
     run: async (input, { call }) => {
       await call(logbookRemove, input)
-      return 'Removed'
+      return `Removed entry ${input.id}.`
     },
   } satisfies McpTool<typeof removeInput>,
 ]

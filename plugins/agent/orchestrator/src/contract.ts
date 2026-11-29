@@ -95,6 +95,41 @@ const outcomes: Partial<Record<TurnStatus, string>> = { completed: 'done', inter
 export const reportOf = ({ thread, label, status, at, result }: Report) =>
   notificationText({ from: 'thread', id: thread, kind: 'thread', label, status: outcomes[status] ?? 'failed', at, result, link: threadLinkNote(thread, label) })
 
+const OWNER_NAMES: Record<Owner, string> = { thread: 'Thread', bot: 'Bot' }
+
+const STATUS_TEXT: Record<ThreadStatus, string> = {
+  running: 'is still running',
+  waiting: 'waits on the user',
+  completed: 'completed',
+  interrupted: 'was interrupted',
+  failed: 'failed',
+  lost: 'lost its turn',
+  idle: 'is idle',
+}
+
+const WAIT_TEXT: Record<WaitReason['kind'], string> = { question: 'It asks', permission: 'It needs permission', secret: 'It needs a secret' }
+
+const sentAction = (sent: Sent) => {
+  switch (sent.disposition) {
+    case 'started':
+      return `started turn ${sent.turn}`
+    case 'steered':
+      return `gets it in its running turn, as pending ${sent.pending}`
+    case 'queued':
+      return `gets it after its running turn, as pending ${sent.pending}`
+  }
+}
+
+export const sentText = (sent: Sent, owner: Owner) => `${OWNER_NAMES[owner]} ${sent.thread} ${sentAction(sent)}.`
+
+export const stateText = ({ thread, turn, status, waiting, reply, error }: ThreadState, owner: Owner) => {
+  const head = `${OWNER_NAMES[owner]} ${thread} ${STATUS_TEXT[status]}${turn ? ` (turn ${turn})` : ''}.`
+  const asks = waiting && `${WAIT_TEXT[waiting.kind]}: ${waiting.title}`
+  const failed = error && `Error: ${error}`
+  const lines = [head, asks, failed].filter(Boolean).join('\n')
+  return reply ? `${lines}\n\n${reply}` : lines
+}
+
 export interface SendInput {
   prompt: Prompt
   label?: string

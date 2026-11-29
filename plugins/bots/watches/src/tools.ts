@@ -1,7 +1,8 @@
 import type { McpGroup, McpTool, McpTools } from '@sand/mcp-server/contract'
-import { joinDisposers, timestamp } from '@sand/util'
+import { joinDisposers } from '@sand/util'
 import { z } from 'zod'
-import { type BotWatch, botWatchCreate, botWatchKinds, botWatchList, botWatchRemove } from './contract'
+import { botWatchCreate, botWatchKinds, botWatchList, botWatchRemove } from './contract'
+import { kindsText, watchesText, watchText } from './text'
 
 const group: McpGroup = { name: 'watches', label: 'Watches', summary: 'wake a bot only when something it follows changes, and list or remove what it listens to' }
 
@@ -20,8 +21,6 @@ const listInput = z.object({ bot: z.string().optional().describe("Only this bot'
 const removeInput = z.object({ id: z.string().describe('The watch id from watch_list') })
 const kindsInput = z.object({})
 
-const shown = ({ created, changed, ...watch }: BotWatch) => ({ ...watch, ...(changed !== undefined && { changed: timestamp(changed) }) })
-
 const anyKind = z.looseObject({ kind: z.string().describe('The kind, from watch_kinds') }).describe('What to watch: its kind and the fields watch_kinds lists for it')
 
 const createInput = fields.extend({ watch: anyKind })
@@ -33,7 +32,7 @@ const createTool: McpTool = {
   input: createInput,
   access: 'operate',
   group: group.name,
-  run: async ({ watch: { kind, ...input }, ...rest }, { call }) => shown(await call(botWatchCreate, { ...rest, kind, input })),
+  run: async ({ watch: { kind, ...input }, ...rest }, { call }) => `Made watch ${watchText(await call(botWatchCreate, { ...rest, kind, input }))}`,
 } satisfies McpTool<typeof createInput>
 
 const listTool: McpTool = {
@@ -42,7 +41,7 @@ const listTool: McpTool = {
   input: listInput,
   access: 'read',
   group: group.name,
-  run: async (input, { call }) => (await call(botWatchList, input)).map(shown),
+  run: async (input, { call }) => watchesText(await call(botWatchList, input)),
 } satisfies McpTool<typeof listInput>
 
 const removeTool: McpTool = {
@@ -51,7 +50,7 @@ const removeTool: McpTool = {
   input: removeInput,
   access: 'operate',
   group: group.name,
-  run: ({ id }, { call }) => call(botWatchRemove, { watch: id }),
+  run: async ({ id }, { call }) => ((await call(botWatchRemove, { watch: id })) ? `Removed watch ${id}.` : `No watch ${id}.`),
 } satisfies McpTool<typeof removeInput>
 
 const kindsTool: McpTool = {
@@ -60,7 +59,7 @@ const kindsTool: McpTool = {
   input: kindsInput,
   access: 'read',
   group: group.name,
-  run: (_, { call }) => call(botWatchKinds, {}),
+  run: async (_, { call }) => kindsText(await call(botWatchKinds, {})),
 } satisfies McpTool<typeof kindsInput>
 
 export const offerWatchTools = (found: McpTools) => joinDisposers(found.group(group), ...[createTool, listTool, removeTool, kindsTool].map(tool => found.register(tool)))

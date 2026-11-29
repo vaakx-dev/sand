@@ -18,17 +18,22 @@ const pauseInput = z.object({ id, paused: z.boolean().describe('true to pause, f
 const retryInput = z.object({ id })
 const deleteInput = z.object({ id })
 
-const shown = ({ id, bot, name, instructions, job, when, paused, next, last }: Routine) => ({
-  id,
-  bot,
-  name,
-  ...(job && { job }),
-  when: timing(when),
-  ...(next !== undefined && { next: timeIn(next, zoneOf(when)) }),
-  ...(paused && { paused }),
-  ...(last && { last: last.error ? `${last.outcome}: ${last.error}` : last.outcome }),
-  instructions,
-})
+const routineLine = ({ id, bot, name, job, when, paused, next, last }: Routine) =>
+  [
+    `${id} "${name}" for bot ${bot}${job ? `, job ${job}` : ''}: ${timing(when)}`,
+    next !== undefined && `next ${timeIn(next, zoneOf(when))}`,
+    paused && 'paused',
+    last && `last ${last.error ? `${last.outcome}: ${last.error}` : last.outcome}`,
+  ]
+    .filter(Boolean)
+    .join('; ')
+
+const routineText = (routine: Routine) => `- ${routineLine(routine)}\n  Instructions: ${routine.instructions}`
+
+const listText = (routines: Routine[]) => {
+  const now = `Now: ${timeIn(Date.now(), systemZone())} (${systemZone()}).`
+  return [now, ...(routines.length ? routines.map(routineText) : ['No routines.'])].join('\n')
+}
 
 export const routineTools: McpTool[] = [
   {
@@ -38,7 +43,7 @@ export const routineTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     always,
-    run: async (input, { call }) => shown(await call(routineCreate, input)),
+    run: async (input, { call }) => `Set routine ${routineLine(await call(routineCreate, input))}`,
   } satisfies McpTool<typeof createInput>,
   {
     name: 'routine_list',
@@ -47,7 +52,7 @@ export const routineTools: McpTool[] = [
     access: 'read',
     group: group.name,
     always,
-    run: async (input, { call }) => ({ now: `${timeIn(Date.now(), systemZone())} (${systemZone()})`, routines: (await call(routineList, input)).map(shown) }),
+    run: async (input, { call }) => listText(await call(routineList, input)),
   } satisfies McpTool<typeof listInput>,
   {
     name: 'routine_pause',
@@ -56,7 +61,7 @@ export const routineTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     always,
-    run: async ({ id, paused }, { call }) => shown(await call(routinePause, { routine: id, paused })),
+    run: async ({ id, paused }, { call }) => `${paused ? 'Paused' : 'Resumed'} routine ${routineLine(await call(routinePause, { routine: id, paused }))}`,
   } satisfies McpTool<typeof pauseInput>,
   {
     name: 'routine_retry',
@@ -65,7 +70,7 @@ export const routineTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     always,
-    run: async ({ id }, { call }) => shown(await call(routineRetry, { routine: id })),
+    run: async ({ id }, { call }) => `Running again: routine ${routineLine(await call(routineRetry, { routine: id }))}`,
   } satisfies McpTool<typeof retryInput>,
   {
     name: 'routine_delete',
@@ -74,7 +79,7 @@ export const routineTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     always,
-    run: ({ id }, { call }) => call(routineDelete, { routine: id }),
+    run: async ({ id }, { call }) => ((await call(routineDelete, { routine: id })) ? `Deleted routine ${id}.` : `No routine ${id}.`),
   } satisfies McpTool<typeof deleteInput>,
 ]
 

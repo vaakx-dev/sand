@@ -3,6 +3,7 @@ import { joinDisposers } from '@sand/util'
 import { isAbsolute, resolve } from 'node:path'
 import { z } from 'zod'
 import { projectCreate, projectRemove, projectRoot, projectRows, projectUpdate } from '@sand/project/contract'
+import { createdText, projectLine, projectsText, removedText } from './text'
 
 const group: McpGroup = { name: 'projects', label: 'Projects', summary: 'list, add, create, rename, pin, archive and remove projects, and set where new ones go' }
 
@@ -59,7 +60,7 @@ export const projectTools: McpTool[] = [
     parts: [{ feature: 'pcs', description: 'Includes folders on your other PCs.' }],
     access: 'read',
     group: group.name,
-    run: (_, { call }) => call(projectRows, {}),
+    run: async (_, { call }) => projectsText(await call(projectRows, {})),
   } satisfies McpTool<typeof listInput>,
   {
     name: 'project_create',
@@ -71,12 +72,12 @@ export const projectTools: McpTool[] = [
       {
         feature: 'pcs',
         fields: ['copyOf', 'pc'],
-        description: 'If sameRemote shows the folder is a copy of another project, remove this one and add it again with copyOf.',
+        description: 'If it has the same remote as another project and is a copy of it, remove this one and add it again with copyOf.',
       },
     ],
     access: 'operate',
     group: group.name,
-    run: ({ folder, ...input }, { call, here }) => call(projectCreate, { ...input, folder: input.pc ? folder : folderOf(folder, here) }),
+    run: async ({ folder, ...input }, { call, here }) => createdText(await call(projectCreate, { ...input, folder: input.pc ? folder : folderOf(folder, here) })),
   } satisfies McpTool<typeof createInput>,
   {
     name: 'project_update',
@@ -84,7 +85,7 @@ export const projectTools: McpTool[] = [
     input: updateInput,
     access: 'operate',
     group: group.name,
-    run: (input, { call }) => call(projectUpdate, input),
+    run: async (input, { call }) => `Updated project ${projectLine(await call(projectUpdate, input))}`,
   } satisfies McpTool<typeof updateInput>,
   {
     name: 'project_remove',
@@ -93,7 +94,7 @@ export const projectTools: McpTool[] = [
     parts: [{ feature: 'pcs', fields: ['pc'] }],
     access: 'operate',
     group: group.name,
-    run: (input, { call }) => call(projectRemove, input),
+    run: async (input, { call }) => removedText(await call(projectRemove, input)),
   } satisfies McpTool<typeof removeInput>,
   {
     name: 'project_root',
@@ -102,7 +103,10 @@ export const projectTools: McpTool[] = [
     parts: [{ feature: 'pcs', fields: ['pc'] }],
     access: 'operate',
     group: group.name,
-    run: ({ folder, ...input }, { call, here }) => call(projectRoot, { ...input, folder: input.pc ? folder : folderOf(folder, here) }),
+    run: async ({ folder, ...input }, { call, here }) => {
+      const { root } = await call(projectRoot, { ...input, folder: input.pc ? folder : folderOf(folder, here) })
+      return `New projects go in ${root}.`
+    },
   } satisfies McpTool<typeof rootInput>,
 ]
 

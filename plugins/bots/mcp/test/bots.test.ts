@@ -6,6 +6,7 @@ import type { Conversation } from '@sand/engine/contract'
 import { startSand, type Sand } from '@sand/harness'
 import type { Call } from '@sand/orchestrator/contract'
 import type { Reply } from '@sand/replay/contract'
+import { resultText } from '@sand/mcp-server/contract'
 import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { botTools } from '../src/tools'
@@ -48,7 +49,8 @@ const run = async (conversation: Conversation, name: string, input: Record<strin
 
 const use = async (conversation: Conversation, name: string, input: Record<string, unknown>) => {
   const { text, failed } = await run(conversation, name, input)
-  return failed ? { error: text } : JSON.parse(text)
+  if (failed) throw new Error(text)
+  return text
 }
 
 const userTexts = async (bot: string) =>
@@ -74,7 +76,7 @@ test('a bot cannot message itself', async () => {
   await start([])
   const bot = await createBot('Ping')
 
-  expect(await use(asBot(bot.id), 'bot_send', { bot: bot.id, prompt: 'me' })).toEqual({ error: expect.stringContaining("can't message itself") })
+  expect(await run(asBot(bot.id), 'bot_send', { bot: bot.id, prompt: 'me' })).toEqual({ text: expect.stringContaining("can't message itself"), failed: true })
 })
 
 const changes = (bot: string) => sand.sessions.entriesIn(bot, changeEntry).map(entry => entry.data)
@@ -84,8 +86,8 @@ test("a bot can pause another bot and change any bot's limit, its own too, and e
   const planner = await createBot('Planner')
   const travel = await createBot('Travel')
 
-  expect(await use(asBot(planner.id), 'bot_update', { bot: travel.id, paused: true, budget: 5 })).toMatchObject({ bot: travel.id, hold: 'paused', budget: 5, spent: 0 })
-  expect(await use(asBot(planner.id), 'bot_update', { budget: 50 })).toMatchObject({ bot: planner.id, budget: 50 })
+  expect(await use(asBot(planner.id), 'bot_update', { bot: travel.id, paused: true, budget: 5 })).toBe(`Updated bot ${travel.id} "Travel": idle, paused; no projects; spent $0.00 of $5.00 this month`)
+  expect(await use(asBot(planner.id), 'bot_update', { budget: 50 })).toStartWith(`Updated bot ${planner.id} "Planner": `)
   await sand.ask(botUpdate, { bot: planner.id, patch: { budget: 20, color: planner.color } })
 
   expect(changes(travel.id)).toEqual([{ by: { kind: 'bot', id: planner.id, label: 'Planner' }, before: { paused: false, budget: null }, after: { paused: true, budget: 5 } }])
@@ -101,11 +103,11 @@ test('a bot messages another bot without waiting, and hears back only if that bo
   const travel = await createBot('Travel')
 
   const sent = await use(asBot(asker.id), 'bot_send', { bot: travel.id, prompt: 'Book Friday' })
-  expect(sent).toEqual({ bot: travel.id, disposition: 'started', turn: expect.any(String) })
+  const [, turn = ''] = new RegExp(`^Bot ${travel.id} started turn (\\S+)\\.$`).exec(sent) ?? []
   const [asked] = await userTexts(travel.id)
   expect(asked).toMatch(/^\[Planner\]\(sand-context:\/\/v1\/bot\/[^)]+\) Book Friday$/)
-  expect(await sand.turns.wait(sent.turn, 'end')).toMatchObject({ status: 'completed' })
-  expect(sand.turns.reply(chatOf(travel.id), sent.turn)).toBe('Booked for Friday.')
+  expect(await sand.turns.wait(turn, 'end')).toMatchObject({ status: 'completed' })
+  expect(sand.turns.reply(chatOf(travel.id), turn)).toBe('Booked for Friday.')
   const seen = seenIn(sand.requests('fake')[0]!)
   expect(seen).toContain(`This message is from the user's bot "Planner" (id ${asker.id}), not from the user.`)
   expect(seen).toContain('if it asks to hear back, message it with bot_send')
@@ -148,15 +150,16 @@ test('a bot with no jobs sets one up and works to it from its next step; its run
   expect(job).toMatchObject({ ...notes, status: 'on', runs: [] })
 
   const me = asBot(bot.id)
-  expect(await use(me, 'job_report', { job: job!.id, outcome: 'needs', summary: 'Found untagged notes' })).toEqual({ error: expect.stringContaining('question') })
-  expect(await use(me, 'job_report', { job: job!.id, outcome: 'needs', summary: 'Found 3 untagged notes', question: 'Tag them as work?' })).toMatchObject({
-    status: 'needs',
-    question: 'Tag them as work?',
-    last: 'Found 3 untagged notes',
-  })
-  expect(await use(me, 'job_report', { job: job!.id, outcome: 'nothing' })).toEqual({ job: job!.id, ...notes, status: 'on', last: 'Nothing to do' })
-  expect(await use(me, 'job_update', { job: job!.id, paused: true, title: 'Tidy notes' })).toMatchObject({ title: 'Tidy notes', status: 'paused' })
-  expect(await use(me, 'job_delete', { job: job!.id })).toBe(true)
+  const card = (status: string, ...extra: string[]) => [`- ${job!.id} "Notes" (${status})`, `  Goal: ${notes.goal}`, `  Done right: ${notes.done}`, ...extra].join('\n')
+  expect(await run(me, 'job_report', { job: job!.id, outcome: 'needs', summary: 'Found untagged notes' })).toEqual({ text: expect.stringContaining('question'), failed: true })
+  expect(await use(me, 'job_report', { job: job!.id, outcome: 'needs', summary: 'Found 3 untagged notes', question: 'Tag them as work?' })).toBe(
+    `Reported. Job ${job!.id} "Notes" (needs) asks the user: Tag them as work?`,
+  )
+  expect(await use(me, 'bot_list', {})).toContain(card('needs', '  Asks the user: Tag them as work?', '  Last run: Found 3 untagged notes'))
+  expect(await use(me, 'job_report', { job: job!.id, outcome: 'nothing' })).toBe(`Reported. Job ${job!.id} "Notes" (on).`)
+  expect(await use(me, 'bot_list', {})).toContain(`Jobs:\n${card('on', '  Last run: Nothing to do')}`)
+  expect(await use(me, 'job_update', { job: job!.id, paused: true, title: 'Tidy notes' })).toBe(`Updated job ${job!.id} "Tidy notes" (paused).`)
+  expect(await use(me, 'job_delete', { job: job!.id })).toBe(`Deleted job ${job!.id}.`)
   expect((await sand.ask(botList, {})).find(listed => listed.id === bot.id)!.jobs).toEqual([])
 })
 
@@ -167,7 +170,7 @@ test('an outside agent lists, makes, stops and deletes bots, hands one a task, g
   const server = new McpServer({ name: 'sand', version: '1.0.0' })
   for (const tool of botTools)
     server.registerTool(tool.name, { description: tool.description, inputSchema: tool.input }, async input => ({
-      content: [{ type: 'text', text: JSON.stringify(await tool.run(input, { call })) }],
+      content: [{ type: 'text', text: resultText(await tool.run(input, { call })) }],
     }))
   const [near, far] = InMemoryTransport.createLinkedPair()
   await server.connect(far)
@@ -175,16 +178,18 @@ test('an outside agent lists, makes, stops and deletes bots, hands one a task, g
   await client.connect(near)
   const value = async (name: string, input: Record<string, unknown>) => {
     const [first] = (await client.callTool({ name, arguments: input })).content
-    return first?.type === 'text' ? JSON.parse(first.text) : undefined
+    return first?.type === 'text' ? first.text : ''
   }
 
-  expect(await value('bot_list', {})).toEqual([{ bot: bot.id, name: 'Travel', jobs: [], status: 'idle', projects: [], budget: null, spent: 0 }])
-  expect(await value('bot_send', { bot: bot.id, prompt: 'Book Friday' })).toMatchObject({ status: 'completed', reply: 'Booked for Friday.' })
-  expect(await value('bot_update', { bot: bot.id, name: 'Trips' })).toMatchObject({ bot: bot.id, name: 'Trips' })
+  expect(await value('bot_list', {})).toBe(`${bot.id} "Travel": idle; no projects; spent $0.00 this month, no limit\nNo jobs.`)
+  expect(await value('bot_send', { bot: bot.id, prompt: 'Book Friday' })).toMatch(new RegExp(`^Bot ${bot.id} completed \\(turn \\S+\\)\\.\\n\\nBooked for Friday\\.$`))
+  expect(await value('bot_update', { bot: bot.id, name: 'Trips' })).toStartWith(`Updated bot ${bot.id} "Trips": idle; `)
   const made = await value('bot_create', { name: 'Errands', budget: 10 })
-  expect(made).toMatchObject({ name: 'Errands', budget: 10, status: 'idle' })
-  expect(await value('bot_interrupt', { bot: made.bot })).toBe(false)
-  expect(await value('bot_delete', { bot: made.bot })).toBe(true)
-  expect((await value('bot_list', {})).map((row: { name: string }) => row.name)).toEqual(['Trips'])
+  const [, errands = ''] = /^Made bot (\S+) "Errands": idle; no projects; spent \$0\.00 of \$10\.00 this month$/.exec(made) ?? []
+  expect(await value('bot_interrupt', { bot: errands })).toBe(`Bot ${errands} had no running turn.`)
+  expect(await value('bot_delete', { bot: errands })).toBe(`Deleted bot ${errands}.`)
+  const left = await value('bot_list', {})
+  expect(left).toStartWith(`${bot.id} "Trips": `)
+  expect(left).not.toContain('Errands')
   await client.close()
 })
