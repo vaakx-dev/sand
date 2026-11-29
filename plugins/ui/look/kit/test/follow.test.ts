@@ -1,0 +1,132 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { parseHTML } from 'linkedom'
+
+type Follow = ReturnType<typeof import('../src/scroll/follow').followEnd>
+type Chat = ReturnType<typeof chat>
+
+const VIEW_PX = 600
+const START_PX = 3000
+const READING_PX = 60
+const STREAMED_PX = 300
+
+const { document, window } = parseHTML('<html><body></body></html>')
+const resized: (() => void)[] = []
+const realNow = performance.now
+
+class Resizes {
+  constructor(callback: () => void) {
+    resized.push(callback)
+  }
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+let followEnd: typeof import('../src/scroll/follow').followEnd
+
+beforeAll(async () => {
+  performance.now = () => 0
+  Object.assign(globalThis, { document, Node: window.Node, CSS: { supports: () => true }, ResizeObserver: Resizes })
+  followEnd = (await import('../src/scroll/follow')).followEnd
+})
+afterAll(() => {
+  performance.now = realNow
+  for (const name of ['document', 'Node', 'CSS', 'ResizeObserver']) Reflect.deleteProperty(globalThis, name)
+})
+
+const chat = () => {
+  const scroller = document.createElement('div')
+  const rowList = document.createElement('div')
+  scroller.append(rowList)
+  let height = START_PX
+  let top = 0
+  let moved = false
+  Object.defineProperties(scroller, {
+    clientHeight: { get: () => VIEW_PX },
+    scrollHeight: { get: () => height },
+    scrollTop: {
+      get: () => top,
+      set: (value: number) => {
+        const next = Math.min(Math.max(value, 0), height - VIEW_PX)
+        moved ||= next !== top
+        top = next
+      },
+    },
+  })
+  const follow: Follow = followEnd(scroller, rowList)
+  const resize = resized.pop()!
+  follow.watch(rowList)
+
+  const frame = () => {
+    while (moved) {
+      moved = false
+      follow.scrolled()
+    }
+  }
+  const layout = () => {
+    frame()
+    resize()
+    frame()
+  }
+  const input = (event: Event, scrolledPx = 0) => {
+    scroller.dispatchEvent(event)
+    scroller.scrollTop += scrolledPx
+    frame()
+  }
+
+  scroller.scrollTop = height
+  layout()
+
+  return {
+    follow,
+    fromEnd: () => height - VIEW_PX - top,
+    wheel: (deltaPx: number, scrolledPx = deltaPx) => input(Object.assign(new window.Event('wheel'), { deltaY: deltaPx }), scrolledPx),
+    drag(fingerPx: number, scrolledPx: number) {
+      input(Object.assign(new window.Event('touchstart'), { touches: [{ clientY: 100 }] }))
+      input(Object.assign(new window.Event('touchmove'), { touches: [{ clientY: 100 + fingerPx }] }), scrolledPx)
+    },
+    stream(px: number) {
+      height += px
+      scroller.scrollTop = top
+      layout()
+    },
+  }
+}
+
+test('the slightest upward wheel step or touch drag at the end lets go at once, so streamed text never pulls the view back down', () => {
+  const gestures = [(shown: Chat) => shown.wheel(-1, -0.5), (shown: Chat) => shown.drag(1, -1)]
+  for (const gesture of gestures) {
+    const shown = chat()
+    shown.stream(STREAMED_PX)
+    expect(shown.fromEnd()).toBe(0)
+    gesture(shown)
+    const raised = shown.fromEnd()
+    shown.stream(STREAMED_PX)
+    expect(shown.fromEnd()).toBe(raised + STREAMED_PX)
+    expect(shown.follow.away.get()).toBe(true)
+  }
+})
+
+test('scrolling down close to the end never snaps to it; only reaching the end follows the stream again', () => {
+  const shown = chat()
+  shown.wheel(-READING_PX)
+  shown.wheel(10)
+  expect(shown.fromEnd()).toBe(READING_PX - 10)
+  shown.stream(STREAMED_PX)
+  expect(shown.fromEnd()).toBe(READING_PX - 10 + STREAMED_PX)
+  shown.drag(-20, 20)
+  expect(shown.fromEnd()).toBe(READING_PX - 30 + STREAMED_PX)
+  shown.wheel(shown.fromEnd())
+  shown.stream(STREAMED_PX)
+  expect(shown.fromEnd()).toBe(0)
+  expect(shown.follow.away.get()).toBe(false)
+})
+
+test('a reply that shrinks under a view at the end keeps following, even right after a scroll down', () => {
+  const shown = chat()
+  shown.wheel(100, 0)
+  shown.stream(-STREAMED_PX)
+  shown.stream(STREAMED_PX)
+  expect(shown.fromEnd()).toBe(0)
+  expect(shown.follow.away.get()).toBe(false)
+})

@@ -24,6 +24,7 @@
     "lucide": "^1.52.0"
   },
   "devDependencies": {
+    "linkedom": "^0.18.13",
     "playwright": "^1.64.1"
   }
 }

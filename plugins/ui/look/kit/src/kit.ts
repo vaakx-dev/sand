@@ -89,7 +89,7 @@ import { isMac } from './page/platform'
 import { style } from './page/style'
 import { openTab } from './page/tab'
 import { topEdge } from './scroll/edge'
-import { firstRowBelow, keepAnchor, nearEnd, toEnd } from './scroll/end'
+import { firstRowBelow, keepAnchor, toEnd } from './scroll/end'
 import { followEnd } from './scroll/follow'
 
 const gesture = { alongWay, canScrollToward, direction, editing, follow, fromSystemEdge, onSelection, zoomGesture }
@@ -182,7 +182,6 @@ export const kit = {
   monoMeta,
   navActionIcon,
   navButton,
-  nearEnd,
   okMark,
   opensMark,
   onPressOutside,

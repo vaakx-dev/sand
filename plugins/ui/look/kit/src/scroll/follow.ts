@@ -1,5 +1,5 @@
 import { sig } from '@vaakx-dev/vrui'
-import { anchorOf, atEnd, nearEnd, shiftBy, toAnchor, toEnd, type Anchor } from './end'
+import { anchorOf, atEnd, shiftBy, toAnchor, toEnd, type Anchor } from './end'
 import { scrollIntent } from './intent'
 import { rowSizes } from './sizes'
 
@@ -25,13 +25,9 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     settle(value)
   }
 
-  const following = () => {
-    const now = scroller.scrollTop
-    if (atEnd(scroller)) return true
-    if (!intent.active()) return pinned
-    if (now < top) return false
-    return pinned || (now > top && nearEnd(scroller))
-  }
+  const raisedByUser = () => intent.raising() && scroller.scrollTop < top
+
+  const following = () => !raisedByUser() && (pinned || atEnd(scroller))
 
   const backToPlace = () => {
     if (pinned || !anchor?.row.isConnected) return keep(true)
@@ -45,7 +41,7 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     watch: rowSizes(scroller, shift => keep(pinned, shift)),
     scrolled: () => keep(following()),
     moved: () => settle(pinned),
-    intend: intent.mark,
+    intend: intent.intend,
     toEnd: () => keep(true),
     pause() {
       paused = true
