@@ -54,7 +54,7 @@ const use = async (bot: string, name: string, input: Record<string, unknown>) =>
   const result = await sand.app.get(tools)!.run(call, { cwd: conversation.cwd, signal: new AbortController().signal, conversation, turn: 'test', progress() {}, wait: () => () => {} })
   const text = textOf(result.content)
   if (result.isError) throw new Error(text)
-  return JSON.parse(text)
+  return text
 }
 
 const userTexts = async (bot: string) =>
@@ -88,11 +88,15 @@ test('a bot listens through its tools, and its watches go when it does', async (
   await start([])
   const bot = await sand.ask(botCreate, { name: 'Docs' })
 
+  expect(await use(bot.id, 'watch_kinds', {})).toContain('- fake (Fake feed): A feed the test changes by hand\n  - feed (string)')
   const made = await use(bot.id, 'watch_create', { label: 'Docs feed', instructions: 'Note what changed in the docs', watch: { kind: 'fake', feed: 'docs' } })
-  expect(made).toMatchObject({ bot: bot.id, label: 'Docs feed', kindLabel: 'Fake feed', target: 'docs' })
-  expect(await use(bot.id, 'watch_list', {})).toMatchObject([{ id: made.id, label: 'Docs feed' }])
-  expect(await use(bot.id, 'watch_remove', { id: made.id })).toBe(true)
-  expect(await use(bot.id, 'watch_list', {})).toEqual([])
+  const [, id = ''] = new RegExp(`^Made watch (\\S+) "Docs feed" for bot ${bot.id}: Fake feed docs\\n`).exec(made) ?? []
+  await until(async () => (await use(bot.id, 'watch_list', {})).includes(`\n  url: https://hooks.test/${id}\n`))
+  expect(await use(bot.id, 'watch_list', {})).toBe(
+    `- ${id} "Docs feed" for bot ${bot.id}: Fake feed docs\n  url: https://hooks.test/${id}\n  Instructions: Note what changed in the docs`,
+  )
+  expect(await use(bot.id, 'watch_remove', { id })).toBe(`Removed watch ${id}.`)
+  expect(await use(bot.id, 'watch_list', {})).toBe('No watches.')
 
   await use(bot.id, 'watch_create', { label: 'Docs feed', instructions: 'Note what changed in the docs', watch: { kind: 'fake', feed: 'docs' } })
   await sand.ask(botDelete, { bot: bot.id })

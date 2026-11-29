@@ -2,6 +2,7 @@ import { pairPcs, startSand, type Sand } from '@sand/harness'
 import { modelSettings } from '@sand/model/contract'
 import type { Reply } from '@sand/replay/contract'
 import { server } from '@sand/server/contract'
+import { timestamp } from '@sand/util'
 import { afterEach, expect, setSystemTime, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { logbookAdd, logbookChange, logbookChanged, logbookRemove, logbookSearch, logbookTags } from '../src/contract'
@@ -42,9 +43,11 @@ const changes = (on: Sand, count: number) =>
 
 const titles = (entries: { title: string }[]) => entries.map(entry => entry.title)
 
+const lastToolResult = (request: string) => JSON.parse(request).messages.at(-1).content[0].content[0].text
+
 test('a thread logs finished work as itself in its project, and the Logbook finds it by words, tag, project and date', async () => {
   const merge = { title: 'Faster merges', details: 'Merging a thread went from 1.9 s to 1.1 s.', tags: ['git', 'speed'], links: ['https://github.com/acme/tiles/pull/317'] }
-  sand = await start([use('logbook_add', merge), said('Logged.')])
+  sand = await start([use('logbook_add', merge), said('Logged.'), use('logbook_search', { query: 'merg' }), said('Found it.')])
   setSystemTime(new Date('2025-10-14T12:00'))
   const thread = threadIn('tiles')
   sand.sessions.rename(thread.id, 'Speed up git')
@@ -67,6 +70,10 @@ test('a thread logs finished work as itself in its project, and the Logbook find
     { tag: 'plants', count: 1 },
     { tag: 'speed', count: 1 },
   ])
+  await sand.turns.run(thread, 'What did we log about merges?')
+  expect(lastToolResult(sand.requests('fake').at(-1)!)).toBe(
+    [`${logged!.id}, ${timestamp(logged!.at)}, project tiles, by Speed up git`, merge.title, merge.details, `Links: ${merge.links[0]}`, 'Tags: git, speed'].join('\n'),
+  )
 
   await sand.ask(logbookChange, { id: logged!.id, title: 'Faster merges and diffs', tags: ['git'] })
   await sand.ask(logbookRemove, { id: (await sand.ask(logbookSearch, { tag: 'plants' }))[0]!.id })

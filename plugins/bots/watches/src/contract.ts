@@ -21,7 +21,7 @@ export interface BotWatchKind {
   kind: string
   label: string
   description: string
-  input: unknown
+  input: z.core.JSONSchema.BaseSchema
 }
 
 const callers = 'any'

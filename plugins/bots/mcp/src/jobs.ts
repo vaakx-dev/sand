@@ -2,7 +2,7 @@ import { jobCreate, jobDelete, jobPatch, jobReport, jobUpdate, newJob, runReport
 import type { McpGroup, McpTool, McpTools } from '@sand/mcp-server/contract'
 import { joinDisposers } from '@sand/util'
 import { z } from 'zod'
-import { jobRowOf } from './row'
+import { jobHead, reportText } from './text'
 
 const group: McpGroup = { name: 'jobs', label: 'Jobs', summary: "set up, change, pause and remove a bot's jobs, and report a job's runs" }
 
@@ -23,7 +23,10 @@ export const jobTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     always,
-    run: async (input, { call }) => jobRowOf(await call(jobCreate, input)),
+    run: async (input, { call }) => {
+      const job = await call(jobCreate, input)
+      return `Made job ${jobHead(job)} for bot ${job.bot}.`
+    },
   } satisfies McpTool<typeof createInput>,
   {
     name: 'job_update',
@@ -32,7 +35,7 @@ export const jobTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     always,
-    run: async ({ job, ...patch }, { call }) => jobRowOf(await call(jobUpdate, { job, patch })),
+    run: async ({ job, ...patch }, { call }) => `Updated job ${jobHead(await call(jobUpdate, { job, patch }))}.`,
   } satisfies McpTool<typeof updateInput>,
   {
     name: 'job_delete',
@@ -41,7 +44,7 @@ export const jobTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     always,
-    run: (input, { call }) => call(jobDelete, input),
+    run: async ({ job }, { call }) => ((await call(jobDelete, { job })) ? `Deleted job ${job}.` : `No job ${job}.`),
   } satisfies McpTool<typeof deleteInput>,
   {
     name: 'job_report',
@@ -51,7 +54,7 @@ export const jobTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     always,
-    run: async (input, { call }) => jobRowOf(await call(jobReport, input)),
+    run: async (input, { call }) => reportText(await call(jobReport, input)),
   } satisfies McpTool<typeof reportInput>,
 ]
 

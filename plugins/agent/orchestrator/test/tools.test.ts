@@ -39,12 +39,12 @@ test("a thread an agent starts runs with the agent's tool limits one level deepe
 
   const started = await use(parent, 'thread_start', { prompt: 'child work', model: 'fake/m' })
   expect(started.isError).toBe(false)
-  const sent = JSON.parse(started.text)
+  const sent = startedIn(started.text)
   expect(sand.sessions.require(sent.thread).latest('agent')?.data).toEqual({ name: 'thread', depth: 3, tools: LIMITED })
   expect(sand.turns.get(sent.turn)?.origin).toBe('agent')
 
   const waited = await use(parent, 'thread_wait', { thread: sent.thread })
-  expect(JSON.parse(waited.text)).toMatchObject({ thread: sent.thread, status: 'completed', reply: 'child done' })
+  expect(waited.text).toBe(`Thread ${sent.thread} completed (turn ${sent.turn}).\n\nchild done`)
 })
 
 test('an agent can neither start a thread past the deepest nesting nor message a thread with wider tools', async () => {
@@ -90,6 +90,11 @@ const heard = async (session: Session, count: number) => {
   throw new Error(`The thread heard ${count} notices or fewer`)
 }
 
+const startedIn = (text: string) => {
+  const [, thread = '', turn = ''] = /^Thread (\S+) started turn (\S+)\.\n/.exec(text) ?? []
+  return { thread, turn }
+}
+
 const startSubagent = async (parent: Session) => {
   const { text } = await use(parent, 'agent', { label: 'Child work', task: 'child work', does: 'build', background: true })
   const subagent = /Started subagent (\S+?)\./.exec(text)?.[1]
@@ -113,7 +118,7 @@ test('a subagent tells the thread that started it its final reply when it finish
   const threads = sand.app.get(orchestrator)!
   expect(threads.starterOf(subagent)).toEqual({ owner: 'thread', id: parent.id })
 
-  const started = JSON.parse((await use(parent, 'thread_start', { prompt: 'own work', model: 'fake/m' })).text)
+  const started = startedIn((await use(parent, 'thread_start', { prompt: 'own work', model: 'fake/m' })).text)
   expect(await sand.turns.wait(started.turn, 'end')).toMatchObject({ status: 'completed' })
   expect(threads.starterOf(started.thread)).toEqual({ owner: 'thread', id: parent.id })
   await Bun.sleep(100)
@@ -129,7 +134,7 @@ test('a thread waiting on its subagent gets the reply from the wait, not as a no
   const waited = use(parent, 'thread_wait', { thread })
   await Bun.sleep(50)
   sand.turns.interrupt(sand.sessions.require(thread))
-  expect(JSON.parse((await waited).text)).toMatchObject({ thread, status: 'interrupted' })
+  expect((await waited).text).toStartWith(`Thread ${thread} was interrupted (turn `)
   await Bun.sleep(100)
   expect(await heard(parent, 0)).toEqual([])
 })

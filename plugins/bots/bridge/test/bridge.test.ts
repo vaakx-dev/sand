@@ -71,8 +71,11 @@ const use = async (conversation: Conversation | Session, name: string, input: Re
   const call = { type: 'tool_call', id: `${name}-${Bun.randomUUIDv7()}`, name, input } as const
   const result = await registry().run(call, { cwd: conversation.cwd, signal: new AbortController().signal, conversation, turn: 'test', progress() {}, wait: () => () => {} })
   const text = textOf(result.content)
-  return result.isError ? { error: text } : JSON.parse(text)
+  if (result.isError) throw new Error(text)
+  return text
 }
+
+const turnIn = (text: string) => /started turn (\S+)\.$/.exec(text)?.[1] ?? ''
 
 const userMessages = (entries: Entry[]) =>
   entries.flatMap(entry => (entry.type === 'message' && (entry.data as Message).role === 'user' ? [entry.data as Message] : []))
@@ -127,13 +130,13 @@ test('a thread messages a bot, which answers only by messaging the thread back, 
   const bot = await createBot('Calendar')
   const thread = sand.chat('fake/t')
 
-  expect(await use(thread, 'bot_list', {})).toEqual([{ bot: bot.id, name: 'Calendar', jobs: [], status: 'idle', projects: [], budget: null, spent: 0 }])
+  expect(await use(thread, 'bot_list', {})).toStartWith(`${bot.id} "Calendar": idle; `)
   const sent = await use(thread, 'bot_send', { bot: bot.id, prompt: "What's on tomorrow? Message me the answer." })
-  expect(sent).toEqual({ bot: bot.id, disposition: 'started', turn: expect.any(String) })
+  expect(sent).toStartWith(`Bot ${bot.id} started turn `)
   const [asked] = userMessages(chatOf(bot.id).path())
   expect(promptText(asked!)).toBe(`[thread](sand-context://v1/thread/${recordsOf(asked!)[0]!.id}) What's on tomorrow? Message me the answer.`)
   expect(recordsOf(asked!)).toEqual([expect.objectContaining({ kind: 'thread', data: { id: thread.id, sent: true } })])
-  expect(await replied(bot.id, sent.turn)).toBe('Tomorrow: dentist at 9.')
+  expect(await replied(bot.id, turnIn(sent))).toBe('Tomorrow: dentist at 9.')
   const botSaw = seenIn(sand.requests('zbot')[0]!)
   expect(botSaw).toContain(`from the agent working in the user's thread "" (id ${thread.id})`)
   expect(botSaw).toContain('if it asks to hear back, message it with thread_send')
@@ -141,7 +144,7 @@ test('a thread messages a bot, which answers only by messaging the thread back, 
   expect(userMessages(thread.path())).toEqual([])
 
   const answer = await use(asBot(bot.id), 'thread_send', { thread: thread.id, prompt: 'Tomorrow: dentist at 9.' })
-  await sand.turns.wait(answer.turn, 'end')
+  await sand.turns.wait(turnIn(answer), 'end')
   expect(recordsOf(userMessages(thread.path())[0]!)).toEqual([expect.objectContaining({ kind: 'bot', data: { id: bot.id, sent: true } })])
   expect(seenIn(sand.requests('fake')[0]!)).toContain(`This message is from the user's bot "Calendar" (id ${bot.id}), not from the user.`)
   expect(lastReply(thread)).toBe('Dentist noted.')
@@ -165,9 +168,9 @@ test('a bot can message and list threads', async () => {
 
   const other = sand.chat('fake/t')
   const sent = await use(asBot(bot.id), 'thread_send', { thread: other.id, prompt: 'Hi' })
-  await sand.turns.wait(sent.turn, 'end')
+  await sand.turns.wait(turnIn(sent), 'end')
   expect(lastReply(other)).toBe('Hi back.')
-  expect(await use(asBot(bot.id), 'thread_list', { project: 'p1' })).toEqual([])
+  expect(await use(asBot(bot.id), 'thread_list', { project: 'p1' })).toBe('No threads.')
 })
 
 test("a bot's subagent works in the bot's folder, reports back to the bot, and lists as the bot's subagent", async () => {
