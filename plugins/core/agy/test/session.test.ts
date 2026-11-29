@@ -1,4 +1,4 @@
-import { type AppCall, type AppOutput, ProviderTrouble, type Usage } from '@sand/accounts/contract'
+import { type AppCall, type AppOutput, ProviderTrouble, type ToolSpec, type Usage } from '@sand/accounts/contract'
 import type { Json } from '@sand/app-plan'
 import type { StopReason } from '@sand/chats/contract'
 import type { Media } from '@sand/media/contract'
@@ -11,35 +11,108 @@ interface Prompt {
   reply: PromiseWithResolvers<Json>
 }
 
+interface StdioServer {
+  command: string
+  args: string[]
+  env: Array<{ name: string; value: string }>
+}
+
+interface Opened {
+  method: string
+  sessionId: string
+}
+
+interface McpReply {
+  id: number
+  result: { content: Array<{ type: string; text: string }> }
+}
+
+interface Opening {
+  tools?: ToolSpec[]
+  resume?: string
+}
+
+interface FakeOptions {
+  attachFrom?: number
+}
+
+const LOOK: ToolSpec[] = [{ name: 'look', description: 'Look at something', inputSchema: { type: 'object' } }]
+
 const media: Media = { put: () => ({ hash: '', size: 0, mediaType: '' }), path: () => '', data: () => undefined, exclude: () => {}, include: () => {}, inUse: () => () => {} }
 
-const fakeAgy = () => {
+const lines = async function* (stream: ReadableStream<Uint8Array>) {
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for await (const chunk of stream) {
+    buffer += decoder.decode(chunk, { stream: true })
+    for (let at = buffer.indexOf('\n'); at >= 0; at = buffer.indexOf('\n')) {
+      yield buffer.slice(0, at)
+      buffer = buffer.slice(at + 1)
+    }
+  }
+}
+
+const mcpChild = ({ command, args, env }: StdioServer) => {
+  const child = Bun.spawn([command, ...args], { env: { ...process.env, ...Object.fromEntries(env.map(({ name, value }) => [name, value])) }, stdin: 'pipe', stdout: 'pipe' })
+  const waiting = new Map<number, (reply: McpReply) => void>()
+  let count = 0
+  void (async () => {
+    for await (const line of lines(child.stdout)) {
+      const reply: McpReply = JSON.parse(line)
+      waiting.get(reply.id)?.(reply)
+    }
+  })()
+  const request = (method: string, params: Json = {}) =>
+    new Promise<McpReply>(resolve => {
+      const id = ++count
+      waiting.set(id, resolve)
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+      void child.stdin.flush()
+    })
+  return { request, kill: () => child.kill(), hangUp: () => void child.stdin.end(), exited: child.exited }
+}
+
+const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
   const prompts: Prompt[] = []
   const waiters: Array<(prompt: Prompt) => void> = []
-  let mcpUrl = ''
-  let mcpToken = ''
+  const opened: Opened[] = []
+  const servers: Array<ReturnType<typeof mcpChild>> = []
+  const closed: number[] = []
+  let onRequest: (method: string, params: Json) => Promise<unknown> = async () => ({})
 
-  const request = async (method: string, params: Json = {}) => {
-    if (method === 'session/new') {
-      const [server] = params.mcpServers as Array<{ env: Array<{ name: string; value: string }> }>
-      const env = new Map(server!.env.map(({ name, value }) => [name, value]))
-      mcpUrl = env.get('SAND_MCP_URL')!
-      mcpToken = env.get('SAND_MCP_TOKEN')!
-      return { sessionId: 'agy-session' }
-    }
-    if (method !== 'session/prompt') return {}
-    const [block] = params.prompt as Array<{ text: string }>
-    const prompt = { text: block!.text, reply: Promise.withResolvers<Json>() }
-    prompts.push(prompt)
-    waiters.shift()?.(prompt)
-    return prompt.reply.promise
+  const attach = async ([server]: StdioServer[]) => {
+    const mcp = mcpChild(server!)
+    servers.push(mcp)
+    await mcp.request('initialize', { protocolVersion: '2025-06-18' })
+    await mcp.request('tools/list')
   }
 
-  const client: AcpClient = { pid: 1, init: {}, request, notify() {}, close: async () => {} }
-  let onRequest: (method: string, params: Json) => Promise<unknown> = async () => ({})
+  const agyProcess = (pid: number): AcpClient => {
+    const request = async (method: string, params: Json = {}) => {
+      if (method === 'session/new' || method === 'session/resume') {
+        const sessionId = String(params.sessionId ?? `agy-session-${pid}`)
+        opened.push({ method, sessionId })
+        if (pid >= attachFrom) await attach(params.mcpServers as StdioServer[])
+        return { sessionId }
+      }
+      if (method !== 'session/prompt') return {}
+      const [block] = params.prompt as Array<{ text: string }>
+      const prompt = { text: block!.text, reply: Promise.withResolvers<Json>() }
+      prompts.push(prompt)
+      waiters.shift()?.(prompt)
+      return prompt.reply.promise
+    }
+    const close = async () => {
+      closed.push(pid)
+      servers.forEach(server => server.hangUp())
+    }
+    return { pid, init: {}, request, notify() {}, close }
+  }
+
+  let started = 0
   const connect: typeof startAcp = async options => {
     onRequest = options.onRequest ?? onRequest
-    return client
+    return agyProcess(started++)
   }
   const permissionOptions = [
     { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
@@ -48,14 +121,12 @@ const fakeAgy = () => {
 
   return {
     connect,
+    opened,
+    closed,
+    servers,
     askPermission: (name: string) => onRequest('session/request_permission', { toolCall: { name }, options: permissionOptions }),
     nextPrompt: () => new Promise<Prompt>(resolve => waiters.push(resolve)),
-    callTool: (name: string, input: Json) =>
-      fetch(mcpUrl, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${mcpToken}` },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: input } }),
-      }).then(response => response.json()),
+    callTool: (name: string, input: Json) => servers.at(-1)!.request('tools/call', { name, arguments: input }),
   }
 }
 
@@ -68,6 +139,8 @@ const recorder = () => {
   const called = Promise.withResolvers<AppCall>()
   const finished = Promise.withResolvers<void>()
   const failed = Promise.withResolvers<unknown>()
+  const exits: Error[] = []
+  const exited = Promise.withResolvers<void>()
   const output: AppOutput = {
     text() {},
     thinking() {},
@@ -86,16 +159,21 @@ const recorder = () => {
       finished.resolve()
     },
     fail: error => failed.resolve(error),
-    exit() {},
+    exit: error => {
+      exits.push(error)
+      exited.resolve()
+    },
   }
-  return { output, calls, callsAtPause, usage, finishes, called: called.promise, paused: paused.promise, finished: finished.promise, failed: failed.promise }
+  return { output, calls, callsAtPause, usage, finishes, called: called.promise, paused: paused.promise, finished: finished.promise, failed: failed.promise, exits, exited: exited.promise }
 }
+
+const open = (agy: ReturnType<typeof fakeAgy>, seen: ReturnType<typeof recorder>, { tools = LOOK, resume }: Opening = {}) =>
+  openSession({ model: 'gemini-test', system: '', tools, cwd: '/work', persist: false }, seen.output, { media, asides: '/asides', report() {}, connect: agy.connect }, resume)
 
 test('a steer during a sand tool call goes to agy as another prompt; the tool still gets its answer and only the newest prompt’s reply ends the step', async () => {
   const agy = fakeAgy()
   const seen = recorder()
-  const tools = [{ name: 'look', description: 'Look at something', inputSchema: { type: 'object' } }]
-  const session = await openSession({ model: 'gemini-test', system: '', tools, cwd: '/work', persist: false }, seen.output, { media, asides: '/asides', report() {}, connect: agy.connect })
+  const session = await open(agy, seen)
 
   const first = agy.nextPrompt()
   session.send([{ type: 'text', text: 'Look at the sky' }])
@@ -127,8 +205,7 @@ test('a steer during a sand tool call goes to agy as another prompt; the tool st
 const failureFor = async (message: string) => {
   const agy = fakeAgy()
   const seen = recorder()
-  const tools = [{ name: 'look', description: 'Look at something', inputSchema: { type: 'object' } }]
-  const session = await openSession({ model: 'gemini-test', system: '', tools, cwd: '/work', persist: false }, seen.output, { media, asides: '/asides', report() {}, connect: agy.connect })
+  const session = await open(agy, seen)
   const next = agy.nextPrompt()
   session.send([{ type: 'text', text: 'Hi' }])
   const prompt = await next
@@ -150,8 +227,7 @@ test('agy failing a prompt on a busy server is provider trouble that sand retrie
 test('agy may run sand’s tools, but its own built-in tools are refused and the turn fails naming the tool', async () => {
   const agy = fakeAgy()
   const seen = recorder()
-  const tools = [{ name: 'read', description: 'Read a file', inputSchema: { type: 'object' } }]
-  const session = await openSession({ model: 'gemini-test', system: '', tools, cwd: '/work', persist: false }, seen.output, { media, asides: '/asides', report() {}, connect: agy.connect })
+  const session = await open(agy, seen, { tools: [{ name: 'read', description: 'Read a file', inputSchema: { type: 'object' } }] })
   const next = agy.nextPrompt()
   session.send([{ type: 'text', text: 'Read the notes outside the workspace' }])
   const prompt = await next
@@ -168,8 +244,7 @@ test('agy may run sand’s tools, but its own built-in tools are refused and the
 test('sand tool calls agy makes together reach sand as one batch, with one pause after the last', async () => {
   const agy = fakeAgy()
   const seen = recorder()
-  const tools = [{ name: 'look', description: 'Look at something', inputSchema: { type: 'object' } }]
-  const session = await openSession({ model: 'gemini-test', system: '', tools, cwd: '/work', persist: false }, seen.output, { media, asides: '/asides', report() {}, connect: agy.connect })
+  const session = await open(agy, seen)
 
   const opening = agy.nextPrompt()
   session.send([{ type: 'text', text: 'Look everywhere' }])
@@ -180,6 +255,54 @@ test('sand tool calls agy makes together reach sand as one batch, with one pause
 
   expect(seen.callsAtPause).toEqual([places.length])
   seen.calls.forEach(call => session.answer(call.id, { type: 'tool_result', callId: call.id, content: [{ type: 'text', text: `Saw ${String(call.input.at)}` }] }))
-  expect((await Promise.all(replies)).map(reply => reply.result.content[0].text).sort()).toEqual(['Saw hills', 'Saw sea', 'Saw sky'])
+  expect((await Promise.all(replies)).flatMap(reply => reply.result.content.map(block => block.text)).sort()).toEqual(['Saw hills', 'Saw sea', 'Saw sky'])
   await session.close()
+})
+
+test('a session agy resumes without sand’s tools is resumed again in a fresh agy, whose tools work, and every tool server exits once the session closes', async () => {
+  const agy = fakeAgy({ attachFrom: 1 })
+  const seen = recorder()
+  const session = await open(agy, seen, { resume: 'saved-session' })
+
+  expect(agy.opened).toEqual([
+    { method: 'session/resume', sessionId: 'saved-session' },
+    { method: 'session/resume', sessionId: 'saved-session' },
+  ])
+  expect(agy.closed).toEqual([0])
+  expect(session.pid).toBe(1)
+
+  const next = agy.nextPrompt()
+  session.send([{ type: 'text', text: 'Look at the sky' }])
+  const prompt = await next
+  const reply = agy.callTool('mcp_sand_look', { at: 'sky' })
+  const call = await seen.called
+  session.answer(call.id, { type: 'tool_result', callId: call.id, content: [{ type: 'text', text: 'Clear' }] })
+  expect((await reply).result.content).toEqual([{ type: 'text', text: 'Clear' }])
+  prompt.reply.resolve({ stopReason: 'end_turn' })
+  await seen.finished
+
+  await session.close()
+  await Promise.all(agy.servers.map(server => server.exited))
+  expect(seen.exits).toEqual([])
+})
+
+test('agy that never loads sand’s tools fails the open instead of running without them, and leaves no agy running', async () => {
+  const agy = fakeAgy({ attachFrom: Infinity })
+  const seen = recorder()
+
+  await expect(open(agy, seen)).rejects.toThrow("without sand's tools")
+  expect(agy.opened.length).toBeGreaterThan(1)
+  expect(agy.closed).toEqual(agy.opened.map((_, pid) => pid))
+})
+
+test('when sand’s tool server dies under a running agy, sand closes that agy and reports it gone, so the next turn opens one with tools', async () => {
+  const agy = fakeAgy()
+  const seen = recorder()
+  await open(agy, seen)
+
+  agy.servers[0]!.kill()
+  await seen.exited
+
+  expect(agy.closed).toEqual([0])
+  expect(seen.exits).toHaveLength(1)
 })
