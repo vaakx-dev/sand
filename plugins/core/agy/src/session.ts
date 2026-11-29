@@ -1,5 +1,5 @@
 import { type AppAsk, type AppOutput, type AppSession, type AppSetup, type Effort, type PlanLimits, RATE_LIMITED } from '@sand/accounts/contract'
-import { appFailure, fieldsOf, forkedAside, type Json, mcpBlock, mcpBridge, parts, SERVER_NAME, Turns } from '@sand/app-plan'
+import { appFailure, type Bridge, fieldsOf, forkedAside, type Json, mcpBlock, mcpBridge, parts, SERVER_NAME, Turns } from '@sand/app-plan'
 import type { ModelContent, StopReason } from '@sand/chats/contract'
 import type { Media } from '@sand/media/contract'
 import { errorMessage } from '@sand/util'
@@ -23,12 +23,22 @@ interface Choosing {
   created: Json
 }
 
+interface Link {
+  client: AcpClient
+  bridge?: Bridge
+  sessionId: string
+  effortId?: string
+}
+
 const HTTP_STATUS = /\b(?:HTTP|code) (\d{3})\b/
 const RATE_LIMIT_TEXT = /rate limit|resource_exhausted/i
 const QUOTA_TEXT = /quota reached|quota will reset|exhausted your capacity/i
 const ALLOW = ['allow_always', 'allow_once']
 const REJECT = ['reject_once', 'reject_always']
 const SAND_TOOLS_ONLY = `Your built-in tools, such as read_file, write_file, edit_file and run_command, are turned off here, and calling one ends your turn. Use the tools whose names start with mcp_${SERVER_NAME}_ instead.`
+const ATTACH_ATTEMPTS = 3
+const TOOLS_MISSING = `Antigravity started without sand's tools ${ATTACH_ATTEMPTS} times in a row, so sand stopped trying. Ask again to retry.`
+const TOOLS_LOST = "Antigravity lost its connection to sand's tools"
 
 function stopReasonOf(raw: unknown): StopReason {
   return raw === 'max_tokens' ? 'max_tokens' : 'end_turn'
@@ -113,18 +123,16 @@ function reportContext(raw: Json, output: AppOutput) {
   if (window || used) output.context({ ...(window && { window }), ...(used && { used }) })
 }
 
+async function shut({ client, bridge, sessionId }: Link) {
+  bridge?.close()
+  await client.request('session/close', { sessionId }).catch(() => {})
+  await client.close()
+}
+
 async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNeeds, resume?: string): Promise<AppSession> {
   const turns = new Turns(output)
   const sandTools = new Set(setup.tools.map(tool => toolNameOf(tool.name)))
   let refused: string | undefined
-
-  const bridge = setup.tools.length
-    ? mcpBridge({
-        tools: setup.tools,
-        media: needs.media,
-        call: ({ name, input }) => turns.call({ id: crypto.randomUUID(), name, input }),
-      })
-    : undefined
 
   function onNotify(method: string, params: Json) {
     if (method !== 'session/update') return
@@ -145,22 +153,16 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
     return { outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' } }
   }
 
-  const client = await needs.connect({
-    folder: needs.folder,
-    agent: needs.agent,
-    cwd: setup.cwd,
-    onNotify,
-    onRequest,
-    onExit: error => {
-      bridge?.close()
-      output.exit(error)
-    },
-  }).catch(error => {
-    bridge?.close()
-    throw error
-  })
+  const toolBridge = () =>
+    setup.tools.length
+      ? mcpBridge({
+          tools: setup.tools,
+          media: needs.media,
+          call: ({ name, input }) => turns.call({ id: crypto.randomUUID(), name, input }),
+        })
+      : undefined
 
-  const start = async () => {
+  const start = async (client: AcpClient, bridge: Bridge | undefined) => {
     const common = { cwd: setup.cwd, mcpServers: bridge ? [bridge.server] : [], ...systemPrompt(client.init, instructions(setup)) }
     const created = resume ? await client.request('session/resume', { ...common, sessionId: resume }) : await client.request('session/new', common)
     const sessionId = resume ?? String(created.sessionId ?? '')
@@ -169,10 +171,44 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
     return { sessionId, effortId: effortOption(configOptions(created.configOptions))?.id }
   }
 
-  const { sessionId, effortId } = await start().catch(async error => {
-    bridge?.close()
-    await client.close()
-    throw error
+  const link = async (): Promise<Link> => {
+    const bridge = toolBridge()
+    const client = await needs.connect({
+      folder: needs.folder,
+      agent: needs.agent,
+      cwd: setup.cwd,
+      onNotify,
+      onRequest,
+      onExit: error => {
+        bridge?.close()
+        output.exit(error)
+      },
+    }).catch(error => {
+      bridge?.close()
+      throw error
+    })
+    const started = await start(client, bridge).catch(async error => {
+      bridge?.close()
+      await client.close()
+      throw error
+    })
+    return { client, bridge, ...started }
+  }
+
+  const attach = async (attempt = 1): Promise<Link> => {
+    const linked = await link()
+    if (!linked.bridge || linked.bridge.attached()) return linked
+    await shut(linked)
+    if (attempt === ATTACH_ATTEMPTS) throw new Error(TOOLS_MISSING)
+    return attach(attempt + 1)
+  }
+
+  const linked = await attach()
+  const { client, bridge, sessionId, effortId } = linked
+  void bridge?.lost.then(() => {
+    bridge.close()
+    void client.close()
+    output.exit(new Error(TOOLS_LOST))
   })
 
   let effort: Effort | undefined
@@ -216,11 +252,7 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
     prompt: (content, wanted) => void runPrompt(content, wanted),
     steer: content => void runPrompt(content),
     stop: () => client.notify('session/cancel', { sessionId }),
-    async close() {
-      await client.request('session/close', { sessionId }).catch(() => {})
-      bridge?.close()
-      await client.close()
-    },
+    close: () => shut(linked),
   })
 }
 
