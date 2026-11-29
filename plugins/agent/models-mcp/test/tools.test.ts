@@ -14,10 +14,14 @@ afterAll(() => sand.stop())
 test('model_list lists the models and marks the one the thread uses', async () => {
   const chat = sand.chat('fake/b')
 
-  const rows = await listTool.run({ thread: chat.id }, { call: sand.ask })
+  const listed = await listTool.run({ thread: chat.id }, { call: sand.ask })
 
-  expect(rows).toEqual([expect.objectContaining({ id: 'fake/a' }), expect.objectContaining({ id: 'fake/b', current: true })])
-  expect(rows).toEqual([expect.not.objectContaining({ current: true }), expect.anything()])
+  const [first, second, ...rest] = String(listed).split('\n')
+  expect(rest).toEqual([])
+  expect(first).toStartWith('- fake/a ')
+  expect(first).not.toContain('current')
+  expect(second).toStartWith('- fake/b ')
+  expect(second).toEndWith('current')
 })
 
 test('model_price_set prices a model at once and keeps the price in sand.toml beside the other settings', async () => {

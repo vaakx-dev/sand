@@ -2,6 +2,7 @@ import { loginAdd, loginCancel, loginDetect, loginFinish, loginKey, loginLogout,
 import type { McpGroup, McpTool, McpTools } from '@sand/mcp-server/contract'
 import { joinDisposers } from '@sand/util'
 import { z } from 'zod'
+import { accountLine, accountList, addedLine, foundServerList } from './account'
 
 const group: McpGroup = {
   name: 'accounts',
@@ -42,7 +43,7 @@ const listTool: McpTool<typeof listInput> = {
   input: listInput,
   access: 'read',
   group: group.name,
-  run: (input, { call }) => call(loginStatus, input),
+  run: async (input, { call }) => accountList(await call(loginStatus, input)),
 }
 
 const signInTool: McpTool<typeof startInput> = {
@@ -58,7 +59,7 @@ const signInTool: McpTool<typeof startInput> = {
   ],
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(loginStart, input),
+  run: async (input, { call }) => accountLine(await call(loginStart, input), input.account),
 }
 
 const finishTool: McpTool<typeof finishInput> = {
@@ -68,17 +69,17 @@ const finishTool: McpTool<typeof finishInput> = {
   secret: ['code'],
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(loginFinish, input),
+  run: async (input, { call }) => accountLine(await call(loginFinish, input), input.account),
 }
 
 const addTool: McpTool<typeof accountInput> = {
   name: 'account_add',
   description:
-    'Add a second account of a sign-in plan, like another Claude account, from the plan account whose "another" is true. Then sign it in with account_sign_in.',
+    'Add a second account of a sign-in plan, like another Claude account, from a plan account account_list marks "another". Then sign it in with account_sign_in.',
   input: accountInput,
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(loginAdd, input),
+  run: async (input, { call }) => `Added ${await call(loginAdd, input)}. Sign it in with account_sign_in.`,
 }
 
 const renameTool: McpTool<typeof renameInput> = {
@@ -87,7 +88,10 @@ const renameTool: McpTool<typeof renameInput> = {
   input: renameInput,
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(loginRename, input),
+  run: async (input, { call }) => {
+    await call(loginRename, input)
+    return `Renamed ${input.account} to ${input.name}.`
+  },
 }
 
 const cancelTool: McpTool<typeof accountInput> = {
@@ -96,7 +100,7 @@ const cancelTool: McpTool<typeof accountInput> = {
   input: accountInput,
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(loginCancel, input),
+  run: async (input, { call }) => accountLine(await call(loginCancel, input), input.account),
 }
 
 const keyTool: McpTool<typeof keyInput> = {
@@ -106,7 +110,7 @@ const keyTool: McpTool<typeof keyInput> = {
   secret: ['key'],
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(loginKey, input),
+  run: async (input, { call }) => accountLine(await call(loginKey, input), input.account),
 }
 
 const serverTool: McpTool<typeof serverInput> = {
@@ -116,7 +120,11 @@ const serverTool: McpTool<typeof serverInput> = {
   secret: ['key'],
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(loginServer, input),
+  run: async (input, { call }) => {
+    if (input.id) return accountLine(await call(loginServer, input), input.id)
+    const before = await call(loginStatus, {})
+    return addedLine(before, await call(loginServer, input))
+  },
 }
 
 const findServersTool: McpTool<typeof listInput> = {
@@ -125,7 +133,7 @@ const findServersTool: McpTool<typeof listInput> = {
   input: listInput,
   access: 'read',
   group: group.name,
-  run: (input, { call }) => call(loginDetect, input),
+  run: async (input, { call }) => foundServerList(await call(loginDetect, input)),
 }
 
 const signOutTool: McpTool<typeof accountInput> = {
@@ -134,7 +142,7 @@ const signOutTool: McpTool<typeof accountInput> = {
   input: accountInput,
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(loginLogout, input),
+  run: async (input, { call }) => accountLine(await call(loginLogout, input), input.account),
 }
 
 const shareTool: McpTool<typeof shareInput> = {
@@ -144,7 +152,10 @@ const shareTool: McpTool<typeof shareInput> = {
   input: shareInput,
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(loginShared, input),
+  run: async (input, { call }) => {
+    await call(loginShared, input)
+    return input.shared ? `Your other PCs may now use ${input.account}.` : `Your other PCs no longer use ${input.account}.`
+  },
 }
 
 const accountTools = [listTool, addTool, signInTool, finishTool, renameTool, cancelTool, keyTool, serverTool, findServersTool, signOutTool, shareTool]

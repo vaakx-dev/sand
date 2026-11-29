@@ -2,6 +2,7 @@ import { connectionCancel, connectionClient, connectionRemove, connectionSave, c
 import type { McpGroup, McpTool, McpTools } from '@sand/mcp-server/contract'
 import { joinDisposers } from '@sand/util'
 import { z } from 'zod'
+import { connectionList } from './connection'
 
 const group: McpGroup = {
   name: 'connections',
@@ -31,7 +32,7 @@ const listTool: McpTool<typeof listInput> = {
   input: listInput,
   access: 'read',
   group: group.name,
-  run: (input, { call }) => call(connectionState, input),
+  run: async (input, { call }) => connectionList(await call(connectionState, input)),
 }
 
 const clientTool: McpTool<typeof clientInput> = {
@@ -41,7 +42,10 @@ const clientTool: McpTool<typeof clientInput> = {
   secret: ['secret'],
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(connectionClient, input),
+  run: async (input, { call }) => {
+    await call(connectionClient, input)
+    return `${input.kind} now signs in with client ${input.id}. Connect with connection_start.`
+  },
 }
 
 const startTool: McpTool<typeof startInput> = {
@@ -51,7 +55,10 @@ const startTool: McpTool<typeof startInput> = {
   input: startInput,
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(connectionStart, input),
+  run: async (input, { call }) => {
+    const { flow, url } = await call(connectionStart, input)
+    return `Hand the user this URL to connect: ${url}\nFlow id: ${flow}`
+  },
 }
 
 const cancelTool: McpTool<typeof cancelInput> = {
@@ -60,7 +67,7 @@ const cancelTool: McpTool<typeof cancelInput> = {
   input: cancelInput,
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(connectionCancel, input),
+  run: async (input, { call }) => ((await call(connectionCancel, input)) ? 'Stopped the sign-in.' : 'No sign-in is waiting with that flow id.'),
 }
 
 const saveTool: McpTool<typeof saveInput> = {
@@ -71,7 +78,10 @@ const saveTool: McpTool<typeof saveInput> = {
   secret: ['values'],
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(connectionSave, input),
+  run: async (input, { call }) => {
+    const account = await call(connectionSave, input)
+    return `Connected ${account.name} as ${account.id}.`
+  },
 }
 
 const removeTool: McpTool<typeof removeInput> = {
@@ -80,7 +90,10 @@ const removeTool: McpTool<typeof removeInput> = {
   input: removeInput,
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(connectionRemove, input),
+  run: async (input, { call }) => {
+    await call(connectionRemove, input)
+    return `Disconnected ${input.account}.`
+  },
 }
 
 const connectionTools = [listTool, clientTool, startTool, cancelTool, saveTool, removeTool]

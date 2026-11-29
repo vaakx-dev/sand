@@ -1,6 +1,6 @@
 import { type Message, textOf } from '@sand/chats/contract'
 import { type SandOptions, startSand } from '@sand/harness'
-import { answerEntry, type AskAnswer, loginAdd, loginsState, type Waiting } from '@sand/logins/contract'
+import { answerEntry, type AskAnswer, loginAdd, loginsState } from '@sand/logins/contract'
 import type { Reply } from '@sand/replay/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -55,10 +55,8 @@ test('a thread adds a login, shares another with itself and lists its access thr
 
     const shown = results(thread.path())
     expect(Object.keys(shown).sort()).toEqual(['login_add', 'login_change', 'login_list'])
-    expect(JSON.parse(shown.login_list!).logins).toMatchObject([
-      { id: shop.id, name: 'Shop', threads: [chat], access: 'allowed' },
-      { name: 'Deploy key', kind: 'key', threads: [chat], access: 'allowed' },
-    ])
+    expect(shown.login_list).toContain(`- ${shop.id}: Shop (website, shop.example) — your access: allowed; shared with threads: ${chat}; bots: none`)
+    expect(shown.login_list).toContain(`: Deploy key (key) — your access: allowed; shared with threads: ${chat}; bots: none`)
     expect(Object.values(shown).flatMap(leaked)).toEqual([])
 
     const outside = await sand.askAs({ device: 'outside', kind: 'agent' })(loginsState, {})
@@ -76,14 +74,15 @@ test('an outside agent finds a waiting secret request and answers it; the asking
     const thread = sand.chat('fake/m')
     const ran = sand.turns.run(thread, 'Deploy')
     const context = { call: sand.askAs({ device: 'outside', kind: 'agent' }) }
-    let waiting: Waiting[] = []
-    for (let tries = 0; tries < 500 && !waiting.length; tries++) {
+    let waiting = ''
+    for (let tries = 0; tries < 500 && !waiting.startsWith('- '); tries++) {
       await Bun.sleep(10)
-      waiting = (await tool('login_waiting').run({}, context)) as Waiting[]
+      waiting = String(await tool('login_waiting').run({}, context))
     }
-    expect(waiting).toMatchObject([{ session: thread.id, kind: 'secret', title: 'Deploy token' }])
+    const [, id] = waiting.match(new RegExp(`^- (\\S+) in ${thread.id}: secret "Deploy token": To deploy$`)) ?? []
+    expect(id).toBeDefined()
 
-    await tool('login_answer_secret').run({ session: thread.id, id: waiting[0]!.id, save: true, value: values.token }, context)
+    await tool('login_answer_secret').run({ session: thread.id, id: id!, save: true, value: values.token }, context)
     expect(await ran).toMatchObject({ text: 'Saved.' })
 
     const answered = thread.path().find(entry => entry.type === answerEntry)?.data as AskAnswer

@@ -173,7 +173,7 @@ test('no saved value, typed secret or code reaches the model, a transcript, comp
       expect(resultText(entries, 'fails')).toContain('Rejected [secret: Deploy key] for [secret: Northbank]:[secret: Northbank], then [secret:')
       expect(resultText(entries, 'page')).toContain('"code":"[secret: Shop]"')
       expect(resultText(entries, 'page')).toContain('"code":"[secret: Northbank]"')
-      expect(resultText(entries, 'login_list')).toContain(`"id":"${ids.bank}"`)
+      expect(resultText(entries, 'login_list')).toContain(`- ${ids.bank}: `)
     }
     for (const entries of Object.values(transcripts)) expect(leaksInText(JSON.stringify(entries), codes, values)).toEqual([])
     expect(transcripts.bot.some(entry => entry.type === 'compaction')).toBe(true)

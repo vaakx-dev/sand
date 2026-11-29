@@ -1,8 +1,9 @@
-import { type Addon, addonsInstall, addonsRemove, addonsSourceAdd, addonsSourceRemove, addonsUpdate, type Feature, type FeatureChoice, featuresList, featuresSet } from '@sand/features/contract'
+import { type Addon, addonsInstall, addonsRemove, addonsSourceAdd, addonsSourceRemove, addonsUpdate, featuresList, featuresSet } from '@sand/features/contract'
 import { runtimesSwapped } from '@sand/host-runtimes/contract'
 import type { McpGroup, McpTool, McpToolContext, McpTools } from '@sand/mcp-server/contract'
 import { joinDisposers } from '@sand/util'
 import { z } from 'zod'
+import { changedText, choiceText } from './choice'
 import { reloadNote } from './reloaded'
 
 const GROUP = 'addons'
@@ -18,21 +19,9 @@ const groupOf = (ready: Addon[]): McpGroup => ({
 const RELOADS =
   'sand then reloads its plugins; after this batch of tool calls your turn carries on with the new tools'
 
-const featureOf = ({ id, label, summary, parent, needs, on }: Feature) => ({ id, label, summary, ...(parent && { parent }), ...(needs.length && { needs }), on })
-
-const overview = ({ features, addons, sources }: FeatureChoice) => {
-  const on = new Set(features.filter(feature => feature.on).map(feature => feature.id))
-  const addonIds = new Set(addons.map(addon => addon.id))
-  return {
-    addons: addons.map(addon => ({ ...addon, ...(addon.status !== 'available' && { on: on.has(addon.id) }) })),
-    features: features.filter(feature => feature.kind === 'feature' && !addonIds.has(feature.id)).map(featureOf),
-    sources,
-  }
-}
-
-const reloaded = async (call: McpToolContext['call'], choice: FeatureChoice) => {
+const reloaded = async (call: McpToolContext['call'], changed: string) => {
   const swap = await call(runtimesSwapped, {})
-  return { ...overview(choice), ...(swap && { reload: reloadNote(swap) }) }
+  return swap ? `${changed}\n\n${reloadNote(swap)}` : changed
 }
 
 const listInput = z.object({})
@@ -44,7 +33,7 @@ const listTool: McpTool<typeof listInput> = {
   input: listInput,
   access: 'read',
   group: GROUP,
-  run: async (input, { call }) => overview(await call(featuresList, input)),
+  run: async (input, { call }) => choiceText(await call(featuresList, input)),
 }
 
 const idsInput = z.object({ ids: z.array(z.string().min(1)).min(1).describe('Add-on ids from addon_list') })
@@ -55,7 +44,7 @@ const installTool: McpTool<typeof idsInput> = {
   input: idsInput,
   access: 'operate',
   group: GROUP,
-  run: async (input, { call }) => reloaded(call, await call(addonsInstall, input)),
+  run: async (input, { call }) => reloaded(call, changedText('Installed', input.ids, await call(addonsInstall, input))),
 }
 
 const updateTool: McpTool<typeof idsInput> = {
@@ -64,7 +53,7 @@ const updateTool: McpTool<typeof idsInput> = {
   input: idsInput,
   access: 'operate',
   group: GROUP,
-  run: async (input, { call }) => reloaded(call, await call(addonsUpdate, input)),
+  run: async (input, { call }) => reloaded(call, changedText('Updated', input.ids, await call(addonsUpdate, input))),
 }
 
 const removeTool: McpTool<typeof idsInput> = {
@@ -73,7 +62,7 @@ const removeTool: McpTool<typeof idsInput> = {
   input: idsInput,
   access: 'operate',
   group: GROUP,
-  run: async (input, { call }) => reloaded(call, await call(addonsRemove, input)),
+  run: async (input, { call }) => reloaded(call, changedText('Removed', input.ids, await call(addonsRemove, input))),
 }
 
 const setInput = z.object({ changes: z.record(z.string(), z.boolean()).describe('Feature ids from addon_list, true to turn on and false to turn off') })
@@ -84,7 +73,7 @@ const setTool: McpTool<typeof setInput> = {
   input: setInput,
   access: 'operate',
   group: GROUP,
-  run: async (input, { call }) => reloaded(call, await call(featuresSet, input)),
+  run: async (input, { call }) => reloaded(call, changedText('Changed', Object.keys(input.changes), await call(featuresSet, input))),
 }
 
 const sourceAddInput = z.object({ source: z.string().min(1).describe('A GitHub repository like owner/repo, or an add-on server like addons.example.org') })
@@ -96,7 +85,7 @@ const sourceAddTool: McpTool<typeof sourceAddInput> = {
   input: sourceAddInput,
   access: 'operate',
   group: GROUP,
-  run: async (input, { call }) => overview(await call(addonsSourceAdd, input)),
+  run: async (input, { call }) => `Added add-on source ${input.source}.\n\n${choiceText(await call(addonsSourceAdd, input))}`,
 }
 
 const sourceRemoveInput = z.object({ id: z.string().min(1).describe('A source id from addon_list') })
@@ -107,7 +96,10 @@ const sourceRemoveTool: McpTool<typeof sourceRemoveInput> = {
   input: sourceRemoveInput,
   access: 'operate',
   group: GROUP,
-  run: async (input, { call }) => overview(await call(addonsSourceRemove, input)),
+  run: async (input, { call }) => {
+    await call(addonsSourceRemove, input)
+    return `Removed add-on source ${input.id}.`
+  },
 }
 
 const offerAddonTools = (tools: McpTools) =>

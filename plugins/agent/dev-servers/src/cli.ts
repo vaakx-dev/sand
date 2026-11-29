@@ -3,7 +3,7 @@ import { type Daemon, daemon } from '@sand/host-daemon/contract'
 import { mcpTools } from '@sand/mcp-server/contract'
 import { definePlugin } from 'drydock'
 import { type DevServer, devServerList, devServerOpen, devServerStop } from './contract'
-import { offerDevServerTools } from './tools'
+import { offerDevServerTools, stopText } from './tools'
 
 const usage = [
   'sand servers                 list the web servers your threads and bots started on this PC',
@@ -19,7 +19,7 @@ const printServers = (servers: DevServer[], json: boolean) => {
 const stopPort = async (host: Daemon, port: number, json: boolean) => {
   const stopped = await host.request(devServerStop, { port })
   if (json) console.log(JSON.stringify({ port, stopped }))
-  else console.log(stopped ? `stopped the server on port ${port}` : `no server of a thread or bot listens on port ${port}`)
+  else console.log(stopText(port, stopped))
   return stopped ? 0 : 1
 }
 

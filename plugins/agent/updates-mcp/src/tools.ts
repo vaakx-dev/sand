@@ -2,6 +2,7 @@ import { type UpdateChannel, updatesApply, updatesChannel, updatesCheck, updates
 import type { McpGroup, McpTool, McpTools } from '@sand/mcp-server/contract'
 import { joinDisposers } from '@sand/util'
 import { z } from 'zod'
+import { statusText } from './status'
 
 const group: McpGroup = { name: 'updates', label: 'sand updates', summary: 'see whether a newer sand is out, install it on your PCs and restart into it' }
 
@@ -9,7 +10,7 @@ const pc = z.string().min(1).optional().describe('Another of your PCs, by name (
 
 const onPc = z.object({ pc })
 
-const installInput = onPc.extend({ build: z.string().min(1).describe("The build id to install: latest.build.id from update_status") })
+const installInput = onPc.extend({ build: z.string().min(1).describe('The build id to install: the build update_status shows for the newest release') })
 
 const channelInput = onPc.extend({ channel: z.enum(['release', 'nightly', 'dev'] satisfies UpdateChannel[]).describe('release: stable releases; nightly: daily builds; dev: every change') })
 
@@ -23,7 +24,7 @@ const tools = [
     parts: [onOtherPcs],
     access: 'read',
     group: group.name,
-    run: (input, { call }) => call(updatesState, input),
+    run: async (input, { call }) => statusText(await call(updatesState, input), input.pc),
   } satisfies McpTool<typeof onPc>,
   {
     name: 'update_check',
@@ -32,7 +33,7 @@ const tools = [
     parts: [onOtherPcs],
     access: 'read',
     group: group.name,
-    run: (input, { call }) => call(updatesCheck, input),
+    run: async (input, { call }) => statusText(await call(updatesCheck, input), input.pc),
   } satisfies McpTool<typeof onPc>,
   {
     name: 'update_install',
@@ -41,7 +42,7 @@ const tools = [
     parts: [{ ...onOtherPcs, description: 'Update other PCs before this one, since this PC restarts.' }],
     access: 'operate',
     group: group.name,
-    run: (input, { call }) => call(updatesApply, input),
+    run: async (input, { call }) => statusText(await call(updatesApply, input), input.pc),
   } satisfies McpTool<typeof installInput>,
   {
     name: 'update_later',
@@ -50,7 +51,7 @@ const tools = [
     parts: [onOtherPcs],
     access: 'operate',
     group: group.name,
-    run: (input, { call }) => call(updatesLater, input),
+    run: async (input, { call }) => statusText(await call(updatesLater, input), input.pc),
   } satisfies McpTool<typeof onPc>,
   {
     name: 'update_channel',
@@ -59,7 +60,7 @@ const tools = [
     parts: [onOtherPcs],
     access: 'operate',
     group: group.name,
-    run: (input, { call }) => call(updatesChannel, input),
+    run: async (input, { call }) => statusText(await call(updatesChannel, input), input.pc),
   } satisfies McpTool<typeof channelInput>,
 ]
 

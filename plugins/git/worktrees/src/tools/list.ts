@@ -36,6 +36,6 @@ export const listTool = (survey: Survey): Tool<typeof input> => ({
     if (!statuses.length) return 'Sand has no worktrees on this PC.'
     const sized = statuses.map(status => ({ status, size: survey.known(status.path) }))
     sized.sort((a, b) => (b.size ?? -1) - (a.size ?? -1))
-    return sized.map(({ status, size }) => `${status.path}\n  ${facts(status, size, cwd).join(' · ')}`).join('\n')
+    return sized.map(({ status, size }) => `- ${status.path}: ${facts(status, size, cwd).join(' · ')}`).join('\n')
   },
 })

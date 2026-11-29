@@ -41,20 +41,24 @@ afterAll(() => sand.stop())
 const agent = () => ({ call: sand.askAs({ device: 'sand', kind: 'agent', actor: { owner: 'bot', id: 'helper' } }) })
 
 test('an agent connects and disconnects accounts, and never gets a password or client secret back', async () => {
-  const account = await saveTool.run({ kind: 'pass', values: { user: 'bo', password } }, agent())
+  const unset = await listTool.run({}, agent())
+  const saved = await saveTool.run({ kind: 'pass', values: { user: 'bo', password } }, agent())
   const configured = await clientTool.run({ kind: 'web', id: 'client-1', secret: clientSecret }, agent())
   const started = await startTool.run({ kind: 'web' }, agent())
-  const listed = await listTool.run({}, agent())
+  const listed = String(await listTool.run({}, agent()))
+  const account = listed.match(/^- (\S+) pass: bo@pass$/m)?.[1] ?? ''
 
-  expect(account).toMatchObject({ kind: 'pass', name: 'bo@pass' })
-  expect(listed).toMatchObject({ accounts: [account], kinds: expect.arrayContaining([expect.objectContaining({ id: 'web', client: true })]) })
-  expect(started).toMatchObject({ url: expect.stringContaining('https://auth.example.com/authorize?client_id=client-1') })
-  for (const answer of [account, configured, started, listed]) {
-    expect(JSON.stringify(answer)).not.toContain(password)
-    expect(JSON.stringify(answer)).not.toContain(clientSecret)
+  expect(unset).toContain('- web Web: OAuth, needs a client\n  Setup, from https://example.com/how-to:\n  Make a desktop client.')
+  expect(account).not.toBe('')
+  expect(listed).toMatch(/^- web Web: OAuth, client set$/m)
+  expect(listed).toContain('\n- pass Password: form with user (User), password (App password, secret)')
+  expect(started).toContain('https://auth.example.com/authorize?client_id=client-1')
+  for (const answer of [saved, configured, started, listed]) {
+    expect(answer).not.toContain(password)
+    expect(answer).not.toContain(clientSecret)
   }
 
-  const after = await removeTool.run({ account: (account as { id: string }).id }, agent())
+  await removeTool.run({ account }, agent())
 
-  expect(after).toMatchObject({ accounts: [] })
+  expect(await listTool.run({}, agent())).toStartWith('No accounts connected.')
 })

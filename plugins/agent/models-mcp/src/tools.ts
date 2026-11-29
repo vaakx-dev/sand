@@ -3,6 +3,7 @@ import type { McpGroup, McpTool, McpTools } from '@sand/mcp-server/contract'
 import { joinDisposers } from '@sand/util'
 import { z } from 'zod'
 import { modelsList } from '@sand/model/contract'
+import { modelList } from './model'
 
 const group: McpGroup = { name: 'models', label: 'Models', summary: 'list the models you can use and set the price of a model' }
 
@@ -25,7 +26,7 @@ const listTool: McpTool<typeof listInput> = {
   input: listInput,
   access: 'read',
   group: group.name,
-  run: (input, { call }) => call(modelsList, input),
+  run: async (input, { call }) => modelList(await call(modelsList, input)),
 }
 
 const priceTool: McpTool<typeof priceInput> = {

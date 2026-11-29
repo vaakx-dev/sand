@@ -3,6 +3,7 @@ import { externalSources, loginKinds, loginPick, sourceConnect, sourceDisconnect
 import type { McpTool } from '@sand/mcp-server/contract'
 import { z } from 'zod'
 import { group, name, secret, site } from './fields'
+import { changedText, itemsText, managerText } from './text'
 
 type Picked = InputOf<typeof loginPick>
 
@@ -41,7 +42,7 @@ const connectTool: McpTool<typeof connectInput> = {
   secret: ['secret'],
   access: 'operate',
   group: group.name,
-  run: async ({ source, secret }, { call }) => (await call(sourceConnect, { source, secret })).sources[source],
+  run: async ({ source, secret }, { call }) => managerText(source, (await call(sourceConnect, { source, secret })).sources[source]),
 }
 
 const disconnectTool: McpTool<typeof sourceInput> = {
@@ -50,7 +51,7 @@ const disconnectTool: McpTool<typeof sourceInput> = {
   input: sourceInput,
   access: 'operate',
   group: group.name,
-  run: async ({ source }, { call }) => (await call(sourceDisconnect, { source })).sources[source],
+  run: async ({ source }, { call }) => managerText(source, (await call(sourceDisconnect, { source })).sources[source]),
 }
 
 const searchTool: McpTool<typeof searchInput> = {
@@ -59,7 +60,7 @@ const searchTool: McpTool<typeof searchInput> = {
   input: searchInput,
   access: 'read',
   group: group.name,
-  run: (input, { call }) => call(sourceSearch, input),
+  run: async (input, { call }) => itemsText(await call(sourceSearch, input)),
 }
 
 const pickTool: McpTool<typeof pickInput> = {
@@ -69,7 +70,7 @@ const pickTool: McpTool<typeof pickInput> = {
   input: pickInput,
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(loginPick, pickedOf(input)),
+  run: async (input, { call }) => changedText('Saved', await call(loginPick, pickedOf(input))),
 }
 
 const managerTools: McpTool[] = [connectTool, disconnectTool, searchTool, pickTool]
