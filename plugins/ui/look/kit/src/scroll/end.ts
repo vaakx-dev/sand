@@ -1,11 +1,8 @@
-const pinDistance = 80
 const endSlack = 1
 
 export const nativeAnchoring = CSS.supports('overflow-anchor', 'auto')
 
 const fromEnd = (scroller: HTMLElement) => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
-
-export const nearEnd = (scroller: HTMLElement) => fromEnd(scroller) < pinDistance
 
 export const atEnd = (scroller: HTMLElement) => fromEnd(scroller) <= endSlack
 
