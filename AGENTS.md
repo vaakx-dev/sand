@@ -1,3 +1,4 @@
+- Make the right change for the task, aiming for the best result, not the fastest. Take no shortcuts: never swap in a weaker workaround or partial fix to finish sooner, and never weaken the end result to avoid the real work.
 - TypeScript on Bun; prefer Bun APIs over Node ones.
 - Don't write doc files (READMEs, design docs, notes) unless asked.
 - Everything is a plugin. drydock stays agent-agnostic.
