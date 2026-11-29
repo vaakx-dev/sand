@@ -1,4 +1,4 @@
-import { charStart, head, lazy, oneLine, timestamp } from '@sand/util'
+import { charStart, head, lazy, timestamp } from '@sand/util'
 import { z } from 'zod'
 import type { Entry } from './entry'
 import type { Block, Message } from './message'
@@ -32,7 +32,6 @@ export interface HistoryItem {
   at: string
   role: Message['role']
   text: string
-  turn?: string
 }
 
 export interface HistoryPage {
@@ -41,7 +40,6 @@ export interface HistoryPage {
 }
 
 export interface HistoryItemPage {
-  item: string
   seq: number
   at: string
   role: Message['role']
@@ -53,41 +51,71 @@ export type HistoryEntry = Pick<Entry, 'id' | 'seq' | 'at' | 'type' | 'data' | '
 
 type Said = HistoryEntry & { data: Message }
 
-const clip = (text: string) => (text.length > resultLimit ? `${head(text, resultLimit)}… ${text.length - resultLimit} more characters` : text)
+type Names = Map<string, string>
+
+type Cut = (text: string, limit: number) => string
+
+type Read = (message: Message) => string
+
+const whole: Cut = text => text
+
+const shortened: Cut = (text, limit) => (text.length > limit ? `${head(text, limit)}… ${text.length - limit} more characters` : text)
 
 const isSaid = (entry: HistoryEntry): entry is Said => entry.type === 'message'
 
-const namesOf = (said: Said[]) =>
+const namesOf = (said: Said[]): Names =>
   new Map(said.flatMap(({ data }) => data.content.flatMap(block => (block.type === 'tool_call' ? [[block.id, block.name] as const] : []))))
 
-const activity = (names: Map<string, string>, full = false) => (block: Block) => {
-  if (block.type === 'text') return block.text
-  if (block.type === 'tool_call') return `[${block.name}] ${full ? JSON.stringify(block.input) : oneLine(JSON.stringify(block.input), callLimit)}`
-  if (block.type === 'tool_result') return `[${names.get(block.callId) ?? 'tool'} result${block.isError ? ', error' : ''}] ${full ? textOf(block.content) : clip(textOf(block.content))}`
-  return ''
+const valueText = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value))
+
+const inputText = (input: unknown) => {
+  if (typeof input !== 'object' || input === null) return ` ${valueText(input)}`
+  const fields = Object.entries(input)
+  const [only] = fields
+  if (fields.length === 1 && typeof only?.[1] === 'string') return ` ${only[1]}`
+  return fields.map(([key, value]) => `\n${key}: ${valueText(value)}`).join('')
 }
 
-const reader = (view: HistoryReading['view'], said: Said[]): ((message: Message) => string) => {
-  if (view !== 'activity') return message => textOf(message.content)
-  const text = activity(namesOf(said))
-  return message => message.content.map(text).filter(Boolean).join('\n')
+const blockText = (names: Names, cut: Cut) => (block: Block) => {
+  switch (block.type) {
+    case 'text':
+      return block.text
+    case 'tool_call':
+      return cut(`[${block.name}]${inputText(block.input)}`, callLimit)
+    case 'tool_result':
+      return `[${names.get(block.callId) ?? 'tool'} result${block.isError ? ', error' : ''}] ${cut(textOf(block.content), resultLimit)}`
+    default:
+      return ''
+  }
+}
+
+const blocksText = (blocks: Block[], names: Names, cut: Cut) => blocks.map(blockText(names, cut)).filter(Boolean).join('\n')
+
+const reader = (view: HistoryReading['view'], names: Names, cut: Cut): Read =>
+  view === 'activity' ? message => blocksText(message.content, names, cut) : message => textOf(message.content)
+
+const holding = (read: Read, query: string) => {
+  const needle = query.toLowerCase()
+  return ({ data }: Said) => read(data).toLowerCase().includes(needle)
 }
 
 const itemOf =
-  (read: (message: Message) => string) =>
-  ({ seq, at, data, turn }: Said): HistoryItem[] => {
+  (read: Read) =>
+  ({ seq, at, data }: Said): HistoryItem[] => {
     const text = read(data).trim()
-    return text ? [{ seq, at: timestamp(at), role: data.role, text, ...(turn && { turn }) }] : []
+    return text ? [{ seq, at: timestamp(at), role: data.role, text }] : []
   }
 
-export const readHistory = (entries: HistoryEntry[], { query, view, after, before = Infinity, limit = defaultLimit }: HistoryReading): HistoryPage => {
+const direction = ({ after }: HistoryReading) => (after === undefined ? 'older' : 'newer')
+
+export const readHistory = (entries: HistoryEntry[], reading: HistoryReading): HistoryPage => {
+  const { query, view, after = 0, before = Infinity, limit = defaultLimit } = reading
   const said = entries.filter(isSaid)
-  const needle = query?.toLowerCase()
-  const found = said
-    .filter(entry => entry.seq > (after ?? 0) && entry.seq < before)
-    .flatMap(itemOf(reader(view, said)))
-    .filter(item => !needle || item.text.toLowerCase().includes(needle))
-  const items = after === undefined ? found.slice(-limit) : found.slice(0, limit)
+  const names = namesOf(said)
+  const inRange = said.filter(entry => entry.seq > after && entry.seq < before)
+  const matching = query ? inRange.filter(holding(reader(view, names, whole), query)) : inRange
+  const found = matching.flatMap(itemOf(reader(view, names, shortened)))
+  const items = direction(reading) === 'older' ? found.slice(-limit) : found.slice(0, limit)
   return { items, more: found.length > items.length }
 }
 
@@ -100,8 +128,24 @@ export const readItem = (entries: HistoryEntry[], item: string, offset = 0): His
   const said = entries.filter(isSaid)
   const [id = '', call] = item.split('#')
   const entry = said.find(found => (/^\d+$/.test(id) ? found.seq === Number(id) : found.id === id))
-  const text = entry ? blocksOf(said, entry, call).map(activity(namesOf(said), true)).filter(Boolean).join('\n') : ''
+  const text = entry ? blocksText(blocksOf(said, entry, call), namesOf(said), whole) : ''
   if (!entry || !text) throw new Error(`No item ${item}`)
   const end = charStart(text, offset + itemChars)
-  return { item, seq: entry.seq, at: timestamp(entry.at), role: entry.data.role, text: text.slice(charStart(text, offset), end), ...(end < text.length && { nextOffset: end }) }
+  return { seq: entry.seq, at: timestamp(entry.at), role: entry.data.role, text: text.slice(charStart(text, offset), end), ...(end < text.length && { nextOffset: end }) }
+}
+
+const header = ({ seq, role, at }: Pick<HistoryItem, 'seq' | 'role' | 'at'>) => `#${seq} ${role} ${at}`
+
+const moreNote = (items: HistoryItem[], reading: HistoryReading) =>
+  direction(reading) === 'older' ? `More older items: before=${items[0]?.seq}` : `More newer items: after=${items.at(-1)?.seq}`
+
+export const historyText = ({ items, more }: HistoryPage, reading: HistoryReading) => {
+  if (!items.length) return 'No items'
+  const shown = items.map(item => `${header(item)}\n${item.text}`)
+  return [...shown, ...(more ? [moreNote(items, reading)] : [])].join('\n\n')
+}
+
+export const itemText = (page: HistoryItemPage) => {
+  const paging = page.nextOffset === undefined ? '' : ` (cut; read on with offset=${page.nextOffset})`
+  return `${header(page)}${paging}\n${page.text}`
 }

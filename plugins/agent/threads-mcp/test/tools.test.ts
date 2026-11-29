@@ -26,12 +26,7 @@ test('an outside agent starts a thread where it is once per request id, waits fo
   expect(sand.turns.get(turn)?.origin).toBe('mcp')
 
   expect(await run('thread_wait', { thread })).toEqual({ thread, turn, status: 'completed', reply: 'pong' })
-  expect(await run('history_read', { thread })).toMatchObject({
-    items: [
-      { role: 'user', text: 'ping' },
-      { role: 'assistant', text: 'pong' },
-    ],
-  })
+  expect(await run('history_read', { thread })).toMatch(/^#\d+ user [^\n]+\nping\n\n#\d+ assistant [^\n]+\npong$/)
   expect(await run('thread_list', {})).toEqual([expect.objectContaining({ thread, status: 'completed', cwd: sand.home })])
   await expect(run('thread_send', { thread: 'missing', prompt: 'hello' })).rejects.toThrow('No thread missing')
   await expect(run('history_read', {})).rejects.toThrow('Name the thread or bot')

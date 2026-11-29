@@ -1,5 +1,5 @@
 import { filesInput, promptWithFiles } from '@sand/attachments/contract'
-import { historyItem, historyReading, threadLinkNote } from '@sand/chats/contract'
+import { historyItem, historyReading, historyText, itemText, threadLinkNote } from '@sand/chats/contract'
 import { compactTimeoutMs, contextCompact } from '@sand/compaction/contract'
 import type { McpGroup, McpTool, McpToolContext } from '@sand/mcp-server/contract'
 import { historyRead, itemRead, pendingActions, readLimit, threadList, threadPending, threadSend, threadStart, threadStop, threadUpdate, waitThread } from '@sand/orchestrator/contract'
@@ -224,9 +224,9 @@ export const threadTools: McpTool[] = [
     ].join(' '),
     input: historyInput,
     access: 'read',
-    run: ({ thread, bot, item, offset, ...reading }, { call }) => {
+    run: async ({ thread, bot, item, offset, ...reading }, { call }) => {
       const conversation = { ...(thread !== undefined && { session: thread }), ...(bot !== undefined && { bot }) }
-      return item === undefined ? call(historyRead, { ...conversation, ...reading }) : call(itemRead, { ...conversation, item, offset })
+      return item === undefined ? historyText(await call(historyRead, { ...conversation, ...reading }), reading) : itemText(await call(itemRead, { ...conversation, item, offset }))
     },
   } satisfies McpTool<typeof historyInput>,
 ]
