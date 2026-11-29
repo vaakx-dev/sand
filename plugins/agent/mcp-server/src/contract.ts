@@ -46,7 +46,7 @@ export interface McpTools {
 
 export const mcpTools = service<McpTools>('mcpTools')
 
-export const resultText = (value: unknown) => JSON.stringify(value ?? { ok: true })
+export const resultText = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value ?? { ok: true }))
 
 const hiddenFields = (parts: McpToolPart[], on: (feature: string) => boolean) => new Set(parts.filter(part => !on(part.feature)).flatMap(part => part.fields ?? []))
 

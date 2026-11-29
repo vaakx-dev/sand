@@ -159,14 +159,7 @@ test('a model brought up to date can read the chat history itself', async () => 
   const [, answered] = sent('b')
   const [result] = answered!.messages.at(-1)!.content as { type: string; content: { text: string }[] }[]
   expect(result!.type).toBe('tool_result')
-  expect(JSON.parse(result!.content[0]!.text)).toMatchObject({
-    thread: chat.id,
-    items: [
-      { role: 'user', text: 'one' },
-      { role: 'assistant', text: 'a1' },
-      { role: 'user', text: 'two' },
-    ],
-  })
+  expect(result!.content[0]!.text).toMatch(/^#\d+ user [^\n]+\none\n\n#\d+ assistant [^\n]+\na1\n\n#\d+ user [^\n]+\ntwo$/)
 })
 
 test('after going back to an earlier message, the model is sent the shared start and the new branch only', async () => {

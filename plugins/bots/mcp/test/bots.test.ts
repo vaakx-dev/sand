@@ -38,13 +38,17 @@ const asBot = (bot: string): Conversation => ({
   entries: () => [],
 })
 
-const use = async (conversation: Conversation, name: string, input: Record<string, unknown>) => {
+const run = async (conversation: Conversation, name: string, input: Record<string, unknown>) => {
   const registry = sand.app.get(tools)
   if (!registry) throw new Error('tools did not start')
   const call = { type: 'tool_call', id: `${name}-${Bun.randomUUIDv7()}`, name, input } as const
   const result = await registry.run(call, { cwd: conversation.cwd, signal: new AbortController().signal, conversation, turn: 'test', progress() {}, wait: () => () => {} })
-  const text = textOf(result.content)
-  return result.isError ? { error: text } : JSON.parse(text)
+  return { text: textOf(result.content), failed: Boolean(result.isError) }
+}
+
+const use = async (conversation: Conversation, name: string, input: Record<string, unknown>) => {
+  const { text, failed } = await run(conversation, name, input)
+  return failed ? { error: text } : JSON.parse(text)
 }
 
 const userTexts = async (bot: string) =>
@@ -114,19 +118,22 @@ test('a bot looks up its own past with history_read: what was said and done, and
   const bot = await createBot('Clerk')
   await answered(bot.id, 'Which bots do I have?')
   await answered(bot.id, 'Thanks')
-  const read = (input: Record<string, unknown>) => use(asBot(bot.id), 'history_read', input)
+  const read = async (input: Record<string, unknown>) => (await run(asBot(bot.id), 'history_read', input)).text.split('\n\n').map(part => part.split('\n'))
+  const seqOf = (header = '') => Number(/^#(\d+) /.exec(header)?.[1])
 
   const talk = await read({})
-  expect(talk.bot).toBe(bot.id)
-  expect(talk.items.map(({ text }: { text: string }) => text)).toEqual(['Which bots do I have?', 'You have one bot.', 'Thanks', 'Noted.'])
-  expect(talk.items[0].at).toMatch(/^\w{3} \d{4}-\d\d-\d\d \d\d:\d\d [+-]\d\d:\d\d$/)
+  expect(talk.map(([, text]) => text)).toEqual(['Which bots do I have?', 'You have one bot.', 'Thanks', 'Noted.'])
+  expect(talk[0]?.[0]).toMatch(/^#\d+ user \w{3} \d{4}-\d\d-\d\d \d\d:\d\d [+-]\d\d:\d\d$/)
 
   const done = await read({ view: 'activity', query: 'bot_list' })
-  expect(done.items.map(({ text }: { text: string }) => text)).toEqual(['[bot_list] {}', expect.stringMatching(/^\[bot_list result\] .*Clerk/)])
+  expect(done.map(([, text]) => text)).toEqual(['[bot_list]', expect.stringMatching(/^\[bot_list result\] .*Clerk/)])
 
-  const older = await read({ before: talk.items[2].seq, limit: 1 })
-  expect(older).toMatchObject({ items: [{ text: 'You have one bot.' }], more: true })
-  expect(await read({ item: String(done.items[1].seq) })).toMatchObject({ bot: bot.id, seq: done.items[1].seq, text: expect.stringMatching(/^\[bot_list result\] .*Clerk/) })
+  const older = await read({ before: seqOf(talk[2]?.[0]), limit: 1 })
+  expect(older.map(([, text]) => text)).toEqual(['You have one bot.', undefined])
+  expect(older[1]).toEqual([`More older items: before=${seqOf(older[0]?.[0])}`])
+  const [header, text] = (await read({ item: String(seqOf(done[1]?.[0])) }))[0] ?? []
+  expect(header).toStartWith(`#${seqOf(done[1]?.[0])} user `)
+  expect(text).toMatch(/^\[bot_list result\] .*Clerk/)
 })
 
 test('a bot with no jobs sets one up and works to it from its next step; its runs mark the job as needing the user until the next report', async () => {

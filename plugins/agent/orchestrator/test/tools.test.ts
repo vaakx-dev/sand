@@ -62,15 +62,23 @@ test('an agent can neither start a thread past the deepest nesting nor message a
 test('a thread looks up its own past: what it did, and when', async () => {
   await start()
   const chat = sand.chat('fake/m')
-  chat.append('message', { role: 'user', content: [{ type: 'text', text: 'Find otters' }] })
-  chat.append('message', { role: 'assistant', content: [{ type: 'tool_call', id: 'search-1', name: 'web_search', input: { query: 'otters' } }] })
-  chat.append('message', { role: 'user', content: [{ type: 'tool_result', callId: 'search-1', content: [{ type: 'text', text: 'Otters hold hands.' }] }] })
+  const asked = chat.append('message', { role: 'user', content: [{ type: 'text', text: 'Find otters' }] })
+  const searched = chat.append('message', { role: 'assistant', content: [{ type: 'tool_call', id: 'search-1', name: 'web_search', input: { query: 'otters' } }] })
+  const found = chat.append('message', { role: 'user', content: [{ type: 'tool_result', callId: 'search-1', content: [{ type: 'text', text: 'Otters hold hands.' }] }] })
   chat.append('message', { role: 'assistant', content: [{ type: 'text', text: 'They hold hands.' }] })
 
-  const found = JSON.parse((await use(chat, 'history_read', { view: 'activity', query: 'otters' })).text)
-  expect(found).toMatchObject({ thread: chat.id, more: false })
-  expect(found.items.map(({ text }: { text: string }) => text)).toEqual(['Find otters', '[web_search] {"query":"otters"}', '[web_search result] Otters hold hands.'])
-  expect(found.items[0].at).toMatch(/^\w{3} \d{4}-\d\d-\d\d \d\d:\d\d [+-]\d\d:\d\d$/)
+  const { text } = await use(chat, 'history_read', { view: 'activity', query: 'otters' })
+  const header = (seq: number, role: string) => expect.stringMatching(new RegExp(`^#${seq} ${role} \\w{3} \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d [+-]\\d\\d:\\d\\d$`))
+  expect(text.split('\n')).toEqual([
+    header(asked.seq, 'user'),
+    'Find otters',
+    '',
+    header(searched.seq, 'assistant'),
+    '[web_search] otters',
+    '',
+    header(found.seq, 'user'),
+    '[web_search result] Otters hold hands.',
+  ])
 })
 
 const heard = async (session: Session, count: number) => {
@@ -132,14 +140,19 @@ test('a thread reads one item of its history in full, a long one in parts', asyn
   const long = 'x'.repeat(9_000)
   const call = chat.append('message', { role: 'assistant', content: [{ type: 'tool_call', id: 'read-1', name: 'read', input: { path: 'a.txt' } }] })
   const result = chat.append('message', { role: 'user', content: [{ type: 'tool_result', callId: 'read-1', content: [{ type: 'text', text: long }] }] })
-  const read = async (input: Record<string, unknown>) => JSON.parse((await use(chat, 'history_read', input)).text)
+  const read = async (input: Record<string, unknown>) => {
+    const [header = '', ...body] = (await use(chat, 'history_read', input)).text.split('\n')
+    return { header, text: body.join('\n') }
+  }
 
   const first = await read({ item: `${call.id}#read-1` })
-  expect(first).toMatchObject({ thread: chat.id, seq: call.seq, role: 'assistant', nextOffset: 8_000 })
-  expect(first.text).toStartWith('[read] {"path":"a.txt"}\n[read result] xxx')
-  const rest = await read({ item: `${call.id}#read-1`, offset: first.nextOffset })
-  expect(rest.nextOffset).toBeUndefined()
-  expect(first.text + rest.text).toBe(`[read] {"path":"a.txt"}\n[read result] ${long}`)
-  expect(await read({ item: String(result.seq) })).toMatchObject({ seq: result.seq, role: 'user', text: expect.stringMatching(/^\[read result\] x+$/), nextOffset: 8_000 })
+  expect(first.header).toMatch(new RegExp(`^#${call.seq} assistant .* \\(cut; read on with offset=8000\\)$`))
+  const rest = await read({ item: `${call.id}#read-1`, offset: 8_000 })
+  expect(rest.header).toMatch(new RegExp(`^#${call.seq} assistant [^(]+$`))
+  expect(first.text + rest.text).toBe(`[read] a.txt\n[read result] ${long}`)
+  expect(await read({ item: String(result.seq) })).toEqual({
+    header: expect.stringMatching(new RegExp(`^#${result.seq} user .*offset=8000\\)$`)),
+    text: expect.stringMatching(/^\[read result\] x+$/),
+  })
   expect(await use(chat, 'history_read', { item: 'missing' })).toEqual({ isError: true, text: expect.stringContaining('No item missing') })
 })
