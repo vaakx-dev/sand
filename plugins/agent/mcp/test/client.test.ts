@@ -66,6 +66,12 @@ test("an MCP server's tools join sand as an on-demand group, with the server's i
   expect(await turn()).toMatchObject(answer('it broke', true))
 })
 
+test('a huge answer keeps its first and last 10,000 characters and says how many it left out', async () => {
+  await start([call('mcp_fixture_echo', { text: 'a'.repeat(15_000) + 'b'.repeat(15_000) })])
+
+  expect(await turn()).toMatchObject(answer(`echo: ${'a'.repeat(9_994)}\n… 10006 characters omitted; ask the tool for less …\n${'b'.repeat(10_000)}`))
+})
+
 test('of two server tools whose names clash once sanitized, the first registers and the rest of the server still works', async () => {
   await start([call('mcp_fixture_twin_a'), call('mcp_fixture_echo', { text: 'still here' })])
 

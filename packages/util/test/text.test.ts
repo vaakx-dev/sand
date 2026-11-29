@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { charStart, clip, head, inputText, oneLine, tail, wellFormed } from '../src'
+import { charStart, clip, elide, head, inputText, oneLine, tail, wellFormed } from '../src'
 
 const bold = '𝗧𝗵𝗲'
 
@@ -10,6 +10,8 @@ test('cuts never split a character made of two code units', () => {
   expect(tail(`${bold}b`, 3)).toBe('𝗲b')
   expect(clip(`a${bold}`, 2)).toBe('a…')
   expect(clip('short', 10)).toBe('short')
+  expect(elide(`${bold}xy${bold}`, 4, 'look closer')).toBe('𝗧\n… 10 characters omitted; look closer …\n𝗲')
+  expect(elide('short', 10, 'look closer')).toBe('short')
   expect(oneLine(`a ${bold}`, 3)).toBe('a …')
   expect(charStart(bold, 3)).toBe(2)
   expect(charStart(bold, 4)).toBe(4)

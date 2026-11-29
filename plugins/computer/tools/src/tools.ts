@@ -2,6 +2,7 @@ import type { ImageBlock } from '@sand/chats/contract'
 import { matchesText, type Box, type Computer, type Computers, type Found, type Outcome, type UiElement } from '@sand/computers/contract'
 import type { Media } from '@sand/media/contract'
 import type { Tool, ToolContext } from '@sand/tools/contract'
+import { clip } from '@sand/util'
 import { z } from 'zod'
 import { actionInput, resolveAction } from './action'
 import type { Chooser } from './chosen'
@@ -11,7 +12,7 @@ export const group = 'computer'
 
 const MAX_ELEMENTS = 400
 
-const VALUE_PREVIEW_CHARS = 120
+const PREVIEW_CHARS = 120
 
 const READ_CHARS = 20_000
 
@@ -30,10 +31,10 @@ const round = (value: number) => value.toFixed(3)
 
 const boxText = (box: Box) => `[${round(box.left)}, ${round(box.top)}, ${round(box.right)}, ${round(box.bottom)}]`
 
-const preview = (value: string) => (value.length > VALUE_PREVIEW_CHARS ? `${value.slice(0, VALUE_PREVIEW_CHARS)}…` : value)
+const preview = (text: string) => clip(text, PREVIEW_CHARS)
 
 const elementLine = ({ ref, role, name, value, href, box }: UiElement) =>
-  [ref, role, name && `"${name}"`, value && `= ${JSON.stringify(preview(value))}`, href && `→ ${href}`, boxText(box)].filter(Boolean).join(' ')
+  [ref, role, name && `"${preview(name)}"`, value && `= ${JSON.stringify(preview(value))}`, href && `→ ${href}`, boxText(box)].filter(Boolean).join(' ')
 
 const elementLines = (elements: UiElement[]) => {
   const more = elements.length > MAX_ELEMENTS ? [`…and ${elements.length - MAX_ELEMENTS} more.`] : []

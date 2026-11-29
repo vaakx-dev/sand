@@ -7,6 +7,8 @@ export interface OutputSnapshot {
 
 const KEPT_CHARS = 30_000
 
+const READ_CHARS = 10_000
+
 const EMPTY: OutputSnapshot = { text: '', start: 0 }
 
 export const outputTail = (from: OutputSnapshot = EMPTY) => {
@@ -23,8 +25,11 @@ export const outputTail = (from: OutputSnapshot = EMPTY) => {
     read(cursor = 0) {
       const end = start + text.length
       const from = Math.max(cursor, end - KEPT_CHARS)
+      const to = start + charStart(text, Math.min(end, from + READ_CHARS) - start)
       const dropped = from > cursor ? `… ${from - cursor} earlier characters dropped\n` : ''
-      return `${dropped}${text.slice(charStart(text, from - start)) || '(no new output)'}\n[cursor ${end}]`
+      const shown = text.slice(charStart(text, from - start), to - start) || '(no new output)'
+      const more = to < end ? `, ${end - to} more characters: read on from this cursor` : ''
+      return `${dropped}${shown}\n[cursor ${to}${more}]`
     },
     last: (length: number) => tail(text, length),
     snapshot: (): OutputSnapshot => ({ text, start }),

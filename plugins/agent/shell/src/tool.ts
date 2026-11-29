@@ -1,6 +1,6 @@
 import type { Logins } from '@sand/logins/contract'
 import type { Tool } from '@sand/tools/contract'
-import { duration, head, oneLine, tail } from '@sand/util'
+import { duration, elide, oneLine } from '@sand/util'
 import type { Context } from 'drydock'
 import { z } from 'zod'
 import { shellReady } from './contract'
@@ -67,9 +67,6 @@ const stopReasons: Record<Stop, (stopped: Stopped) => string> = {
   limit: ({ timeouts }) => `still running after ${minutes(timeouts.limit)}`,
 }
 
-const truncate = (text: string, max: number) =>
-  text.length <= max ? text : `${head(text, max / 2)}\n… ${text.length - max} characters omitted; filter with grep, head or tail …\n${tail(text, max / 2)}`
-
 const unchanged = (text: string) => text
 
 const tookText = (ms: number) => (ms >= TIMED_AFTER_MS ? `, took ${duration(ms)}` : '')
@@ -110,7 +107,7 @@ export const shellTool = (ctx: Context, { spec, shell, limits, logins, trackFor 
       })
       tail.stop()
       const took = tookText(performance.now() - started)
-      const output = truncate(redact([stdout, stderr].filter(Boolean).join('\n').trimEnd()), limits.max_output)
+      const output = elide(redact([stdout, stderr].filter(Boolean).join('\n').trimEnd()), limits.max_output, 'filter with grep, head or tail')
       const reason = stopped ? `, stopped: ${stopReasons[stopped]({ timeouts, repeated: repeated && redact(repeated) })}` : ''
       return `${output || '(no output)'}\n[exit code ${code}${took}${reason}]`
     },

@@ -18,24 +18,31 @@ interface Page {
   limit: number
 }
 
-const paged = (lines: string[], { offset, limit }: Page, unit: string) => {
-  const shown = lines.slice(offset - 1, offset - 1 + limit)
-  const remaining = lines.length - (offset - 1 + shown.length)
-  return { shown, more: remaining > 0 ? `\n… ${remaining} more ${unit}` : '' }
+const MAX_CHARS = 40_000
+
+const LINE_CHARS = 2000
+
+const fitting = (rendered: string[]) => {
+  let total = 0
+  const over = rendered.findIndex(line => (total += line.length + 1) > MAX_CHARS)
+  return over < 0 ? rendered : rendered.slice(0, Math.max(over, 1))
+}
+
+const paged = (lines: string[], { offset, limit }: Page, unit: string, render: (line: string, index: number) => string) => {
+  const shown = fitting(lines.slice(offset - 1, offset - 1 + limit).map(render))
+  const next = offset + shown.length
+  const remaining = lines.length - (next - 1)
+  const more = remaining > 0 ? `\n… ${remaining} more ${unit}; read on with offset ${next}` : ''
+  return shown.length ? shown.join('\n') + more : ''
 }
 
 const entries = async (folder: string) =>
   (await readdir(folder, { withFileTypes: true })).map(entry => (entry.isDirectory() ? `${entry.name}/` : entry.name)).sort()
 
-const listing = async (folder: string, page: Page) => {
-  const { shown, more } = paged(await entries(folder), page, 'items')
-  return shown.length ? shown.join('\n') + more : 'Empty folder'
-}
+const listing = async (folder: string, page: Page) => paged(await entries(folder), page, 'items', entry => entry) || 'Empty folder'
 
-const numbered = (text: string, page: Page) => {
-  const { shown, more } = paged(text.split(/\r?\n/), page, 'lines')
-  return shown.map((line, index) => `${String(page.offset + index).padStart(6)}\t${head(line, 2000)}`).join('\n') + more
-}
+const numbered = (text: string, page: Page) =>
+  paged(text.split(/\r?\n/), page, 'lines', (line, index) => `${String(page.offset + index).padStart(6)}\t${head(line, LINE_CHARS)}`)
 
 export const readTool = (attachments: () => Attachments): Tool<typeof input> => ({
   name: 'read',
