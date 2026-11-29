@@ -72,7 +72,7 @@ export const viewerStage = ({ shown, draw, zoom, flip, close }: StageParts) => {
     props: {
       onMount: (image: HTMLImageElement) => zoom.show({ node: stage, content: image, wheel: 'zooms', moveBy: by => moveBy(image, by) }),
       draggable: false,
-      style: { transform: derive(() => `translate(${offset.get().x}px, ${offset.get().y}px) scale(${zoom.level.get()})`) },
+      style: { willChange: 'transform', transform: derive(() => `translate(${offset.get().x}px, ${offset.get().y}px) scale(${zoom.level.get()})`) },
       onDblClick: (click: MouseEvent) => zoom.toggle(pointOf(click)),
       onPointerDown: press,
       onPointerMove: pan,
