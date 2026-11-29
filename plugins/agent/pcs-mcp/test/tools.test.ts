@@ -19,7 +19,8 @@ test('pc_copy copies within this PC, reading paths from where the thread works',
 
   const copied = await copyTool.run({ from: 'notes', to: 'kept' }, { call: sand.ask, here })
 
-  expect(copied).toEqual({ folder: true, size: expect.any(Number), to: join(here, 'kept') })
+  expect(copied).toStartWith('Copied the folder (')
+  expect(copied).toEndWith(`) to ${join(here, 'kept')}.`)
   expect(readFileSync(join(here, 'kept', 'a.txt'), 'utf8')).toBe('a\n')
 })
 

@@ -1,7 +1,7 @@
 import { peersList, type PeerView } from '@sand/devices-contract'
 import type { McpGroup, McpTool, McpTools } from '@sand/mcp-server/contract'
-import { transfersCopy } from '@sand/transfers/contract'
-import { joinDisposers } from '@sand/util'
+import { type Copied, transfersCopy } from '@sand/transfers/contract'
+import { bytes, joinDisposers } from '@sand/util'
 import { isAbsolute, resolve } from 'node:path'
 import { z } from 'zod'
 
@@ -18,7 +18,11 @@ const copyInput = z.object({
   toPc: z.string().min(1).optional().describe('The PC to copy it to, by name (default: this PC)'),
 })
 
-const listed = ({ id, name, platform, status }: PeerView) => ({ id, name, platform, reachable: status.phase === 'connected' })
+const pcLine = ({ name, platform, status }: PeerView) => `- ${name}${platform ? ` (${platform})` : ''}: ${status.phase === 'connected' ? 'reachable' : `not reachable, ${status.phase}`}`
+
+const pcsText = (pcs: PeerView[]) => (pcs.length ? pcs.map(pcLine).join('\n') : 'No other PCs are paired.')
+
+const copiedText = ({ folder, size, to, pc }: Copied) => `Copied the ${folder ? 'folder' : 'file'} (${bytes(size)}) to ${to}${pc ? ` on ${pc}` : ''}.`
 
 const pathOn = (pc: string | undefined, path: string, here: string | undefined) => (pc || !here || isAbsolute(path) ? path : resolve(here, path))
 
@@ -28,7 +32,7 @@ const listTool: McpTool<typeof listInput> = {
   input: listInput,
   access: 'read',
   group: group.name,
-  run: async (_, { call }) => (await call(peersList, {})).map(listed),
+  run: async (_, { call }) => pcsText(await call(peersList, {})),
 }
 
 const copyTool: McpTool<typeof copyInput> = {
@@ -37,8 +41,8 @@ const copyTool: McpTool<typeof copyInput> = {
   input: copyInput,
   access: 'operate',
   group: group.name,
-  run: ({ from, to, fromPc, toPc }, { call, here }) =>
-    call(transfersCopy, { from: pathOn(fromPc, from, here), to: pathOn(toPc, to, here), fromPc, toPc }, { timeout: copyTimeoutMs }),
+  run: async ({ from, to, fromPc, toPc }, { call, here }) =>
+    copiedText(await call(transfersCopy, { from: pathOn(fromPc, from, here), to: pathOn(toPc, to, here), fromPc, toPc }, { timeout: copyTimeoutMs })),
 }
 
 const offerPcTools = (tools: McpTools) => joinDisposers(tools.group(group), tools.register(listTool), tools.register(copyTool))

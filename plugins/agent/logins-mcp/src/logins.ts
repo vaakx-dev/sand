@@ -3,6 +3,7 @@ import { loginAdd, loginChange, loginKinds, loginRemove, loginsState, loginsTool
 import type { McpTool } from '@sand/mcp-server/contract'
 import { z } from 'zod'
 import { group, loginId, name, secret, site } from './fields'
+import { changedText, loginsText, usesText } from './text'
 
 type Added = InputOf<typeof loginAdd>
 
@@ -49,10 +50,7 @@ const listTool: McpTool<typeof listInput> = {
   input: listInput,
   access: 'read',
   group: loginsToolGroup,
-  run: async (input, { call }) => {
-    const { logins, sources } = await call(loginsState, input)
-    return { logins, managers: sources }
-  },
+  run: async (input, { call }) => loginsText(await call(loginsState, input)),
 }
 
 const addTool: McpTool<typeof addInput> = {
@@ -63,7 +61,7 @@ const addTool: McpTool<typeof addInput> = {
   secret: ['username', 'password', 'totp', 'value'],
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(loginAdd, addedOf(input)),
+  run: async (input, { call }) => changedText('Saved', await call(loginAdd, addedOf(input))),
 }
 
 const changeTool: McpTool<typeof changeInput> = {
@@ -74,7 +72,7 @@ const changeTool: McpTool<typeof changeInput> = {
   secret: ['username', 'password', 'value', 'totp'],
   access: 'operate',
   group: group.name,
-  run: (input, { call }) => call(loginChange, input),
+  run: async (input, { call }) => changedText('Changed', await call(loginChange, input)),
 }
 
 const removeTool: McpTool<typeof idInput> = {
@@ -83,7 +81,10 @@ const removeTool: McpTool<typeof idInput> = {
   input: idInput,
   access: 'operate',
   group: group.name,
-  run: async (input, { call }) => (await call(loginRemove, input)).logins,
+  run: async (input, { call }) => {
+    await call(loginRemove, input)
+    return `Removed login ${input.id}.`
+  },
 }
 
 const usesTool: McpTool<typeof idInput> = {
@@ -92,7 +93,7 @@ const usesTool: McpTool<typeof idInput> = {
   input: idInput,
   access: 'read',
   group: group.name,
-  run: (input, { call }) => call(loginUses, input),
+  run: async (input, { call }) => usesText(input.id, await call(loginUses, input)),
 }
 
 const loginTools: McpTool[] = [listTool, addTool, changeTool, removeTool, usesTool]

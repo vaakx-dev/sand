@@ -3,6 +3,7 @@ import { askDecline, askWaiting, codeAnswer, secretSave } from '@sand/logins/con
 import type { McpTool } from '@sand/mcp-server/contract'
 import { z } from 'zod'
 import { group, requestId, secret, session } from './fields'
+import { waitingText } from './text'
 
 type Secret = InputOf<typeof secretSave>
 
@@ -43,7 +44,7 @@ const waitingTool: McpTool<typeof waitingInput> = {
   input: waitingInput,
   access: 'read',
   group: group.name,
-  run: (input, { call }) => call(askWaiting, input),
+  run: async (input, { call }) => waitingText(await call(askWaiting, input)),
 }
 
 const secretTool: McpTool<typeof secretInput> = {
