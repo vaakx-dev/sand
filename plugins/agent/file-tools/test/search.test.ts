@@ -74,6 +74,20 @@ test('read lists a folder, marking subfolders with a slash', async () => {
   expect(await run(read, { path: 'src' })).toBe('main.ts')
 })
 
+test('read stops at a line before 40,000 characters and says which offset reads on', async () => {
+  const read = readTool(() => ({ isMedia: () => false, fromFile: () => Promise.reject(), fromBytes: () => Promise.reject() }))
+  const folder = await mkdtemp(join(tmpdir(), 'sand-read-'))
+  const long = join(folder, 'long.txt')
+  const line = 'x'.repeat(1990)
+  await writeFile(long, Array.from({ length: 30 }, () => line).join('\n'))
+  const numbered = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => `${String(from + index).padStart(6)}\t${line}`).join('\n')
+
+  expect(await run(read, { path: long })).toBe(`${numbered(1, 20)}\n… 10 more lines; read on with offset 21`)
+  expect(await run(read, { path: long, offset: 21 })).toBe(numbered(21, 30))
+  expect(await run(read, { path: 'notes/words.txt', limit: 2 })).toBe('     1\talpha\n     2\tbeta\n… 3 more lines; read on with offset 3')
+  await rm(folder, { recursive: true, force: true })
+})
+
 test('search and glob in a missing folder name the folder', async () => {
   const missing = join(cwd, 'gone', 'deeper')
   await expect(run(grep, { pattern: 'x', path: missing })).rejects.toThrow(`No such folder: ${missing}`)

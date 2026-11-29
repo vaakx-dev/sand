@@ -19,6 +19,7 @@ const desktop = () => {
       { ref: 'e1', role: 'button', name: 'Save', box: shown },
       { ref: 'e2', role: 'textbox', name: 'Notes', value: 'Saved drafts', box: { left: 0, top: 0.6, right: 0.5, bottom: 0.7 } },
       { ref: 'e3', role: 'link', name: 'Help', href: 'https://example.com/help', box: { left: 0, top: 0.8, right: 0.5, bottom: 0.9 } },
+      { ref: 'e4', role: 'text', name: 'Terms '.repeat(100), box: { left: 0, top: 0.9, right: 0.5, bottom: 1 } },
     ],
     act: async action => {
       acted.push(action)
@@ -61,12 +62,13 @@ test('an action shows the screen after it unless told not to', async () => {
   expect(await run('computer_act', { action: click })).toBe('Done: click.\n4×1 pixels.')
 })
 
-test('elements show field values and link URLs', async () => {
+test('elements show field values and link URLs, and cut long names', async () => {
   const listed = await run('computer_elements', {})
   expect(listed.split('\n')).toEqual([
     'e1 button "Save" [0.000, 0.000, 0.500, 0.500]',
     'e2 textbox "Notes" = "Saved drafts" [0.000, 0.600, 0.500, 0.700]',
     'e3 link "Help" → https://example.com/help [0.000, 0.800, 0.500, 0.900]',
+    `e4 text "${'Terms '.repeat(20)}…" [0.000, 0.900, 0.500, 1.000]`,
   ])
 })
 

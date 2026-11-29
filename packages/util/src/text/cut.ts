@@ -13,3 +13,10 @@ export const tail = (text: string, length: number) => {
 }
 
 export const clip = (text: string, max: number) => (text.length > max ? `${head(text, max)}…` : text)
+
+export const elide = (text: string, max: number, advice: string) => {
+  if (text.length <= max) return text
+  const start = head(text, max / 2)
+  const end = tail(text, max / 2)
+  return `${start}\n… ${text.length - start.length - end.length} characters omitted; ${advice} …\n${end}`
+}
