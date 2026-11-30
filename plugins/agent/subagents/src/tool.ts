@@ -29,7 +29,7 @@ const featureOn = (ctx: AgentsContext, feature: string) => ctx.get(features)?.on
 const inputSchema = (ctx: AgentsContext) => {
   const input = z.object({
     label: z.string().describe('A short title, 3 to 6 words'),
-    task: z.string().describe('What to ask or do, in plain words. It works in your folder and is told what you are working on, but not the rest of this chat.'),
+    task: z.string().describe('What to ask or do, in plain words. It works in your folder but sees nothing of this chat.'),
     agent: z.string().optional().describe('A named agent from the list (default: a plain agent with your tools)'),
     does: z.enum(doings).describe('find = only finds and reads things (files, docs, web pages, screens) and changes nothing; build = edits files, runs commands and tests'),
     model: z.string().optional().describe('A model id for this one call, from any signed-in provider (default: the subagent model set in Settings › Models)'),
