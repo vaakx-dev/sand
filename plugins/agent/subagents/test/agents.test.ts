@@ -86,7 +86,7 @@ test('a subagent is its own chat in the parent folder; its replies come back as 
   expect(sand.sessions.children(parent.id)).toHaveLength(1)
 })
 
-test("a subagent's answer is the result of the call that asked it, with no notice after, and it hears what the caller is working on", async () => {
+test("a subagent's answer is the result of the call that asked it, with no notice after, and its prompt is the task alone", async () => {
   await start([ask(), said('Fixed.')], [said('Found it.')])
   const parent = sand.chat('parent/m')
   await sand.turns.run(parent, 'Fix the login bug')
@@ -94,8 +94,9 @@ test("a subagent's answer is the result of the call that asked it, with no notic
   const child = await childOf(parent)
   expect(results(parent)).toHaveLength(1)
   expect(results(parent)[0]).toStartWith(`Found it.\n\n(Subagent ${child.id}; thread_send asks it more.)`)
-  const [task] = prompts(sand.sessions.require(child.id))
-  expect(task).toContain('Dig into it\n\n<background>\nThe agent asking is working on this request:\nFix the login bug\n</background>')
+  const [task, ...rest] = prompts(sand.sessions.require(child.id))
+  expect(task).toMatch(/^\[Fix the login bug\]\(sand-context:\/\/v1\/thread\/[^)]+\) Dig into it$/)
+  expect(rest).toEqual([])
   await lateArrivals()
   expect(notices(parent)).toEqual([])
   expect(sand.turns.list(parent)).toHaveLength(1)
