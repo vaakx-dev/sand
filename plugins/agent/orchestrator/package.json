@@ -15,7 +15,6 @@
   },
   "dependencies": {
     "@sand/chats": "workspace:*",
-    "@sand/config": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/engine": "workspace:*",
     "@sand/host-hub": "workspace:*",

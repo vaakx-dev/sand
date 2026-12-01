@@ -166,7 +166,7 @@ const gallery = () =>
     ),
     block(
       'State icons',
-      line(...(['running', 'waiting', 'ready', 'merged', 'settled', 'idle'] as const).map(state => span({ class: 'flex items-center gap-1 text-xs text-neutral-400' }, kit.stateIcon(state), state))),
+      line(...(['running', 'waiting', 'ready', 'merged', 'done', 'idle'] as const).map(state => span({ class: 'flex items-center gap-1 text-xs text-neutral-400' }, kit.stateIcon(state), state))),
     ),
     block('Count chips', chips()),
     block(

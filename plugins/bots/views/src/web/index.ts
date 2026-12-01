@@ -15,14 +15,14 @@ import {
   type MorningEntry,
 } from '@sand/bots/contract'
 import { threadView } from '@sand/chat/contract'
-import { threadRows, wakeTimer } from '@sand/threads-home/contract'
+import { wakeTimer } from '@sand/threads-home/contract'
 import { palette, visitsOf, type PaletteItem } from '@sand/palette/contract'
 import { owned, pulse } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
 import { transcript } from '@sand/transcript/contract'
 import { joinDisposers } from '@sand/util'
 import { projects, projectsChange } from '@sand/web-client/contract'
-import { clock, sig } from '@vaakx-dev/vrui'
+import { sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { changeNote } from './chat/change'
 import { botChats } from './chat/chats'
@@ -38,8 +38,6 @@ import { botsGroups } from './sidebar'
 import { botStore } from './store'
 import { botSubject } from './subject'
 import { shownView, viewOf } from './view'
-
-const HOUR_MS = 3_600_000
 
 export default definePlugin({
   name: 'bot-views',
@@ -61,7 +59,6 @@ export default definePlugin({
       },
       advanced: owned(ctx, () => pulse(ctx, [], [advanced]).read(() => ctx.get(advanced)?.on() ?? false)),
       threadView: owned(ctx, () => pulse(ctx, [], [threadView]).read(() => ctx.get(threadView))),
-      threadRows: owned(ctx, () => pulse(ctx, [], [threadRows]).read(() => ctx.get(threadRows))),
       chat: bot => chats.thread(bot),
       sections,
       automationSources,
@@ -81,7 +78,6 @@ export default definePlugin({
     ctx.provide(botProfile, { section: sections.add })
     ctx.provide(botAutomations, { source: automationSources.add })
 
-    const hour = owned(ctx, () => clock(HOUR_MS))
     const woke = sig(0)
     wakeTimer(ctx, ctx.threads, () => woke.update(count => count + 1))
     ctx.effect(() =>
@@ -90,7 +86,7 @@ export default definePlugin({
         order: 10,
         groups: () => {
           woke.get()
-          return botsGroups(parts, hour.get())
+          return botsGroups(parts)
         },
       }),
     )

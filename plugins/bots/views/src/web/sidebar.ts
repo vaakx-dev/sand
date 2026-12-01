@@ -1,5 +1,5 @@
 import { botName, botRoute, type BotFolder, type BotSummary } from '@sand/bots/contract'
-import { isBack, settles, snoozeAction, snoozedUntil } from '@sand/threads-home/contract'
+import { snoozeAction, snoozedUntil } from '@sand/threads-home/contract'
 import type { MenuAction, MenuAsk, MenuChoice, ShellGroup, ShellRow } from '@sand/ui-shell/contract'
 import { deleteAction } from './delete'
 import type { Parts } from './parts'
@@ -106,13 +106,10 @@ interface Placed {
   snoozed?: number
 }
 
-const placedOf = (parts: Parts, bot: BotSummary, now: number): Placed => {
+const placedOf = (parts: Parts, bot: BotSummary): Placed => {
   const chat = parts.chat(bot.id)
   const snoozed = chat && !botStatus(bot) ? snoozedUntil(chat) : undefined
-  const woke = chat && isBack(chat) ? (chat.info.snoozed ?? 0) : 0
-  const row = rowOf(parts, bot)
-  const quiet = settles({ row, talked: Math.max(bot.talked, woke) }, parts.threadRows.get()?.settleDays(), now)
-  return { bot, row: quiet ? { ...row, quiet } : row, ...(snoozed && { snoozed }) }
+  return { bot, row: rowOf(parts, bot), ...(snoozed && { snoozed }) }
 }
 
 const rowsIn = (placed: Placed[], folder: string | null) => placed.filter(({ bot }) => bot.folderId === folder).map(({ row }) => row)
@@ -127,9 +124,9 @@ const folderGroup = (parts: Parts, folder: BotFolder, placed: Placed[]): ShellGr
   empty: EMPTY_FOLDER,
 })
 
-export const botsGroups = (parts: Parts, now: number): ShellGroup[] => {
+export const botsGroups = (parts: Parts): ShellGroup[] => {
   const bots = parts.store.bots.get()
-  const placed = (bots ?? []).map(bot => placedOf(parts, bot, now))
+  const placed = (bots ?? []).map(bot => placedOf(parts, bot))
   const shown = placed.filter(entry => !entry.snoozed)
   const snoozed = placed.filter(entry => entry.snoozed).map(({ row }) => row)
   return [
