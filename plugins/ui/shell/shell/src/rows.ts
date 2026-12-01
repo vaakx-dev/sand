@@ -230,13 +230,6 @@ const foldHeading = (model: Model, menu: ContextMenu, key: string, fold: Fold, g
   )
 }
 
-const settledHeading = (label: () => string) =>
-  div(
-    { class: 'flex items-center gap-2 px-2 pt-4 pb-1 text-xs text-neutral-600' },
-    span({ class: 'shrink-0' }, label),
-    span({ class: 'h-px flex-1 bg-neutral-800' }),
-  )
-
 const headingAction = (menu: ContextMenu, title: () => string, action: GroupAction): HeadingAction => ({
   icon: action.icon,
   label: action.label,
@@ -257,11 +250,7 @@ const groupView = (model: Model, menu: ContextMenu, listed: Sig<ListedGroup>, lo
   const shown = () => !fold || model.foldOpen(key, fold)
   return div(
     { class: ['flex flex-col', fold !== 'open' && 'mt-5 first:mt-0'] },
-    fold
-      ? foldHeading(model, menu, key, fold, () => listed.get().group)
-      : group.settled
-        ? settledHeading(() => listed.get().group.label)
-        : model.kit.groupHeading(() => listed.get().group.label, action),
+    fold ? foldHeading(model, menu, key, fold, () => listed.get().group) : model.kit.groupHeading(() => listed.get().group.label, action),
     list(
       derive(() => (shown() ? listed.get().group.rows : [])),
       row => row.id,

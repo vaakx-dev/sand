@@ -100,7 +100,6 @@ export interface ShellGroup {
   fold?: Fold
   icon?(open: boolean): string
   menu?(): MenuAction[]
-  settled?: boolean
   rows: ShellRow[]
   empty?: string
 }

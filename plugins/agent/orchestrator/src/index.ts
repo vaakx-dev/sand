@@ -4,7 +4,7 @@ import { definePlugin } from 'drydock'
 import { inject } from './context'
 import { createAnswer } from './answer'
 import { createAsk } from './ask'
-import { type Orchestrator, orchestrator, settleDefault, threadSend } from './contract'
+import { type Orchestrator, orchestrator, threadSend } from './contract'
 import { findThread } from './find'
 import { reportFinished } from './finished'
 import { createOwners } from './owners'
@@ -17,8 +17,6 @@ import { openOutbox } from './outbox'
 import { removeStarted, removeSubagents } from './remove'
 import { stopSubagents } from './stop'
 import { serveThreads } from './serve'
-import { serveSettle } from './settle'
-import { z } from 'zod'
 import { createStart } from './start'
 import { openStarters } from './starters'
 import { waitThread } from './state'
@@ -28,10 +26,9 @@ import { createWorking } from './working'
 export default definePlugin({
   name: 'orchestrator',
   description:
-    "Threads for the sand thread command, outside agents and sand's own agents: start threads and subagents, message, wait for, read, list and stop them on this PC or your other PCs, built on turns. A subagent tells whoever started it when it finishes and is archived with its parent; a thread stands on its own. settle_days sets when threads and bots the user hasn't talked to settle",
+    "Threads for the sand thread command, outside agents and sand's own agents: start threads and subagents, message, wait for, read, list and stop them on this PC or your other PCs, built on turns. A subagent tells whoever started it when it finishes and is archived with its parent; a thread stands on its own",
   inject,
-  config: z.object({ settle_days: z.number().int().min(1).max(365).default(settleDefault) }).default({ settle_days: settleDefault }),
-  apply(ctx, { settle_days }) {
+  apply(ctx) {
     ctx.ledger.migrate('orchestrator', schema)
     const starters = openStarters(ctx.ledger)
     const waits = createWaits()
@@ -69,6 +66,5 @@ export default definePlugin({
     archiveSubagents(ctx, starters, sendAway)
     removeSubagents(ctx, starters, sendAway)
     serveThreads(ctx, { threads, start, pcs, waits, outbox, remove: (thread, pc) => removeStarted(ctx, starters, thread, pc) })
-    serveSettle(ctx, settle_days)
   },
 })

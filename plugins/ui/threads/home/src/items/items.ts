@@ -60,7 +60,6 @@ const threadEntry = (parts: MenuParts, thread: Thread, jobsOf: JobsOf, { changes
       menu: () => threadMenu(parts, thread.id),
     },
     moved: isBack(thread) ? Math.max(thread.info.updated, thread.info.snoozed ?? 0) : thread.info.updated,
-    talked: thread.info.talked,
     snoozed,
     archived: Boolean(thread.info.archived),
     pinned: Boolean(thread.info.pinned),
@@ -80,7 +79,6 @@ const draftEntry = (parts: MenuParts, looks: RowLooks, saved: Drafts, draft: Thr
     menu: () => draftMenu(saved, draft.id),
   },
   moved: draft.updated,
-  talked: draft.updated,
 })
 
 export const threadRow = (parts: MenuParts, thread: Thread, sources: RowSources) => threadEntry(parts, thread, runningJobs(parts.ctx, parts.threads), sources).row

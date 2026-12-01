@@ -1,13 +1,9 @@
 import { expect, test } from 'bun:test'
 import { listGroups, type ListEntry } from '../src/groups'
 
-const DAY_MS = 86_400_000
-const NOW = 100 * DAY_MS
-
 const entry = (id: string, moved: number, extra: Partial<ListEntry> & { running?: boolean } = {}): ListEntry => ({
   row: { id, label: id, to: { kind: 'thread', id }, ...(extra.running && { status: 'running' }) },
   moved,
-  talked: NOW,
   ...extra,
 })
 
@@ -16,8 +12,6 @@ const groups = (entries: ListEntry[], { limit = 50, start = () => {}, known = tr
     id: 'active',
     label: 'Threads',
     entries,
-    settleDays: 3,
-    now: NOW,
     action: { label: 'New thread', icon: 'plus', run: start },
     ...(known && { empty: 'No threads yet.' }),
     archived: { limit, more: () => {} },
@@ -34,19 +28,6 @@ test('entries group by state, newest first, with empty groups skipped', () => {
     ['archived', true, ['done']],
   ])
   expect(groups([entry('a', 1)]).map(group => group.id)).toEqual(['active'])
-})
-
-test('entries not talked to for the settle days go to Settled, dimmed, unless running or pinned', () => {
-  const quiet = NOW - 4 * DAY_MS
-  const entries = [entry('fresh', 1, { talked: NOW - 2 * DAY_MS }), entry('stale', 2, { talked: quiet }), entry('busy', 3, { talked: quiet, running: true }), entry('kept', 4, { talked: quiet, pinned: true })]
-  const found = groups(entries)
-  expect(shape(found)).toEqual([
-    ['active', false, ['kept', 'fresh']],
-    ['working', false, ['busy']],
-    ['settled', false, ['stale']],
-  ])
-  expect(found.find(group => group.id === 'settled')?.rows[0]?.quiet).toBe(true)
-  expect(found[0]?.rows.some(row => row.quiet)).toBe(false)
 })
 
 test('the new-thread action stays reachable with no threads at all', () => {

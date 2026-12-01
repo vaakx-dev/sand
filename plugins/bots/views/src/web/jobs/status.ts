@@ -11,7 +11,7 @@ const statusMark = (kit: Kit, status: JobStatus) => {
     case 'paused':
       return kit.stateIcon('idle')
     case 'on':
-      return kit.stateIcon('settled')
+      return kit.stateIcon('done')
   }
 }
 
