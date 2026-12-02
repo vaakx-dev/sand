@@ -45,10 +45,10 @@ export const createOwners = (ctx: OrchestratorContext) => {
       if (!kind) throw failure('invalid_request', `Nothing speaks for ${from.owner} conversations`)
       return signed(prompt, { v: 1, id: uuid(), kind: from.owner, label: kind.label(from.id) || from.owner, data: { id: from.id, sent: true } })
     },
-    history(conversation: ConversationRef) {
+    chat(conversation: ConversationRef) {
       const session = chatOf(conversation)
       if (!session) throw failure('not_found', `No ${conversation.owner} ${conversation.id}`)
-      return session.path()
+      return session
     },
     home: (from: ConversationRef | undefined) => from && kinds.get(from.owner)?.project?.(from.id),
   }

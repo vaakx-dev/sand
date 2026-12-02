@@ -1,6 +1,7 @@
 import { type Message, type Session, textOf } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
-import { orchestrator } from '@sand/orchestrator/contract'
+import { until } from '@sand/harness/until'
+import { orchestrator, threadStop } from '@sand/orchestrator/contract'
 import type { Reply } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
@@ -137,6 +138,38 @@ test('a thread waiting on its subagent gets the reply from the wait, not as a no
   expect((await waited).text).toStartWith(`Thread ${thread} was interrupted (turn `)
   await Bun.sleep(100)
   expect(await heard(parent, 0)).toEqual([])
+})
+
+test('reading a busy thread says what it does now, though its history shows only the prompt; an idle one reads clean', async () => {
+  const HOLD: Reply = [{ type: 'hold' }]
+  const delegate = (background: boolean): Reply => [{ type: 'call', name: 'agent', input: { label: 'Dig', task: 'Dig into it', does: 'build', background } }]
+  sand = await startSand(
+    [
+      { id: 'parent', models: ['m'], replies: [delegate(false), said('It stopped.'), delegate(true), said('Started it.')], api: 'anthropic' },
+      { id: 'child', models: ['m'], replies: [HOLD, HOLD], api: 'anthropic' },
+    ],
+    { plugins: ['core/watch', 'agent/subagents', 'agent/mcp-server', 'agent/threads-mcp'], options: { model: { subagent: { model: 'child/m' } } } },
+  )
+  const parent = sand.chat('parent/m')
+  const reader = sand.chat('parent/m')
+  const read = async () => (await use(reader, 'history_read', { thread: parent.id })).text.split('\n\n')
+  const runningChild = async () => {
+    const child = await until(() => sand.sessions.children(parent.id).find(found => sand.turns.current(sand.sessions.require(found.id))?.status === 'running'))
+    return child.id
+  }
+  const since = '\\(since \\w{3} \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d [+-]\\d\\d:\\d\\d\\)'
+
+  const first = sand.turns.run(parent, 'Go')
+  const child = await runningChild()
+  expect(await read()).toEqual([expect.stringMatching(new RegExp(`^Now: running for \\d+s ${since}, in agent for \\d+s; 1 subagent running$`)), expect.stringMatching(/^#\d+ user .*\nGo$/)])
+
+  await sand.ask(threadStop, { session: child })
+  await first
+  expect((await read())[0]).toStartWith('#')
+
+  await sand.turns.run(parent, 'Again')
+  await runningChild()
+  expect((await read())[0]).toBe('Now: idle; 1 subagent running')
 })
 
 test('a thread reads one item of its history in full, a long one in parts', async () => {

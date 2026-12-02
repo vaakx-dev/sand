@@ -8,11 +8,17 @@ export const isPrompt = (entry: Entry) => {
   return message.role === 'user' && !hasToolResult(message)
 }
 
-export const toolCalls = (entries: Iterable<Entry>) => {
-  const calls = new Map<string, ToolCallBlock>()
-  for (const entry of entries) {
-    if (entry.type !== 'message') continue
-    for (const block of (entry.data as Message).content) if (block.type === 'tool_call') calls.set(block.id, block)
-  }
-  return calls
+export interface OpenCall {
+  call: ToolCallBlock
+  at: number
+}
+
+const blocksOf = (entry: Entry) => (entry.type === 'message' ? (entry.data as Message).content : [])
+
+const answeredIds = (entries: Entry[]) =>
+  new Set(entries.flatMap(entry => blocksOf(entry).flatMap(block => (block.type === 'tool_result' ? [block.callId] : []))))
+
+export const openCalls = (entries: Entry[]): OpenCall[] => {
+  const answered = answeredIds(entries)
+  return entries.flatMap(entry => blocksOf(entry).flatMap(block => (block.type === 'tool_call' && !answered.has(block.id) ? [{ call: block, at: entry.at }] : [])))
 }

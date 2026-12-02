@@ -12,6 +12,7 @@ import { branchSwitch } from './rows/branches'
 import { pendingRows } from './rows/pending'
 import { replyActions } from './rows/reply'
 import { rewriteActions } from './rows/rewrite'
+import { subagentRows } from './rows/subagents'
 import { slotHost } from './slot'
 import { shownWait } from './wait'
 import { waitLines, type ChatLook } from './contract'
@@ -118,7 +119,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     view.rowEntries = drawn.map(({ entry }) => entry)
     view.more.set(view.above > 0 || ctx.threads.older(thread.id))
     view.branches.follow(thread)
-    view.rows.set([...drawn.map(({ row }) => row), ...pendingRows(ctx, thread, rows, untrack(() => ctx.get(composer)?.sending()))])
+    view.rows.set([...drawn.map(({ row }) => row), ...subagentRows(kit, ctx.threads, thread), ...pendingRows(ctx, thread, rows, untrack(() => ctx.get(composer)?.sending()))])
   }
 
   const grow = () => {

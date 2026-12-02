@@ -1,4 +1,4 @@
-import { readHistory, readItem } from '@sand/chats/contract'
+import { type HistoryReading, readHistory, readItem } from '@sand/chats/contract'
 import type { ConversationRef, Owner } from '@sand/engine/contract'
 import { definePlugin } from 'drydock'
 import { inject } from './context'
@@ -21,6 +21,7 @@ import { createStart } from './start'
 import { openStarters } from './starters'
 import { waitThread } from './state'
 import { createWaits } from './waits'
+import { createLive } from './live'
 import { createWorking } from './working'
 
 export default definePlugin({
@@ -38,6 +39,14 @@ export default definePlugin({
     const start = createStart(ctx, openReceipts(ctx.ledger), starters, owners, pcs)
     const outbox = openOutbox(ctx.ledger)
     const named = ({ owner, id }: ConversationRef): Partial<Record<Owner, string>> => ({ [owner]: id })
+    const working = createWorking(ctx, starters)
+    const liveOf = createLive(ctx, working)
+    const read = (conversation: ConversationRef, reading: HistoryReading, reader?: ConversationRef) => {
+      const session = owners.chat(conversation)
+      const entries = session.path()
+      const live = reader?.id === conversation.id ? undefined : liveOf(session, entries)
+      return { ...named(conversation), ...readHistory(entries, reading), ...(live && { live }) }
+    }
     const threads: Orchestrator = {
       start,
       send: async (thread, { prompt, from, ...input }) => ({ ...(await ctx.turns.send(findThread(ctx, thread), { ...input, prompt: owners.sign(prompt, from) })), thread }),
@@ -50,14 +59,14 @@ export default definePlugin({
         if (pc) return pcs.call(pc, threadSend, { session: thread, ...message })
         return { ...(await ctx.turns.send(findThread(ctx, thread), message)), thread }
       },
-      read: (conversation, reading) => ({ ...named(conversation), ...readHistory(owners.history(conversation), reading) }),
-      item: (conversation, item, offset) => ({ ...named(conversation), ...readItem(owners.history(conversation), item, offset) }),
+      read,
+      item: (conversation, item, offset) => ({ ...named(conversation), ...readItem(owners.chat(conversation).path(), item, offset) }),
       starterOf: starters.starterOf,
       elsewhere: starters.elsewhere,
       started: starters.owned,
       sign: owners.sign,
       owner: owners.register,
-      working: createWorking(ctx, starters),
+      working,
     }
     ctx.provide(orchestrator, threads)
     const stopped = new Set<string>()

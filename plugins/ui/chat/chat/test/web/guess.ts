@@ -10,7 +10,7 @@ let sand: Awaited<ReturnType<typeof startSandbox>>
 let browser: Browser
 
 beforeAll(async () => {
-  sand = await startSandbox([{ text: 'Hello from the thread' }, { text: guess }], ['guesses'])
+  sand = await startSandbox([{ text: 'Hello from the thread' }, { text: guess }], { features: ['guesses'] })
   browser = await chromium.launch()
 }, 60_000)
 
