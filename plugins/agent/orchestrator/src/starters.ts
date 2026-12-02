@@ -17,6 +17,7 @@ export const openStarters = (ledger: Ledger) => {
   const one = ledger.db.query<Row, { thread: string }>('select owner, id, pc from thread_starters where thread = $thread')
   const owned = ledger.db.query<{ thread: string; id: string }, { owner: Owner }>('select thread, id from thread_starters where owner = $owner and subagent = 1')
   const away = ledger.db.query<{ thread: string; pc: string }, { id: string }>('select thread, pc from thread_starters where id = $id and pc is not null')
+  const remote = ledger.db.query<{ id: string }, []>('select distinct id from thread_starters where pc is not null')
   const written = ledger.db.query('insert or ignore into thread_starters (thread, owner, id, at, subagent, pc) values ($thread, $owner, $id, $at, $subagent, $pc)')
   const removed = ledger.db.query('delete from thread_starters where thread = $thread')
 
@@ -30,6 +31,7 @@ export const openStarters = (ledger: Ledger) => {
     starterOf: starter,
     owned: (owner: Owner) => Object.fromEntries(owned.all({ owner }).map(row => [row.thread, row.id])),
     elsewhere: (starter: string) => away.all({ id: starter }),
+    remote: () => remote.all().map(row => row.id),
     put: (thread: string, { owner, id, pc }: Starter, started: Started) =>
       written.run({ thread, owner, id, at: Date.now(), subagent: started === 'subagent' ? 1 : 0, pc: pc ?? null }).changes > 0,
     remove: (thread: string) => void removed.run({ thread }),

@@ -1,4 +1,3 @@
-import { threadOwners } from '@sand/chat/contract'
 import { pulse } from '@sand/reactive'
 import { copyPathAction, threadRows } from '@sand/threads-home/contract'
 import type { Kit, MenuSpec } from '@sand/ui-kit/contract'
@@ -6,6 +5,7 @@ import { type ChipSource, type Row, shell, type Subject } from '@sand/ui-shell/c
 import { threadRouteKind, threadsChange, type Thread, type Threads, type Turns } from '@sand/web-client/contract'
 import type { Context } from 'drydock'
 import { helperCard, stopAction } from './line'
+import { runningSubagents } from './running'
 
 interface SubagentParts {
   kit: Kit
@@ -22,17 +22,8 @@ const keyOf = (subagent: Thread) => [subagent.id, titleOf(subagent)].join(' ')
 const placeIn = (owner: Subject['owner'], row: Row) => (owner === 'bot' ? row.place : undefined)
 
 export const subagentsOf = (ctx: Context, { kit, threads, turns }: SubagentParts) => {
-  const changes = pulse(ctx, [threadsChange], [threadOwners, threadRows])
-
-  const starterOf = (subagent: Thread) => subagent.info.parent ?? ctx.get(threadOwners)?.owner(subagent.id)?.id
-
-  const runningIn = (owner: string) => {
-    changes.version.get()
-    return threads
-      .list()
-      .filter(subagent => subagent.info.kind === 'agent' && subagent.turn && starterOf(subagent) === owner)
-      .toSorted((a, b) => b.info.created - a.info.created)
-  }
+  const changes = pulse(ctx, [threadsChange], [threadRows])
+  const runningIn = runningSubagents(ctx, threads)
 
   const open = (subagent: Thread) => ctx.get(shell)?.open({ kind: threadRouteKind, id: subagent.id })
 
