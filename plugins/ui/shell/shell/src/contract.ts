@@ -91,6 +91,7 @@ export interface Row {
 export interface ShellRow extends Row {
   to: Route
   menu?(): MenuAction[]
+  rows?: ShellRow[]
 }
 
 export interface ShellGroup {

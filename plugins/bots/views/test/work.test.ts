@@ -25,13 +25,15 @@ const bot = (extra: Partial<BotSummary> = {}): BotSummary => ({
   ...extra,
 })
 
-test("a bot's line counts the subagents and jobs it runs itself, even while it replies, and times its work from the first to start", () => {
-  const replying = bot({ status: 'working', subagents: [300], background: [400] })
-  expect(statusLine(replying)).toBe('1 subagent · 1 job')
+test("a bot's line counts the jobs it runs itself, even while it replies, leaves subagents to their own rows, and times its work from the first to start", () => {
+  const replying = bot({ status: 'working', subagents: [300], background: [400, 450] })
+  expect(statusLine(replying)).toBe('2 jobs working')
   expect(workingSince(replying)).toBe(300)
   expect(botStatus(replying)).toBe('running')
 
-  expect(statusLine(bot({ subagents: [100, 200] }))).toBe('2 subagents working')
+  const delegating = bot({ subagents: [100, 200] })
+  expect(statusLine(delegating)).toBe('Check the harbour schedule')
+  expect(botStatus(delegating)).toBe('running')
   expect(statusLine(bot({ background: [100] }))).toBe('1 job working')
   expect(botStatus(bot({ background: [100] }))).toBe('running')
   expect(statusLine(bot({ status: 'working' }))).toBe('Working')

@@ -8,7 +8,7 @@ import { subagentsOf } from './subagents'
 
 export default definePlugin({
   name: 'inspector-helpers',
-  description: 'The subagents and background commands of a chat: the running ones listed in its Details, each with a menu to copy or stop it, and running subagents counted above its composer',
+  description: 'The subagents and background commands of a chat: the running ones and the last 4 finished subagents listed in its Details, each with a menu to copy or stop it, and running subagents counted above its composer',
   inject: { inspector, kit, threads, turns },
   apply(ctx) {
     const subagents = subagentsOf(ctx, ctx)

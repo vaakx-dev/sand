@@ -1,6 +1,7 @@
 import type { BotAutomation, BotAutomationSource, BotProfileSection } from '@sand/bots/contract'
 import type { ThreadView } from '@sand/chat/contract'
 import type { Toasts } from '@sand/toasts/contract'
+import type { ShellRow } from '@sand/ui-shell/contract'
 import type { ProjectGroup, ProjectShown, Thread } from '@sand/web-client/contract'
 import type { Derive } from '@vaakx-dev/vrui'
 import type { BotsContext } from './context'
@@ -18,6 +19,7 @@ export interface Parts {
   advanced: Derive<boolean>
   threadView: Derive<ThreadView | undefined>
   chat(bot: string): Thread | undefined
+  agents(bot: string): ShellRow[]
   sections: Registry<BotProfileSection>
   automationSources: Registry<BotAutomationSource>
   open(bot: string, view?: BotView): void

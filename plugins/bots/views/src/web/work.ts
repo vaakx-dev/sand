@@ -26,20 +26,13 @@ export const faceStateOf = (bot: BotSummary): FaceState | undefined => {
 
 const lastText = (bot: BotSummary) => (bot.last?.gist ?? bot.last?.text)?.trim() || undefined
 
-const helpersText = (bot: BotSummary) => {
-  const counts = [
-    ...(bot.subagents.length ? [plural(bot.subagents.length, 'subagent')] : []),
-    ...(bot.background.length ? [plural(bot.background.length, 'job')] : []),
-  ]
-  if (counts.length === 1) return `${counts[0]} working`
-  return counts.length ? counts.join(' · ') : undefined
-}
+const jobsText = (bot: BotSummary) => (bot.background.length ? `${plural(bot.background.length, 'job')} working` : undefined)
 
 export const statusLine = (bot: BotSummary) => {
   const asking = bot.jobs.find(job => job.status === 'needs')
   if (asking) return `${asking.title} needs you`
-  const helpers = helpersText(bot)
-  if (helpers) return helpers
+  const jobs = jobsText(bot)
+  if (jobs) return jobs
   if (bot.status === 'working') return 'Working'
   if (bot.status === 'failed') return 'Failed'
   return lastText(bot)
