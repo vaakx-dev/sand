@@ -1,6 +1,6 @@
 import { type HistoryItem, type HistoryItemPage, type HistoryPage, type HistoryReading, historyReading, notificationText, type Prompt, promptInput, type Session, threadLinkNote } from '@sand/chats/contract'
 import type { ConversationRef, Owner } from '@sand/engine/contract'
-import { type Actor, request, type Request, type, wireEvent } from '@sand/host-hub/contract'
+import { type Actor, helloField, request, type Request, type, wireEvent } from '@sand/host-hub/contract'
 import { type SendResult, type TurnOrigin, type TurnStatus, type WaitReason, type WaitUntil } from '@sand/turns-contract/contract'
 import { type Role, roles, type SessionSettings, sessionSettings, type SettingsPatch } from '@sand/model/contract'
 import { errorMessage, lazy } from '@sand/util'
@@ -179,6 +179,10 @@ export const agentLimits = service<AgentLimits>('agentLimits')
 export const subagentStarted = event<(subagent: string, starter: ConversationRef) => void>('subagent.started')
 
 export const workingChange = event<(starter: string) => void>('working.change')
+
+export const workingReport = wireEvent<[starter: string, subagents: number[]]>('working.report')
+
+export const helloWorking = helloField<Record<string, number[]>>('working')
 
 export interface ThreadRow {
   thread: string
