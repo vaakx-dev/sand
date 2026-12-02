@@ -18,7 +18,12 @@ const printed = (out: string, pattern: RegExp) => {
   return found
 }
 
-export type Reply = { text: string | string[]; hold?: boolean; call?: { name: string; input: Record<string, string> } }
+export type Reply = { text: string | string[]; afterMs?: number; hold?: boolean; call?: { name: string; input: Record<string, string | boolean> } }
+
+interface SandboxOptions {
+  features?: string[]
+  sources?: Record<string, Reply[]>
+}
 
 const CHUNK_GAP_MS = 300
 
@@ -29,17 +34,23 @@ const callToml = ({ name, input }: NonNullable<Reply['call']>) => {
   return `{ type = "call", name = ${JSON.stringify(name)}, input = { ${fields.join(', ')} } }`
 }
 
-const replyToml = ({ text, hold, call }: Reply) => {
-  const chunks = [text].flat().map(textToml).join(`, { type = "wait", ms = ${CHUNK_GAP_MS} }, `)
-  const parts = [chunks, call && callToml(call), hold && '{ type = "hold" }'].filter(Boolean)
+const waitToml = (ms: number) => `{ type = "wait", ms = ${ms} }`
+
+const replyToml = ({ text, afterMs, hold, call }: Reply) => {
+  const chunks = [text].flat().map(textToml).join(`, ${waitToml(CHUNK_GAP_MS)}, `)
+  const parts = [afterMs && waitToml(afterMs), chunks, call && callToml(call), hold && '{ type = "hold" }'].filter(Boolean)
   return `[${parts.join(', ')}]`
 }
 
-export const startSandbox = async (replies: Reply[], features: string[] = []) => {
+const sourceToml = (id: string, replies: Reply[]) =>
+  `[[plugins.replay.sources]]\nid = "${id}"\nmodels = ["script"]\nreplies = [${replies.map(replyToml).join(', ')}]\n`
+
+export const startSandbox = async (replies: Reply[], { features = [], sources = {} }: SandboxOptions = {}) => {
   const home = mkdtempSync(join(tmpdir(), 'sand-chat-'))
+  const allSources = Object.entries({ replay: replies, ...sources }).map(([id, scripted]) => sourceToml(id, scripted))
   await Bun.write(
     join(home, 'sandbox.toml'),
-    `[features]\n${features.map(id => `${id} = true\n`).join('')}\n[[plugins.replay.sources]]\nid = "replay"\nmodels = ["script"]\nreplies = [${replies.map(replyToml).join(', ')}]\n\n[plugins.thread-titles]\nenabled = false\n`,
+    `[features]\n${features.map(id => `${id} = true\n`).join('')}\n${allSources.join('\n')}\n[plugins.model.default]\nmodel = "replay/script"\n\n[plugins.thread-titles]\nenabled = false\n`,
   )
   const out = await sand(home, 'sandbox')
   rmSync(home, { recursive: true, force: true })
