@@ -190,7 +190,7 @@ export interface Orchestrator {
   answer(thread: string, by: ConversationRef, signal: AbortSignal): Promise<ThreadState>
   ask(thread: string, question: string, id: string): Promise<void>
   reply(thread: string, input: SendInput): Promise<Sent>
-  read(conversation: ConversationRef, reading: HistoryReading): HistoryRead
+  read(conversation: ConversationRef, reading: HistoryReading, reader?: ConversationRef): HistoryRead
   item(conversation: ConversationRef, item: string, offset?: number): ItemRead
   starterOf(thread: string): ConversationRef | undefined
   elsewhere(starter: string): RemoteThread[]

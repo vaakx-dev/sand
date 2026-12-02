@@ -41,10 +41,10 @@ export default definePlugin({
     const named = ({ owner, id }: ConversationRef): Partial<Record<Owner, string>> => ({ [owner]: id })
     const working = createWorking(ctx, starters)
     const liveOf = createLive(ctx, working)
-    const read = (conversation: ConversationRef, reading: HistoryReading) => {
+    const read = (conversation: ConversationRef, reading: HistoryReading, reader?: ConversationRef) => {
       const session = owners.chat(conversation)
       const entries = session.path()
-      const live = liveOf(session, entries)
+      const live = reader?.id === conversation.id ? undefined : liveOf(session, entries)
       return { ...named(conversation), ...readHistory(entries, reading), ...(live && { live }) }
     }
     const threads: Orchestrator = {
