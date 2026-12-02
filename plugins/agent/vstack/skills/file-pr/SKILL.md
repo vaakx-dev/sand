@@ -1,6 +1,6 @@
 ---
 name: file-pr
-description: 'Open or update a GitHub pull request. Trigger: "pr".'
+description: 'Open or update a GitHub pull request. Load before opening or updating any PR. Trigger: "pr".'
 ---
 
 # File PR
@@ -31,7 +31,7 @@ Use the repository's PR template if it has one. Otherwise:
 Made by <model> in sand.
 ```
 
-Leave out the images when nothing is visual. For a big PR, add a Review section saying where to start reading.
+Any change a user can see, in a screen, a style or a state like a menu, a toast or a scroll position, needs a stitched before and after image for each screen it touches. Leave images out only when nothing on screen changes. For a big PR, add a Review section saying where to start reading.
 
 Create it with `gh pr create --title "<title>" --body-file <file>`. Link interactive pages with the postplan skill.
 
@@ -41,12 +41,18 @@ Reply with the URL. This skill doesn't authorize merging.
 
 ## Before and after
 
+Take both shots yourself:
+
+- **Where**: a clean sandbox or throwaway copy of the app, never the user's own. Before from the base branch, after from this branch, at the same size, theme and data.
+- **Data**: made-up names and content only.
+- **State**: for a change in a state, shoot the moment it differs, after the same input on both.
+
 Never put before and after screenshots in a markdown table. Stitch each pair into one image, one image per screen, with `scripts/stitch.py` in this skill's folder (Python 3 with Pillow).
 
 - **Layout**: tall shots go side by side, wide shots stack top to bottom. The script picks this from the cropped shape.
 - **Crop**: the same crop on both halves, trimmed to the part that changed and free of empty space.
 - **Callouts**: amber boxes, dashed on Before and solid on After, with the same numbered badge on both. Use a side bracket for a change across the whole layout. Leave space between the box and the element so a removed border or edge stays visible; the script draws each box 8px outside the bounds you give.
-- **What to mark**: only what visibly changed. Behaviour changes go in the text.
+- **What to mark**: only what visibly changed. Behaviour a still can't show goes in the text.
 - **Legend**: one line per number, inside the image. The alt text repeats the numbered list.
 
 The script draws the dark frame (`#181a1e`), a subtle border on each shot, the title, the Before and After headings, the callouts (`#FFB800`) and the legend. Write a spec next to the body file:
