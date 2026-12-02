@@ -124,7 +124,7 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
       found.handle(threadWait, wait),
       found.handle(threadReports, ({ delivered }, { device }) => outbox.take(device, delivered)),
       found.handle(threadRemove, ({ session }, { device }) => remove(session, device)),
-      onOwner(found, historyRead, ({ session, bot, ...reading }, { actor }) => threads.read(conversationOf(session, bot, actor), reading)),
+      onOwner(found, historyRead, ({ session, bot, ...reading }, { actor }) => threads.read(conversationOf(session, bot, actor), reading, actor)),
       onOwner(found, itemRead, ({ session, bot, item, offset }, { actor }) => threads.item(conversationOf(session, bot, actor), item, offset)),
       onOwner(found, threadPending, ({ session: id, pending, action }) => changePending(ctx, thread(id), pending, action)),
       onOwner(found, threadStop, ({ session: id }) => stopTurn(ctx, thread(id))),

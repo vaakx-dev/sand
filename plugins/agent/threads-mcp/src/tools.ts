@@ -1,10 +1,12 @@
 import { filesInput, promptWithFiles } from '@sand/attachments/contract'
-import { historyItem, historyReading, historyText, itemText, threadLinkNote } from '@sand/chats/contract'
+import { historyItem, historyReading, type HistoryReading, historyText, itemText, threadLinkNote } from '@sand/chats/contract'
 import { compactTimeoutMs, contextCompact } from '@sand/compaction/contract'
 import type { McpGroup, McpTool, McpToolContext } from '@sand/mcp-server/contract'
 import {
   historyRead,
+  type HistoryRead,
   itemRead,
+  liveText,
   pendingActions,
   readLimit,
   sentText,
@@ -130,6 +132,11 @@ const folderOf = ({ cwd, project, quick, pc }: Pick<z.output<typeof startInput>,
   return project || actor ? undefined : here
 }
 
+const pageText = (page: HistoryRead, reading: HistoryReading) => {
+  const history = historyText(page, reading)
+  return page.live ? `${liveText(page.live)}\n\n${history}` : history
+}
+
 const replies = "Its reply doesn't come back on its own: use thread_wait or history_read, or ask it to message you back"
 
 export const threadTools: McpTool[] = [
@@ -246,7 +253,7 @@ export const threadTools: McpTool[] = [
     access: 'read',
     run: async ({ thread, bot, item, offset, ...reading }, { call }) => {
       const conversation = { ...(thread !== undefined && { session: thread }), ...(bot !== undefined && { bot }) }
-      return item === undefined ? historyText(await call(historyRead, { ...conversation, ...reading }), reading) : itemText(await call(itemRead, { ...conversation, item, offset }))
+      return item === undefined ? pageText(await call(historyRead, { ...conversation, ...reading }), reading) : itemText(await call(itemRead, { ...conversation, item, offset }))
     },
   } satisfies McpTool<typeof historyInput>,
 ]
