@@ -3,7 +3,7 @@ import type { ConversationRef, Owner } from '@sand/engine/contract'
 import { type Actor, helloField, request, type Request, type, wireEvent } from '@sand/host-hub/contract'
 import { type SendResult, type TurnOrigin, type TurnStatus, type WaitReason, type WaitUntil } from '@sand/turns-contract/contract'
 import { type Role, roles, type SessionSettings, sessionSettings, type SettingsPatch } from '@sand/model/contract'
-import { errorMessage, lazy } from '@sand/util'
+import { duration, errorMessage, lazy, plurals, timestamp } from '@sand/util'
 import { type Dispose, event, service } from 'drydock'
 import { z } from 'zod'
 
@@ -34,7 +34,24 @@ export type { HistoryItem }
 
 type Named = Partial<Record<Owner, string>>
 
-export type HistoryRead = Named & HistoryPage
+export interface LiveTool {
+  name: string
+  since: number
+}
+
+export interface LiveTurn {
+  status: 'running' | 'waiting'
+  since: number
+  tools: LiveTool[]
+}
+
+export interface Live {
+  turn?: LiveTurn
+  subagents: number
+  background: number
+}
+
+export type HistoryRead = Named & HistoryPage & { live?: Live }
 
 export type ItemRead = Named & HistoryItemPage
 
@@ -128,6 +145,23 @@ export const stateText = ({ thread, turn, status, waiting, reply, error }: Threa
   const failed = error && `Error: ${error}`
   const lines = [head, asks, failed].filter(Boolean).join('\n')
   return reply ? `${lines}\n\n${reply}` : lines
+}
+
+const LIVE_TURN_TEXT: Record<LiveTurn['status'], string> = { running: 'running', waiting: 'waiting on the user' }
+
+const lasting = (since: number, now: number) => `for ${duration(now - since)}`
+
+const liveTurnText = ({ status, since, tools }: LiveTurn, now: number) =>
+  [`${LIVE_TURN_TEXT[status]} ${lasting(since, now)} (since ${timestamp(since)})`, ...tools.map(tool => `in ${tool.name} ${lasting(tool.since, now)}`)].join(', ')
+
+const workText = ({ subagents, background }: Live) => {
+  const counts = plurals({ subagent: subagents, 'background command': background })
+  return counts && `${counts} running`
+}
+
+export const liveText = (live: Live) => {
+  const turn = live.turn ? liveTurnText(live.turn, Date.now()) : 'idle'
+  return `Now: ${[turn, workText(live)].filter(Boolean).join('; ')}`
 }
 
 export interface SendInput {

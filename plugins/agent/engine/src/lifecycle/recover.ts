@@ -1,4 +1,4 @@
-import { type Entry, errorResult, type Message, type ToolCallBlock, toolCalls, unrecorded } from '@sand/chats/contract'
+import { type Entry, errorResult, type Message, openCalls, type ToolCallBlock, unrecorded } from '@sand/chats/contract'
 import type { Conversation, TurnEnding } from '../contract'
 import type { EngineContext } from '../context'
 import type { Owned } from '../owned'
@@ -15,12 +15,6 @@ export interface RecoveryDeps<C extends Conversation> {
 
 const messages = (entries: Entry[]) => entries.flatMap(entry => (entry.type === 'message' ? [entry.data as Message] : []))
 
-const unanswered = (entries: Entry[]) => {
-  const calls = toolCalls(entries)
-  for (const message of messages(entries)) for (const block of message.content) if (block.type === 'tool_result') calls.delete(block.callId)
-  return [...calls.values()]
-}
-
 const interrupted = (call: ToolCallBlock, output: string | undefined) =>
   errorResult(call, output ? `${unrecorded}\n\nIts last output:\n${output}` : unrecorded)
 
@@ -31,7 +25,7 @@ export const createRecovery = <C extends Conversation>(
 ) => {
   const settle = (conversation: C, stale: Stale, rerun: (call: ToolCallBlock) => boolean) => {
     const entries = conversation.path().filter(entry => entry.turn === stale.id)
-    const calls = unanswered(entries)
+    const calls = openCalls(entries).map(open => open.call)
     for (const call of calls)
       if (!rerun(call)) conversation.append('message', { role: 'user', content: [interrupted(call, stale.outputs[call.id])] }, { turn: stale.id })
     return { calls, replied: !calls.length && messages(entries).at(-1)?.role === 'assistant' }
