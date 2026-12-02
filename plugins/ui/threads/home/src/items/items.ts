@@ -1,9 +1,10 @@
 import type { ThreadChanges } from '@sand/changes/contract'
 import { draftRoute, threadRoute } from '@sand/chat/contract'
 import { drafts, type Drafts, type ThreadDraft } from '@sand/composer/contract'
-import type { Status } from '@sand/ui-shell/contract'
+import type { ShellRow, Status } from '@sand/ui-shell/contract'
 import { plural } from '@sand/util'
 import type { ProjectShown, Thread } from '@sand/web-client/contract'
+import type { StartedBy } from '../agents'
 import { changeStatus, type Changes } from '../changes'
 import { listedThread, type RowPart } from '../contract'
 import type { ListEntry } from '../groups'
@@ -30,7 +31,22 @@ export interface RowSources {
   changes: Changes
   trail: RowPart[]
   looks: RowLooks
+  startedBy: StartedBy
 }
+
+const agentRow = (startedBy: StartedBy, agent: Thread): ShellRow => ({
+  id: agent.id,
+  label: agent.info.title || 'Subagent',
+  status: agent.waiting ? 'waiting' : 'running',
+  at: agent.started ?? agent.info.created,
+  to: { kind: threadRoute, id: agent.id },
+  rows: workingAgentRows(startedBy, agent.id),
+})
+
+export const workingAgentRows = (startedBy: StartedBy, owner: string): ShellRow[] =>
+  startedBy(owner)
+    .filter(agent => agent.running)
+    .map(agent => agentRow(startedBy, agent))
 
 const projectPlaceOf = (parts: MenuParts, looks: RowLooks, project: ProjectShown) => ({
   label: project.name,
@@ -42,7 +58,7 @@ const placeOf = (parts: MenuParts, looks: RowLooks, project: ProjectShown, devic
   return { ...place, label: [place.label, awayPcName(parts.ctx, device)].filter(Boolean).join(' · ') }
 }
 
-const threadEntry = (parts: MenuParts, thread: Thread, jobsOf: JobsOf, { changes, trail, looks }: RowSources): ListEntry => {
+const threadEntry = (parts: MenuParts, thread: Thread, jobsOf: JobsOf, { changes, trail, looks, startedBy }: RowSources): ListEntry => {
   const change = changes.get(thread.id)
   const project = parts.projects.shown({ path: thread.info.cwd, device: thread.device, project: thread.info.project, quick: thread.info.kind === 'quick' })
   const { jobs, since } = jobsOf(thread.id)
@@ -58,6 +74,7 @@ const threadEntry = (parts: MenuParts, thread: Thread, jobsOf: JobsOf, { changes
       status: statusOf(thread, jobs, change),
       to: { kind: threadRoute, id: thread.id },
       menu: () => threadMenu(parts, thread.id),
+      rows: workingAgentRows(startedBy, thread.id),
     },
     moved: isBack(thread) ? Math.max(thread.info.updated, thread.info.snoozed ?? 0) : thread.info.updated,
     snoozed,

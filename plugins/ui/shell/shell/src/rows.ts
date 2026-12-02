@@ -1,5 +1,5 @@
-import type { ContextMenu, HeadingAction } from '@sand/ui-kit/contract'
-import { button, derive, div, dynamicChild, list, show, span, type Sig } from '@vaakx-dev/vrui'
+import type { ContextMenu, HeadingAction, RowForm } from '@sand/ui-kit/contract'
+import { button, derive, div, dynamicChild, list, show, span, type Child, type Sig } from '@vaakx-dev/vrui'
 import type { Fold, GroupAction, MenuAction, NavItem, ShellGroup, ShellRow } from './contract'
 import type { Model } from './model'
 
@@ -186,13 +186,29 @@ export const footRow = (model: Model, phone: boolean) =>
 
 const offscreenRow = { contentVisibility: 'auto', containIntrinsicBlockSize: 'auto 44px' }
 
-const rowView = (model: Model, menu: ContextMenu, row: () => ShellRow, look: RowLook) => {
+const rowView = (model: Model, menu: ContextMenu, row: () => ShellRow, look: RowLook, form: RowForm = 'stacked') => {
   const { workRow, rowBody } = model.kit
   const current = () => model.isCurrent(row().to)
-  return workRow({ current, large: look.phone, ...itemMenu(menu, row, () => model.open(row().to)) }, rowBody(row, { large: look.phone }))
+  return workRow({ current, large: look.phone, ...itemMenu(menu, row, () => model.open(row().to)) }, rowBody(row, { large: look.phone, form }))
 }
 
-const listedRow = (model: Model, menu: ContextMenu, row: () => ShellRow, look: RowLook) => div({ style: offscreenRow }, rowView(model, menu, row, look))
+const nestedRows = (model: Model, menu: ContextMenu, row: () => ShellRow, look: RowLook): Child =>
+  show(
+    () => Boolean(row().rows?.length),
+    () =>
+      list(
+        derive(() => row().rows ?? []),
+        nested => nested.id,
+        nested => nestedRow(model, menu, () => nested.get(), look),
+        div({ class: 'ml-4 flex flex-col gap-px border-l border-neutral-800 pl-1' }),
+      ),
+  )
+
+const nestedRow = (model: Model, menu: ContextMenu, row: () => ShellRow, look: RowLook): HTMLElement =>
+  div({ class: 'flex flex-col gap-px' }, rowView(model, menu, row, look, 'line'), nestedRows(model, menu, row, look))
+
+const listedRow = (model: Model, menu: ContextMenu, row: () => ShellRow, look: RowLook) =>
+  div({ class: 'flex flex-col gap-px', style: offscreenRow }, rowView(model, menu, row, look), nestedRows(model, menu, row, look))
 
 export const singleRow = (model: Model, row: () => ShellRow) => {
   const menu = model.kit.contextMenu()

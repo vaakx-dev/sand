@@ -1,7 +1,7 @@
 {
   "name": "@sand/inspector-helpers",
   "version": "0.0.0",
-  "description": "The subagents and background commands of a chat: the running ones listed in its Details, each with a menu to copy or stop it, and running subagents counted above its composer",
+  "description": "The subagents and background commands of a chat: the running ones and the last 4 finished subagents listed in its Details, each with a menu to copy or stop it, and running subagents counted above its composer",
   "type": "module",
   "sand": {
     "feature": "threads",

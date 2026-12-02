@@ -97,6 +97,7 @@ const rowOf = (parts: Parts, bot: BotSummary): ShellRow => {
     ...(status && { status }),
     ...(detail && { detail: () => detail }),
     ...(at !== undefined && { at }),
+    rows: parts.agents(bot.id),
   }
 }
 
