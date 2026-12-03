@@ -47,7 +47,7 @@ const start = async () => {
     const started = performance.now()
     const result = sand
       .app.get(tools)!
-      .run(call, { cwd: thread.cwd, signal: new AbortController().signal, conversation: thread, turn: 'test', progress() {}, wait: () => () => {} })
+      .run(call, { cwd: thread.cwd, signal: new AbortController().signal, conversation: thread, turn: 'test', progress() {}, wait: () => () => {}, messaged: new AbortController().signal })
       .then(done => ({ text: textOf(done.content), ms: performance.now() - started }))
     return { id: (await asked).id, result }
   }

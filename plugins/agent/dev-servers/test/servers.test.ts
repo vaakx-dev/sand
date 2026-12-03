@@ -26,7 +26,7 @@ const freePort = () => {
 
 const shell = async (session: Session, command: string) => {
   const call = { type: 'tool_call', id: `shell-${Bun.randomUUIDv7()}`, name: 'shell', input: { command } } as const
-  const result = await sand.app.get(tools)!.run(call, { cwd: session.cwd, signal: new AbortController().signal, conversation: session, turn: 'test', progress: () => {}, wait: () => () => {} })
+  const result = await sand.app.get(tools)!.run(call, { cwd: session.cwd, signal: new AbortController().signal, conversation: session, turn: 'test', progress: () => {}, wait: () => () => {}, messaged: new AbortController().signal })
   return textOf(result.content)
 }
 

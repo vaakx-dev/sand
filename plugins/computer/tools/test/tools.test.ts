@@ -43,7 +43,7 @@ const run = async (name: string, input: Record<string, unknown>, chat = 'chat') 
     entries: () => [],
   }
   const call = { type: 'tool_call', id: Bun.randomUUIDv7(), name, input: { computer: 'desktop', ...input } } as const
-  const result = await sand.app.get(tools)!.run(call, { cwd: sand.home, signal: new AbortController().signal, conversation, turn: 't', progress() {}, wait: () => () => {} })
+  const result = await sand.app.get(tools)!.run(call, { cwd: sand.home, signal: new AbortController().signal, conversation, turn: 't', progress() {}, wait: () => () => {}, messaged: new AbortController().signal })
   return textOf(result.content)
 }
 

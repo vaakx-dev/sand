@@ -98,7 +98,7 @@ const scriptTool = ({ tools, runs, content, logins }: Parts): Tool<typeof input>
       const given = await withLogins(call.input, logins(), context.conversation)
       const ran = await tools.run(
         { ...call, input: given },
-        { cwd: context.cwd, signal, conversation: context.conversation, turn: context.turn, progress: context.progress, wait: context.wait },
+        { cwd: context.cwd, signal, messaged: context.messaged, conversation: context.conversation, turn: context.turn, progress: context.progress, wait: context.wait },
       )
       return { ...ran, content: await content(ran.content, context.conversation) }
     } catch (error) {

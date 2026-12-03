@@ -56,7 +56,7 @@ export const botTools: McpTool[] = [
       if (actor?.id === bot) throw new Error("A bot can't message itself")
       const sent = await call(threadSend, { session: bot, prompt: await promptWithFiles(call, prompt, files, here), origin: 'mcp', clientRequestId })
       if (actor) return sentText(sent, 'bot')
-      return stateText(await waitThread(call, bot, 'end', Date.now() + timeoutSeconds * 1000, signal), 'bot')
+      return stateText(await waitThread(call, bot, 'end', { deadline: Date.now() + timeoutSeconds * 1000, signal }), 'bot')
     },
   } satisfies McpTool<typeof sendInput>,
   {

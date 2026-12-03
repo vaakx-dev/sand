@@ -10,6 +10,7 @@ import { expand } from '../lifecycle/start'
 import type { Owned } from '../owned'
 import { recoverRejected } from './rejected'
 import { streamStep } from './stream'
+import { watchMessages } from './messaged'
 import { runTools } from './tools'
 import type { TurnHooks, TurnRun } from './turn'
 import { createWaiting } from './waiting'
@@ -25,7 +26,8 @@ interface Sent {
   sentAt: number
 }
 
-export const createHooks = <C extends Conversation>(ctx: EngineContext, { conversations, stores, leases, announce }: Owned<C>, run: TurnRun<C>): TurnHooks => {
+export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: Owned<C>, run: TurnRun<C>): TurnHooks => {
+  const { conversations, stores, leases, announce } = owned
   const { conversation, signal, info } = run
   const turn = { turn: info.id }
   const open = new Map<string, string>()
@@ -124,9 +126,14 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, { conver
       run.reply = textOf(message.content)
       return { message, stopReason }
     },
-    tools(calls) {
+    async tools(calls) {
       for (const call of calls) open.set(call.id, '')
-      return runTools(ctx, conversations, calls, { cwd: conversation.cwd, signal, conversation, turn: info.id, wait }, { answer: result => answer([result]), output })
+      const messaged = watchMessages(owned, conversation)
+      try {
+        await runTools(ctx, conversations, calls, { cwd: conversation.cwd, signal, messaged: messaged.signal, conversation, turn: info.id, wait }, { answer: result => answer([result]), output })
+      } finally {
+        messaged.stop()
+      }
     },
     answer,
     steer,

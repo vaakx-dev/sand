@@ -20,12 +20,13 @@ export const agentTool = <S extends ZodObject>(server: Server, { name, descripti
   parallel: access === 'read',
   timeoutMs: longestWait + waitGrace,
   ...(agents && { active: conversation => agents.includes(conversation.owner) }),
-  async run(given, { conversation, cwd, signal }) {
+  async run(given, { conversation, cwd, signal, messaged }) {
     const caller = callerOf(conversation)
     const answer = await run(given, {
       call: (request, body) => server.ask(request, body, caller),
       actor: caller.actor,
       signal,
+      messaged,
       here: cwd,
     })
     return resultText(answer)

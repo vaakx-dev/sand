@@ -39,7 +39,7 @@ const use = async (name: string, input: Record<string, unknown>) => {
   const session = sand.chat('fake/m')
   const result = await sand.app.get(tools)!.run(
     { type: 'tool_call', id: `${name}-call`, name, input },
-    { cwd: session.cwd, signal: new AbortController().signal, conversation: session, turn: 'test', progress() {}, wait: () => () => {} },
+    { cwd: session.cwd, signal: new AbortController().signal, conversation: session, turn: 'test', progress() {}, wait: () => () => {}, messaged: new AbortController().signal },
   )
   return { isError: Boolean(result.isError), text: textOf(result.content) }
 }

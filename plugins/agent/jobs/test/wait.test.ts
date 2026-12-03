@@ -11,7 +11,7 @@ const start = () => startSand([{ id: 'parent', models: ['m'], replies: [], api: 
 
 const use = async (session: Session, name: string, input: Record<string, unknown>, progress: (text: string) => void = () => {}) => {
   const call = { type: 'tool_call', id: `${name}-${Bun.randomUUIDv7()}`, name, input } as const
-  const result = await sand.app.get(tools)!.run(call, { cwd: session.cwd, signal: new AbortController().signal, conversation: session, turn: 'test', progress, wait: () => () => {} })
+  const result = await sand.app.get(tools)!.run(call, { cwd: session.cwd, signal: new AbortController().signal, conversation: session, turn: 'test', progress, wait: () => () => {}, messaged: new AbortController().signal })
   return textOf(result.content)
 }
 

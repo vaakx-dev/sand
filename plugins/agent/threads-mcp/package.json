@@ -18,6 +18,7 @@
     "@sand/compaction": "workspace:*",
     "@sand/mcp-server": "workspace:*",
     "@sand/orchestrator": "workspace:*",
+    "@sand/tools": "workspace:*",
     "@sand/transcript": "workspace:*",
     "@sand/util": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",

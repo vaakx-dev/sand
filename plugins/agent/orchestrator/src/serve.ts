@@ -1,7 +1,7 @@
-import type { ConversationRef } from '@sand/engine/contract'
+import { type ConversationRef, stopsWaits } from '@sand/engine/contract'
 import type { Actor, Caller, InputOf, Request } from '@sand/host-hub/contract'
 import { type Server, server } from '@sand/server/contract'
-import { joinDisposers } from '@sand/util'
+import { joinDisposers, untilAborted } from '@sand/util'
 import { adoptBy, checkSend, checkWait } from './acting'
 import type { OrchestratorContext } from './context'
 import {
@@ -23,6 +23,7 @@ import {
   waitLimit,
 } from './contract'
 import { findThread } from './find'
+import { heardBy } from './heard'
 import { listThreads } from './list'
 import type { Outbox } from './outbox'
 import type { Pcs } from './pcs'
@@ -41,6 +42,10 @@ interface Served {
   remove(thread: string, pc: string): Promise<boolean>
 }
 
+type WaitInput = Required<InputOf<typeof threadWait>>
+
+const UNHEARD = new AbortController().signal
+
 const forwarded = (caller: Caller) => caller.kind === 'pc'
 
 export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, waits, outbox, remove }: Served) => {
@@ -57,12 +62,27 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
     return start({ ...input, origin: originOf(actor, input.origin), ...(actor && { from: actor }) }, adoptBy(ctx, actor))
   }
 
-  const wait = async ({ session: id, until = 'attention', timeoutMs = waitLimit }: InputOf<typeof threadWait>, caller: Caller) => {
-    checkWait(caller.actor, id)
-    const pc = forwarded(caller) ? undefined : await pcs.ownerOf(id)
-    const input = { session: id, until, timeoutMs }
-    const waiting = () => (pc ? pcs.call(pc, threadWait, input, timeoutMs + answerGrace) : threads.wait(id, until, AbortSignal.timeout(timeoutMs)))
-    return caller.actor ? waits.during(caller.actor, id, waiting) : waiting()
+  const waitOn = (pc: string | undefined, input: WaitInput, heard: AbortSignal) => {
+    if (!pc) return threads.wait(input.session, input.until, AbortSignal.any([AbortSignal.timeout(input.timeoutMs), heard]))
+    const away = (timeoutMs: number) => pcs.call(pc, threadWait, { ...input, timeoutMs }, timeoutMs + answerGrace)
+    return untilAborted(away(input.timeoutMs), heard).catch(error => {
+      if (!heard.aborted) throw error
+      return away(0)
+    })
+  }
+
+  const wait = async ({ session, until = 'attention', timeoutMs = waitLimit }: InputOf<typeof threadWait>, caller: Caller) => {
+    const { actor } = caller
+    checkWait(actor, session)
+    const pc = forwarded(caller) ? undefined : await pcs.ownerOf(session)
+    const input = { session, until, timeoutMs }
+    if (!actor) return waitOn(pc, input, UNHEARD)
+    const heard = heardBy(ctx, actor, stopsWaits)
+    try {
+      return await waits.during(actor, session, () => waitOn(pc, input, heard.signal))
+    } finally {
+      void heard.stop()
+    }
   }
 
   const send = async ({ session: id, prompt, ...input }: InputOf<typeof threadSend>, caller: Caller) => {

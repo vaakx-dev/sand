@@ -39,7 +39,7 @@ const flagsOf = (values: CliValues): Flags => ({
 const promptOf = async (message: string) => (message === '-' ? (await Bun.stdin.text()).trimEnd() : message)
 
 const settle = async (call: Call, sent: Sent, flags: Flags) =>
-  printState(await waitThread(call, sent.thread, 'attention', flags.wait ? Infinity : Date.now()), flags.json)
+  printState(await waitThread(call, sent.thread, 'attention', { deadline: flags.wait ? Infinity : Date.now() }), flags.json)
 
 const start: Parse = (args, flags, cwd) => {
   const fits = flags.pc ? args.length === 2 : args.length === 1 || args.length === 2

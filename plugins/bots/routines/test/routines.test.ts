@@ -44,7 +44,7 @@ const conversationOf = (id: string) => ({
 })
 
 const runTool = async (name: string, input: Record<string, unknown>, conversation: string) => {
-  const context = { cwd: '.', signal: new AbortController().signal, conversation: conversationOf(conversation), turn: 't', progress() {}, wait: () => () => {} }
+  const context = { cwd: '.', signal: new AbortController().signal, conversation: conversationOf(conversation), turn: 't', progress() {}, wait: () => () => {}, messaged: new AbortController().signal }
   const result = await sand.app.get(tools)!.run({ type: 'tool_call', id: name, name, input }, context)
   return result.content.map(block => (block.type === 'text' ? block.text : '')).join('')
 }
