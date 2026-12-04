@@ -1,6 +1,5 @@
 import { ownerOf } from '@sand/chats/contract'
 import { composer } from '@sand/composer/contract'
-import { scriptCalls } from '@sand/scripts/contract'
 import { itemNode, itemSpot, type ItemSpot, type ShownChat } from '@sand/transcript/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { joinDisposers } from '@sand/util'
@@ -8,18 +7,18 @@ import { modelsChange, threadChange, threadsChange, type Thread } from '@sand/we
 import { collectScope, derive, div, effect, onRaf, untrack } from '@vaakx-dev/vrui'
 import { branchLists } from './branches'
 import type { ChatContext } from './context'
-import { itemCache } from './cache'
+import { itemCache, sameKey } from './cache'
 import { branchSwitch } from './rows/branches'
 import { pendingRows } from './rows/pending'
 import { replyActions } from './rows/reply'
 import { rewriteActions } from './rows/rewrite'
-import { subagentRows } from './rows/subagents'
+import { subagentRows, subagentSummary } from './rows/subagents'
 import { slotHost } from './slot'
 import { shownWait } from './wait'
 import { waitLines, type ChatLook } from './contract'
 import { emptyState, failed } from './states'
-import { foldTurns, unfolding, type FoldOptions, type Unfold } from './turns/fold'
-import { shownRows, type TurnContext } from './turns/rows'
+import { TurnFolder, unfolding, type FoldOptions, type Unfold } from './turns/fold'
+import { RowCache, type TurnContext } from './turns/rows'
 import { threadColumn, threadView, type ThreadView } from './view'
 import { fetchWithin, growStep, resetToEnd, trimAt, windowed } from './window'
 
@@ -37,6 +36,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const { kit, transcriptParts: parts } = ctx
   const { contextMenu, firstRowBelow, followEnd, jumpButton, keepAnchor, topEdge } = kit
   const cache = itemCache(parts)
+  const folder = new TurnFolder()
+  const rowCache = new RowCache()
   const states = parts.openStates()
   const slot = slotHost()
   const menu = contextMenu()
@@ -48,8 +49,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const showing = () => untrack(() => view.visible.get())
 
   const anchored = (change: () => void) => {
-    keepAnchor(scroller, view.rowList, change)
-    follow.moved()
+    const kept = keepAnchor(scroller, view.rowList, change)
+    follow.moved(kept)
   }
 
   const onScroll = () => {
@@ -91,7 +92,9 @@ export const chatController = (ctx: ChatContext, id: string) => {
     if (thread) paint(thread, view)
   }
 
-  const itemsOf = (thread: Thread) => cache.items(thread, () => ctx.threads.path(thread.id))
+  const loadPath = () => ctx.threads.path(id)
+
+  const itemsOf = (thread: Thread) => cache.items(thread, loadPath)
 
   const foldOptions = (thread: Thread): FoldOptions => ({
     older: ctx.threads.older(thread.id),
@@ -99,12 +102,18 @@ export const chatController = (ctx: ChatContext, id: string) => {
     waiting: thread.waiting !== undefined,
     streaming: thread.live.length > 0,
     started: thread.started,
-    nested: ctx.threads.path(thread.id).flatMap(scriptCalls).map(({ call }) => call),
+    nested: cache.nested(thread, loadPath),
     open: key => untrack(() => states.get(key).open.get()),
   })
 
-  const paint = (thread: Thread, view: ThreadView, grow = 0) => {
-    const rows = parts.rows({
+  let lastCwd: string | undefined
+  let cachedRows: ReturnType<typeof parts.rows> | undefined
+
+  const rowsFor = (thread: Thread) => {
+    if (cachedRows && lastCwd === thread.info.cwd) return cachedRows
+    lastCwd = thread.info.cwd
+    rowCache.reset()
+    cachedRows = parts.rows({
       conversation: thread.id,
       cwd: thread.info.cwd,
       menu,
@@ -114,13 +123,19 @@ export const chatController = (ctx: ChatContext, id: string) => {
       rewrite: (entry, text) => rewriteActions(ctx, thread.id, entry, text),
       branchSwitch: entry => branchSwitch(ctx, view, entry),
     })
+    return cachedRows
+  }
+
+  const openDetails = () => ctx.get(shell)?.showAside('inspector', true)
+
+  const paint = (thread: Thread, view: ThreadView, grow = 0) => {
+    const rows = rowsFor(thread)
     const context: TurnContext = { kit, rows, states, repaint, wait: shownWait(ctx.get(waitLines), thread) }
-    const folded = foldTurns(itemsOf(thread), foldOptions(thread))
-    const drawn = windowed(view, folded, grow).flatMap(entry => shownRows(entry, context).map(row => ({ row, entry: entry.key })))
+    const folded = folder.fold(itemsOf(thread), foldOptions(thread))
+    const drawn = rowCache.resolve(windowed(view, folded, grow), context)
     view.rowEntries = drawn.map(({ entry }) => entry)
     view.more.set(view.above > 0 || ctx.threads.older(thread.id))
     view.branches.follow(thread)
-    const openDetails = () => ctx.get(shell)?.showAside('inspector', true)
     view.rows.set([...drawn.map(({ row }) => row), ...subagentRows(kit, ctx.threads, thread, openDetails), ...pendingRows(ctx, thread, rows, untrack(() => ctx.get(composer)?.sending()))])
   }
 
@@ -203,6 +218,30 @@ export const chatController = (ctx: ChatContext, id: string) => {
 
   let queued: (() => void) | undefined
   let look: ChatLook = {}
+  let lastSnapshot: unknown[] | undefined
+
+  const snapshotOf = (thread: Thread | undefined): unknown[] => {
+    if (!thread) return [undefined]
+    const subagents = subagentSummary(ctx.threads, thread)
+    return [
+      thread,
+      thread.loaded,
+      thread.failed,
+      thread.turn,
+      thread.waiting,
+      thread.started,
+      thread.entries,
+      thread.entries.size,
+      thread.info.head,
+      thread.info.cwd,
+      thread.live.length,
+      thread.tools.running.size,
+      thread.tools.results.size,
+      ctx.threads.older(id),
+      subagents?.running ?? 0,
+      subagents?.waiting ?? 0,
+    ]
+  }
 
   const unqueue = () => {
     queued?.()
@@ -212,6 +251,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const render = (): void => {
     unqueue()
     const thread = ctx.threads.get(id)
+    lastSnapshot = snapshotOf(thread)
     const problem = thread?.failed
     if (problem && !thread.loaded && !thread.entries.size) return showSlot(`failed:${problem}`, () => failed(kit, problem, () => void ctx.threads.load(id)))
     const empty = thread?.loaded && !thread.turn && blank(thread) && look.empty
@@ -220,18 +260,31 @@ export const chatController = (ctx: ChatContext, id: string) => {
       hideThread()
       return slot.clear()
     }
-    const tail = !showing() || follow.pinned()
+    const wasShowing = showing()
+    const tail = !wasShowing || follow.pinned()
     slot.clear()
     view.visible.set(true)
     if (tail && view.size > trimAt) resetToEnd(view)
     if (tail) paint(thread, view)
     else anchored(() => paint(thread, view))
-    if (tail) follow.toEnd()
+    if (tail) {
+      if (wasShowing) follow.scheduleEnd()
+      else follow.toEnd()
+    }
     edge.pump()
+  }
+
+  const onThreadsChange = () => {
+    const next = snapshotOf(ctx.threads.get(id))
+    if (lastSnapshot && sameKey(lastSnapshot, next)) return
+    render()
   }
 
   const refresh = () => {
     cache.reset()
+    folder.reset()
+    rowCache.reset()
+    cachedRows = undefined
     queued ??= collectScope(() => onRaf(render)).value
   }
 
@@ -246,7 +299,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
       ctx.on(threadChange, changed => {
         if (changed === id) render()
       }),
-      ctx.on(threadsChange, render),
+      ctx.on(threadsChange, onThreadsChange),
       ctx.on(modelsChange, refresh),
       ctx.watch(composer, found => {
         const sending = derive(() =>

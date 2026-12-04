@@ -1,4 +1,4 @@
-import { sig } from '@vaakx-dev/vrui'
+import { onRaf, sig } from '@vaakx-dev/vrui'
 import { anchorOf, atEnd, shiftBy, toAnchor, toEnd, type Anchor } from './end'
 import { scrollIntent } from './intent'
 import { rowSizes } from './sizes'
@@ -10,19 +10,40 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
   let top = 0
   let anchor: Anchor | undefined
   let paused = false
+  let stopEnd: (() => void) | undefined
 
-  const settle = (value: boolean) => {
+  const cancelEnd = () => {
+    stopEnd?.()
+    stopEnd = undefined
+  }
+
+  const settle = (value: boolean, kept?: Anchor) => {
     if (paused) return
     pinned = value
     top = scroller.scrollTop
-    anchor = value ? undefined : anchorOf(scroller, rowList)
+    anchor = value ? undefined : (kept ?? anchorOf(scroller, rowList))
     away.set(!value)
   }
 
   const keep = (value: boolean, shift = 0) => {
+    cancelEnd()
     if (value) toEnd(scroller)
     else shiftBy(scroller, shift)
-    settle(value)
+    const unchanged = !value && shift === 0 && anchor?.row.isConnected && scroller.scrollTop === top
+    settle(value, unchanged ? anchor : undefined)
+  }
+
+  const scheduleEnd = () => {
+    if (paused) return
+    pinned = true
+    anchor = undefined
+    away.set(false)
+    if (stopEnd) return
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return keep(true)
+    stopEnd = onRaf(() => {
+      stopEnd = undefined
+      if (pinned && !paused) keep(true)
+    }, scroller)
   }
 
   const raisedByUser = () => intent.raising() && scroller.scrollTop < top
@@ -32,18 +53,24 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
   const backToPlace = () => {
     if (pinned || !anchor?.row.isConnected) return keep(true)
     toAnchor(scroller, anchor)
-    settle(false)
+    settle(false, anchor)
   }
 
   return {
     away,
     pinned: () => pinned,
-    watch: rowSizes(scroller, shift => keep(pinned, shift)),
+    watch: rowSizes(
+      scroller,
+      shift => keep(pinned, shift),
+      () => !pinned,
+    ),
     scrolled: () => keep(following()),
-    moved: () => settle(pinned),
+    moved: (kept?: Anchor) => settle(pinned, kept),
     intend: intent.intend,
     toEnd: () => keep(true),
+    scheduleEnd,
     pause() {
+      cancelEnd()
       paused = true
     },
     resume() {

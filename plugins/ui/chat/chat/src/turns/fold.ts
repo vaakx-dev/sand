@@ -168,11 +168,111 @@ const isRunning = (turn: Turn, last: boolean, options: FoldOptions) => last && o
 
 const isReply = (entry: Shown) => entry.kind === 'item' && entry.item.kind === 'text' && !entry.rail
 
+const markLastReply = (shown: Shown[], last: number) =>
+  last >= 0 ? shown.map((entry, index) => (index === last && entry.kind === 'item' ? { ...entry, last: true } : entry)) : shown
+
 export const foldTurns = (items: Item[], options: FoldOptions): Shown[] => {
   const turns = split(items)
   const shown = turns.flatMap((turn, index) => shownTurn(turn, isRunning(turn, index === turns.length - 1, options), options))
-  const last = shown.findLastIndex(isReply)
-  return shown.map((entry, index) => (index === last && entry.kind === 'item' ? { ...entry, last: true } : entry))
+  return markLastReply(shown, shown.findLastIndex(isReply))
+}
+
+interface CachedTurn {
+  turn: Turn
+  headKey: string | undefined
+  expanded: boolean
+  shown: Shown[]
+}
+
+interface PrefixCache {
+  items: Item[]
+  older: boolean
+  nested: ToolCallBlock[]
+  turns: CachedTurn[]
+  shown: Shown[]
+  lastReply: number
+  shownWithLast: Shown[]
+}
+
+const lastOpenIndex = (items: Item[]) => {
+  for (let index = items.length - 1; index >= 0; index--) {
+    if (opens(items[index]!)) return index
+  }
+  return -1
+}
+
+const samePrefixItems = (cached: Item[], items: Item[], length: number) => {
+  if (cached.length !== length) return false
+  for (let index = 0; index < length; index++) {
+    if (cached[index] !== items[index]) return false
+  }
+  return true
+}
+
+const sameNested = (a: ToolCallBlock[], b: ToolCallBlock[]) => a === b || (a.length === 0 && b.length === 0)
+
+const turnHeadKey = (shown: Shown[]) => shown.find((entry): entry is TurnHead => entry.kind === 'turn')?.key
+
+const buildCachedTurn = (turn: Turn, options: FoldOptions): CachedTurn => {
+  const shown = shownTurn(turn, false, options)
+  const headKey = turnHeadKey(shown)
+  return { turn, headKey, expanded: headKey !== undefined && options.open(headKey), shown }
+}
+
+const flattenPrefix = (turns: CachedTurn[]) => {
+  const shown = turns.flatMap(entry => entry.shown)
+  const lastReply = shown.findLastIndex(isReply)
+  return { shown, lastReply, shownWithLast: markLastReply(shown, lastReply) }
+}
+
+export class TurnFolder {
+  private prefix: PrefixCache | undefined
+
+  fold(items: Item[], options: FoldOptions): Shown[] {
+    const cut = lastOpenIndex(items)
+    if (cut <= 0) {
+      this.prefix = undefined
+      return foldTurns(items, options)
+    }
+
+    const prefix = this.prefixFor(items, cut, options)
+    const body: Item[] = []
+    for (let index = cut + 1; index < items.length; index++) {
+      const item = items[index]!
+      if (item.kind !== 'live') body.push(item)
+    }
+    const lastTurn: Turn = { head: items[cut], body }
+    const tailShown = shownTurn(lastTurn, isRunning(lastTurn, true, options), options)
+    const tailLast = tailShown.findLastIndex(isReply)
+    if (tailLast >= 0) return prefix.shown.concat(markLastReply(tailShown, tailLast))
+    return prefix.shownWithLast.concat(tailShown)
+  }
+
+  reset() {
+    this.prefix = undefined
+  }
+
+  private prefixFor(items: Item[], cut: number, options: FoldOptions): PrefixCache {
+    const cached = this.prefix
+    if (cached && cached.older === options.older && sameNested(cached.nested, options.nested) && samePrefixItems(cached.items, items, cut)) {
+      let changed = false
+      for (const entry of cached.turns) {
+        if (entry.headKey === undefined) continue
+        const expanded = options.open(entry.headKey)
+        if (expanded === entry.expanded) continue
+        entry.expanded = expanded
+        entry.shown = shownTurn(entry.turn, false, options)
+        changed = true
+      }
+      if (changed) Object.assign(cached, flattenPrefix(cached.turns))
+      return cached
+    }
+    const prefixItems = items.slice(0, cut)
+    const turns = split(prefixItems).map(turn => buildCachedTurn(turn, options))
+    const next: PrefixCache = { items: prefixItems, older: options.older, nested: options.nested, turns, ...flattenPrefix(turns) }
+    this.prefix = next
+    return next
+  }
 }
 
 export const unfolding = (items: Item[], key: string, options: FoldOptions): Unfold => {

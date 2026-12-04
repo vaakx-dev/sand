@@ -1,4 +1,4 @@
-import { codeBlock, renderedCode, streamingCodeBlock } from '../code/block'
+import { codeBlock, liveCodeBlock, renderedCode, streamingCodeBlock, type LiveCodeBlock } from '../code/block'
 import { inline } from '../inline'
 import { displayMath, mathBlock } from '../math/block'
 import { blockquote, heading, paragraph, thematicBreak } from '../nodes'
@@ -11,6 +11,8 @@ interface Block {
   node: Node
   next: number
   rest?: string
+  closed?: boolean
+  code?: LiveCodeBlock
 }
 
 type Parser = (lines: string[], start: number, scope: Scope) => Block | undefined
@@ -31,18 +33,24 @@ const fenced: Parser = (lines, start, scope) => {
   const code = body.join('\n')
   const language = open[3] ?? ''
   const next = index + 1
-  if (language === 'math') return { node: displayMath(scope, code), next }
-  if (scope.streaming && index >= lines.length) return { node: streamingCodeBlock(scope.kit, code), next }
+  if (language === 'math') return { node: displayMath(scope, code), next, closed: index < lines.length }
+  if (scope.streaming && index >= lines.length) {
+    if (start < lines.length - 1) {
+      const live = liveCodeBlock(scope.kit, language, indent.length, closing, body)
+      return { node: live.node, next, code: live }
+    }
+    return { node: streamingCodeBlock(scope.kit, code), next }
+  }
   const renderer = scope.code(language)
-  return { node: renderer ? renderedCode(renderer, code) : codeBlock(scope.kit, code, language), next }
+  return { node: renderer ? renderedCode(renderer, code) : codeBlock(scope.kit, code, language), next, closed: index < lines.length }
 }
 
 const atxHeading: Parser = (lines, start, scope) => {
   const match = atx.exec(lines[start]!)
-  return match ? { node: titled(match[1]!.length, match[2] ?? '', scope), next: start + 1 } : undefined
+  return match ? { node: titled(match[1]!.length, match[2] ?? '', scope), next: start + 1, closed: true } : undefined
 }
 
-const ruled: Parser = (lines, start) => (rule.test(lines[start]!) ? { node: thematicBreak(), next: start + 1 } : undefined)
+const ruled: Parser = (lines, start) => (rule.test(lines[start]!) ? { node: thematicBreak(), next: start + 1, closed: true } : undefined)
 
 const table: Parser = (lines, start, scope) => (isTableStart(lines, start, scope) ? parseTable(lines, start, scope) : undefined)
 
@@ -95,6 +103,8 @@ const parsers: Parser[] = [fenced, mathBlock, atxHeading, ruled, table, list, qu
 export interface Span {
   node: Node
   start: number
+  closed?: boolean
+  code?: LiveCodeBlock
 }
 
 export const blockSpans = (source: string[], scope: Scope): Span[] => {
@@ -109,7 +119,7 @@ export const blockSpans = (source: string[], scope: Scope): Span[] => {
     for (const parser of parsers) {
       const block = parser(lines, index, scope)
       if (!block) continue
-      spans.push({ node: block.node, start: index })
+      spans.push({ node: block.node, start: index, closed: block.closed, code: block.code })
       if (block.rest) lines = lines.with(block.next, block.rest)
       index = block.next
       break

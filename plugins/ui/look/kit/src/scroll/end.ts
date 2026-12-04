@@ -1,6 +1,6 @@
 const endSlack = 1
 
-export const nativeAnchoring = CSS.supports('overflow-anchor', 'auto')
+export const nativeAnchoring = () => CSS.supports('overflow-anchor', 'auto')
 
 const fromEnd = (scroller: HTMLElement) => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
 
@@ -31,17 +31,20 @@ export interface Anchor {
   offset: number
 }
 
-const offsetOf = (scroller: HTMLElement, row: Element) => row.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+const offsetOf = (scroller: HTMLElement, row: Element, top = scroller.getBoundingClientRect().top) => row.getBoundingClientRect().top - top
 
 export const anchorOf = (scroller: HTMLElement, rowList: HTMLElement): Anchor | undefined => {
-  const row = rowList.children[firstRowBelow(rowList, scroller.getBoundingClientRect().top)]
-  return row && { row, offset: offsetOf(scroller, row) }
+  const top = scroller.getBoundingClientRect().top
+  const row = rowList.children[firstRowBelow(rowList, top)]
+  return row && { row, offset: offsetOf(scroller, row, top) }
 }
 
 export const toAnchor = (scroller: HTMLElement, { row, offset }: Anchor) => shiftBy(scroller, offsetOf(scroller, row) - offset)
 
-export const keepAnchor = (scroller: HTMLElement, rowList: HTMLElement, change: () => void) => {
+export const keepAnchor = (scroller: HTMLElement, rowList: HTMLElement, change: () => void): Anchor | undefined => {
   const anchor = anchorOf(scroller, rowList)
   change()
-  if (anchor?.row.isConnected) toAnchor(scroller, anchor)
+  if (!anchor?.row.isConnected) return undefined
+  toAnchor(scroller, anchor)
+  return anchor
 }

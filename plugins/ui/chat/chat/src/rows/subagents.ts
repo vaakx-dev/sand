@@ -45,11 +45,16 @@ const waitingRow = (kit: Kit, summary: WaitingSummary, openDetails: () => void):
     ),
 })
 
-const subagentRows = (kit: Kit, threads: Threads, thread: Thread, openDetails: () => void): Row[] => {
-  if (thread.turn) return []
+const subagentSummary = (threads: Threads, thread: Thread): WaitingSummary | undefined => {
+  if (thread.turn) return undefined
   const running = activeChildren(threads, thread.id).length
-  if (!running) return []
-  return [waitingRow(kit, { running, waiting: waitingDescendants(threads, thread.id) }, openDetails)]
+  if (!running) return undefined
+  return { running, waiting: waitingDescendants(threads, thread.id) }
 }
 
-export { subagentRows, waitingLabel }
+const subagentRows = (kit: Kit, threads: Threads, thread: Thread, openDetails: () => void): Row[] => {
+  const summary = subagentSummary(threads, thread)
+  return summary ? [waitingRow(kit, summary, openDetails)] : []
+}
+
+export { subagentRows, subagentSummary, waitingLabel }

@@ -1,9 +1,15 @@
 import { service, type Dispose } from 'drydock'
 
+export interface StreamingCode {
+  node: Node
+  append(source: string): boolean
+}
+
 export interface SettledMarkdown {
   length: number
   settled: Node[]
   open: Node[]
+  code?: StreamingCode
 }
 
 export type MarkdownImage = (src: string, alt: string) => Node | undefined
