@@ -1,5 +1,7 @@
+import type { OpenFile } from '@sand/file-viewer/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { div, p, span } from '@vaakx-dev/vrui'
+import { fontOf } from './font'
 import type { FontNames } from './names'
 
 interface Font {
@@ -39,4 +41,6 @@ const specimen = (kit: Kit, { face, names, fallbackName }: Font) => {
   )
 }
 
-export { specimen }
+const fileSpecimen = async (kit: Kit, file: OpenFile) => specimen(kit, await fontOf(file))
+
+export { fileSpecimen }
