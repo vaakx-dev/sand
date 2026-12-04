@@ -1,12 +1,10 @@
-import { type DeviceRecord, deviceRecordSchema, type JoinTicket } from '@sand/devices-contract'
-import { pageZod } from '@sand/host-hub/contract'
+import type { DeviceRecord, JoinTicket } from '@sand/devices-contract'
 import { isRecord } from '@sand/util'
 
-export const deviceOf = async (body: unknown): Promise<DeviceRecord | undefined> => {
-  if (!isRecord(body)) return undefined
-  const parsed = deviceRecordSchema(await pageZod()).safeParse(body.device)
-  return parsed.success ? parsed.data : undefined
-}
+const isDevice = (value: unknown): value is DeviceRecord =>
+  isRecord(value) && typeof value.id === 'string' && typeof value.kind === 'string' && typeof value.name === 'string' && Array.isArray(value.keys)
+
+export const deviceOf = (body: unknown) => (isRecord(body) && isDevice(body.device) ? body.device : undefined)
 
 export const reasonOf = <R extends string>(body: unknown, reasons: readonly R[]): R | undefined =>
   isRecord(body) && reasons.includes(body.reason as R) ? (body.reason as R) : undefined

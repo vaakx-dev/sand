@@ -10,7 +10,7 @@ export type Redeemed = { ok: true; device: DeviceRecord } | { ok: false; reason:
 export const redeemToken = async (token: string, publicKey: string): Promise<Redeemed> => {
   const body: PairBody = { token, publicKey, ...describeThisDevice() }
   const reply = await postJson(devicePaths.pair, body)
-  const device = reply.ok ? await deviceOf(reply.body) : undefined
+  const device = reply.ok ? deviceOf(reply.body) : undefined
   if (device) return { ok: true, device }
   const reason = reasonOf(reply.body, refusals)
   if (reason) return { ok: false, reason }
