@@ -30,7 +30,10 @@ export default definePlugin({
     const visits = new Visits({ saved: readVisits(), save: writeVisits })
     const sheets = lazyValues<SearchSheet>(ctx)
     const wanted = sig(false)
-    const prefetch = () => wanted.set(true)
+    const prefetch = () => {
+      wanted.set(true)
+      sheets.prefetch(loadSheet)
+    }
     let query = ''
 
     const host: Palette = {
@@ -69,12 +72,16 @@ export default definePlugin({
       used: host.used,
       fail: (error: unknown) => void toastsOf(ctx).error('Couldn’t finish that', error),
     }
+    const mount = (searchSheet: SearchSheet) => {
+      const { scope } = collectScope(() => untrack(() => searchSheet(parts)))
+      return () => disposeAll(scope)
+    }
     owned(ctx, () =>
       effect(() => {
-        const searchSheet = wanted.get() ? sheets.value(loadSheet) : undefined
-        if (!searchSheet) return
-        const { scope } = collectScope(() => untrack(() => searchSheet(parts)))
-        return () => disposeAll(scope)
+        if (!wanted.get()) return
+        const searchSheet = sheets.value(loadSheet)
+        if (searchSheet) return mount(searchSheet)
+        if (sheets.settled(loadSheet)) untrack(host.close)
       }),
     )
     const toggle = () => (stack.get().length ? host.close() : host.open())
