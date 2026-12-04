@@ -114,19 +114,14 @@ export interface Composer {
   value(): string
   set(text: string): void
   insert(text: string): void
-  reference(record: ContextRecord): void
   quote(text: string): void
-  attach(content: UserContent[]): void
   slot(where: ComposerSlot, view: SlotView, order?: number): Dispose
   shared(where: ComposerSlot, view: SlotView, order?: number): Dispose
   aside(run: AsideRun): Dispose
   placeholder(text: () => string | undefined): Dispose
   suggest(source: Suggester): Dispose
   hold(reason: SendHold): Dispose
-  snapshot(): Promise<ComposerContent | undefined>
   restore(saved: ComposerContent): void
-  clear(): void
-  sendMenu(action: MenuAction): Dispose
   plus(entry: PlusEntry, order?: number): Dispose
   trigger<T extends TriggerItem>(trigger: Trigger<T>, order?: number): Dispose
   command(command: Command): Dispose

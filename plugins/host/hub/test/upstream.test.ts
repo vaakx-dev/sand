@@ -1,12 +1,9 @@
+import { until } from '@sand/harness/until'
 import type { Runtimes, RuntimeView } from '@sand/host-runtimes/contract'
 import type { ServerWebSocket } from 'bun'
 import { expect, test } from 'bun:test'
 import { type HubSocket, hubResync } from '../src/contract'
 import { createHub } from '../src/hub'
-
-const until = async (done: () => boolean) => {
-  for (const start = Date.now(); !done(); await Bun.sleep(10)) if (Date.now() - start > 5000) throw new Error('timed out')
-}
 
 test('a runtime link that drops and comes back tells the page to resync, and only then', async () => {
   const links: ServerWebSocket[] = []

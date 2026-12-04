@@ -1,65 +1,23 @@
 import type { CallerKind } from '@sand/host-hub/contract'
 import type { BuildInfo } from '@sand/util/release'
-import type { AgentAccess, PcIcon } from './schemas'
+import type { z } from 'zod'
+import type { devicePushSchema, deviceRecordSchema, pushTargetSchema } from './schemas'
 
 export type DeviceKind = Exclude<CallerKind, 'cli' | 'runtime'>
 
 export type JoinKind = Exclude<DeviceKind, 'agent'>
 
-export interface DeviceKey {
-  publicKey: string
-  added: number
-  origin?: string
-}
+export type PushTarget = z.infer<ReturnType<typeof pushTargetSchema>>
 
-export interface Removal {
-  at: number
-  by: string
-}
+export type PushKeys = PushTarget['keys']
 
-export interface AgentGrant {
-  access: AgentAccess
-  token: string
-}
+export type DevicePush = z.infer<ReturnType<typeof devicePushSchema>>
 
-export interface PushKeys {
-  p256dh: string
-  auth: string
-}
+export type WebPush = Exclude<DevicePush, { kind: 'app' }>
 
-export interface PushTarget {
-  endpoint: string
-  keys: PushKeys
-}
+export type DeviceRecord = z.infer<ReturnType<typeof deviceRecordSchema>>
 
-export interface WebPush extends PushTarget {
-  kind?: 'web'
-  pc: string
-}
-
-export interface AppPush {
-  kind: 'app'
-  pc: string
-  token: string
-}
-
-export type DevicePush = WebPush | AppPush
-
-export interface DeviceRecord {
-  id: string
-  kind: DeviceKind
-  name: string
-  platform?: string
-  icon?: PcIcon
-  detectedIcon?: PcIcon
-  keys: DeviceKey[]
-  push?: DevicePush
-  added: number
-  addedBy: string
-  updated: number
-  removed?: Removal
-  agent?: AgentGrant
-}
+export type DeviceKey = DeviceRecord['keys'][number]
 
 export interface NewDevice {
   kind: JoinKind

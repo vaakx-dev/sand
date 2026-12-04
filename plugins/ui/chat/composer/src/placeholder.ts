@@ -1,14 +1,12 @@
-import { derive, sig } from '@vaakx-dev/vrui'
+import { registry } from '@sand/reactive'
+import { derive } from '@vaakx-dev/vrui'
 
 type Source = () => string | undefined
 
 export const createPlaceholders = (fallback: () => string) => {
-  const sources = sig<Source[]>([])
+  const sources = registry<Source>()
   return {
-    text: derive(() => sources.get().map(source => source()).findLast(Boolean) ?? fallback()),
-    add(source: Source) {
-      sources.update(all => [...all, source])
-      return () => sources.update(all => all.filter(other => other !== source))
-    },
+    text: derive(() => sources.items.get().map(source => source()).findLast(Boolean) ?? fallback()),
+    add: sources.add,
   }
 }

@@ -7,9 +7,8 @@ import { definePlugin } from 'drydock'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { context, promptBase, promptSections } from './contract'
-import { createInstructions } from './instructions'
+import { environment, projectInstructions } from './instructions'
 import { roleFromSession, roleIntro } from './roles'
-import { compose } from './system'
 
 const SHARED_FILE = Bun.file(join(import.meta.dir, 'shared.md')).text()
 
@@ -29,14 +28,14 @@ export default definePlugin({
       registry = found
     })
 
-    const written = createInstructions(ctx.tools, ctx.paths, config.instructions)
     const shared = async (conversation: Conversation) => [(await SHARED_FILE).trimEnd(), ...(await ctx.waterfall(promptSections, [], conversation))]
     ctx.provide(context, {
       async system(session, model) {
         const intro = introFor(session, registry)
         const base = await ctx.waterfall(promptBase, [intro, ...(await shared(session))], session)
-        const project = await written.project(session.cwd, session.project)
-        return compose(written, session, model, base, [project && `# Project instructions\n\n${project}`])
+        const project = await projectInstructions(ctx.paths.projectFolder(session.cwd, session.project))
+        const additional = config.instructions && `# Additional instructions\n\n${config.instructions}`
+        return [...base, project && `# Project instructions\n\n${project}`, environment(session.cwd, ctx.tools.notes(session), model), additional].filter(Boolean).join('\n\n')
       },
       tools: (session, messages) => ctx.tools.specs(messages, session),
     })

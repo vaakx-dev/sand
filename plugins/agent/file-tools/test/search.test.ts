@@ -69,13 +69,13 @@ test('search shows context lines, matching files or counts per file', async () =
 })
 
 test('read lists a folder, marking subfolders with a slash', async () => {
-  const read = readTool(() => ({ isMedia: () => false, fromFile: () => Promise.reject(), fromBytes: () => Promise.reject() }))
+  const read = readTool(() => ({ isMedia: () => false, fromFile: () => Promise.reject() }))
   expect(await run(read, { path: '.' })).toBe('notes/\nsrc/')
   expect(await run(read, { path: 'src' })).toBe('main.ts')
 })
 
 test('read stops at a line before 40,000 characters and says which offset reads on', async () => {
-  const read = readTool(() => ({ isMedia: () => false, fromFile: () => Promise.reject(), fromBytes: () => Promise.reject() }))
+  const read = readTool(() => ({ isMedia: () => false, fromFile: () => Promise.reject() }))
   const folder = await mkdtemp(join(tmpdir(), 'sand-read-'))
   const long = join(folder, 'long.txt')
   const line = 'x'.repeat(1990)

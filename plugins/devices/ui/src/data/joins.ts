@@ -49,5 +49,3 @@ export const joinsData = (ctx: UiContext) => {
     },
   }
 }
-
-export type JoinsData = ReturnType<typeof joinsData>

@@ -1,7 +1,6 @@
 import { pathKey } from '@sand/git/contract'
 import { serial } from '@sand/util'
 import { isWithin, readState, writeAtomic } from '@sand/util/fs'
-import type { WorkspaceKind } from '../contract'
 import { reviveSetup } from '../setup/state'
 import { type Stored, storedSchema, type WorktreeRecord } from './schema'
 
@@ -15,11 +14,11 @@ const revived = (stored: Stored): Stored => {
 
 const load = async (file: string): Promise<Stored> => {
   const stored = await readState(file, data => storedSchema.safeParse(data).data)
-  return stored ? revived(stored) : { worktrees: {}, defaults: {} }
+  return stored ? revived(stored) : { worktrees: {} }
 }
 
 export const createStore = (file: string, hold: () => () => void) => {
-  let data: Stored = { worktrees: {}, defaults: {} }
+  let data: Stored = { worktrees: {} }
   let closed = false
   const write = serial()
   const loading = load(file).then(stored => {
@@ -57,16 +56,6 @@ export const createStore = (file: string, hold: () => () => void) => {
       return save()
     },
     save,
-    defaults: (key: string): WorkspaceKind | undefined => data.defaults[key]?.kind,
-    setDefaults(key: string, kind: WorkspaceKind) {
-      data.defaults[key] = { kind }
-      return save()
-    },
-    global: (): WorkspaceKind => data.global ?? 'checkout',
-    setGlobal(kind: WorkspaceKind) {
-      data.global = kind
-      return save()
-    },
     close() {
       closed = true
     },

@@ -1,5 +1,4 @@
 import { isInstalled } from '@sand/boot'
-import { stampBuild } from '@sand/boot/build'
 import type { UpdateStore } from '@sand/boot/updates'
 import { errorMessage } from '@sand/util'
 import type { BuildInfo } from '@sand/util/release'
@@ -135,10 +134,10 @@ export const createUpdater = (deps: UpdaterDeps, store: UpdateStore): Updater =>
     return check()
   }
 
-  const begin = (release: GithubRelease, force: boolean) => {
+  const begin = (release: GithubRelease) => {
     const ticket = ++epoch
     settle('downloading')
-    void installer.install(release, ticket, force)
+    void installer.install(release, ticket)
   }
 
   const claim = async <T>(run: () => Promise<T>) => {
@@ -161,21 +160,8 @@ export const createUpdater = (deps: UpdaterDeps, store: UpdateStore): Updater =>
       if (!release || release.build.id !== build) throw new Error('that build is no longer the newest on GitHub; check again')
       if (release.build.id === current?.id) throw new Error('this PC already runs that build')
       if (busy()) return snapshot()
-      begin(release, false)
+      begin(release)
       return snapshot()
-    })
-  }
-
-  const repair = async () => {
-    if (!installed) throw new Error('this PC runs sand from a source folder; it cannot repair itself')
-    if (busy() || claiming) throw new Error('sand is already updating')
-    return claim(async () => {
-      const release = await deps.find(store.channel())
-      if (busy()) throw new Error('sand is already updating')
-      latest = release
-      checkedAt = Date.now()
-      begin(release, true)
-      return { ...snapshot(), target: stampBuild(release.build) }
     })
   }
 
@@ -201,7 +187,6 @@ export const createUpdater = (deps: UpdaterDeps, store: UpdateStore): Updater =>
     setChannel,
     apply,
     heard,
-    repair,
     start() {
       if (stopSchedule) return
       void readNotices()

@@ -1,4 +1,4 @@
-import type { Authorized } from '@sand/connections/contract'
+import { jsonApi, type Authorized } from '@sand/connections/contract'
 
 export interface Time {
   dateTime: string
@@ -96,44 +96,11 @@ export interface Schedule {
   scheduleItems?: { status: string; start: Time; end: Time }[]
 }
 
-export class GraphError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string | undefined,
-    message: string,
-  ) {
-    super(message)
-  }
-}
-
 const conflict = 'The event changed in Outlook since sand last synced it. Try again after the next sync.'
-
-const failure = async (response: Response) => {
-  if (response.status === 412) return new GraphError(412, undefined, conflict)
-  const body = (await response.json().catch(() => undefined)) as { error?: { code?: string; message?: string } } | undefined
-  return new GraphError(response.status, body?.error?.code, `Outlook answered ${response.status}: ${body?.error?.message ?? response.statusText}`)
-}
-
-export const statusOf = (error: unknown) => (error instanceof GraphError ? error.status : undefined)
-
-export const codeOf = (error: unknown) => (error instanceof GraphError ? error.code : undefined)
 
 const prefer = ['outlook.timezone="UTC"', 'outlook.body-content-type="text"', 'odata.maxpagesize=200'].join(', ')
 
-export interface Call {
-  method?: string
-  body?: unknown
-  etag?: string
-  signal?: AbortSignal
-}
-
-export const call = async <T>(fetch: Authorized, url: string | URL, { method = 'GET', body, etag, signal }: Call = {}): Promise<T> => {
-  const headers = { prefer, ...(body !== undefined && { 'content-type': 'application/json' }), ...(etag && { 'if-match': etag }) }
-  const response = await fetch(url, { method, headers, signal, ...(body !== undefined && { body: JSON.stringify(body) }) })
-  if (!response.ok) throw await failure(response)
-  const text = await response.text()
-  return (text ? JSON.parse(text) : undefined) as T
-}
+export const call = jsonApi({ name: 'Outlook', conflict, headers: { prefer } })
 
 export const pages = async <T>(fetch: Authorized, url: string | URL, signal?: AbortSignal) => {
   const all: T[] = []

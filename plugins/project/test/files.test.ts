@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { filesGrep, filesList, filesRead } from '../src/contract'
+import { filesGrep, filesList } from '../src/contract'
 
 const model = { id: 'fake', models: ['m'], replies: [] }
 const othersOff = ['notifications', 'updates'].map(id => `${id} = false`)
@@ -30,7 +30,7 @@ beforeAll(() => {
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 describe('without git', () => {
-  test('files list, grep and read with no git runner', async () => {
+  test('files list and grep with no git runner', async () => {
     const sand = await boot([])
     try {
       expect(sand.problems()).toEqual([])
@@ -41,7 +41,6 @@ describe('without git', () => {
         { path: 'notes/ignored.txt', line: 1, text: 'hello from an ignored file' },
         { path: 'src/main.ts', line: 1, text: 'export const greeting = "Hello Sand"' },
       ])
-      expect(await sand.ask(filesRead, { cwd: folder, path: 'src/main.ts' })).toMatchObject({ text: 'export const greeting = "Hello Sand"\n' })
     } finally {
       await sand.stop()
     }

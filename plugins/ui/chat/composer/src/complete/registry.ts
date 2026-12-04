@@ -1,5 +1,6 @@
+import { registry } from '@sand/reactive'
 import { byOrder, matching } from '@sand/util'
-import { derive, sig } from '@vaakx-dev/vrui'
+import { derive } from '@vaakx-dev/vrui'
 import type { Command, Trigger, TriggerItem } from '../contract'
 import { commandChar } from './detect'
 
@@ -32,21 +33,10 @@ const commandTrigger = (commands: Command[], run: (command: Command) => void): S
 })
 
 export const createTriggers = () => {
-  const ranked = sig<Ranked[]>([])
-  const commands = sig<Command[]>([])
-
-  const add = <T extends TriggerItem>(trigger: Trigger<T>, order = 0) => {
-    const added: Ranked = { trigger, order }
-    ranked.update(all => [...all, added])
-    return () => ranked.update(all => all.filter(other => other !== added))
-  }
-
-  const addCommand = (command: Command) => {
-    commands.update(all => [...all, command])
-    return () => commands.update(all => all.filter(other => other !== command))
-  }
-
-  return { ranked, commands, add, addCommand }
+  const ranked = registry<Ranked>()
+  const commands = registry<Command>()
+  const add = <T extends TriggerItem>(trigger: Trigger<T>, order = 0) => ranked.add({ trigger, order })
+  return { ranked: ranked.items, commands: commands.items, add, addCommand: commands.add }
 }
 
 export type Triggers = ReturnType<typeof createTriggers>

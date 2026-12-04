@@ -1,7 +1,6 @@
 import type { Signer } from '@sand/devices-contract'
 import { deviceIdOf, generateKeyPair, sign } from '@sand/devices-identity'
-import { browserIdentityKey, loadBrowserIdentity } from '@sand/devices-identity/browser'
-import { writeStored } from './integrations/storage'
+import { browserIdentityKey, loadBrowserIdentity, writeStored } from '@sand/devices-identity/browser'
 
 export const browserKeys = () => {
   let keys = loadBrowserIdentity()

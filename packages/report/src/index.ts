@@ -1,7 +1,5 @@
 export const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 
-export const percent = (value: number) => `${Math.round(value * 100)}%`
-
 export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`
 
 export const heat = (value: number) => `hsl(${Math.round(value * 120)} 55% 32%)`

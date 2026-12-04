@@ -1,5 +1,5 @@
 import type { JoinTicket } from '@sand/devices-contract'
-import { after } from '../changes'
+import { after } from '@sand/reactive'
 import { checkJoin, type JoinCheck } from './join'
 
 const pollEvery = 2000

@@ -1,5 +1,6 @@
 import { type Session, textOf } from '@sand/chats/contract'
 import { type Sand, startHost, startSand, type TestHost } from '@sand/harness'
+import { until } from '@sand/harness/until'
 import { hostRestart } from '@sand/host-daemon/contract'
 import { runtimeDrain } from '@sand/host-runtimes/contract'
 import { backgroundJobs, jobEnd } from '@sand/jobs/contract'
@@ -63,12 +64,6 @@ const use = async (sand: Sand, session: Session, name: string, input: Record<str
 
 const background = async (sand: Sand, session: Session, command: string) => /^Started (\S+)\./.exec(await use(sand, session, 'run_background', { command }))?.[1] ?? ''
 
-const until = async (met: () => boolean | Promise<boolean>) => {
-  const deadline = Date.now() + WAIT_MS
-  while (!(await met()) && Date.now() < deadline) await Bun.sleep(100)
-  return met()
-}
-
 const answers = (port: number) =>
   fetch(`http://localhost:${port}/`).then(
     () => true,
@@ -100,7 +95,7 @@ const serve = async (sand: Sand, session: Session) => {
   await Bun.write(script, server)
   const port = freePort()
   const job = await background(sand, session, `"${unixPath(process.execPath)}" "${script}" ${port}`)
-  expect(await until(() => answers(port))).toBe(true)
+  await until(() => answers(port), { timeoutMs: WAIT_MS })
   return { job, port }
 }
 
@@ -115,19 +110,19 @@ test('background commands outlive a host restart: the new host lists, reads and 
 
   await restart(old)
   await Bun.write(finished!, '')
-  expect(await until(() => existsSync(shipped!))).toBe(true)
+  await until(() => existsSync(shipped!), { timeoutMs: WAIT_MS })
   expect(await answers(site.port)).toBe(true)
 
   const fresh = await start()
   const carried = fresh.sand.sessions.require(thread.id)
   const listed = () => fresh.sand.app.get(backgroundJobs)!.list(thread.id).map(job => [job.id, job.status])
-  expect(await until(() => listed().length === 3)).toBe(true)
+  await until(() => listed().length === 3, { timeoutMs: WAIT_MS })
   expect(listed()).toEqual([
     [site.job, 'running'],
     [build, 'running'],
     [ship, 'done'],
   ])
-  expect(await until(() => notified(fresh.sand, carried, ship))).toBe(true)
+  await until(() => notified(fresh.sand, carried, ship), { timeoutMs: WAIT_MS })
   expect(notified(fresh.sand, carried, site.job)).toBe(false)
   expect(await use(fresh.sand, carried, 'job', { action: 'read', job: build })).toContain('compiling')
 
@@ -138,11 +133,11 @@ test('background commands outlive a host restart: the new host lists, reads and 
   )
   await Bun.write(built!, '')
   expect(await ended).toStartWith('done: compiling\nlinked\n')
-  expect(await until(() => notified(fresh.sand, carried, build))).toBe(true)
+  await until(() => notified(fresh.sand, carried, build), { timeoutMs: WAIT_MS })
 
   await use(fresh.sand, carried, 'job', { action: 'stop', job: site.job })
-  expect(await until(async () => !(await answers(site.port)))).toBe(true)
-  expect(await until(async () => !(await keeperListens()))).toBe(true)
+  await until(async () => !(await answers(site.port)), { timeoutMs: WAIT_MS })
+  await until(async () => !(await keeperListens()), { timeoutMs: WAIT_MS })
 })
 
 test('stopping sand stops its background commands, and the keeper leaves with them', async () => {
@@ -152,7 +147,7 @@ test('stopping sand stops its background commands, and the keeper leaves with th
 
   await stop(sand)
 
-  expect(await until(async () => !(await answers(site.port)))).toBe(true)
-  expect(await until(async () => !(await keeperListens()))).toBe(true)
-  expect(await until(() => !existsSync(placeOf(home).tokenFile))).toBe(true)
+  await until(async () => !(await answers(site.port)), { timeoutMs: WAIT_MS })
+  await until(async () => !(await keeperListens()), { timeoutMs: WAIT_MS })
+  await until(() => !existsSync(placeOf(home).tokenFile), { timeoutMs: WAIT_MS })
 })

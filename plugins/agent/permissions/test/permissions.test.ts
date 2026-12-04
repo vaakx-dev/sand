@@ -1,6 +1,7 @@
 import type { Message } from '@sand/chats/contract'
 import { startSand } from '@sand/harness'
 import { agentCreate } from '@sand/agents/contract'
+import { until } from '@sand/harness/until'
 import { orchestrator } from '@sand/orchestrator/contract'
 import type { Source } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
@@ -65,10 +66,6 @@ const nextAsk = (sand: Sand) =>
       resolve(decision)
     })
   })
-
-const until = async (done: () => boolean) => {
-  while (!done()) await Bun.sleep(5)
-}
 
 const resultText = (messages: Message[], callId: string) =>
   messages

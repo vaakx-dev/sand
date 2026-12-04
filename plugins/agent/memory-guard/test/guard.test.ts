@@ -1,5 +1,6 @@
 import { textOf, type ToolResultBlock } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
+import { until } from '@sand/harness/until'
 import { afterEach, expect, test } from 'bun:test'
 
 const EATEN_MB = 400
@@ -13,14 +14,6 @@ const eater = `bun -e "const kept = Buffer.alloc(${EATEN_MB} * 1024 * 1024, 1); 
 
 const alwaysLow = { low_percent: 100, low_mb: 1_000_000_000 }
 
-const until = async <T>(found: () => T | undefined) => {
-  for (const end = Date.now() + ENDED_WAIT_MS; Date.now() < end; await Bun.sleep(50)) {
-    const value = found()
-    if (value) return value
-  }
-  throw new Error('It never happened')
-}
-
 test('when memory stays low, the chat using the most is stopped and its command killed, and the agent hears why', async () => {
   sand = await startSand([{ id: 'fake', models: ['m'], replies: [[{ type: 'call', name: 'shell', id: 'eat', input: { command: eater } }]] }], {
     plugins: ['agent/shell', 'agent/processes', 'agent/memory-guard'],
@@ -32,7 +25,7 @@ test('when memory stays low, the chat using the most is stopped and its command 
   const [turn] = await until(() => {
     const turns = sand.turns.list(chat)
     return sand.turns.current(chat) ? undefined : turns
-  })
+  }, { timeoutMs: ENDED_WAIT_MS })
 
   expect(turn).toMatchObject({ status: 'interrupted', stopReason: 'interrupted', error: 'out of memory' })
   const result = chat

@@ -1,6 +1,7 @@
 import { llm } from '@sand/accounts/contract'
 import type { Reply } from '@sand/replay/contract'
 import { pairPcs, startSand, type Sand } from '@sand/harness'
+import { until } from '@sand/harness/until'
 import { schedules } from '@sand/schedules/contract'
 import { afterEach, expect, test } from 'bun:test'
 
@@ -16,11 +17,6 @@ const week = (resetInMs: number) => [{ id: 'week', label: 'Week', used: 0.5, res
 
 const said = (text: string) => ({ type: 'text', text }) as const
 
-const until = async (ready: () => boolean) => {
-  for (const end = Date.now() + 10_000; Date.now() < end; await Bun.sleep(10)) if (ready()) return
-  throw new Error('It never happened')
-}
-
 const account = (sand: Sand, id: string) => sand.app.get(llm)?.accounts?.().find(found => found.id === id)
 
 const paired = async (held: Reply[]) => {
@@ -32,7 +28,7 @@ const paired = async (held: Reply[]) => {
   const [home, box] = made as [Sand, Sand]
   await Promise.all([home.llm.refreshLimits?.(), box.llm.refreshLimits?.()])
   const links = pairPcs(home, box)
-  await until(() => !!account(home, 'plan@box')?.online)
+  await until(() => !!account(home, 'plan@box')?.online, { timeoutMs: 10_000 })
   return { home, box, links, chat: home.chat('plan/m') }
 }
 
@@ -60,11 +56,11 @@ test('a reply cut off by its PC dropping carries on on this PC’s account of th
   const { home, box, links, chat } = await paired([[{ type: 'hold' }]])
 
   const first = home.turns.run(chat, 'Go')
-  await until(() => box.native('plan').some(call => call.type === 'send'))
+  await until(() => box.native('plan').some(call => call.type === 'send'), { timeoutMs: 10_000 })
   links.toBox.drop()
 
   await first.catch(() => undefined)
-  await until(() => home.turns.list(chat).length === 2 && !home.turns.current(chat))
+  await until(() => home.turns.list(chat).length === 2 && !home.turns.current(chat), { timeoutMs: 10_000 })
   const [carried, cut] = home.turns.list(chat)
   expect(cut).toMatchObject({ stopReason: 'moved', selection: { source: 'plan@box' } })
   expect(carried).toMatchObject({ stopReason: 'end_turn', selection: { source: 'plan' } })
@@ -79,7 +75,7 @@ test("a paired PC's sign-in to a plan joins the pool beside this PC's own sign-i
   sands.push(...made)
   const [home, box] = made as [Sand, Sand]
   pairPcs(home, box)
-  await until(() => !!account(home, 'plan@box')?.online)
+  await until(() => !!account(home, 'plan@box')?.online, { timeoutMs: 10_000 })
   expect(home.llm.members?.('plan/m').map(member => member.source)).toEqual(expect.arrayContaining(['plan', 'plan@box']))
 })
 
@@ -97,12 +93,12 @@ test("a chat stops moving once every account on the paired PC has run out, thoug
   const [home, box] = made as [Sand, Sand]
   await Promise.all([home.llm.refreshLimits?.(), box.llm.refreshLimits?.()])
   pairPcs(home, box)
-  await until(() => !!account(home, 'plan@box')?.online && !!account(home, 'plan-2@box')?.online)
+  await until(() => !!account(home, 'plan@box')?.online && !!account(home, 'plan-2@box')?.online, { timeoutMs: 10_000 })
   const chat = home.chat('plan/m')
 
   await home.turns.run(chat, 'Go').catch(() => undefined)
-  await until(() => home.turns.list(chat).length >= 2 && !home.turns.current(chat))
-  await until(() => (home.app.get(schedules)?.list('usage-resume') ?? []).length > 0)
+  await until(() => home.turns.list(chat).length >= 2 && !home.turns.current(chat), { timeoutMs: 10_000 })
+  await until(() => (home.app.get(schedules)?.list('usage-resume') ?? []).length > 0, { timeoutMs: 10_000 })
   const turns = home.turns.list(chat)
   expect(turns.map(turn => turn.stopReason)).toEqual(['limited', 'limited'])
   expect(turns.map(turn => turn.selection.source).sort()).toEqual(['plan-2@box', 'plan@box'])

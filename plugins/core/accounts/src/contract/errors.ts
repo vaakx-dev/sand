@@ -1,3 +1,30 @@
+class AccountGone extends Error {
+  override name = 'AccountGone'
+}
+
+class RequestRejected extends Error {
+  override name = 'RequestRejected'
+}
+
+class StreamStalled extends Error {
+  override name = 'StreamStalled'
+}
+
+class ThreadLost extends Error {
+  override name = 'ThreadLost'
+}
+
+class UsageLimited extends Error {
+  override name = 'UsageLimited'
+
+  constructor(
+    message: string,
+    readonly resetsAt?: number,
+  ) {
+    super(message)
+  }
+}
+
 class ProviderTrouble extends Error {
   override name = 'ProviderTrouble'
 
@@ -30,4 +57,4 @@ const DROPPED_CODES = [
 
 const busyStatus = (status: number) => BUSY_STATUSES.has(status) || status >= SERVER_ERROR
 
-export { busyStatus, DROPPED_CODES, ProviderTrouble, RATE_LIMITED }
+export { AccountGone, busyStatus, DROPPED_CODES, ProviderTrouble, RATE_LIMITED, RequestRejected, StreamStalled, ThreadLost, UsageLimited }

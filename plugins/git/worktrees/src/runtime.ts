@@ -13,14 +13,13 @@ import { expandHome } from '@sand/util/fs'
 import { definePlugin } from 'drydock'
 import { join } from 'node:path'
 import { config } from './config'
-import { worktrees, worktreesChange, worktreesProgress, worktreesProposed } from './contract'
+import { worktrees, worktreesChange } from './contract'
 import { threadIn } from './create/thread'
 import type { WorktreeDeps } from './deps'
 import { createMoves } from './move/queue'
 import { nameOnFirstTurn } from './naming/name'
 import { createParking } from './park/park'
 import { startSweep } from './park/sweep'
-import { createProposals } from './proposal/proposals'
 import { createStore } from './records/store'
 import { serveWorktrees } from './requests'
 import { createSetups } from './setup/setups'
@@ -37,18 +36,10 @@ export default definePlugin({
     const report = (error: unknown) => ctx.report(error)
     const store = createStore(join(ctx.paths.home, 'worktrees.json'), () => ctx.busy())
     store.ready().catch(report)
-    const setups = createSetups({ store, shell: () => ctx.get(shellRunner), send: setup => live?.broadcast(worktreesProgress, setup), report })
+    const setups = createSetups({ store, shell: () => ctx.get(shellRunner), report })
     ctx.effect(() => () => {
       setups.close()
       store.close()
-    })
-    const proposals = createProposals({
-      git: ctx.gitRunner,
-      store,
-      setups,
-      file: join(ctx.paths.home, 'worktree-proposals.json'),
-      ask: () => ctx.get(ask),
-      send: proposal => live?.broadcast(worktreesProposed, proposal),
     })
     const serialByRepo = keyedSerial()
 
@@ -63,7 +54,6 @@ export default definePlugin({
       sessions: ctx.sessions,
       store,
       setups,
-      proposals,
       folder: config.folder ? expandHome(config.folder) : join(ctx.paths.home, 'worktrees'),
       prefix: config.prefix,
       keepDays: { archived: config.archivedDays, removed: config.removedDays },

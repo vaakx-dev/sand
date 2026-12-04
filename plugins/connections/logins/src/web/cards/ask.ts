@@ -36,8 +36,6 @@ export const answerBook = () => {
   return { of, record }
 }
 
-export type AnswerBook = ReturnType<typeof answerBook>
-
 export const cardFrame = (props: Props<HTMLFormElement>, ...children: Child[]) => form({ ...props, class: 'mb-3 flex min-w-0 flex-col gap-3 px-2 py-2' }, ...children)
 
 export const cardHead = ({ icon, metaLine, sectionTitle }: Kit, glyph: IconName, title: string, site?: string) =>

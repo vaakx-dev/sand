@@ -1,7 +1,7 @@
 {
   "name": "@sand/host-health",
   "version": "0.0.0",
-  "description": "Checks that this PC runs sand properly and asks paired PCs how they are doing",
+  "description": "Checks that this PC runs sand properly",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"
@@ -9,11 +9,10 @@
   "sand": {
     "host": "./src/index.ts",
     "label": "Health",
-    "summary": "Health checks for this PC and paired PCs"
+    "summary": "Health checks for this PC"
   },
   "dependencies": {
     "@sand/boot": "workspace:*",
-    "@sand/devices-contract": "workspace:*",
     "@sand/host-daemon": "workspace:*",
     "@sand/host-dist": "workspace:*",
     "@sand/host-hub": "workspace:*",

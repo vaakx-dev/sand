@@ -2,6 +2,7 @@ import { type Message, textOf } from '@sand/chats/contract'
 import type { Computer, Fill, Filled } from '@sand/computers/contract'
 import { computers } from '@sand/computers/contract'
 import { type SandOptions, startSand } from '@sand/harness'
+import { until } from '@sand/harness/until'
 import type { Request } from '@sand/host-hub/contract'
 import type { Source } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
@@ -54,14 +55,7 @@ export const browser = (sand: Sand) => {
   return fills
 }
 
-const until = async <T>(found: () => Promise<T | undefined> | T | undefined, what: string) => {
-  for (let tries = 0; tries < 1000; tries++) {
-    const value = await found()
-    if (value !== undefined) return value
-    await Bun.sleep(10)
-  }
-  throw new Error(`Timed out waiting for ${what}`)
-}
+const WAITING = { timeoutMs: 10_000 }
 
 type Entries = () => Promise<{ type: string; data: unknown }[]> | { type: string; data: unknown }[]
 
@@ -73,7 +67,7 @@ export const answer = async <I>(sand: Sand, session: string, entries: Entries, t
     if (!asked) return undefined
     const waiting = await sand.ask(askWaiting, { session })
     return waiting.some(found => found.id === asked.id) ? asked.id : undefined
-  }, type)
+  }, WAITING)
   await sand.ask(request, reply(id))
 }
 
@@ -106,4 +100,4 @@ export const resultText = (entries: { type: string; data: unknown }[], tool: str
   return blocks.flatMap(block => (block.type === 'tool_result' && ids.has(block.callId) ? [textOf(block.content)] : [])).join('\n')
 }
 
-export const agentOf = (sand: Sand, bot: string) => until(() => sand.sessions.children(bot)[0]?.id, `an agent of bot ${bot}`)
+export const agentOf = (sand: Sand, bot: string) => until(() => sand.sessions.children(bot)[0]?.id, WAITING)

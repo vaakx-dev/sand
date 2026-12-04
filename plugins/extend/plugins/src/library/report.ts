@@ -1,7 +1,7 @@
+import { folderName } from '@sand/util'
 import { sig } from '@vaakx-dev/vrui'
 import type { WireContext } from '../context'
 import { type PluginRow, pluginsReport } from '../contract'
-import { folderName } from '../folder'
 import { whenShown } from '../shown'
 
 const failureOf = (row: PluginRow) => row.problem ?? row.web?.problem ?? row.web?.browser?.error

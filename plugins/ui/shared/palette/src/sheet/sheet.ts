@@ -2,35 +2,26 @@ import type { Kit } from '@sand/ui-kit/contract'
 import type { SheetLook, Shell } from '@sand/ui-shell/contract'
 import { collectScope, disposeAll, div, dynamicChild, effect, sig, span, untrack, type Sig } from '@vaakx-dev/vrui'
 import type { PalettePage } from '../contract'
-import { formHead, paletteHead } from './head'
+import { paletteHead } from './head'
 import { pageModel, type PageModel } from './model'
 import type { PageMemory, PageNav } from './nav'
 import { pageBody, pageKeys } from './page'
 import type { Used } from './rank'
 
 const pageNav = (stack: Sig<PalettePage[]>, fail: (error: unknown) => void): PageNav => {
-  const held = new Set<PalettePage>()
   const memories = new WeakMap<PalettePage, PageMemory>()
   const top = () => stack.get().at(-1)
-  const locked = () => {
-    const page = top()
-    return page !== undefined && held.has(page)
-  }
   return {
     trail: () => stack.get(),
     push: page => stack.set([...stack.get(), page]),
     back(to = stack.get().length - 2) {
-      if (to >= 0 && !locked()) stack.set(stack.get().slice(0, to + 1))
+      if (to >= 0) stack.set(stack.get().slice(0, to + 1))
     },
     close(page) {
       if (!page || top() === page) stack.set([])
     },
     fail,
     isTop: page => top() === page,
-    hold(page) {
-      held.add(page)
-      return () => void held.delete(page)
-    },
     memory(page) {
       const memory = memories.get(page) ?? {}
       memories.set(page, memory)
@@ -67,15 +58,10 @@ const shownModel = ({ kit, stack, query, used, fail }: SheetParts) => {
   return model
 }
 
-const lookOf = (page: PalettePage): SheetLook => {
-  if (page.browse) return 'list'
-  return page.field || page.review ? 'form' : 'search'
-}
+const lookOf = (page: PalettePage): SheetLook => (page.browse ? 'list' : 'search')
 
 const scrolled = (look: SheetLook, model: PageModel, body: HTMLElement) =>
-  look === 'form'
-    ? body
-    : div({ class: () => ['flex min-h-0 flex-col overflow-y-auto overscroll-contain px-2 pb-2', look === 'list' && model.searching.get() && 'h-screen sm:h-auto'] }, body)
+  div({ class: () => ['flex min-h-0 flex-col overflow-y-auto overscroll-contain px-2 pb-2', look === 'list' && model.searching.get() && 'h-screen sm:h-auto'] }, body)
 
 const waitingLine = ({ metaLine }: Kit, model: PageModel) =>
   div({ class: 'flex h-8 shrink-0 items-center px-4', 'aria-live': 'polite' }, metaLine(() => model.late.waiting.get()))
@@ -97,12 +83,11 @@ export const searchSheet = (parts: SheetParts) => {
     const page = first.get()
     if (!page) return
     const look = lookOf(page)
-    const head = (found: PageModel) => (look === 'form' ? formHead(kit, found) : paletteHead(kit, found))
     const handle = untrack(() =>
       shell.sheet({
         label: page.title,
         look,
-        head: () => shown(found => span({ class: look === 'form' ? 'flex min-w-0 flex-1' : 'flex shrink-0 flex-col', onKeyDown: pageKeys(found) }, head(found))),
+        head: () => shown(found => span({ class: 'flex shrink-0 flex-col', onKeyDown: pageKeys(found) }, paletteHead(kit, found))),
         body: () => div({ class: 'flex min-h-0 flex-col', onMount: closedByShell }, shown(found => content(kit, look, found))),
       }),
     )

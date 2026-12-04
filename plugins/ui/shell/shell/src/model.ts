@@ -1,3 +1,4 @@
+import { sortedRegistry, type Registry } from '@sand/reactive'
 import type { Kit } from '@sand/ui-kit/contract'
 import { derive, sig, stored } from '@vaakx-dev/vrui'
 import { screenKey } from './address'
@@ -5,7 +6,6 @@ import type { Aside, Fold, NavItem, Place, Route, RouteSpec, ShellSection } from
 import { routeHistory } from './history'
 import { layerStack } from './layer'
 import { shellLayout } from './layout'
-import { registry } from './registry'
 import { shellSlides } from './slides'
 
 interface Placed {
@@ -16,11 +16,11 @@ interface Placed {
 const PHONE_WIDTH = 600
 
 const shellModel = (kit: Kit) => {
-  const navs = registry<NavItem>()
-  const sections = registry<ShellSection>()
-  const routes = registry<RouteSpec>()
-  const asides = registry<Aside>()
-  const places: Record<Place, ReturnType<typeof registry<Placed>>> = { overlay: registry(), top: registry() }
+  const navs = sortedRegistry<NavItem>()
+  const sections = sortedRegistry<ShellSection>()
+  const routes = sortedRegistry<RouteSpec>()
+  const asides = sortedRegistry<Aside>()
+  const places: Record<Place, Registry<Placed>> = { overlay: sortedRegistry(), top: sortedRegistry() }
   const toggledFolds = stored<string[]>('sand.shell.toggled-groups', [])
   const openFolders = stored<Record<string, boolean>>('sand.shell.open-folders', {})
 

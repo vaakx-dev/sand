@@ -1,8 +1,8 @@
 import type { Capability, RemoteCalendar, Source, SyncPage, When } from '@sand/calendar/contract'
-import type { Authorized } from '@sand/connections/contract'
+import { statusOf, type Authorized } from '@sand/connections/contract'
 import { zoneOf } from '@sand/ical'
 import { answers, bodyOf, eventOf, startOf } from './events'
-import { call, statusOf, type Entries, type Entry, type Events, type FreeBusy, type Item } from './google'
+import { call, type Entries, type Entry, type Events, type FreeBusy, type Item } from './google'
 
 const poll = 5 * 60_000
 

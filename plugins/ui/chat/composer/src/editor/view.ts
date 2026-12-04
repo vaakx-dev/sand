@@ -111,6 +111,5 @@ export const createEditor = (parts: EditorParts) => {
     insert: (value: string) => run(editor => editor.insert(value)),
     insertWords: (value: string) => run(editor => editor.insertWords(value)),
     quote: (value: string) => run(editor => editor.quote(value)),
-    reference: (link: string) => run(editor => editor.reference(link)),
   }
 }

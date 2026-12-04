@@ -142,4 +142,3 @@ export const watches = service<Watches>('watches')
 
 export const watchChange = event<(watch: Watch) => void>('watch.change')
 export const watchRemove = event<(watch: Watch) => void>('watch.remove')
-export const kindsChange = event<() => void>('watch.kinds')

@@ -1,7 +1,7 @@
+import { sortedRegistry } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Route, type Subject } from '@sand/ui-shell/contract'
-import { byOrder } from '@sand/util'
-import { derive, div, dynamicChild, list, sig, stored, type Derive, type Sig } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, list, stored, type Derive, type Sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { panel, type PanelTab } from './contract'
 
@@ -12,9 +12,9 @@ export default definePlugin({
   description: "A full-height panel at a chat's right with tabs that other plugins add",
   inject: { kit, shell },
   apply(ctx) {
-    const tabs = sig<PanelTab[]>([])
+    const tabs = sortedRegistry<PanelTab>()
     const picked = stored('sand.panel.tab', '')
-    const shownTabs = (subject: Subject) => tabs.get().filter(tab => tab.shows(subject)).toSorted(byOrder)
+    const shownTabs = (subject: Subject) => tabs.items.get().filter(tab => tab.shows(subject))
     const activeOf = (subject: Subject) => {
       const shown = shownTabs(subject)
       return shown.find(tab => tab.id === picked.get()) ?? shown[0]
@@ -91,10 +91,7 @@ export default definePlugin({
       }),
     )
     ctx.provide(panel, {
-      tab(tab) {
-        tabs.update(all => [...all, tab])
-        return () => tabs.update(all => all.filter(other => other !== tab))
-      },
+      tab: tabs.add,
       show(tab) {
         picked.set(tab)
         ctx.shell.showAside('panel', true)

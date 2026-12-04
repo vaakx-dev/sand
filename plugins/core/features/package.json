@@ -278,8 +278,8 @@
       "picker": {
         "kind": "capability",
         "label": "Pickers",
-        "summary": "Lists and boxes for choosing, renaming and confirming",
-        "stops": "Boxes for choosing, renaming and confirming go away."
+        "summary": "Boxes for renaming things",
+        "stops": "Boxes for renaming things go away."
       },
       "extend": {
         "kind": "capability",

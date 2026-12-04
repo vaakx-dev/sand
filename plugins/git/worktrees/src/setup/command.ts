@@ -9,7 +9,6 @@ export const runCommand = async (
   cwd: string,
   command: string,
   signal: AbortSignal,
-  onOutput: (tail: string) => void,
 ): Promise<StepOutcome> => {
   if (!shell) return { state: 'fail', output: "The shell plugin is off, so setup commands can't run. Turn it on and retry, or continue anyway." }
   const tail = outputTail()
@@ -17,10 +16,7 @@ export const runCommand = async (
     cwd,
     signal,
     timeoutMs: commandTimeoutMs,
-    onText: text => {
-      tail.add(text)
-      onOutput(tail.text())
-    },
+    onText: text => tail.add(text),
   })
   if (signal.aborted) return { state: 'fail', output: tail.text('Stopped.') }
   if (result.timedOut) return { state: 'fail', output: tail.text(`Stopped after ${commandTimeoutMs / 60_000} minutes.`) }
