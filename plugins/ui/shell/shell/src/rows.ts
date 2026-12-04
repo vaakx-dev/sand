@@ -1,3 +1,4 @@
+import { onIntent } from '@sand/reactive'
 import type { ContextMenu, HeadingAction } from '@sand/ui-kit/contract'
 import { button, derive, div, dynamicChild, list, p, show, span, type Sig } from '@vaakx-dev/vrui'
 import type { Fold, GroupAction, MenuAction, NavItem, ShellGroup, ShellRow } from './contract'
@@ -12,7 +13,14 @@ export interface RowLook {
   phone: boolean
 }
 
-export const activate = (model: Model, item: NavItem) => (item.to ? model.open(item.to) : item.run())
+const activate = (model: Model, item: NavItem) => (item.to ? model.open(item.to) : item.run())
+
+const prefetch = (model: Model, item: NavItem) => (item.to ? model.prefetch(item.to) : item.prefetch?.())
+
+const navActions = (model: Model, item: Sig<NavItem>) => ({
+  onClick: () => activate(model, item.get()),
+  ...onIntent(() => prefetch(model, item.get())),
+})
 
 export const groupsOf = (model: Model) =>
   derive(() => model.sections.items.get().flatMap(section => section.groups().map(group => ({ key: `${section.id}/${group.id}`, group }))))
@@ -47,7 +55,7 @@ const plainNav = (model: Model, item: Sig<NavItem>, phone: boolean) => {
       'aria-current': () => (current() ? 'page' : 'false'),
       size: phone ? 'lg' : 'md',
       class: 'group w-full shrink-0',
-      onClick: () => activate(model, item.get()),
+      ...navActions(model, item),
     },
     span({ class: 'inline-flex shrink-0 text-neutral-500 group-hover:text-neutral-100 group-aria-current:text-neutral-100' }, model.kit.withDot(model.kit.icon(item.get().icon), dot)),
     span({ class: 'min-w-0 flex-1 truncate text-left' }, () => item.get().label),
@@ -67,7 +75,7 @@ const quietNav = (model: Model, item: Sig<NavItem>, phone: boolean) => {
       'aria-current': () => (current() ? 'page' : 'false'),
       size: phone ? 'lg' : 'md',
       class: 'group w-full shrink-0',
-      onClick: () => activate(model, item.get()),
+      ...navActions(model, item),
     },
     span({ class: 'inline-flex shrink-0 text-neutral-400 group-hover:text-neutral-200 group-aria-current:text-neutral-100' }, icon(item.get().icon)),
     span({ class: 'min-w-0 flex-1 truncate text-left text-sm font-normal text-neutral-200 group-hover:text-neutral-100 group-aria-current:text-neutral-100' }, () => item.get().label),
@@ -83,7 +91,7 @@ const fieldNav = (model: Model, item: Sig<NavItem>, phone: boolean) => {
       'aria-current': () => (current() ? 'page' : 'false'),
       size: phone ? 'lg' : 'md',
       class: 'group w-full shrink-0 text-neutral-500 hover:text-neutral-200',
-      onClick: () => activate(model, item.get()),
+      ...navActions(model, item),
     },
     span({ class: 'inline-flex shrink-0' }, icon(item.get().icon)),
     span({ class: 'min-w-0 flex-1 truncate text-left font-normal' }, () => item.get().label),
@@ -104,7 +112,7 @@ const alertButton = (model: Model, item: Sig<NavItem>, phone: boolean) => {
       'aria-current': () => (current() ? 'page' : 'false'),
       size: phone ? 'lg' : 'md',
       class: 'group w-full shrink-0 bg-warning-950/60 hover:bg-warning-950',
-      onClick: () => activate(model, item.get()),
+      ...navActions(model, item),
     },
     span({ class: 'inline-flex shrink-0' }, dot('warning')),
     span({ class: 'shrink-0 font-semibold whitespace-nowrap text-neutral-100' }, summary),
@@ -143,7 +151,7 @@ const footButton = (model: Model, item: Sig<NavItem>, phone: boolean) => {
       active: current,
       'aria-current': () => (current() ? 'page' : 'false'),
       class: phone && 'h-10 w-10',
-      onClick: () => activate(model, item.get()),
+      ...navActions(model, item),
     },
     withDot(icon(item.get().icon, phone ? 20 : 16), () => item.get().dot?.() ?? false),
   )
