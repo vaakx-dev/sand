@@ -31,6 +31,7 @@ export const deskFrames = (model: Model, built: Built) =>
     section(
       { 'data-part': 'main', class: ['relative', fill] },
       bar(
+        ['border-b border-neutral-800', () => (model.state.get() !== 'drawer' && !model.backOf(built) ? 'pl-4' : '')],
         show(
           () => model.state.get() === 'drawer',
           () => sidebarButton(model),
@@ -49,6 +50,6 @@ export const deskFrames = (model: Model, built: Built) =>
 export const phoneFrame = (model: Model, built: Built | undefined, route: () => Route) =>
   section(
     { 'data-part': 'main', class: fill },
-    bar(leadButton(model, built), built?.head ?? div({ class: 'flex-1' }), asideToggles(model, derive(() => model.asidesOf(route())))),
+    bar('border-b border-neutral-800', leadButton(model, built), built?.head ?? div({ class: 'flex-1' }), asideToggles(model, derive(() => model.asidesOf(route())))),
     div({ class: fill }, built?.main ?? null),
   )

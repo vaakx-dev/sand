@@ -5,13 +5,13 @@ export const pageTitleLook = 'min-w-0 text-xl font-semibold tracking-tight text-
 
 export const pageTitle = (...children: Child[]) => h1({ class: pageTitleLook }, ...children)
 
-export const barTitleLook = 'min-w-0 flex-1 truncate text-sm font-medium text-neutral-100'
+export const barTitleLook = 'min-w-0 flex-1 truncate text-sm font-semibold text-neutral-100'
 
 export const barTitle = (...children: Child[]) => h1({ class: barTitleLook }, ...children)
 
 export const sheetTitle = (...children: Child[]) => h2({ class: barTitleLook }, ...children)
 
-export const sectionTitle = (...children: Child[]) => h2({ class: 'min-w-0 text-sm font-semibold text-neutral-100' }, ...children)
+export const sectionTitle = (...children: Child[]) => h2({ class: 'min-w-0 text-xs font-medium text-neutral-400' }, ...children)
 
 export const secondaryLook = 'text-sm text-neutral-400'
 

@@ -47,7 +47,7 @@ export const turnRow = (head: TurnHead, context: TurnContext): Row<TurnHead> => 
           'aria-expanded': () => String(open.get()),
           title: label,
           class:
-            'flex min-w-0 max-w-full flex-col rounded-sm text-left text-xs text-neutral-500 transition-colors hover:text-neutral-400 aria-expanded:text-neutral-400',
+            'flex min-w-0 max-w-full flex-col rounded-sm text-left text-xs text-neutral-400 transition-colors hover:text-neutral-200 aria-expanded:text-neutral-200',
           onClick: () => {
             toggle()
             context.repaint()

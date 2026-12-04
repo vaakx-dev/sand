@@ -38,7 +38,7 @@ const phoneList = (model: Model) => {
   const menu = model.kit.contextMenu()
   return div(
     { class: 'flex min-h-0 flex-1 flex-col bg-neutral-950' },
-    div({ class: 'flex shrink-0 items-center justify-between px-2 pt-2' }, brand(model, true), model.kit.closeButton({ title: 'Hide the sidebar', onClick: () => model.setDrawer(false) })),
+    div({ class: 'flex h-12 shrink-0 items-center justify-between px-2' }, brand(model, true), model.kit.closeButton({ title: 'Hide the sidebar', onClick: () => model.setDrawer(false) })),
     scroller(
       { class: 'overscroll-contain', style: { scrollbarWidth: 'none' } },
       navList(model, true),

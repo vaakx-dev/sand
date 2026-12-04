@@ -14,7 +14,7 @@ const shareBar = (models: ThreadModel[], shade: Shades) => {
   const total = models.reduce((sum, model) => sum + model.cost, 0)
   if (!total) return null
   return div(
-    { class: 'flex w-full overflow-hidden rounded-full', style: { height: '2px' } },
+    { class: 'flex h-1 w-full overflow-hidden rounded-full' },
     models.map(model => div({ class: 'h-full', style: { width: `${(model.cost / total) * 100}%`, backgroundColor: shade(model).color, opacity: shade(model).opacity } })),
   )
 }

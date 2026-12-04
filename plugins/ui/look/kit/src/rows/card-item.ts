@@ -1,6 +1,7 @@
 import { div, media, show, span, type Child, type Props, type Sig } from '@vaakx-dev/vrui'
 import { plainButton } from '../buttons/button'
 import { icon } from '../icons/lucide'
+import { chevron } from '../marks/marks'
 
 export type CardItemProps = Props<HTMLButtonElement> & {
   lead: Child
@@ -46,7 +47,11 @@ export const cardFold = ({ open, label, value }: CardFoldProps, summary: Child, 
     { class: 'rounded-lg hover:bg-neutral-700' },
     plainButton(
       { class: 'group flex w-full flex-col gap-2 p-2 text-left', 'aria-expanded': () => String(open.get()), onClick: () => open.update(shown => !shown) },
-      div({ class: 'flex w-full items-center justify-between text-xs text-neutral-400' }, span(label), span(value)),
+      div(
+        { class: 'flex w-full items-center justify-between text-xs text-neutral-400' },
+        span({ class: 'flex min-w-0 items-center gap-1.5' }, label, chevron(() => open.get(), 'xs')),
+        span(value),
+      ),
       summary,
     ),
     show(open, detail),

@@ -79,4 +79,4 @@ const searchHead = (kit: Kit, model: PageModel) => [
 ]
 
 export const paletteHead = (kit: Kit, model: PageModel) =>
-  div({ class: 'flex shrink-0 flex-col px-4 sm:pt-1' }, ...(model.page.browse ? listHead(kit, model) : searchHead(kit, model)))
+  div({ class: 'flex shrink-0 flex-col border-b border-neutral-700 px-4 sm:pt-1' }, ...(model.page.browse ? listHead(kit, model) : searchHead(kit, model)))
