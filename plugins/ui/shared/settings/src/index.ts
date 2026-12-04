@@ -41,8 +41,9 @@ export default definePlugin({
       open(id, item) {
         const page = id ? store.pick(id)?.id : undefined
         if (page && item) store.target.set({ page, item })
-        const replace = Boolean(at.get() && !at.get()?.phone)
-        ctx.get(shell)?.open({ kind, ...(page && { id: page }) }, { replace })
+        const frame = ctx.get(shell)
+        const replace = frame?.requested().kind === kind && frame.state() !== 'phone'
+        frame?.open({ kind, ...(page && { id: page }) }, { replace })
       },
       close() {
         if (at.get()) ctx.get(shell)?.back()

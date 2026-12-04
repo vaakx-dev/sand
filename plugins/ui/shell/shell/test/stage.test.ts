@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { pageBuild } from '@sand/devices-contract'
 import { lazyValues } from '@sand/reactive'
 import { derive, sig } from '@vaakx-dev/vrui'
@@ -6,9 +6,21 @@ import { createApp, scopeError } from 'drydock'
 import type { Place } from '../src/address'
 import { HOLD_MS, stagedRoute } from '../src/stage'
 
-Object.assign(globalThis, { window: globalThis })
-
 const settle = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms))
+
+beforeAll(() => {
+  Object.assign(globalThis, {
+    window: {
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    },
+  })
+})
+
+afterAll(async () => {
+  await settle(HOLD_MS)
+  Reflect.deleteProperty(globalThis, 'window')
+})
 
 const stage = () => {
   const ctx = createApp()

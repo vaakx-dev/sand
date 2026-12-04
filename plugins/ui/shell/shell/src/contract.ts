@@ -210,6 +210,7 @@ export interface Shell {
   link(route: Route): string
   back(): void
   current(): Route
+  requested(): Route
   state(): ShellState
   sheet(spec: SheetSpec): SheetHandle
   aside(spec: Aside): Dispose
