@@ -14,7 +14,7 @@ export const projectSource = (open: () => void): PaletteSource => ({
   order: 12,
   items(query) {
     if (query.startsWith('/')) return []
-    if (!query.trim()) return [newProject(open, '')]
+    if (!query.trim()) return [newProject(open, 'Actions')]
     return [newProject(open, 'Actions')]
   },
 })

@@ -153,7 +153,7 @@ export const field = ({ ctx, model, slots, plus, actions, typed, placeholder, as
     {
       'data-part': 'composer',
       class: [
-        'flex flex-col rounded-2xl bg-neutral-800 pt-3 pr-2 pb-2 pl-4',
+        'flex flex-col rounded-2xl bg-neutral-800 pt-3 pr-2 pb-2 pl-4 ring-1 ring-inset ring-neutral-700 transition-shadow focus-within:ring-neutral-600',
         () => (coarse.get() ? 'text-base' : 'text-sm'),
       ],
       onMouseDown: keepFocus,
@@ -173,9 +173,10 @@ export const field = ({ ctx, model, slots, plus, actions, typed, placeholder, as
       plusView(ctx.kit, plus, { choose, attachable: () => Boolean(model.shelf.get()?.attachable()), touch: () => coarse.get() }),
       slots.host('start', 'flex min-w-0 shrink items-center gap-1', here),
       span(
-        { class: 'min-w-2 flex-1 truncate px-1 text-xs text-neutral-600', 'aria-hidden': 'true' },
+        { class: 'hidden min-w-2 flex-1 truncate px-1 text-xs text-neutral-500 sm:block', 'aria-hidden': 'true' },
         () => (model.empty.get() ? shortcuts(model.triggers.list.get()) : ''),
       ),
+      span({ class: 'flex-1 sm:hidden', 'aria-hidden': 'true' }),
       slots.host('end', 'flex min-w-0 shrink items-center gap-1', here),
       sendControl(ctx.kit, model, actions, () => (asides.ready() ? () => void asides.run(model) : undefined)),
     ),

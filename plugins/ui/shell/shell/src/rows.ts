@@ -1,5 +1,5 @@
 import type { ContextMenu, HeadingAction } from '@sand/ui-kit/contract'
-import { button, derive, div, dynamicChild, list, show, span, type Sig } from '@vaakx-dev/vrui'
+import { button, derive, div, dynamicChild, list, p, show, span, type Sig } from '@vaakx-dev/vrui'
 import type { Fold, GroupAction, MenuAction, NavItem, ShellGroup, ShellRow } from './contract'
 import type { Model } from './model'
 
@@ -35,7 +35,7 @@ const navCurrent = (model: Model, item: Sig<NavItem>) => () => {
 }
 
 export const brand = (model: Model, phone: boolean) =>
-  div({ class: ['flex items-center gap-2 px-2 font-semibold tracking-tight text-neutral-100', phone ? 'pt-2 pb-3 text-lg' : 'pt-2 pb-3 text-base'] }, model.kit.appIcon(18), span({}, 'sand'))
+  div({ class: ['flex items-center gap-2 px-2 font-semibold tracking-tight text-neutral-100', phone ? 'text-lg' : 'h-10 text-base'] }, model.kit.appIcon(18), span({}, 'sand'))
 
 const plainNav = (model: Model, item: Sig<NavItem>, phone: boolean) => {
   const { navButton, shortcutHint } = model.kit
@@ -169,7 +169,7 @@ export const quietNavList = (model: Model, phone: boolean) =>
 
 export const footRow = (model: Model, phone: boolean) =>
   div(
-    { class: 'flex shrink-0 items-center gap-px pt-2' },
+    { class: 'mt-1 flex shrink-0 items-center gap-px border-t border-neutral-800 pt-1.5' },
     list(
       navsAt(model, 'foot'),
       item => item.id,
@@ -218,7 +218,7 @@ const foldHeading = (model: Model, menu: ContextMenu, key: string, fold: Fold, g
   return button(
     {
       type: 'button',
-      class: 'group flex w-full min-w-0 items-center gap-2 px-2 pt-5 pb-1.5 text-left text-xs font-medium text-neutral-500',
+      class: 'group flex w-full min-w-0 items-center gap-2 px-2 pt-3 pb-1 text-left text-xs font-medium text-neutral-500',
       'aria-expanded': () => String(open()),
       ...itemMenu(menu, group, () => model.toggleFold(key)),
     },
@@ -249,7 +249,7 @@ const groupView = (model: Model, menu: ContextMenu, listed: Sig<ListedGroup>, lo
   const action = group.action && headingAction(menu, () => listed.get().group.label, group.action)
   const shown = () => !fold || model.foldOpen(key, fold)
   return div(
-    { class: ['flex flex-col', fold !== 'open' && 'mt-5 first:mt-0'] },
+    { class: ['flex flex-col', !fold && 'mt-2 first:mt-0'] },
     fold ? foldHeading(model, menu, key, fold, () => listed.get().group) : model.kit.groupHeading(() => listed.get().group.label, action),
     list(
       derive(() => (shown() ? listed.get().group.rows : [])),
@@ -259,7 +259,7 @@ const groupView = (model: Model, menu: ContextMenu, listed: Sig<ListedGroup>, lo
     ),
     show(
       () => shown() && !listed.get().group.rows.length && Boolean(listed.get().group.empty),
-      () => div({ class: 'px-2' }, model.kit.emptyState({ text: () => listed.get().group.empty })),
+      () => p({ class: 'px-2 py-1 text-xs text-neutral-500' }, () => listed.get().group.empty),
     ),
     fold && action ? show(shown, () => foldAction(model, action)) : null,
   )

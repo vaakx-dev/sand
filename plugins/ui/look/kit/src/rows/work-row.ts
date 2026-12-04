@@ -89,12 +89,14 @@ const titleOf = (title: Child, large: boolean, quiet: boolean) => span({ class: 
 
 const leadOf = (lead: Child | undefined, quiet: boolean) => (lead && quiet ? span({ class: 'flex shrink-0 opacity-50 grayscale' }, lead) : (lead ?? null))
 
-const stackedBody = ({ title, lead, large = false, quiet = false, ...rest }: WorkRowBody) =>
-  div(
+const stackedBody = ({ title, lead, large = false, quiet = false, ...rest }: WorkRowBody) => {
+  const text = div(
     { class: 'flex min-w-0 flex-1 flex-col gap-px' },
-    div({ class: 'flex min-w-0 items-center gap-2' }, leadOf(lead, quiet), titleOf(title, large, quiet), metaOf(rest)),
+    div({ class: 'flex min-w-0 items-center gap-2' }, titleOf(title, large, quiet), metaOf(rest)),
     secondLine(large, rest),
   )
+  return lead ? div({ class: 'flex min-w-0 flex-1 items-center gap-2' }, leadOf(lead, quiet), text) : text
+}
 
 const lineBody = ({ title, lead, place, large = false, quiet = false, ...rest }: WorkRowBody) =>
   div({ class: 'flex min-w-0 flex-1 items-center gap-2' }, leadOf(lead, quiet), place?.mark ?? null, titleOf(title, large, quiet), metaOf(rest))

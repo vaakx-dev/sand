@@ -15,7 +15,7 @@ const titleLine = (title: Child, reset?: Reset) => div({ class: 'flex min-w-0 it
 
 const sectionHead = ({ title, note, action, reset }: Head) =>
   div(
-    { class: ['flex min-w-0 items-center gap-2', note ? 'mb-3' : 'mb-2'] },
+    { class: 'mb-1 flex min-w-0 items-center gap-2 border-b border-neutral-800 pb-2' },
     div({ class: 'flex min-w-0 flex-1 flex-col gap-1' }, title ? titleLine(title, reset) : null, note ? p({ class: metaLook }, note) : null),
     action ? span({ class: 'flex shrink-0 items-center gap-2' }, action) : null,
   )
