@@ -1,13 +1,13 @@
 import type { BuildArtifact, BuildMetafile, BuildOutput } from 'bun'
 import { basename, join } from 'node:path'
 import type { Extension } from '../extensions/discover'
-import { compress, type Encoded } from './compress'
+import { createEncodedCache, type EncodedCache } from './compress'
 import { manifestSource, virtualModules } from './virtual'
 
 interface Asset {
   type: string
   body: Uint8Array<ArrayBuffer>
-  encoded: Encoded
+  encoded: EncodedCache
 }
 
 interface Bundle {
@@ -23,8 +23,6 @@ type Modules = Record<string, string>
 
 const ASSETS = '/assets/'
 
-const COMPILE_ON_LOAD = '//# allFunctionsCalledOnLoad'
-
 const shared = (extensions: Extension[], modules: Modules) => ({
   drydock: Bun.resolveSync('drydock/browser', import.meta.dir),
   '@vaakx-dev/vrui': Bun.resolveSync('@vaakx-dev/vrui', import.meta.dir),
@@ -39,7 +37,6 @@ const compile = async (extensions: Extension[], bundled: Extension[], problems: 
     target: 'browser',
     conditions: ['browser'],
     minify: true,
-    banner: COMPILE_ON_LOAD,
     splitting: true,
     naming: { entry: 'app-[hash].[ext]', chunk: 'chunk-[hash].[ext]' },
     publicPath: ASSETS,
@@ -66,14 +63,21 @@ const staticImports = (outputs: BuildMetafile['outputs'], from: string): string[
   return [...seen].map(urlOf)
 }
 
-const asset = async (artifact: BuildArtifact): Promise<[string, Asset]> => {
+const asset = async (artifact: BuildArtifact, eager: Set<string>): Promise<[string, Asset]> => {
+  const path = urlOf(artifact.path)
   const body = new Uint8Array(await artifact.arrayBuffer())
-  return [urlOf(artifact.path), { type: artifact.type.split(';')[0]!, body, encoded: await compress(body) }]
+  const level = eager.has(path) ? 'high' : 'fast'
+  return [path, { type: artifact.type.split(';')[0]!, body, encoded: createEncodedCache(body, level) }]
 }
 
 const pack = async ({ outputs, metafile }: BuildOutput) => {
   const entry = outputs.find(artifact => artifact.kind === 'entry-point')!
-  return { entry: urlOf(entry.path), preload: staticImports(metafile!.outputs, entry.path), assets: new Map(await Promise.all(outputs.map(asset))) }
+  const entryPath = urlOf(entry.path)
+  const preload = staticImports(metafile!.outputs, entry.path)
+  const eager = new Set([entryPath, ...preload])
+  const assets = new Map(await Promise.all(outputs.map(artifact => asset(artifact, eager))))
+  await Promise.all([...eager].map(path => assets.get(path)?.encoded.warm()))
+  return { entry: entryPath, preload, assets }
 }
 
 const extensionProblem = (id: string, error: string) => `Couldn't build the web extension ${id}:\n${error}`

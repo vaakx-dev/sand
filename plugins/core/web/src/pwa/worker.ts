@@ -1,9 +1,13 @@
 import { ASSETS, type Bundle } from '../bundle/build'
-import { offlinePage } from './offline'
 import { SHARE_LANDING, SHARE_PATH, SHARED_DATABASE, SHARED_KEY, SHARED_STORE } from '../contract'
+import { createTextCache } from '../page/response'
+import { offlinePage } from './offline'
 
-const workerScript = (assets: string[]) => `const offline = ${JSON.stringify(offlinePage)}
-const assets = ${JSON.stringify(assets)}
+const eagerAssets = ({ entry, preload }: Bundle) => (entry ? [entry, ...preload] : [...preload])
+
+const workerScript = (eager: string[], known: string[]) => `const offline = ${JSON.stringify(offlinePage)}
+const eager = ${JSON.stringify(eager)}
+const known = ${JSON.stringify(known)}
 const store = 'sand-shell-v2'
 const options = { ignoreVary: true }
 
@@ -13,12 +17,12 @@ const isFresh = response => response.ok && response.type === 'basic' && /immutab
 const precache = async () => {
   const cache = await caches.open(store)
   const kept = new Set((await cache.keys()).map(key => new URL(key.url).pathname))
-  await cache.addAll(assets.filter(asset => !kept.has(asset)))
+  await cache.addAll(eager.filter(asset => !kept.has(asset)))
 }
 
 const prune = async () => {
   const cache = await caches.open(store)
-  const wanted = new Set(assets)
+  const wanted = new Set(known)
   const stale = (await cache.keys()).filter(key => isAsset(new URL(key.url)) && !wanted.has(new URL(key.url).pathname))
   await Promise.all(stale.map(key => cache.delete(key)))
 }
@@ -123,11 +127,15 @@ self.addEventListener('notificationclick', event => {
 })
 `
 
-export const workerResponse = ({ assets }: Bundle) =>
-  new Response(workerScript([...assets.keys()]), {
-    headers: {
-      'content-type': 'text/javascript; charset=utf-8',
-      'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff',
-    },
-  })
+const serveWorker = createTextCache()
+
+const workerHeaders = {
+  'content-type': 'text/javascript; charset=utf-8',
+  'cache-control': 'no-cache',
+  'x-content-type-options': 'nosniff',
+}
+
+const workerResponse = (bundle: Bundle, request?: Request) =>
+  serveWorker(workerScript(eagerAssets(bundle), [...bundle.assets.keys()]), request, workerHeaders)
+
+export { workerResponse }

@@ -1,4 +1,4 @@
-import { request, type, wireEvent } from '@sand/host-hub/contract'
+import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
 import { lazy } from '@sand/util'
 import { service, type Status } from 'drydock'
 import { z } from 'zod'
@@ -42,6 +42,8 @@ const browserState = lazy(() => z.object({
 export const webExtensionsReport = request('web.extensions.report', { input: () => z.object({ states: z.array(browserState()) }), output: type<void>() })
 
 export const webBuild = wireEvent<string>('web.build')
+
+export const helloWebBuild = helloField<string>('web.build')
 
 export const pluginsOffMeta = 'sand-plugins-off'
 

@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import type { Bundle } from '../src/bundle/build'
+import { createEncodedCache } from '../src/bundle/compress'
 import { workerResponse } from '../src/pwa/worker'
 
 type Answer = (request: Request) => Promise<Response>
@@ -8,39 +10,82 @@ interface FetchEvent {
   respondWith(response: Promise<Response>): void
 }
 
+interface LifecycleEvent {
+  waitUntil(work: Promise<unknown>): void
+}
+
 const ORIGIN = 'https://sand.localhost'
 
-const cacheStorage = () => {
-  const entries = new Map<string, Response>()
+const cacheStorage = (entries = new Map<string, Response>()) => {
+  const added: string[][] = []
   const pathOf = (key: Request | string) => new URL(typeof key === 'string' ? key : key.url, ORIGIN).pathname
   const cache = {
     keys: async () => [...entries.keys()].map(path => new Request(ORIGIN + path)),
     match: async (key: Request | string) => entries.get(pathOf(key))?.clone(),
     put: async (key: Request | string, response: Response) => void entries.set(pathOf(key), response),
-    addAll: async () => {},
+    addAll: async (paths: string[]) => {
+      added.push([...paths])
+      for (const path of paths) entries.set(pathOf(path), new Response(path))
+    },
     delete: async (key: Request | string) => entries.delete(pathOf(key)),
   }
-  return { open: async () => cache, keys: async () => ['sand-shell-v2'], delete: async () => true }
+  return {
+    entries,
+    added,
+    storage: { open: async () => cache, keys: async () => ['sand-shell-v2'], delete: async () => true },
+  }
 }
 
-const startWorker = async (answer: { current: Answer }) => {
-  const listeners = new Map<string, (event: FetchEvent) => void>()
-  const self = { addEventListener: (type: string, listener: (event: FetchEvent) => void) => listeners.set(type, listener) }
-  const script = await workerResponse({ entry: '', preload: [], assets: new Map(), bundled: [], problems: [], failed: {} }).text()
-  new Function('self', 'caches', 'fetch', 'location', script)(self, cacheStorage(), (request: Request) => answer.current(request), new URL(ORIGIN))
-  return (path: string) =>
+const emptyBundle: Bundle = { entry: '', preload: [], assets: new Map(), bundled: [], problems: [], failed: {} }
+
+const startWorker = async (answer: { current: Answer }, bundle: Bundle = emptyBundle, entries = new Map<string, Response>()) => {
+  const listeners = new Map<string, (event: unknown) => void>()
+  const self = {
+    addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener),
+    skipWaiting: async () => {},
+    clients: { claim: async () => {} },
+  }
+  const store = cacheStorage(entries)
+  const script = await (await workerResponse(bundle)).text()
+  new Function('self', 'caches', 'fetch', 'location', script)(
+    self,
+    store.storage,
+    (request: Request) => answer.current(request),
+    new URL(ORIGIN),
+  )
+  const lifecycle = async (type: 'install' | 'activate') => {
+    const work: Promise<unknown>[] = []
+    const event: LifecycleEvent = { waitUntil: promise => void work.push(promise) }
+    listeners.get(type)?.(event)
+    await Promise.all(work)
+  }
+  const dispatch = (path: string, mode?: 'navigate') =>
     new Promise<Response>(resolve => {
       const request = new Request(ORIGIN + path)
-      Object.defineProperty(request, 'mode', { value: 'navigate' })
-      listeners.get('fetch')?.({ request, respondWith: response => void response.then(resolve) })
+      if (mode) Object.defineProperty(request, 'mode', { value: mode })
+      const event: FetchEvent = { request, respondWith: response => void response.then(resolve) }
+      listeners.get('fetch')?.(event)
     })
+  return {
+    navigate: (path: string) => dispatch(path, 'navigate'),
+    fetchAsset: (path: string) => dispatch(path),
+    install: () => lifecycle('install'),
+    activate: () => lifecycle('activate'),
+    entries: store.entries,
+    added: store.added,
+  }
 }
 
 const page = (body: string, status = 200) => async () => Object.defineProperty(new Response(body, { status }), 'type', { value: 'basic' })
 
+const assetOf = (body: string) => {
+  const bytes = new TextEncoder().encode(body)
+  return { type: 'text/javascript', body: bytes, encoded: createEncodedCache(bytes) }
+}
+
 test('a page the PC cannot serve opens the cached shell, while real answers pass through', async () => {
   const answer = { current: page('fresh shell') }
-  const navigate = await startWorker(answer)
+  const { navigate } = await startWorker(answer)
   await navigate('/')
 
   answer.current = page('', 503)
@@ -52,4 +97,44 @@ test('a page the PC cannot serve opens the cached shell, while real answers pass
   answer.current = page('Update sand on your PC', 426)
   const outdated = await navigate('/')
   expect([outdated.status, await outdated.text()]).toEqual([426, 'Update sand on your PC'])
+})
+
+test('install precaches only eager entry assets, caches lazy chunks on first fetch, and prunes only stale assets', async () => {
+  const bundle: Bundle = {
+    entry: '/assets/app-1.js',
+    preload: ['/assets/chunk-shared.js'],
+    assets: new Map([
+      ['/assets/app-1.js', assetOf('entry')],
+      ['/assets/chunk-shared.js', assetOf('shared')],
+      ['/assets/chunk-mermaid.js', assetOf('mermaid')],
+    ]),
+    bundled: [],
+    problems: [],
+    failed: {},
+  }
+  const existing = new Map<string, Response>([['/assets/chunk-old.js', new Response('old')]])
+  let fetches = 0
+  const answer = {
+    current: async (request: Request) => {
+      fetches++
+      return Object.defineProperty(
+        new Response(`body:${new URL(request.url).pathname}`, { headers: { 'cache-control': 'public, max-age=31536000, immutable' } }),
+        'type',
+        { value: 'basic' },
+      )
+    },
+  }
+
+  const worker = await startWorker(answer, bundle, existing)
+  await worker.install()
+  expect(worker.added).toEqual([['/assets/app-1.js', '/assets/chunk-shared.js']])
+  expect(worker.entries.has('/assets/chunk-mermaid.js')).toBe(false)
+
+  expect(await (await worker.fetchAsset('/assets/chunk-mermaid.js')).text()).toBe('body:/assets/chunk-mermaid.js')
+  expect(await (await worker.fetchAsset('/assets/chunk-mermaid.js')).text()).toBe('body:/assets/chunk-mermaid.js')
+  expect(fetches).toBe(1)
+
+  await worker.activate()
+  expect(worker.entries.has('/assets/chunk-old.js')).toBe(false)
+  expect(worker.entries.has('/assets/chunk-mermaid.js')).toBe(true)
 })

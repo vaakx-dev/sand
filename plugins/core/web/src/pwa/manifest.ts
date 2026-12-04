@@ -1,7 +1,8 @@
 import { SHARE_PATH } from '../contract'
 import { dark, light, type PageColors } from '../page/first-paint'
+import { createPayload, respondWith } from '../page/response'
 
-export const schemeHint = 'Sec-CH-Prefers-Color-Scheme'
+const schemeHint = 'Sec-CH-Prefers-Color-Scheme'
 
 const icon = (size: number) => ({ src: `/icons/${size}x${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any' })
 
@@ -24,16 +25,17 @@ const manifestFor = ({ background }: PageColors) =>
     },
   })
 
-const manifests = { dark: manifestFor(dark), light: manifestFor(light) }
+const manifests = { dark: createPayload(manifestFor(dark)), light: createPayload(manifestFor(light)) }
+
+const manifestHeaders = {
+  'content-type': 'application/manifest+json; charset=utf-8',
+  'cache-control': 'no-cache',
+  vary: schemeHint,
+  'x-content-type-options': 'nosniff',
+}
 
 const schemeOf = (request: Request) => (request.headers.get(schemeHint)?.includes('light') ? 'light' : 'dark')
 
-export const manifestRoute = (request: Request) =>
-  new Response(manifests[schemeOf(request)], {
-    headers: {
-      'content-type': 'application/manifest+json; charset=utf-8',
-      'cache-control': 'no-cache',
-      vary: schemeHint,
-      'x-content-type-options': 'nosniff',
-    },
-  })
+const manifestRoute = (request: Request) => respondWith(manifests[schemeOf(request)], request, manifestHeaders)
+
+export { manifestRoute, schemeHint }
