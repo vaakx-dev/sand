@@ -2,25 +2,27 @@ import { pcMarks } from '@sand/devices-contract'
 import { featureState } from '@sand/features/contract'
 import { owned } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
-import { sheetSlot, type SheetSpec } from '@sand/ui-shell/contract'
+import { lazySheetSlot, type SheetSpec } from '@sand/ui-shell/contract'
 import { derive, sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
-import { commandSheet } from './add/command-sheet'
 import { reportJoins } from './add/joining'
-import { addSheet } from './add/sheet'
-import { agentSheet } from './agent/sheet'
 import { anywherePrompt } from './anywhere/prompt'
 import { approvals } from './approve/watch'
 import { composerParts } from './composer'
 import { createData } from './data'
-import { detailsSheet } from './details/sheet'
-import { diagnosisSheet } from './diagnosis/sheet'
 import { inject } from './inject'
 import { joinOffer } from './join-offer/watch'
 import { devicesSettings } from './page'
+import { qrCodes } from './shared/qr'
 import { createMarks } from './status/marks'
 import type { AddStep, Openers, Ui } from './ui'
 import { unpairedPage } from './unpaired/page'
+
+type Sheets = typeof import('./sheets')
+
+const loadSheets = () => import('./sheets')
+
+const loadDiagnosis = () => import('./diagnosis/sheet')
 
 export default definePlugin({
   name: 'devices-ui',
@@ -31,8 +33,8 @@ export default definePlugin({
     owned(ctx, () => {
       const data = createData(ctx)
       const toasts = toastsOf(ctx)
-      const sheet = sheetSlot(ctx)
-      const why = sheetSlot(ctx)
+      const sheet = lazySheetSlot(ctx, loadSheets)
+      const why = lazySheetSlot(ctx, loadDiagnosis)
       const adding = sig(false)
       const phone = derive(() => {
         const state = data.paired.get()
@@ -43,18 +45,21 @@ export default definePlugin({
         adding.set(false)
         sheet.close()
       }
-      const showSheet = (view: () => SheetSpec, isAdd = false) => {
-        adding.set(isAdd)
-        sheet.open(view)
+      const showSheet = (view: (sheets: Sheets) => SheetSpec, isAdd = false) => {
+        sheet.open(sheets => {
+          adding.set(isAdd)
+          return view(sheets)
+        })
       }
       const open: Openers = {
-        details: pc => showSheet(() => detailsSheet(ui, pc, closeSheet)),
-        why: pc => why.open(() => diagnosisSheet(ui, pc, why.close)),
-        add: (step: AddStep = 'list') => showSheet(() => addSheet(ui, step, closeSheet), true),
-        agent: () => showSheet(() => agentSheet(ui, closeSheet)),
-        command: install => showSheet(() => commandSheet(ui, install, closeSheet)),
+        details: pc => showSheet(({ detailsSheet }) => detailsSheet(ui, pc, closeSheet)),
+        why: pc => why.open(({ diagnosisSheet }) => diagnosisSheet(ui, pc, why.close)),
+        add: (step: AddStep = 'list') => showSheet(({ addSheet }) => addSheet(ui, step, closeSheet), true),
+        agent: () => showSheet(({ agentSheet }) => agentSheet(ui, closeSheet)),
+        command: install => showSheet(({ commandSheet }) => commandSheet(ui, install, closeSheet)),
+        prefetch: { sheet: sheet.prefetch, why: why.prefetch },
       }
-      const ui: Ui = { ctx, kit: ctx.kit, data, toasts, open, device: () => (phone.get() ? 'This phone' : 'This browser'), several: () => ctx.get(featureState)?.on('pcs') === true }
+      const ui: Ui = { ctx, kit: ctx.kit, data, toasts, open, qr: qrCodes(ctx), device: () => (phone.get() ? 'This phone' : 'This browser'), several: () => ctx.get(featureState)?.on('pcs') === true }
 
       ctx.provide(pcMarks, createMarks(ui))
       devicesSettings(ui)

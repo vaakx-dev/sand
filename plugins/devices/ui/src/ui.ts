@@ -1,5 +1,6 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Data } from './data'
+import type { QrSize } from './shared/qr'
 import type { UiContext } from './inject'
 import type { Toasts } from '@sand/toasts/contract'
 
@@ -11,6 +12,7 @@ export interface Openers {
   add(step?: AddStep): void
   agent(): void
   command(install: string): void
+  prefetch: { sheet(): void; why(): void }
 }
 
 export interface Ui {
@@ -19,6 +21,7 @@ export interface Ui {
   data: Data
   toasts: Toasts
   open: Openers
+  qr(text: string, size?: QrSize): HTMLElement
   device(): string
   several(): boolean
 }

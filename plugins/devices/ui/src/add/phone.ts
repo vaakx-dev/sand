@@ -1,7 +1,6 @@
 import { type PairLink, pairJoined } from '@sand/devices-contract'
 import { derive, div, dynamicChild, effect, sig } from '@vaakx-dev/vrui'
 import { centered, copyBox } from '../shared/parts'
-import { qrCode } from '../shared/qr'
 import type { Ui } from '../ui'
 import type { AddDone } from './done'
 import { livePairLink } from './pair-link'
@@ -33,7 +32,7 @@ const turnOnCallout = (ui: Ui) => {
 const linkView = (ui: Ui, link: PairLink, reach: Reach, url: string) =>
   div(
     { class: 'flex flex-col gap-4' },
-    centered(qrCode(url), ui.kit.sheetText('Scan with the phone’s camera, or open the link on it.')),
+    centered(ui.qr(url), ui.kit.sheetText('Scan with the phone’s camera, or open the link on it.')),
     copyBox(ui.kit, url),
     div({ class: 'flex flex-col gap-1' }, ui.kit.waitingLine('Waiting for a device…'), ui.kit.sheetText(`Works once, within ${minutesLeft(link)} minutes. ${reachNote(reach)}`)),
   )
