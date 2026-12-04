@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import type { PlannedStep } from '../records/schema'
 
-export const setupFileName = join('.sand', 'worktree.toml')
+const setupFileName = join('.sand', 'worktree.toml')
 
 const setupFile = z.object({
   copy: z.array(z.string()).default([]),
@@ -16,7 +16,7 @@ const copyStep = (entry: string, index: number): PlannedStep => ({ id: `copy-${i
 
 const runStep = (command: string, index: number): PlannedStep => ({ id: `run-${index}`, label: `Run ${command}`, state: 'wait', run: command })
 
-export const configStep = 'config'
+const configStep = 'config'
 
 export const planSteps = async (main: string): Promise<PlannedStep[]> => {
   const file = Bun.file(join(main, setupFileName))

@@ -1,28 +1,13 @@
-import type { DeviceRecord, JoinKind } from '../records'
+import type { z } from 'zod'
+import type { DeviceRecord } from '../records'
+import type { joinOutcomeSchema, joinRequestSchema, pairSettledSchema } from '../schemas'
 import type { ShareLink } from './links'
 
-export type JoinOutcome = 'approved' | 'denied' | 'expired'
+export type JoinOutcome = z.infer<ReturnType<typeof joinOutcomeSchema>>
 
-export interface JoinRequest {
-  id: string
-  pc: string
-  pcName: string
-  code: string
-  name: string
-  kind: JoinKind
-  platform: string
-  address: string
-  created: number
-  expires: number
-}
+export type JoinRequest = z.infer<ReturnType<typeof joinRequestSchema>>
 
-export interface PairSettled {
-  id: string
-  pc: string
-  outcome: JoinOutcome
-  by?: string
-  device?: DeviceRecord
-}
+export type PairSettled = z.infer<ReturnType<typeof pairSettledSchema>>
 
 export interface PairJoined {
   token: string

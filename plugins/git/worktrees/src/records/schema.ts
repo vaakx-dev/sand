@@ -11,7 +11,6 @@ const step = z.object({
 
 const setup = z.object({
   path: z.string(),
-  session: z.string().optional(),
   steps: z.array(step),
   done: z.boolean(),
   failed: z.boolean(),
@@ -34,12 +33,8 @@ const record = z.object({
   setup: setup.optional(),
 })
 
-const kind = z.enum(['checkout', 'worktree'])
-
 export const storedSchema = z.object({
   worktrees: z.record(z.string(), record).default({}),
-  defaults: z.record(z.string(), z.object({ kind })).default({}),
-  global: kind.optional(),
 })
 
 export type PlannedStep = z.infer<typeof step>

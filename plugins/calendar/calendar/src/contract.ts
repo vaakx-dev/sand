@@ -156,6 +156,16 @@ export interface Calendars {
 
 export const calendars = service<Calendars>('calendars')
 
+export interface ProviderAccount {
+  id: string
+  name: string
+}
+
+export const accountCalendars = <A extends ProviderAccount>(service: Calendars, source: (account: A) => Source) => ({
+  start: (account: A) => service.provide({ id: account.id, label: account.name, source: source(account) }),
+  removed: (account: A) => service.forget(account.id),
+})
+
 export const calendarChange = event<(change: CalendarChange) => void>('calendar.change')
 export const calendarsChange = event<(list: Calendar[]) => void>('calendars.change')
 

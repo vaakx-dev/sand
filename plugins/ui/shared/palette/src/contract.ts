@@ -45,40 +45,6 @@ export interface PaletteItemAction {
   run(): void | Promise<void>
 }
 
-export interface PaletteCard {
-  label?: string
-  icon?: string
-  title: string
-  detail?: string
-  mono?: boolean
-  warn?: boolean
-}
-
-export interface PaletteAction {
-  label: string
-  enabled: boolean
-}
-
-export interface PaletteField {
-  kind: 'path' | 'url' | 'text'
-  value: string
-  placeholder?: string
-  action(value: string): PaletteAction
-  submit(value: string): void | PalettePage | Promise<void | PalettePage>
-}
-
-export interface PaletteReviewRow {
-  label: string
-  value: string
-  mono?: boolean
-}
-
-export interface PaletteReview {
-  rows: PaletteReviewRow[]
-  action: string
-  run(progress: (text: string) => void): void | Promise<void>
-}
-
 export interface PalettePage {
   id: string
   title: string
@@ -89,9 +55,6 @@ export interface PalettePage {
   delay?: number
   items?(query: string): PaletteItem[] | Promise<PaletteItem[]>
   later?(): PaletteLater[]
-  field?: PaletteField
-  card?(value: string): PaletteCard | undefined
-  review?: PaletteReview
 }
 
 export interface PaletteSource {

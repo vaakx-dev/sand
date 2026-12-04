@@ -19,9 +19,7 @@ export const threadIn = async (deps: WorktreeDeps, input: WorktreeThreadInput): 
   const record = await deps.queue(main, () => newRecord(deps, main, defaultBranch, input))
   const session = await startThread(deps, record, main, input)
   record.sessions = [session.id]
-  if (record.setup) record.setup.session = session.id
   await deps.setups.start(record)
-  deps.proposals.offer(record).catch(deps.report)
   await deps.changed(main, record.path)
   return infoOf(session)
 }

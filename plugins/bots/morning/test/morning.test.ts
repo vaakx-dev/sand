@@ -1,5 +1,6 @@
 import { botCreate, botList, bots, jobCreate, jobReport, jobUpdate, morningEntry } from '@sand/bots/contract'
 import { startSand, type Sand } from '@sand/harness'
+import { until } from '@sand/harness/until'
 import { afterEach, expect, setSystemTime, test } from 'bun:test'
 
 let sand: Sand
@@ -10,11 +11,6 @@ afterEach(async () => {
 })
 
 const at = (iso: string) => Date.parse(iso)
-
-const until = async (done: () => Promise<boolean>) => {
-  for (let tries = 0; tries < 500 && !(await done()); tries++) await Bun.sleep(10)
-  expect(await done()).toBe(true)
-}
 
 test('each morning a bot with jobs sums them up in its chat, what needs the user first, and a bot without jobs posts nothing', async () => {
   setSystemTime(at('2026-11-17T07:59:00'))

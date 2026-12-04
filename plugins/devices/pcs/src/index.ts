@@ -14,8 +14,8 @@ import {
   wireHello,
 } from '@sand/devices-contract'
 import { runtimeChanged } from '@sand/host-runtimes/contract'
+import { coalesced } from '@sand/reactive'
 import { definePlugin } from 'drydock'
-import { coalesced } from './changes'
 import { createFleet } from './fleet/fleet'
 import { browserKeys } from './keys'
 import { appRouteReporter, thisApp } from './page/app'

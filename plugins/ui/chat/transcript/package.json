@@ -22,6 +22,7 @@
     "@sand/markdown": "workspace:*",
     "@sand/media": "workspace:*",
     "@sand/model": "workspace:*",
+    "@sand/reactive": "workspace:*",
     "@sand/turns-contract": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",

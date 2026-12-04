@@ -1,5 +1,6 @@
 import { textOf, type ToolResultBlock } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
+import { until } from '@sand/harness/until'
 import { afterEach, expect, test } from 'bun:test'
 
 const QUIET_SILENCE_MS = 1_000
@@ -20,14 +21,6 @@ const randomName = `Math.random().toString(36).replace(/[^a-z]/g, '')`
 const repeating = `bun -e "setInterval(() => console.error('Cannot resolve the file /tmp/' + ${randomName} + '/' + ${randomName} + '.txt'), 100)"`
 
 const chatty = `bun -e "console.error('pid', process.pid); setInterval(() => console.error('passed ' + ${randomName}), 100)"`
-
-const until = async <T>(found: () => T | undefined) => {
-  for (const end = Date.now() + ENDED_WAIT_MS; Date.now() < end; await Bun.sleep(50)) {
-    const value = found()
-    if (value) return value
-  }
-  throw new Error('It never happened')
-}
 
 const alive = (pid: number) => {
   try {
@@ -58,7 +51,7 @@ test('a silent command, or one that only repeats an error about different files,
   )
   const chat = sand.chat('fake/m')
   await sand.turns.send(chat, { prompt: 'Run them', clientRequestId: 'one' })
-  await until(() => !sand.turns.current(chat))
+  await until(() => !sand.turns.current(chat), { timeoutMs: ENDED_WAIT_MS })
 
   const results = chat
     .path()

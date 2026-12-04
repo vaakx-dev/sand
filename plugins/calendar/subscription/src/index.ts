@@ -1,4 +1,4 @@
-import { calendars } from '@sand/calendar/contract'
+import { accountCalendars, calendars } from '@sand/calendar/contract'
 import { connections, eachAccount } from '@sand/connections/contract'
 import { definePlugin } from 'drydock'
 import { feedSource, linkName, linkOf } from './feed'
@@ -20,9 +20,6 @@ export default definePlugin({
         },
       }),
     )
-    eachAccount(ctx, ctx.connections, kind, {
-      start: account => ctx.calendars.provide({ id: account.id, label: account.name, source: feedSource(linkOf(ctx.connections.values(account.id).url), account.name) }),
-      removed: account => ctx.calendars.forget(account.id),
-    })
+    eachAccount(ctx, ctx.connections, kind, accountCalendars(ctx.calendars, account => feedSource(linkOf(ctx.connections.values(account.id).url), account.name)))
   },
 })

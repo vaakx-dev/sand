@@ -79,7 +79,6 @@ export const createDriver = <C extends Conversation>(ctx: EngineContext, owned: 
 
   const react = async ({ run, hooks }: Opened<C>, begun: Begun<C>, leaving: () => boolean): Promise<Outcome> => {
     try {
-      if ('entry' in begun) await conversations.ready?.(begun.entry, run.conversation, run.signal)
       run.signal.throwIfAborted()
       return await runReact({ signal: run.signal, hooks, leaving }, 'calls' in begun ? begun : undefined)
     } catch (error) {

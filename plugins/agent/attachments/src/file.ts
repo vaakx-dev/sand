@@ -29,14 +29,11 @@ export const fit = async (data: Uint8Array, name: string, limits: ImageLimits): 
 
 export const stored = (media: Media, { bytes, block }: Fitted): ImageBlock | DocumentBlock => ({ ...media.put(bytes, block.mediaType), ...block })
 
-export const fromBytes = async (media: Media, data: Uint8Array, name: string, limits: ImageLimits) => {
-  const fitted = await fit(data, name, limits)
-  if (!fitted) throw new Error(`Can't attach ${name}: only images, PDFs and text files are supported`)
-  return stored(media, fitted)
-}
-
 export const fromFile = async (media: Media, path: string, limits: ImageLimits) => {
   const file = Bun.file(path)
   if (!(await file.exists())) throw new Error(`File not found: ${path}`)
-  return fromBytes(media, await file.bytes(), basename(path), limits)
+  const name = basename(path)
+  const fitted = await fit(await file.bytes(), name, limits)
+  if (!fitted) throw new Error(`Can't attach ${name}: only images, PDFs and text files are supported`)
+  return stored(media, fitted)
 }

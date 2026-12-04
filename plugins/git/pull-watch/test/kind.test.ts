@@ -1,4 +1,5 @@
 import type { GitHub } from '@sand/github/contract'
+import { until } from '@sand/harness/until'
 import type { Change, KindContext } from '@sand/watches/contract'
 import { expect, test } from 'bun:test'
 import { pullKind } from '../src/runtime/kind'
@@ -42,11 +43,6 @@ const watching = (github: GitHub) => {
   }
   void pullKind(github, { pollMs: 10, settleMs: 5 }).start({ repo: 'acme/tiles', number: 7 }, context)
   return { changes, watched, stop: () => controller.abort() }
-}
-
-const until = async (done: () => boolean) => {
-  for (let tries = 0; tries < 300 && !done(); tries++) await Bun.sleep(5)
-  expect(done()).toBe(true)
 }
 
 test("a followed pull request reports each change once: a review with its comments, a conflict once GitHub knows, and nothing after it merges, when it is done", async () => {

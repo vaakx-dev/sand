@@ -1,7 +1,7 @@
 import { pcHello, type Pcs, type Wire, wireHello } from '@sand/devices-contract'
 import type { HelloField } from '@sand/host-hub/contract'
+import { after } from '@sand/reactive'
 import type { Context } from 'drydock'
-import { after } from './detached'
 
 export type HelloRead = <T>(field: HelloField<T>) => T | undefined
 

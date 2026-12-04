@@ -1,6 +1,5 @@
 import type { ToolSpec } from '@sand/accounts/contract'
 import {
-  type Entry,
   type Message,
   type Prompt,
   type Session,
@@ -59,7 +58,6 @@ export interface Turns {
 export const turns = service<Turns>('turns')
 
 export const turnStart = event<(session: Session, prompt: Message, info: TurnInfo) => void>('turn.start')
-export const turnReady = event<(start: Entry, session: Session, signal: AbortSignal) => Promise<void> | void>('turn.ready')
 export const turnEnd = event<(session: Session, result: TurnResult, info: TurnInfo) => void>('turn.end')
 export const turnChange = event<(info: TurnInfo) => void>('turn.change')
 export const turnPending = event<(session: Session) => void>('turn.pending')

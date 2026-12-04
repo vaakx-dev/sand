@@ -11,8 +11,6 @@ export const bannerTone: Record<Tone, BannerTone> = {
   merged: 'success',
 }
 
-export const outputBlock = (kit: Kit, output: string) => kit.codeBlock({ copy: () => output, class: 'max-h-40 leading-4' }, output)
-
 export const actionButton = (kit: Kit, action: ToastAction, dismiss: () => void) => {
   const press = () => {
     dismiss()

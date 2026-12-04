@@ -129,7 +129,6 @@ export interface Conversations<C extends Conversation> {
   step(conversation: C, turn: TurnInfo, signal: AbortSignal): Promise<Step>
   abandon?(thread: string): void
   prompt?(content: UserContent[], conversation: C): UserContent[] | Promise<UserContent[]>
-  ready?(prompt: Entry, conversation: C, signal: AbortSignal): void | Promise<void>
   overflow?(conversation: C, turn: TurnInfo, error: unknown, signal: AbortSignal): boolean | undefined | Promise<boolean | undefined>
   started?(conversation: C, prompt: Message, turn: TurnInfo): void
   ended?(conversation: C, result: TurnResult, turn: TurnInfo): void

@@ -1,7 +1,7 @@
 import { pcNamed, type Peers, reachablePeers } from '@sand/devices-contract'
 import type { Hub, Request } from '@sand/host-hub/contract'
 import type { Dispose } from 'drydock'
-import { updatesApply, updatesChannel, updatesDismiss, updatesCheck, updatesHeard, updatesLater, updatesRepair, updatesState, type UpdateState } from './contract'
+import { updatesApply, updatesChannel, updatesDismiss, updatesCheck, updatesHeard, updatesLater, updatesState, type UpdateState } from './contract'
 import type { Updater } from './types'
 
 type PcInput = { pc?: string }
@@ -18,6 +18,5 @@ export const updateRequests = (hub: Hub, updater: Updater, linked: () => Peers |
     () => onPc(updatesApply, ({ build }) => updater.apply(build)),
     () => hub.handle(updatesHeard, ({ channel, build }) => updater.heard(channel, build)),
     () => onPc(updatesChannel, ({ channel }) => updater.setChannel(channel)),
-    () => hub.handle(updatesRepair, () => updater.repair()),
   ]
 }

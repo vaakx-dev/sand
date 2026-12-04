@@ -17,7 +17,7 @@ const input = z.object({
 export const removeTool = (deps: WorktreeDeps, survey: Survey): Tool<typeof input> => ({
   name: 'worktree_remove',
   description:
-    'Remove a worktree sand made and its branch to free disk space; the user can restore it. Refuses when a thread works there or work would be lost, unless forced. Use it instead of git worktree remove.',
+    'Remove a worktree sand made and its branch to free disk space. Refuses when a thread works there or work would be lost, unless forced. Use it instead of git worktree remove.',
   input,
   needs: ['pc'],
   async run({ path, force }, { cwd }) {

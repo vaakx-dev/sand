@@ -1,7 +1,7 @@
 import { errorMessage, uuid } from '@sand/util'
 import type { Context, Dispose } from 'drydock'
 import type { Book } from './book'
-import { type Handler, type Kind, type KindContext, kindsChange, type Started, type Watch, type Watches } from './contract'
+import { type Handler, type Kind, type KindContext, type Started, type Watch, type Watches } from './contract'
 import { createDelivery, type Timings } from './delivery'
 import { empty, joined } from './queue'
 import type { Stored } from './store'
@@ -98,13 +98,11 @@ export const createWatches = (ctx: Context, book: Book, timings: Timings): Watch
     kind(kind) {
       if (kinds.has(kind.name)) throw new Error(`A watch kind named ${kind.name} already exists`)
       kinds.set(kind.name, kind)
-      ctx.emit(kindsChange)
       for (const { watch } of book.all()) if (watch.kind === kind.name) void resume(watch)
       return () => {
         if (kinds.get(kind.name) !== kind) return
         kinds.delete(kind.name)
         for (const [id, instance] of instances) if (instance.kind === kind.name) halt(id)
-        ctx.emit(kindsChange)
       }
     },
     kinds: () => [...kinds.values()],

@@ -60,12 +60,8 @@ export const moveThread = async (deps: WorktreeDeps, request: MoveRequest): Prom
   const cwd = sameFolderIn(session.cwd, local.root, record.path)
   const note = moveNote({ from: session.cwd, cwd, record, carried: carried?.files ?? 0 })
   const stuck = await relocateInto(deps, session.id, { cwd, project: session.project, note })
-  if (!stuck) {
-    record.sessions = [session.id]
-    if (record.setup) record.setup.session = session.id
-  }
+  if (!stuck) record.sessions = [session.id]
   await deps.setups.start(record)
-  deps.proposals.offer(record).catch(deps.report)
   await deps.changed(local.main, local.root, record.path)
   if (stuck) throw new Error(`The worktree is ready at ${record.path}${carried ? ' with your changes' : ''}, but the thread couldn't move there: ${stuck}`)
   return infoOf(deps.sessions.require(session.id))

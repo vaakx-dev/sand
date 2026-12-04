@@ -132,6 +132,7 @@
       "dependencies": {
         "@sand/devices-contract": "workspace:*",
         "@sand/host-hub": "workspace:*",
+        "@sand/util": "workspace:*",
         "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
       },
@@ -1573,9 +1574,7 @@
       "dependencies": {
         "@sand/host-hub": "workspace:*",
         "@sand/server": "workspace:*",
-        "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
     },
     "plugins/computer/desktop": {
@@ -1605,6 +1604,7 @@
         "@sand/cdp": "workspace:*",
         "@sand/harness": "workspace:*",
         "@sand/report": "workspace:*",
+        "@sand/util": "workspace:*",
       },
     },
     "plugins/computer/tools": {
@@ -2105,6 +2105,7 @@
         "@sand/devices-identity": "workspace:*",
         "@sand/host-hub": "workspace:*",
         "@sand/host-runtimes": "workspace:*",
+        "@sand/reactive": "workspace:*",
         "@sand/util": "workspace:*",
         "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
@@ -2440,7 +2441,6 @@
       "version": "0.0.0",
       "dependencies": {
         "@sand/boot": "workspace:*",
-        "@sand/devices-contract": "workspace:*",
         "@sand/host-daemon": "workspace:*",
         "@sand/host-dist": "workspace:*",
         "@sand/host-hub": "workspace:*",
@@ -2459,6 +2459,9 @@
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
         "zod": "^4.6.5",
+      },
+      "devDependencies": {
+        "@sand/harness": "workspace:*",
       },
     },
     "plugins/host/plugin-library": {
@@ -2861,6 +2864,7 @@
         "@sand/markdown": "workspace:*",
         "@sand/media": "workspace:*",
         "@sand/model": "workspace:*",
+        "@sand/reactive": "workspace:*",
         "@sand/turns-contract": "workspace:*",
         "@sand/ui-kit": "workspace:*",
         "@sand/ui-shell": "workspace:*",
@@ -3117,9 +3121,9 @@
       "name": "@sand/inspector",
       "version": "0.0.0",
       "dependencies": {
+        "@sand/reactive": "workspace:*",
         "@sand/ui-kit": "workspace:*",
         "@sand/ui-shell": "workspace:*",
-        "@sand/util": "workspace:*",
         "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
       },
@@ -3287,9 +3291,9 @@
       "name": "@sand/panel",
       "version": "0.0.0",
       "dependencies": {
+        "@sand/reactive": "workspace:*",
         "@sand/ui-kit": "workspace:*",
         "@sand/ui-shell": "workspace:*",
-        "@sand/util": "workspace:*",
         "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
       },
@@ -3393,10 +3397,8 @@
       "name": "@sand/picker",
       "version": "0.0.0",
       "dependencies": {
-        "@sand/reactive": "workspace:*",
         "@sand/ui-kit": "workspace:*",
         "@sand/ui-shell": "workspace:*",
-        "@sand/util": "workspace:*",
         "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
       },

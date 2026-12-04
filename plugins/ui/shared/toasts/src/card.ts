@@ -2,7 +2,7 @@ import type { Kit } from '@sand/ui-kit/contract'
 import { div, dynamicChild, effect, onTimeout, sig } from '@vaakx-dev/vrui'
 import type { Toast } from './contract'
 import { isSticky, type Entry } from './model'
-import { actionButton, bannerTone, outputBlock } from './parts'
+import { actionButton, bannerTone } from './parts'
 
 const autoDismissMs = 6000
 
@@ -12,18 +12,15 @@ const autoDismiss = (entry: Entry, paused: () => boolean, dismiss: () => void) =
     onTimeout(dismiss, autoDismissMs)
   })
 
-const toastBanner = (kit: Kit, { tone, title, detail, output, actions = [] }: Toast, dismiss: () => void) =>
-  kit.banner(
-    {
-      tone: bannerTone[tone],
-      title,
-      ...(detail && { detail }),
-      actions: actions.map(action => actionButton(kit, action, dismiss)),
-      dismiss,
-      class: 'shadow-xl',
-    },
-    ...(output ? [outputBlock(kit, output)] : []),
-  )
+const toastBanner = (kit: Kit, { tone, title, detail, actions = [] }: Toast, dismiss: () => void) =>
+  kit.banner({
+    tone: bannerTone[tone],
+    title,
+    ...(detail && { detail }),
+    actions: actions.map(action => actionButton(kit, action, dismiss)),
+    dismiss,
+    class: 'shadow-xl',
+  })
 
 const unlessTouch = (run: () => void) => (event: PointerEvent) => {
   if (event.pointerType !== 'touch') run()

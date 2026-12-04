@@ -8,7 +8,7 @@ import { definePlugin } from 'drydock'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { attachments, attachmentsAdd, attachmentsUpload, helloAttachments, type AttachmentLimits } from './contract'
-import { fromBytes, fromFile, isMedia } from './file'
+import { fromFile, isMedia } from './file'
 import type { ImageLimits } from './image'
 import { labelImages } from './label'
 import { fitImages } from './refit'
@@ -24,11 +24,7 @@ export default definePlugin({
   apply(ctx, config) {
     const images: ImageLimits = { imageEdge: config.max_image_edge, imageBytes: config.max_image_bytes }
     const limits: AttachmentLimits = { uploadBytes: 1024 ** 3 }
-    ctx.provide(attachments, {
-      isMedia,
-      fromFile: path => fromFile(ctx.media, path, images),
-      fromBytes: (data, name) => fromBytes(ctx.media, data, name, images),
-    })
+    ctx.provide(attachments, { isMedia, fromFile: path => fromFile(ctx.media, path, images) })
     ctx.on(turnContent, content => labelImages(ctx.media, content))
     ctx.on(toolContent, content => fitImages(ctx.media, content, images))
     const place: UploadPlace = { transfers: ctx.transfers, media: ctx.media, uploads: join(ctx.cli.home, 'uploads'), images, ...limits }

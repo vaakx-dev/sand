@@ -1,6 +1,4 @@
-import type { MenuAction } from '@sand/ui-shell/contract'
-import type { IconName, Kit, MenuSpec } from '@sand/ui-kit/contract'
-import { oneLine } from '@sand/util'
+import type { IconName, Kit } from '@sand/ui-kit/contract'
 import { derive, dynamicChild, span } from '@vaakx-dev/vrui'
 import type { Model } from '../model'
 
@@ -46,14 +44,7 @@ const titleOf = (model: Model, look: Look) => {
   return `Send when ${model.pcName.get()} is back`
 }
 
-const menuOf = (model: Model, actions: () => MenuAction[]): MenuSpec | undefined => {
-  if (model.empty.get()) return undefined
-  const shown = actions()
-  if (!shown.length) return undefined
-  return { title: oneLine(model.text.get(), 60) || 'Message', actions: shown }
-}
-
-export const sendControl = (kit: Kit, model: Model, actions: () => MenuAction[], aside: () => (() => void) | undefined) => {
+export const sendControl = (kit: Kit, model: Model, aside: () => (() => void) | undefined) => {
   const { contextMenu, icon, roundButton } = kit
   const look = derive(() => lookOf(model))
   const context = contextMenu()
@@ -67,9 +58,7 @@ export const sendControl = (kit: Kit, model: Model, actions: () => MenuAction[],
         class: () => tones[look.get()],
         ...context.target(
           ({ touch }) => {
-            const found = touch && !model.empty.get() ? aside() : undefined
-            if (!found) return menuOf(model, actions)
-            found()
+            if (touch && !model.empty.get()) aside()?.()
             return undefined
           },
           () => void model.send(),
@@ -77,6 +66,5 @@ export const sendControl = (kit: Kit, model: Model, actions: () => MenuAction[],
       },
       dynamicChild(look, value => icon(icons[value], 14, value === 'stop')),
     ),
-    context.view(),
   )
 }

@@ -1,12 +1,11 @@
 import { hasFiles, type PickSource } from '@sand/attachments/web/contract'
-import type { MenuAction } from '@sand/ui-shell/contract'
 import { drawChip } from '@sand/context/contract'
 import { errorMessage } from '@sand/util'
 import { derive, div, dynamicChild, listen, media, onTimeout, sig, span } from '@vaakx-dev/vrui'
 import type { ComposerContext } from '../context'
 import { createCompletion } from '../complete/model'
 import { createEditor } from '../editor/view'
-import { createHandoff } from '../handoff'
+import { restorer } from '../handoff'
 import type { Model } from '../model'
 import type { Plus } from '../plus/entries'
 import { plusView } from '../plus/view'
@@ -23,7 +22,6 @@ export interface FieldParts {
   model: Model
   slots: Slots
   plus: Plus
-  actions: () => MenuAction[]
   typed: () => void
   placeholder: () => string
   asides: Asides
@@ -44,7 +42,7 @@ const shortcuts = (sources: Source[]) => {
 
 const saveKey = (event: KeyboardEvent) => (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 's'
 
-export const field = ({ ctx, model, slots, plus, actions, typed, placeholder, asides, suggesters }: FieldParts) => {
+export const field = ({ ctx, model, slots, plus, typed, placeholder, asides, suggesters }: FieldParts) => {
   const { hasOpenLayer } = ctx.kit
   const coarse = media('(pointer: coarse)')
   const within = sig(false)
@@ -133,7 +131,7 @@ export const field = ({ ctx, model, slots, plus, actions, typed, placeholder, as
     chip: drawChip(ctx),
   })
 
-  const here = { restore: createHandoff(model, () => editor.focusEnd()).restore, insertWords: editor.insertWords }
+  const here = { restore: restorer(model, () => editor.focusEnd()), insertWords: editor.insertWords }
 
   const choose = (source?: PickSource) => model.shelf.get()?.pick(source)
 
@@ -178,7 +176,7 @@ export const field = ({ ctx, model, slots, plus, actions, typed, placeholder, as
       ),
       span({ class: 'flex-1 sm:hidden', 'aria-hidden': 'true' }),
       slots.host('end', 'flex min-w-0 shrink items-center gap-1', here),
-      sendControl(ctx.kit, model, actions, () => (asides.ready() ? () => void asides.run(model) : undefined)),
+      sendControl(ctx.kit, model, () => (asides.ready() ? () => void asides.run(model) : undefined)),
     ),
   )
 

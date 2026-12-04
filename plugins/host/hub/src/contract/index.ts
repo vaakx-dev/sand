@@ -48,9 +48,6 @@ export interface HelloField<T> {
 }
 
 export type InputOf<R> = R extends Request<infer I, any> ? I : never
-export type OutputOf<R> = R extends Request<any, infer O> ? O : never
-export type PayloadOf<E> = E extends WireEvent<infer P> ? P : never
-export type ValueOf<F> = F extends HelloField<infer T> ? T : never
 
 export const type = <T>() => undefined as unknown as T
 

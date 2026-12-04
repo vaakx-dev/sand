@@ -71,5 +71,3 @@ export const addFlow = (control: LoginControl, done: () => void) => {
 
   return { step, title, go, back, cancel: flow.cancel, view: (kit: Kit, surface: Surface) => dynamicChild(bodyKey, () => body(kit, surface)) }
 }
-
-export type AddFlow = ReturnType<typeof addFlow>
