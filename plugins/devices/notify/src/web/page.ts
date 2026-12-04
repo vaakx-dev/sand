@@ -27,11 +27,6 @@ const unavailable: Record<Exclude<Support, 'ready'>, string> = {
 
 const blockedText = 'Blocked. Allow them in site settings'
 
-export const notifyItems = [
-  { id: 'notify-device', label: 'Notify this device', keywords: ['notifications', 'push', 'alerts', 'phone', 'enable'] },
-  { id: 'notify-moments', label: 'Notify about', keywords: ['notifications', 'needs you', 'finished', 'failed', 'routine', 'paused'] },
-]
-
 export const notificationsPage = ({ kit, wire, toasts, on, key, off, channel, device }: PageDeps): HTMLElement => {
   const { settingsRow, settingsSection, toggleSwitch } = kit
   const supported = channel.support()

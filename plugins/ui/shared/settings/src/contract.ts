@@ -1,6 +1,9 @@
+import type { Lazy } from '@sand/reactive'
 import { event, service, type Dispose } from 'drydock'
 
 export type SettingsGroup = 'everyday' | 'agents' | 'accounts' | 'workspace' | 'app'
+
+export type SettingsBody = () => HTMLElement
 
 export interface SettingsItem {
   id: string
@@ -17,7 +20,7 @@ export interface SettingsPage {
   parent?: string
   items?: SettingsItem[]
   dot?: () => boolean
-  render?(): HTMLElement
+  body?: Lazy<SettingsBody>
 }
 
 export interface SettingsSection {
@@ -25,7 +28,7 @@ export interface SettingsSection {
   id: string
   order?: number
   items?: SettingsItem[]
-  render(): HTMLElement
+  body: Lazy<SettingsBody>
 }
 
 export interface Settings {

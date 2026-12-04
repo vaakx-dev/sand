@@ -2,13 +2,12 @@ import { pcs, wire } from '@sand/devices-contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Shell } from '@sand/ui-shell/contract'
 import { limits, limitsChange, models, modelsChange } from '@sand/web-client/contract'
-import { pulse } from '@sand/reactive'
+import { lazyValues, onIntent, pulse } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
 import { derive, div, dynamicChild, sig, span } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
-import { type UsageView, usageViews } from './contract'
+import { type UsageBody, type UsageView, usageViews } from './contract'
 import { pcList } from './pcs'
-import { usagePage } from './view/page'
 
 const kind = 'usage'
 const label = 'Usage'
@@ -20,23 +19,28 @@ export default definePlugin({
   apply(ctx) {
     const changes = pulse(ctx, [limitsChange, modelsChange], [limits, models])
     const pcViews = pcList(ctx)
+    const bodies = lazyValues<UsageBody>(ctx)
 
-    const render = () =>
-      usagePage(ctx.kit, {
-        wire: ctx.wire,
-        pcs: pcViews,
-        limits: () => {
-          changes.version.get()
-          return ctx.get(limits)?.all() ?? []
-        },
-        sources: () => {
-          changes.version.get()
-          return ctx.get(models)?.sources() ?? []
-        },
-        refreshLimits: () => ctx.get(limits)?.refresh().catch(() => {}) ?? Promise.resolve(),
-      })
+    const parts = {
+      wire: ctx.wire,
+      pcs: pcViews,
+      limits: () => {
+        changes.version.get()
+        return ctx.get(limits)?.all() ?? []
+      },
+      sources: () => {
+        changes.version.get()
+        return ctx.get(models)?.sources() ?? []
+      },
+      refreshLimits: () => ctx.get(limits)?.refresh().catch(() => {}) ?? Promise.resolve(),
+    }
 
-    const usage: UsageView = { id: kind, label, order: 0, render: () => ctx.kit.pageBody({}, render()) }
+    const usage: UsageView = {
+      id: kind,
+      label,
+      order: 0,
+      body: () => import('./view/page').then(({ usagePage }) => () => ctx.kit.pageBody({}, usagePage(ctx.kit, parts))),
+    }
     const views = sig<UsageView[]>([usage])
     ctx.provide(usageViews, {
       add(view) {
@@ -45,15 +49,21 @@ export default definePlugin({
       },
     })
 
+    const viewOf = (id = kind) => views.get().find(shown => shown.id === id) ?? usage
+    const prefetchAll = () => views.get().forEach(view => bodies.prefetch(view.body))
+
     const switcher = (frame: Shell, chosen: () => string) =>
       dynamicChild(views, all =>
         all.length < 2
           ? span(label)
-          : ctx.kit.segmented(
-              all.map(view => ({ value: view.id, label: view.label })),
-              chosen,
-              id => frame.open({ kind, ...(id !== kind && { id }) }, { replace: true }),
-              { label: 'Usage views' },
+          : span(
+              { class: 'contents', ...onIntent(prefetchAll) },
+              ctx.kit.segmented(
+                all.map(view => ({ value: view.id, label: view.label })),
+                chosen,
+                id => frame.open({ kind, ...(id !== kind && { id }) }, { replace: true }),
+                { label: 'Usage views' },
+              ),
             ),
       )
 
@@ -65,13 +75,15 @@ export default definePlugin({
               kind,
               render: route => {
                 const chosen = () => route().id ?? kind
-                const view = derive(() => views.get().find(shown => shown.id === chosen()) ?? usage)
+                const view = derive(() => viewOf(route().id))
                 return {
                   head: () => switcher(frame, chosen),
                   column: true,
-                  main: () => div({ class: 'flex min-h-0 min-w-0 flex-1 flex-col' }, dynamicChild(view, shown => shown.render())),
+                  ready: () => bodies.settled(view.get().body),
+                  main: () => div({ class: 'flex min-h-0 min-w-0 flex-1 flex-col' }, dynamicChild(() => bodies.value(view.get().body), body => body?.() ?? null)),
                 }
               },
+              prefetch: route => bodies.prefetch(viewOf(route.id).body),
             }),
           )
         : undefined,

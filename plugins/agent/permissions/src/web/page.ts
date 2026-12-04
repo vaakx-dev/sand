@@ -4,6 +4,7 @@ import { tildeHome } from '@sand/util'
 import { type Child, derive, div, dynamicChild, show, sig, span, type Sig } from '@vaakx-dev/vrui'
 import { settingMark } from '@sand/settings/contract'
 import { DEFAULT_DEADLINE_MINUTES, type Decision, type Mode, modes, type PermissionSettings, type Rule } from '../contract'
+import { ITEMS } from './items'
 import { modeLabels } from './mode'
 
 export interface PageParts {
@@ -18,13 +19,6 @@ export interface PageParts {
 const DEADLINES = [5, 15, 30, 60, 120]
 
 const DEFAULT_BOT_MODE: Mode = 'off'
-
-const ITEMS = {
-  deadline: { id: 'question-deadline', label: 'Question deadline', keywords: ['timeout', 'deny', 'unanswered', 'minutes'] },
-  bots: { id: 'bot-permissions', label: 'Bot permissions', keywords: ['bots', 'mode', 'ask', 'auto'] },
-  rules: { id: 'saved-rules', label: 'Saved rules', keywords: ['always allow', 'rules'] },
-  decisions: { id: 'recent-decisions', label: 'Recent decisions', keywords: ['log', 'history', 'allowed', 'denied'] },
-}
 
 const outcomes: Record<Decision['outcome'], string> = {
   waiting: 'Waiting on you',
@@ -128,8 +122,6 @@ const loaded = (parts: PageParts, settings: Sig<PermissionSettings | undefined>)
     ),
   )
 }
-
-export const permissionItems = Object.values(ITEMS)
 
 export const permissionsPage = (parts: PageParts) =>
   div(

@@ -3,8 +3,7 @@ import { kit } from '@sand/ui-kit/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
 import type { ThemeModel } from '../model'
-import { cssPage } from './css'
-import { themeItems, themePage } from './page'
+import { themeItems } from './items'
 
 const page = 'theme'
 
@@ -24,9 +23,9 @@ export const themeSettings = (model: ThemeModel) =>
                 group: 'everyday',
                 order: 10,
                 items: themeItems,
-                render: () => themePage(ctx.kit, model, { css: () => found.open(`${page}-css`) }),
+                body: () => import('./page').then(({ themePage }) => () => themePage(ctx.kit, model, { css: () => found.open(`${page}-css`) })),
               }),
-              found.page({ id: `${page}-css`, label: 'Custom CSS', parent: page, group: 'everyday', render: () => cssPage(ctx.kit, model) }),
+              found.page({ id: `${page}-css`, label: 'Custom CSS', parent: page, group: 'everyday', body: () => import('./css').then(({ cssPage }) => () => cssPage(ctx.kit, model)) }),
             )
           : undefined,
       )

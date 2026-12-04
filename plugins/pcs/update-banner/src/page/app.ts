@@ -1,9 +1,8 @@
-import { settingMark, type SettingsItem } from '@sand/settings/contract'
+import { settingMark } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { show } from '@vaakx-dev/vrui'
 import type { AppUpdate } from '../app/update'
-
-const appItem: SettingsItem = { id: 'app', label: 'Android app', keywords: ['phone', 'apk', 'update app', 'install'] }
+import { appItem } from './items'
 
 const appTitle = ({ offer }: AppUpdate) => (offer.get() ? 'A newer app is ready' : 'The app is up to date')
 
@@ -36,4 +35,4 @@ const appSection = (kit: Kit, update: AppUpdate) => {
   )
 }
 
-export { appItem, appSection }
+export { appSection }

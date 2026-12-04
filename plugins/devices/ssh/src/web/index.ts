@@ -6,7 +6,6 @@ import { definePlugin } from 'drydock'
 import { type SshState, sshHostsChange, sshMachines, sshState, sshStateChange } from '../contract'
 import { attempts } from './attempt'
 import { askSheet } from './prompt'
-import { sshSection } from './section'
 
 export default definePlugin({
   name: 'devices-ssh',
@@ -76,16 +75,17 @@ export default definePlugin({
         id: 'ssh',
         order: 10,
         items: [{ id: 'ssh', label: 'SSH', keywords: ['ssh host', 'remote machine', 'server', 'user@host'] }],
-        render: () => {
-          ensure()
-          return sshSection(ctx.kit, machines, state, () => {
-            mounted++
+        body: () =>
+          import('./section').then(({ sshSection }) => () => {
             ensure()
-            return () => {
-              mounted--
-            }
-          })
-        },
+            return sshSection(ctx.kit, machines, state, () => {
+              mounted++
+              ensure()
+              return () => {
+                mounted--
+              }
+            })
+          }),
       }),
     )
   },

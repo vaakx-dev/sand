@@ -60,8 +60,8 @@ const drawer: Aside = {
 
 const settingsPages = (found: Settings) => {
   const stops = [
-    found.page({ id: 'fixture-parent', label: 'Fixture parent', render: () => p('Parent page') }),
-    found.page({ id: 'fixture-child', label: 'Fixture child', parent: 'fixture-parent', render: () => p('Child page') }),
+    found.page({ id: 'fixture-parent', label: 'Fixture parent', body: () => () => p('Parent page') }),
+    found.page({ id: 'fixture-child', label: 'Fixture child', parent: 'fixture-parent', body: () => () => p('Child page') }),
   ]
   return () => {
     for (const stop of stops) void stop()

@@ -4,7 +4,6 @@ import { kit } from '@sand/ui-kit/contract'
 import { definePlugin } from 'drydock'
 import { connectionFlowWire, connectionsWire } from '../contract'
 import { connectionsModel } from './model'
-import { connectionsPage } from './page'
 
 export default definePlugin({
   name: 'connections-web',
@@ -18,6 +17,6 @@ export default definePlugin({
     ctx.effect(() => ctx.wire.on(connectionsWire, value => model.state.set(value)))
     ctx.effect(() => ctx.wire.on(connectionFlowWire, model.ended))
     ctx.effect(() => model.cancel)
-    ctx.watch(settings, found => found?.page({ id: 'connections', label: 'Connections', icon: 'link', group: 'accounts', order: 28, items: [{ id: 'connect', label: 'Connect an account', keywords: ['calendar', 'Google', 'Outlook', 'iCloud', 'CalDAV', 'sign in'] }], render: () => connectionsPage(ctx.kit, model) }))
+    ctx.watch(settings, found => found?.page({ id: 'connections', label: 'Connections', icon: 'link', group: 'accounts', order: 28, items: [{ id: 'connect', label: 'Connect an account', keywords: ['calendar', 'Google', 'Outlook', 'iCloud', 'CalDAV', 'sign in'] }], body: () => import('./page').then(({ connectionsPage }) => () => connectionsPage(ctx.kit, model)) }))
   },
 })

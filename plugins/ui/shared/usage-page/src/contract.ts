@@ -1,10 +1,13 @@
+import type { Lazy } from '@sand/reactive'
 import { type Dispose, service } from 'drydock'
+
+export type UsageBody = () => HTMLElement
 
 export interface UsageView {
   id: string
   label: string
   order: number
-  render(): HTMLElement
+  body: Lazy<UsageBody>
 }
 
 export interface UsageViews {

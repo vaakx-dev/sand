@@ -1,12 +1,13 @@
 import { keys } from '@sand/keys/contract'
-import { owned, pulse } from '@sand/reactive'
+import { lazyValues, owned, pulse } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { derive, effect, untrack } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
-import { settings, settingsChange, type Settings } from './contract'
-import { pageStore } from './pages'
+import { settings, settingsChange, type Settings, type SettingsBody } from './contract'
 import { listLabel } from './list'
+import { pageLoads } from './load'
+import { pageStore } from './pages'
 import { settingsScreen } from './screen'
 
 const kind = 'settings'
@@ -17,6 +18,7 @@ export default definePlugin({
   inject: { kit },
   apply(ctx) {
     const store = pageStore()
+    const loads = pageLoads(lazyValues<SettingsBody>(ctx), store)
     const found = pulse(ctx, [], [shell])
     const at = found.read(() => {
       const frame = ctx.get(shell)
@@ -66,7 +68,11 @@ export default definePlugin({
       if (!frame) return
       const stops = [
         frame.nav({ id: 'settings', label: 'Settings', icon: 'gear', order: 100, place: 'foot', dot, to: { kind } }),
-        frame.route({ kind, render: route => settingsScreen(ctx.kit, { store, shell: frame, choose: host.open }, route) }),
+        frame.route({
+          kind,
+          render: route => settingsScreen(ctx.kit, { store, loads, shell: frame, choose: host.open }, route),
+          prefetch: route => loads.prefetch(store.shown(route.id, frame.state() === 'phone')),
+        }),
       ]
       return () => {
         for (const stop of stops) void stop()

@@ -29,3 +29,5 @@ export const reportSource = (ctx: WireContext) => {
     offNeeds: (name: string) => row(name)?.needs,
   }
 }
+
+export type ReportSource = ReturnType<typeof reportSource>

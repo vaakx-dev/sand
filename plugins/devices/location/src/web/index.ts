@@ -6,7 +6,7 @@ import { definePlugin } from 'drydock'
 import { locationAnswer, locationAsk, locationSettled } from '../contract'
 import { readSharing, writeSharing } from './integrations/stored'
 import { Locator } from './locator'
-import { ITEM, locationSection } from './section'
+import { ITEM } from './item'
 
 const PAGE = 'addon:location'
 
@@ -20,7 +20,7 @@ export default definePlugin({
       sharing.set(!sharing.get())
       writeSharing(sharing.get())
     }
-    ctx.watch(settings, found => found?.section({ page: PAGE, id: ITEM.id, items: [ITEM], render: () => locationSection({ kit: ctx.kit, sharing, toggle }) }))
+    ctx.watch(settings, found => found?.section({ page: PAGE, id: ITEM.id, items: [ITEM], body: () => import('./section').then(({ locationSection }) => () => locationSection({ kit: ctx.kit, sharing, toggle })) }))
 
     if (!('geolocation' in navigator)) return
     const locator = new Locator({

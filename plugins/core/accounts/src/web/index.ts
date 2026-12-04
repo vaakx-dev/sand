@@ -7,7 +7,6 @@ import { definePlugin } from 'drydock'
 import type { LoginAccount } from '../contract'
 import { addAccount } from './add/sheet'
 import { stepFor } from './add/steps'
-import { accountsPage } from './page'
 import { planSheets } from './plan'
 import { accountRename } from './rename'
 import { loginState } from './state'
@@ -28,7 +27,7 @@ export default definePlugin({
     const plans = planSheets(ctx, { control, actions, add })
     ctx.on(wireHello, () => void control.load())
     if (ctx.wire.ready()) void control.load()
-    ctx.watch(settings, found => found?.page({ id: 'accounts', label: 'Accounts', icon: 'lock', group: 'accounts', order: 25, items, render: () => accountsPage(ctx.kit, { control, add, actions, plans }) }))
+    ctx.watch(settings, found => found?.page({ id: 'accounts', label: 'Accounts', icon: 'lock', group: 'accounts', order: 25, items, body: () => import('./page').then(({ accountsPage }) => () => accountsPage(ctx.kit, { control, add, actions, plans })) }))
     const welcome = owned(ctx, () => welcomeModel(ctx, control))
     place(ctx, 'overlay', () => welcomeView(ctx.kit, welcome, control), 0.5)
   },

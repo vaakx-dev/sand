@@ -1,13 +1,12 @@
-import { settingMark, type SettingsItem } from '@sand/settings/contract'
+import { settingMark } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { div, p, show, sig } from '@vaakx-dev/vrui'
 import type { AddonSource } from '../contract'
+import { sourcesItem } from './items'
 import { busy, working } from './rows'
 import type { FeatureStore } from './store'
 
 const TRUST = 'Add-ons run with full access to this PC. Add only sources you trust.'
-
-const sourcesItem: SettingsItem = { id: 'sources', label: 'Add-on sources', keywords: ['github', 'repository', 'server', 'catalog', 'add source'] }
 
 const sourceDetail = ({ removable, error }: AddonSource) => error ?? (removable ? 'Added by you' : "sand's own add-ons")
 
@@ -56,4 +55,4 @@ const addForm = (kit: Kit, store: FeatureStore) => {
 const sourcesSection = (kit: Kit, store: FeatureStore, sources: AddonSource[]) =>
   kit.settingsSection({ ...settingMark(sourcesItem.id), title: 'Sources' }, ...sources.map(source => sourceRow(kit, store, source)), addForm(kit, store))
 
-export { sourcesItem, sourcesSection }
+export { sourcesSection }

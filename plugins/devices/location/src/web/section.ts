@@ -2,14 +2,13 @@ import { settingMark } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { derive, type Sig, sig } from '@vaakx-dev/vrui'
 import { type Access, access } from './integrations/access'
+import { ITEM } from './item'
 
 interface SectionParts {
   kit: Kit
   sharing: Sig<boolean>
   toggle(): void
 }
-
-const ITEM = { id: 'location-device', label: 'Share location from this device', keywords: ['gps', 'position', 'where', 'privacy', 'geolocation'] }
 
 const ASKS_ONCE = 'Your browser asks once, the first time an agent needs it'
 
@@ -45,4 +44,4 @@ const locationSection = ({ kit, sharing, toggle }: SectionParts) => {
   )
 }
 
-export { ITEM, locationSection }
+export { locationSection }

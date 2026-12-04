@@ -1,16 +1,15 @@
 import { DEFAULT_UPDATE_CHANNEL, type UpdateChannel } from '@sand/host-updates/contract'
-import { settingMark, type SettingsItem } from '@sand/settings/contract'
+import { settingMark } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Fleet } from '../fleet/model'
 import { isBusy } from '../fleet/status'
+import { channelItem } from './items'
 
 const channels: { value: UpdateChannel; label: string }[] = [
   { value: 'release', label: 'Releases (default)' },
   { value: 'nightly', label: 'Nightly' },
   { value: 'dev', label: 'Dev' },
 ]
-
-const channelItem: SettingsItem = { id: 'channel', label: 'Release channel', keywords: ['updates from', 'stable', 'beta', 'nightly', 'dev', 'releases'] }
 
 const channelSection = (kit: Kit, fleet: Fleet) => {
   const { segmented, settingsRow, settingsSection } = kit
@@ -25,4 +24,4 @@ const channelSection = (kit: Kit, fleet: Fleet) => {
   )
 }
 
-export { channelItem, channelSection }
+export { channelSection }

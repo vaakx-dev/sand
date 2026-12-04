@@ -5,8 +5,7 @@ import { derive, dynamicChild, keys, sig, type Sig } from '@vaakx-dev/vrui'
 import type { ProjectsContext } from '../context'
 import { tildeHome } from '@sand/util'
 import { absolute } from '../add/paths'
-
-export const rootItem = { id: 'project-root', label: 'Where new projects go', keywords: ['folder', 'location', 'path', 'root', 'default folder'] }
+import { rootItem } from './items'
 
 const rootField = (ctx: ProjectsContext, pc: Sig<PcView>, failed: Sig<string | undefined>) => {
   const { textInput } = ctx.kit

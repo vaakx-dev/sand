@@ -44,7 +44,8 @@ export const pageStore = () => {
   const registered = sig<SettingsPage[]>([])
   const sections = sig<SettingsSection[]>([])
   const target = sig<Target | undefined>(undefined)
-  const pages = derive(() => registered.get().filter(page => page.render || sections.get().some(section => section.page === page.id)))
+  const sectionsOf = (page: string) => sections.get().filter(section => section.page === page)
+  const pages = derive(() => registered.get().filter(page => page.body || sectionsOf(page.id).length))
   let last: string | undefined
 
   const pick = (query?: string) => {
@@ -52,7 +53,7 @@ export const pageStore = () => {
     return (query ? all.find(page => matches(page, query)) : undefined) ?? all.find(page => page.id === last) ?? all[0]
   }
 
-  const itemsOf = (page: SettingsPage) => [...(page.items ?? []), ...sections.get().flatMap(section => (section.page === page.id ? (section.items ?? []) : []))]
+  const itemsOf = (page: SettingsPage) => [...(page.items ?? []), ...sectionsOf(page.id).flatMap(section => section.items ?? [])]
 
   const pageFound = (page: SettingsPage, byId: Map<string, SettingsPage>): Found & { text: string } => ({
     key: page.id,
@@ -86,9 +87,10 @@ export const pageStore = () => {
 
   return {
     pages,
-    sections,
+    sectionsOf,
     target,
     pick,
+    shown: (id: string | undefined, phone: boolean) => (phone && !id ? undefined : pick(id)),
     search,
     remember(id: string) {
       last = id

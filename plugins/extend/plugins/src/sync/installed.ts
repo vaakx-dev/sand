@@ -3,9 +3,8 @@ import { settingMark } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { plural } from '@sand/util'
 import { derive, show, type Sig } from '@vaakx-dev/vrui'
+import { sharingItem } from '../items'
 import type { SyncSource } from './source'
-
-export const sharingItem = { id: 'sharing', label: 'Share plugins with other PCs', keywords: ['sync', 'other PCs', 'only on this PC'] }
 
 const pluginRow = ({ settingsRow, toggleSwitch }: Kit, source: SyncSource, plugin: Sig<InstalledPlugin>) => {
   const shared = () => !plugin.get().local

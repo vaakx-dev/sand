@@ -1,4 +1,5 @@
 import type { SettingsGroup, SettingsPage } from './contract'
+import { onIntent } from '@sand/reactive'
 import type { Kit } from '@sand/ui-kit/contract'
 import { derive, div, dynamicChild, keys, list, nav, show, sig, span, type Child, type Derive, type Sig } from '@vaakx-dev/vrui'
 import { groupOf, groups, type Found, type PageStore } from './pages'
@@ -7,6 +8,7 @@ export interface ListParts {
   store: PageStore
   current(): string | undefined
   choose(id: string, item?: string): void
+  prefetch(page: SettingsPage): void
   phone: boolean
 }
 
@@ -16,7 +18,7 @@ const label = (text: Child) => span({ class: 'min-w-0 flex-1 truncate text-left'
 
 const iconLook = 'inline-flex shrink-0 text-neutral-500 group-hover:text-neutral-100 group-aria-current:text-neutral-100'
 
-const pageButton = (kit: Kit, page: Sig<SettingsPage>, { store, current, choose, phone }: ListParts) => {
+const pageButton = (kit: Kit, page: Sig<SettingsPage>, { store, current, choose, prefetch, phone }: ListParts) => {
   const active = () => {
     const shown = current()
     return shown === page.get().id || store.pages.get().some(other => other.id === shown && other.parent === page.get().id)
@@ -28,6 +30,7 @@ const pageButton = (kit: Kit, page: Sig<SettingsPage>, { store, current, choose,
       size: phone ? 'lg' : 'md',
       class: 'group w-full shrink-0',
       onClick: () => choose(page.get().id),
+      ...onIntent(() => prefetch(page.get())),
     },
     span({ class: iconLook }, kit.icon(page.get().icon ?? 'gear')),
     label(page.map(value => value.label)),
@@ -55,12 +58,13 @@ const groupedView = (kit: Kit, parts: ListParts) => {
   return div({ class: 'flex flex-col' }, ...groups.map(group => groupView(kit, group.label, inGroup(group.id), parts)))
 }
 
-const resultButton = (kit: Kit, found: Sig<Found>, { choose, phone }: ListParts) =>
+const resultButton = (kit: Kit, found: Sig<Found>, { choose, prefetch, phone }: ListParts) =>
   kit.navButton(
     {
       size: phone ? 'lg' : 'md',
       class: 'group h-auto w-full shrink-0 py-1.5',
       onClick: () => choose(found.get().page.id, found.get().item),
+      ...onIntent(() => prefetch(found.get().page)),
     },
     span({ class: iconLook }, kit.icon(found.get().page.icon ?? 'gear')),
     div(

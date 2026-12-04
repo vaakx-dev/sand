@@ -4,9 +4,8 @@ import type { Kit } from '@sand/ui-kit/contract'
 import { derive, div, dynamicChild, list, show, type Sig } from '@vaakx-dev/vrui'
 import { type AreaGroup, pluginFilter, type PluginFilter } from './filter'
 import { pluginRow, type RowActions } from './row'
+import { catalogItem } from '../items'
 import type { LibrarySource } from './source'
-
-export const catalogItem = { id: 'catalog', label: 'All plugins', keywords: ['built-in', 'customise', 'customised', 'load errors', 'history', 'versions'] }
 
 const rowKey = (plugin: PluginEntry) => JSON.stringify(plugin)
 
