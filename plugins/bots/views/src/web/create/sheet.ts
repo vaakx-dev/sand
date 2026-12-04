@@ -1,10 +1,11 @@
 import { threadSend } from '@sand/orchestrator/contract'
+import type { SheetSpec } from '@sand/ui-shell/contract'
 import { errorMessage } from '@sand/util'
 import { div, show, sig } from '@vaakx-dev/vrui'
 import type { Parts } from '../parts'
 import { createProject, projectChecklist } from '../profile/projects'
 
-export const openNewBot = (parts: Parts) => {
+export const newBotSheet = (parts: Parts): SheetSpec => {
   const { kit } = parts.ctx
   const work = sig('')
   const name = sig('')
@@ -31,7 +32,7 @@ export const openNewBot = (parts: Parts) => {
     }
   }
 
-  parts.ctx.shell.sheet({
+  return {
     label: 'New bot',
     title: 'New bot',
     body: () =>
@@ -49,5 +50,5 @@ export const openNewBot = (parts: Parts) => {
         ),
       ),
     foot: close => kit.primaryAction({ class: 'w-full', disabled: () => !ready(), onClick: () => void create(close) }, () => (creating.get() ? 'Creating…' : 'Create bot')),
-  })
+  }
 }

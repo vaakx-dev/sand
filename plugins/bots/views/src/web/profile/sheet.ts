@@ -1,4 +1,5 @@
 import { botName, type BotSummary } from '@sand/bots/contract'
+import type { SheetSpec } from '@sand/ui-shell/contract'
 import { derive, div, dynamicChild, list, show, sig, span } from '@vaakx-dev/vrui'
 import { deleteAction } from '../delete'
 import { projectName, projectNames, type Parts } from '../parts'
@@ -128,10 +129,10 @@ const foot = (parts: Parts, id: string, bot: Bot, close: () => void) => {
   )
 }
 
-export const openProfile = (parts: Parts, id: string) => {
+export const profileSheet = (parts: Parts, id: string): SheetSpec => {
   const { kit } = parts.ctx
   const bot = () => parts.store.find(id)
-  parts.ctx.shell.sheet({
+  return {
     label: `${nameOf(bot)} profile`,
     head: () =>
       div(
@@ -148,5 +149,5 @@ export const openProfile = (parts: Parts, id: string) => {
         list(parts.sections.items, section => section.id, section => section.get().render(id), div({ class: 'flex flex-col gap-6' })),
       ),
     foot: close => foot(parts, id, bot, close),
-  })
+  }
 }

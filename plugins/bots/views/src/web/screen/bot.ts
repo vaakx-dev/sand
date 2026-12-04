@@ -1,14 +1,19 @@
 import { botName, botRoute, type BotPatch, type BotSummary } from '@sand/bots/contract'
 import type { ChatAction } from '@sand/transcript/contract'
 import type { Route, Screen } from '@sand/ui-shell/contract'
+import { lazyValues, type LazyValues } from '@sand/reactive'
 import { div, dynamicChild, onRaf, show, span, untrack } from '@vaakx-dev/vrui'
 import { chatView } from '../chat/view'
-import { jobsView } from '../jobs/view'
+import type { jobsView } from '../jobs/view'
 import type { BotView, Parts } from '../parts'
 import { automated, shownView } from '../view'
 import { faceStateOf } from '../work'
 
+type JobsView = typeof jobsView
+
 const fill = 'flex min-h-0 min-w-0 flex-1 flex-col'
+
+const loadJobs = () => import('../jobs/view').then(({ jobsView }) => jobsView)
 
 const CHOICES: { value: BotView; label: string }[] = [
   { value: 'jobs', label: 'Jobs' },
@@ -42,7 +47,7 @@ const headerOf = (parts: Parts, id: string, view: () => BotView) => {
   )
 }
 
-export const botScreen = (parts: Parts, route: () => Route): Screen => {
+const botScreen = (parts: Parts, jobsViews: LazyValues<JobsView>, route: () => Route): Screen => {
   const id = untrack(route).id ?? ''
   const known = () => Boolean(parts.store.find(id))
   const gone = () => parts.store.bots.get() !== undefined && !known()
@@ -79,7 +84,7 @@ export const botScreen = (parts: Parts, route: () => Route): Screen => {
       { class: fill },
       show(
         () => view() === 'jobs',
-        () => jobsView(jobs),
+        () => dynamicChild(() => jobsViews.value(loadJobs), loaded => loaded?.(jobs) ?? null),
       ),
       div({ class: fill, hidden: () => view() !== 'chat' }, chat),
     )
@@ -87,11 +92,24 @@ export const botScreen = (parts: Parts, route: () => Route): Screen => {
 
   return {
     head: () => headerOf(parts, id, view),
+    ready: () => view() !== 'jobs' || jobsViews.settled(loadJobs),
     main: () =>
       div(
         { class: fill },
         show(gone, () => missing(parts)),
         show(known, screen),
       ),
+  }
+}
+
+export const botScreens = (parts: Parts) => {
+  const jobsViews = lazyValues<JobsView>(parts.ctx)
+  const prefetch = () => jobsViews.prefetch(loadJobs)
+  return {
+    render(route: () => Route) {
+      prefetch()
+      return botScreen(parts, jobsViews, route)
+    },
+    prefetch,
   }
 }
