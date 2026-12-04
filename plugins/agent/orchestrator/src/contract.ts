@@ -1,11 +1,10 @@
 import { type HistoryItem, type HistoryItemPage, type HistoryPage, type HistoryReading, historyReading, notificationText, type Prompt, promptInput, type Session, threadLinkNote } from '@sand/chats/contract'
 import type { ConversationRef, Owner } from '@sand/engine/contract'
-import { type Actor, helloField, request, type Request, type, wireEvent } from '@sand/host-hub/contract'
+import { type Actor, helloField, request, type Request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { type SendResult, type TurnOrigin, type TurnStatus, type WaitReason, type WaitUntil } from '@sand/turns-contract/contract'
 import { type Role, roles, type SessionSettings, sessionSettings, type SettingsPatch } from '@sand/model/contract'
-import { duration, errorMessage, lazy, plurals, timestamp } from '@sand/util'
+import { duration, errorMessage, plurals, timestamp } from '@sand/util'
 import { type Dispose, event, service } from 'drydock'
-import { z } from 'zod'
 
 export const outsideOrigins = ['cli', 'mcp'] as const
 
@@ -254,34 +253,34 @@ export const readLimit = 200
 
 const place = 'thread'
 const callers = 'any'
-const session = lazy(() => z.object({ session: z.string() }))
-const prompt = lazy(() => promptInput().refine(given => given.length > 0, 'Write a message'))
-const origin = lazy(() => z.enum(['user', ...outsideOrigins, 'agent', 'bot']))
-const clientRequestId = lazy(() => z.string().min(1))
-const conversationRef = lazy(() => z.object({ owner: z.enum(['thread', 'bot']), id: z.string().min(1) }))
-const agentMeta = lazy(() =>
+const session = schema(z => z.object({ session: z.string() }))
+const prompt = schema(z => promptInput(z).refine(given => given.length > 0, 'Write a message'))
+const origin = schema(z => z.enum(['user', ...outsideOrigins, 'agent', 'bot']))
+const clientRequestId = schema(z => z.string().min(1))
+const conversationRef = schema(z => z.object({ owner: z.enum(['thread', 'bot']), id: z.string().min(1) }))
+const agentMeta = schema(z =>
   z.object({ name: z.string().optional(), depth: z.number().int().min(0), tools: z.array(z.string()).optional(), role: z.enum(roles).optional() }),
 )
 
 export const threadStart = request('thread.start', {
-  input: () => z.object({
+  input: z => z.object({
     cwd: z.string().optional(),
     project: z.string().optional(),
     quick: z.literal(true).optional(),
-    prompt: prompt(),
+    prompt: prompt(z),
     label: z.string().optional(),
     title: z.string().optional(),
     model: z.string().optional(),
     effort: z.string().optional(),
-    speed: sessionSettings().shape.speed,
+    speed: sessionSettings(z).shape.speed,
     worktree: z.boolean().optional(),
     branch: z.string().min(1).optional(),
     base: z.string().min(1).optional(),
     pc: z.string().min(1).optional(),
     origin: z.enum(['user', ...outsideOrigins, 'agent']),
-    clientRequestId: clientRequestId(),
-    from: conversationRef().optional(),
-    subagent: z.object({ call: z.string().min(1), limits: agentMeta() }).optional(),
+    clientRequestId: clientRequestId(z),
+    from: conversationRef(z).optional(),
+    subagent: z.object({ call: z.string().min(1), limits: agentMeta(z) }).optional(),
   }),
   output: type<Sent>(),
   callers,
@@ -292,46 +291,46 @@ export interface Finish extends Notice {
   thread: string
 }
 export const threadReports = request('thread.reports', {
-  input: () => z.object({ delivered: z.array(z.string()) }),
+  input: z => z.object({ delivered: z.array(z.string()) }),
   output: type<Finish[]>(),
   callers: 'pc',
 })
 export const threadReported = wireEvent<string>('thread.reported')
 export const threadSend = request('thread.send', {
-  input: () => session().extend({
-    prompt: prompt(),
+  input: z => session(z).extend({
+    prompt: prompt(z),
     label: z.string().optional(),
-    settings: sessionSettings().optional(),
-    origin: origin(),
-    clientRequestId: clientRequestId(),
+    settings: sessionSettings(z).optional(),
+    origin: origin(z),
+    clientRequestId: clientRequestId(z),
   }),
   output: type<Sent>(),
   callers,
   place,
 })
 export const threadPending = request('thread.pending', {
-  input: () => session().extend({ pending: z.string().min(1), action: z.enum(pendingActions) }),
+  input: z => session(z).extend({ pending: z.string().min(1), action: z.enum(pendingActions) }),
   output: type<boolean>(),
   callers,
   place,
 })
 export const threadWait = request('thread.wait', {
-  input: () => session().extend({ until: z.enum(['end', 'attention']).optional(), timeoutMs: z.number().int().min(0).max(waitLimit).optional() }),
+  input: z => session(z).extend({ until: z.enum(['end', 'attention']).optional(), timeoutMs: z.number().int().min(0).max(waitLimit).optional() }),
   output: type<ThreadState>(),
   callers,
   place,
 })
-const conversation = lazy(() => z.object({ session: z.string().optional(), bot: z.string().optional() }))
+const conversation = schema(z => z.object({ session: z.string().optional(), bot: z.string().optional() }))
 
-export const historyRead = request('history.read', { input: () => historyReading().extend(conversation().shape), output: type<HistoryRead>(), callers, place })
+export const historyRead = request('history.read', { input: z => historyReading(z).extend(conversation(z).shape), output: type<HistoryRead>(), callers, place })
 export const itemRead = request('history.item', {
-  input: () => conversation().extend({ item: z.string().min(1), offset: z.number().int().min(0).optional() }),
+  input: z => conversation(z).extend({ item: z.string().min(1), offset: z.number().int().min(0).optional() }),
   output: type<ItemRead>(),
   callers,
   place,
 })
 export const threadList = request('thread.list', {
-  input: () => z.object({
+  input: z => z.object({
     cwd: z.string().optional(),
     project: z.string().optional(),
     mine: z.boolean().optional(),
@@ -346,7 +345,7 @@ export const threadList = request('thread.list', {
 export const threadStop = request('thread.stop', { input: session, output: type<boolean>(), callers, place })
 export const threadRemove = request('thread.remove', { input: session, output: type<boolean>(), callers: 'pc' })
 export const threadUpdate = request('thread.update', {
-  input: () => session().extend({
+  input: z => session(z).extend({
     title: z.string().min(1).optional(),
     pinned: z.boolean().optional(),
     snoozed: z.number().int().positive().nullable().optional(),

@@ -48,7 +48,7 @@ const placeOf = (path: string): Place => {
   if (clean === NOTES_PATH) return { kind: 'notes' }
   if (clean === MEMORY_PATH) return { kind: 'memory' }
   const name = clean.startsWith(`${NOTES_PATH}/`) && clean.endsWith('.md') ? clean.slice(NOTES_PATH.length + 1, -'.md'.length) : ''
-  if (noteName().safeParse(name).success) return { kind: 'note', name }
+  if (noteName(z).safeParse(name).success) return { kind: 'note', name }
   throw new Error(`${path} isn't in memory. Memory holds ${MEMORY_PATH} and notes at ${NOTES_PATH}/<name>.md, named with letters, numbers, spaces, dots, dashes and underscores.`)
 }
 

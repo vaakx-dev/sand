@@ -1,8 +1,6 @@
 import type { ConversationRef } from '@sand/engine/contract'
-import { request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
+import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { service } from 'drydock'
-import { z } from 'zod'
 
 export const loginKinds = ['website', 'key'] as const
 
@@ -115,66 +113,66 @@ export const loginsWire = wireEvent<LoginsState>('logins.state')
 
 export const loginsToolGroup = 'logins'
 
-const id = lazy(() => z.string().min(1))
-const name = lazy(() => z.string().trim().min(1).max(100))
-const site = lazy(() => z.string().trim().min(1).max(253))
-const secret = lazy(() => z.string().min(1).max(4000))
+const id = schema(z => z.string().min(1))
+const name = schema(z => z.string().trim().min(1).max(100))
+const site = schema(z => z.string().trim().min(1).max(253))
+const secret = schema(z => z.string().min(1).max(4000))
 
-export const loginsState = request('logins.state', { input: () => z.object({}), output: type<LoginsState>(), callers: 'any' })
+export const loginsState = request('logins.state', { input: z => z.object({}), output: type<LoginsState>(), callers: 'any' })
 
 export const loginAdd = request('logins.add', {
-  input: () => z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('website'), name: name(), site: site(), username: secret(), password: secret(), totp: secret().optional() }),
-    z.object({ kind: z.literal('key'), name: name(), value: secret() }),
+  input: z => z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('website'), name: name(z), site: site(z), username: secret(z), password: secret(z), totp: secret(z).optional() }),
+    z.object({ kind: z.literal('key'), name: name(z), value: secret(z) }),
   ]),
   output: type<Login>(),
   callers: 'any',
 })
 
 export const loginChange = request('logins.change', {
-  input: () => z.object({
-    id: id(),
-    name: name().optional(),
-    site: site().optional(),
-    username: secret().optional(),
-    password: secret().optional(),
-    value: secret().optional(),
-    totp: secret().nullable().optional(),
-    bots: z.array(id()).optional(),
-    threads: z.array(id()).optional(),
+  input: z => z.object({
+    id: id(z),
+    name: name(z).optional(),
+    site: site(z).optional(),
+    username: secret(z).optional(),
+    password: secret(z).optional(),
+    value: secret(z).optional(),
+    totp: secret(z).nullable().optional(),
+    bots: z.array(id(z)).optional(),
+    threads: z.array(id(z)).optional(),
     ask: z.boolean().optional(),
   }),
   output: type<Login>(),
   callers: 'any',
 })
 
-const external = lazy(() => z.enum(externalSources))
-const ref = lazy(() => z.string().regex(/^[A-Za-z0-9][\w.@-]{0,199}$/, 'Not an item id'))
-const picked = lazy(() => ({ name: name().optional(), site: site().optional(), kind: z.enum(loginKinds).optional() }))
+const external = schema(z => z.enum(externalSources))
+const ref = schema(z => z.string().regex(/^[A-Za-z0-9][\w.@-]{0,199}$/, 'Not an item id'))
+const picked = schema(z => ({ name: name(z).optional(), site: site(z).optional(), kind: z.enum(loginKinds).optional() }))
 
-export const sourceConnect = request('logins.connect', { input: () => z.object({ source: external(), secret: secret() }), output: type<LoginsState>(), callers: 'any' })
+export const sourceConnect = request('logins.connect', { input: z => z.object({ source: external(z), secret: secret(z) }), output: type<LoginsState>(), callers: 'any' })
 
-export const sourceDisconnect = request('logins.disconnect', { input: () => z.object({ source: external() }), output: type<LoginsState>(), callers: 'any' })
+export const sourceDisconnect = request('logins.disconnect', { input: z => z.object({ source: external(z) }), output: type<LoginsState>(), callers: 'any' })
 
 export const sourceSearch = request('logins.search', {
-  input: () => z.object({ source: external(), query: z.string().trim().max(200) }),
+  input: z => z.object({ source: external(z), query: z.string().trim().max(200) }),
   output: type<SourceItem[]>(),
   callers: 'any',
 })
 
 export const loginPick = request('logins.pick', {
-  input: () => z.discriminatedUnion('source', [
-    z.object({ source: z.literal('bitwarden'), item: ref(), ...picked() }),
-    z.object({ source: z.literal('bitwarden-secrets'), item: ref(), ...picked() }),
-    z.object({ source: z.literal('1password'), item: ref(), vault: ref(), account: ref().optional(), ...picked() }),
+  input: z => z.discriminatedUnion('source', [
+    z.object({ source: z.literal('bitwarden'), item: ref(z), ...picked(z) }),
+    z.object({ source: z.literal('bitwarden-secrets'), item: ref(z), ...picked(z) }),
+    z.object({ source: z.literal('1password'), item: ref(z), vault: ref(z), account: ref(z).optional(), ...picked(z) }),
   ]),
   output: type<Login>(),
   callers: 'any',
 })
 
-export const loginRemove = request('logins.remove', { input: () => z.object({ id: id() }), output: type<LoginsState>(), callers: 'any' })
+export const loginRemove = request('logins.remove', { input: z => z.object({ id: id(z) }), output: type<LoginsState>(), callers: 'any' })
 
-export const loginUses = request('logins.uses', { input: () => z.object({ id: id() }), output: type<Use[]>(), callers: 'any' })
+export const loginUses = request('logins.uses', { input: z => z.object({ id: id(z) }), output: type<Use[]>(), callers: 'any' })
 
 export type AskStatus = 'saved' | 'held' | 'filled' | 'approved' | 'declined' | 'timed_out' | 'cancelled'
 
@@ -207,23 +205,23 @@ export const answerEntry = 'secret-answer'
 
 export type Waiting = { session: string } & (({ kind: 'secret' } & SecretRequest) | ({ kind: 'code' } & CodeRequest))
 
-const target = lazy(() => ({ session: id(), id: id() }))
+const target = schema(z => ({ session: id(z), id: id(z) }))
 
 export const askWaiting = request('logins.waiting', {
-  input: () => z.object({ session: id().optional() }),
+  input: z => z.object({ session: id(z).optional() }),
   output: type<Waiting[]>(),
   place: 'thread',
   callers: 'any',
 })
-export const askDecline = request('logins.decline', { input: () => z.object(target()), output: type<void>(), place: 'thread', callers: 'any' })
+export const askDecline = request('logins.decline', { input: z => z.object(target(z)), output: type<void>(), place: 'thread', callers: 'any' })
 export const secretSave = request('logins.secret', {
-  input: () => z.union([z.object({ ...target(), save: z.boolean(), value: secret() }), z.object({ ...target(), save: z.boolean(), username: secret(), password: secret() })]),
+  input: z => z.union([z.object({ ...target(z), save: z.boolean(), value: secret(z) }), z.object({ ...target(z), save: z.boolean(), username: secret(z), password: secret(z) })]),
   output: type<void>(),
   place: 'thread',
   callers: 'any',
 })
 export const codeAnswer = request('logins.code', {
-  input: () => z.union([z.object({ ...target(), code: z.string().trim().min(1).max(64) }), z.object({ ...target(), approved: z.literal(true) })]),
+  input: z => z.union([z.object({ ...target(z), code: z.string().trim().min(1).max(64) }), z.object({ ...target(z), approved: z.literal(true) })]),
   output: type<void>(),
   place: 'thread',
   callers: 'any',

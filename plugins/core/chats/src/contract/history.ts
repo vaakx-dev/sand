@@ -1,5 +1,6 @@
-import { charStart, head, lazy, timestamp } from '@sand/util'
-import { z } from 'zod'
+import { schema } from '@sand/host-hub/contract'
+import { charStart, head, timestamp } from '@sand/util'
+import type { z } from 'zod'
 import type { Entry } from './entry'
 import type { Block, Message } from './message'
 import { textOf } from './prompt/text'
@@ -12,7 +13,7 @@ const callLimit = 500
 const resultLimit = 2_000
 const itemChars = 8_000
 
-export const historyReading = lazy(() => z.object({
+export const historyReading = schema(z => z.object({
   query: z.string().min(1).optional().describe('Only items whose text holds this, ignoring case'),
   view: z.enum(historyViews).optional().describe('messages (default): what was said, notifications included; activity: tool calls and results too'),
   after: z.number().int().min(0).optional().describe('Return the items after this seq, oldest first'),
@@ -22,7 +23,7 @@ export const historyReading = lazy(() => z.object({
 
 export type HistoryReading = z.infer<ReturnType<typeof historyReading>>
 
-export const historyItem = lazy(() => z.object({
+export const historyItem = schema(z => z.object({
   item: z.string().min(1).optional().describe('Read one item in full instead of a page: its seq, or an item id from a [Historical …] header'),
   offset: z.number().int().min(0).optional().describe('Where to go on reading the item: the nextOffset it returned'),
 }))

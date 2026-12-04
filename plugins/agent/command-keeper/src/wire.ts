@@ -11,7 +11,7 @@ export interface Place {
 
 const VERSION = 1
 
-const kept: z.ZodType<KeptCommand> = launchInput.omit({ argv: true, verbatim: true }).extend({
+const kept: z.ZodType<KeptCommand> = launchInput(z).omit({ argv: true, verbatim: true }).extend({
   pid: z.number(),
   started: z.number(),
   output: z.object({ text: z.string(), start: z.number() }),
@@ -20,7 +20,7 @@ const kept: z.ZodType<KeptCommand> = launchInput.omit({ argv: true, verbatim: tr
 
 const order = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello'), token: z.string() }),
-  z.object({ type: z.literal('start'), launch: launchInput }),
+  z.object({ type: z.literal('start'), launch: launchInput(z) }),
   z.object({ type: z.literal('kept') }),
   z.object({ type: z.literal('stop'), id: z.string() }),
   z.object({ type: z.literal('hold') }),

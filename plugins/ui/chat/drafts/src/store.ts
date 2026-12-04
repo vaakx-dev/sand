@@ -4,7 +4,7 @@ import { readState, writeAtomic } from '@sand/util/fs'
 import { z } from 'zod'
 import { draft } from './contract'
 
-const saved = z.record(z.string(), draft)
+const saved = z.record(z.string(), draft(z))
 
 const load = async (file: string) => (await readState(file, data => saved.safeParse(data).data)) ?? {}
 

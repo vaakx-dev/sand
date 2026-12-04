@@ -1,7 +1,6 @@
 import type { Billing, Limits, ModelPrice, Usage } from '@sand/accounts/contract'
 import { request, type, wireEvent } from '@sand/host-hub/contract'
 import { service } from 'drydock'
-import { z } from 'zod'
 import type { UsageHistory } from '../forecast/history'
 
 export * from '../records'
@@ -109,18 +108,18 @@ export interface NativeSessions {
 export const nativeSessions = service<NativeSessions>('nativeSessions')
 
 export const usageSummary = request('usage.summary', {
-  input: () => z.object({ since: z.number(), bucket: z.enum(['hour', 'day']), zone: z.string(), origin: z.enum(usageOrigins).optional() }),
+  input: z => z.object({ since: z.number(), bucket: z.enum(['hour', 'day']), zone: z.string(), origin: z.enum(usageOrigins).optional() }),
   output: type<UsageSummary>(),
 })
 
 export const usageChanged = wireEvent<void>('usage.changed')
 
 export const usageHistory = request('usage.history', {
-  input: () => z.object({ since: z.number(), zone: z.string() }),
+  input: z => z.object({ since: z.number(), zone: z.string() }),
   output: type<UsageHistory>(),
 })
 
 export const usagePrices = request('usage.prices', {
-  input: () => z.object({ models: z.array(z.string()) }),
+  input: z => z.object({ models: z.array(z.string()) }),
   output: type<Record<string, ModelPrice>>(),
 })

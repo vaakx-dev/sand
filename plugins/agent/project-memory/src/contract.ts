@@ -1,7 +1,5 @@
-import { request, type } from '@sand/host-hub/contract'
+import { request, schema, type } from '@sand/host-hub/contract'
 import { noteName } from '@sand/memory/contract'
-import { lazy } from '@sand/util'
-import { z } from 'zod'
 
 export interface Version {
   at: number
@@ -37,20 +35,20 @@ export const noteFile = (name: string) => `notes/${name}.md`
 
 export const noteOfFile = (file: string) => file.match(NOTE_FILE)?.[1]
 
-export const projectId = lazy(() => z.string().regex(/^[\w-]+$/))
+export const projectId = schema(z => z.string().regex(/^[\w-]+$/))
 
-const file = lazy(() => z.string().refine(path => path === memoryFile || noteName().safeParse(noteOfFile(path)).success, 'Not a memory file'))
+const file = schema(z => z.string().refine(path => path === memoryFile || noteName(z).safeParse(noteOfFile(path)).success, 'Not a memory file'))
 
-export const fileVersions = lazy(() => z.record(file(), z.object({ at: z.number(), hash: z.string() })))
+export const fileVersions = schema(z => z.record(file(z), z.object({ at: z.number(), hash: z.string() })))
 
-const fileRef = lazy(() => z.object({ project: projectId(), file: file() }))
+const fileRef = schema(z => z.object({ project: projectId(z), file: file(z) }))
 
-const revisions = lazy(() => z.array(fileRef().extend({ at: z.number(), text: z.string() })))
+const revisions = schema(z => z.array(fileRef(z).extend({ at: z.number(), text: z.string() })))
 
 export const projectMemoryExchange = request('project-memory.exchange', {
-  input: () => z.object({ versions: z.record(projectId(), fileVersions()) }),
+  input: z => z.object({ versions: z.record(projectId(z), fileVersions(z)) }),
   output: type<Exchanged>(),
   callers: 'pc',
 })
 
-export const projectMemoryPut = request('project-memory.put', { input: () => z.object({ revisions: revisions() }), output: type<void>(), callers: 'pc' })
+export const projectMemoryPut = request('project-memory.put', { input: z => z.object({ revisions: revisions(z) }), output: type<void>(), callers: 'pc' })

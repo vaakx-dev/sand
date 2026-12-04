@@ -1,6 +1,5 @@
 import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
 import { service, type Dispose } from 'drydock'
-import { z } from 'zod'
 
 export interface Skill {
   name: string
@@ -23,7 +22,7 @@ export const skillsChange = wireEvent<void>('skills.change')
 export const helloSkills = helloField<SkillSummary[]>('skills')
 
 export const skillsList = request('skills.list', {
-  input: () => z.object({ session: z.string().optional(), bot: z.string().optional(), cwd: z.string().optional() }),
+  input: z => z.object({ session: z.string().optional(), bot: z.string().optional(), cwd: z.string().optional() }),
   output: type<SkillSummary[]>(),
   place: 'thread',
 })

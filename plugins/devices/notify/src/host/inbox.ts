@@ -29,7 +29,7 @@ const encoder = new TextEncoder()
 const BEAT = encoder.encode(':\n\n')
 const STREAM_HEADERS = { 'content-type': 'text/event-stream', 'cache-control': 'no-store' }
 
-const savedSchema = z.record(z.string(), z.array(z.object({ notice: noticeSchema(), at: z.number() })))
+const savedSchema = z.record(z.string(), z.array(z.object({ notice: noticeSchema(z), at: z.number() })))
 
 const eventOf = ({ notice }: Held) => encoder.encode(`id: ${notice.tag}\ndata: ${JSON.stringify(notice)}\n\n`)
 

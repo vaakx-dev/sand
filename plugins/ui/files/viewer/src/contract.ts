@@ -2,7 +2,6 @@ import { request, type, wireEvent } from '@sand/host-hub/contract'
 import type { MarkdownFiles } from '@sand/markdown/contract'
 import type { ClassValue, StyleValue } from '@vaakx-dev/vrui'
 import { service, type Dispose } from 'drydock'
-import { z } from 'zod'
 
 export interface FoundFile {
   path: string
@@ -76,13 +75,13 @@ export const formatAddons = {
 export const extensionOf = (name: string) => /\.([^./\\]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''
 
 export const filesFind = request('files.find', {
-  input: () => z.object({ thread: z.string().min(1), mention: z.string().min(1).max(4096) }),
+  input: z => z.object({ thread: z.string().min(1), mention: z.string().min(1).max(4096) }),
   output: type<Found>(),
   callers: 'any',
 })
 
 export const filesStream = request('files.stream', {
-  input: () => z.object({ path: z.string().min(1).max(4096) }),
+  input: z => z.object({ path: z.string().min(1).max(4096) }),
   output: type<string>(),
   callers: 'any',
 })

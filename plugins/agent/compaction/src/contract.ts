@@ -1,7 +1,6 @@
 import type { Conversation } from '@sand/engine/contract'
-import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
+import { helloField, request, type, wireEvent, type Zod } from '@sand/host-hub/contract'
 import { event, service, type Dispose } from 'drydock'
-import { z } from 'zod'
 
 export type ContextTone = 'violet' | 'orange' | 'danger' | 'info' | 'accent' | 'success'
 
@@ -70,7 +69,7 @@ export interface Compacted {
   after: number
 }
 
-const chat = () => z.object({ session: z.string(), owner: z.enum(['thread', 'bot']) })
+const chat = (z: Zod) => z.object({ session: z.string(), owner: z.enum(['thread', 'bot']) })
 
 export const contextGet = request('context.get', { input: chat, output: type<ContextUsage | undefined>(), place: 'thread' })
 
@@ -83,14 +82,14 @@ export interface IdleShares {
   thread: number
 }
 
-export const idleShare = () => z.number().gt(0).max(1)
+export const idleShare = (z: Zod) => z.number().gt(0).max(1)
 
 export const idleShareChoices = [0.1, 0.25, 0.5, 0.75] as const
 
 export const helloIdleShares = helloField<IdleShares>('idleCompaction')
 export const idleSharesChange = wireEvent<IdleShares>('compaction.idle')
 export const idleSharesSet = request('compaction.idle', {
-  input: () => z.object({ bot: idleShare(), thread: idleShare() }),
+  input: z => z.object({ bot: idleShare(z), thread: idleShare(z) }),
   output: type<IdleShares>(),
   callers: 'any',
 })

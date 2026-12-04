@@ -1,6 +1,6 @@
-import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
-import { z } from 'zod'
+import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
+import { isRecord } from '@sand/util'
+import type { z } from 'zod'
 
 export interface DevServer {
   port: number
@@ -16,11 +16,15 @@ export const ONE_SITE = 'Give either a folder or a port'
 
 export const sharedSiteEntry = 'dev-server-link'
 
-export const sharedSiteSchema = lazy(() => z.object({ port: z.number().int().positive(), title: z.string().min(1) }))
+export interface SharedSite {
+  port: number
+  title: string
+}
 
-export type SharedSite = z.infer<ReturnType<typeof sharedSiteSchema>>
+export const isSharedSite = (data: unknown): data is SharedSite =>
+  isRecord(data) && typeof data.port === 'number' && Number.isInteger(data.port) && data.port > 0 && typeof data.title === 'string' && data.title.length > 0
 
-export const shareInput = lazy(() =>
+export const shareInput = schema(z =>
   z
     .object({
       folder: z.string().min(1).optional().describe("A folder of static files to serve, absolute or relative to the thread's folder. Its index.html is the home page"),
@@ -37,21 +41,21 @@ export const helloDevServers = helloField<DevServer[]>('devServers')
 export const devServersChange = wireEvent<DevServer[]>('devServers.change')
 
 export const devServerList = request('devServers.list', {
-  input: () => z.object({ session: z.string().optional() }),
+  input: z => z.object({ session: z.string().optional() }),
   output: type<DevServer[]>(),
   callers: 'any',
   place: 'thread',
 })
 
 export const devServerStop = request('devServers.stop', {
-  input: () => z.object({ port: z.number().int().positive(), session: z.string().optional() }),
+  input: z => z.object({ port: z.number().int().positive(), session: z.string().optional() }),
   output: type<boolean>(),
   callers: 'any',
   place: 'thread',
 })
 
 export const devServerOpen = request('devServers.open', {
-  input: () => z.object({ port: z.number().int().positive(), session: z.string().optional() }),
+  input: z => z.object({ port: z.number().int().positive(), session: z.string().optional() }),
   output: type<string[]>(),
   callers: 'any',
   place: 'thread',
@@ -65,18 +69,18 @@ export const devServerShare = request('devServers.share', {
 })
 
 export const devServerProxy = request('devServers.proxy', {
-  input: () => z.object({ port: z.number().int().positive(), address: z.string().min(1), device: z.string().min(1) }),
+  input: z => z.object({ port: z.number().int().positive(), address: z.string().min(1), device: z.string().min(1) }),
   output: type<string[]>(),
   callers: 'runtime',
 })
 
 export const devServerProxiesKeep = request('devServers.proxies.keep', {
-  input: () => z.object({ ports: z.array(z.number().int().positive()) }),
+  input: z => z.object({ ports: z.array(z.number().int().positive()) }),
   output: type<void>(),
   callers: 'runtime',
 })
 
 export const devServerRelay = request('devServers.relay', {
-  input: () => z.object({ pc: z.string().min(1), links: z.array(z.string().url()).min(1) }),
+  input: z => z.object({ pc: z.string().min(1), links: z.array(z.string().url()).min(1) }),
   output: type<string[]>(),
 })

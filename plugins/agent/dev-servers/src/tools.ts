@@ -53,7 +53,7 @@ const shareTool: McpTool<ReturnType<typeof shareInput>> = {
   name: 'dev_server_share',
   description:
     'Show the user a website you made: serves a folder of static files, or shares a web server this thread started, as a card in the chat that opens it on their PC or phone. Use it whenever you built a site or page for the user to open',
-  input: shareInput(),
+  input: shareInput(z),
   access: 'operate',
   group: group.name,
   async run(input, { call }) {

@@ -1,7 +1,6 @@
-import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
+import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { service } from 'drydock'
-import { z } from 'zod'
+import type { z } from 'zod'
 
 export * from './projects'
 
@@ -156,21 +155,21 @@ export interface BringStep {
   step: string
 }
 
-const iconInput = lazy(() => z.object({
+const iconInput = schema(z => z.object({
   shape: z.number().int().positive().optional(),
   hue: z.number().min(0).lt(360).optional(),
 }))
 
 
-const pathInput = lazy(() => z.object({ path: z.string() }))
+const pathInput = schema(z => z.object({ path: z.string() }))
 
-const bringHow = lazy(() => z.enum(['clone', 'copy']))
+const bringHow = schema(z => z.enum(['clone', 'copy']))
 
-const bringInput = lazy(() => z.object({ project: z.string(), from: z.string().min(1), path: z.string().trim().min(1), how: bringHow(), files: z.array(z.string()) }))
+const bringInput = schema(z => z.object({ project: z.string(), from: z.string().min(1), path: z.string().trim().min(1), how: bringHow(z), files: z.array(z.string()) }))
 
 export type BringInput = z.infer<ReturnType<typeof bringInput>>
 
-const sourceInput = lazy(() => z.object({ project: z.string(), how: bringHow(), files: z.array(z.string()) }))
+const sourceInput = schema(z => z.object({ project: z.string(), how: bringHow(z), files: z.array(z.string()) }))
 
 export type SourceInput = z.infer<ReturnType<typeof sourceInput>>
 
@@ -179,47 +178,47 @@ export interface CopySource {
   files?: string[]
 }
 
-export const projectsList = request('projects.list', { input: () => z.object({}), output: type<ProjectList>() })
+export const projectsList = request('projects.list', { input: z => z.object({}), output: type<ProjectList>() })
 export const helloProjects = helloField<ProjectList>('projects')
 export const projectsInspect = request('projects.inspect', { input: pathInput, output: type<ProjectFolder>() })
-export const projectsSync = request('projects.sync', { input: () => z.object({ projects: z.array(z.unknown()) }), output: type<Project[]>(), callers: 'pc' })
+export const projectsSync = request('projects.sync', { input: z => z.object({ projects: z.array(z.unknown()) }), output: type<Project[]>(), callers: 'pc' })
 
-export const createInput = lazy(() => z.object({
+export const createInput = schema(z => z.object({
   folder: z.string().trim().min(1).optional(),
   name: z.string().trim().min(1).optional(),
   git: z.boolean().optional(),
   copyOf: z.string().min(1).optional(),
 }))
-export const updateInput = lazy(() => z.object({
+export const updateInput = schema(z => z.object({
   project: z.string(),
   name: z.string().trim().min(1).optional(),
   pinned: z.boolean().optional(),
   archived: z.boolean().optional(),
-  icon: iconInput().nullable().optional(),
+  icon: iconInput(z).nullable().optional(),
 }))
-export const removeInput = lazy(() => z.object({ project: z.string(), pc: z.string().min(1).optional() }))
-export const rootInput = lazy(() => z.object({ folder: z.string().trim().min(1).optional() }))
+export const removeInput = schema(z => z.object({ project: z.string(), pc: z.string().min(1).optional() }))
+export const rootInput = schema(z => z.object({ folder: z.string().trim().min(1).optional() }))
 
 const runtime = 'runtime'
 
-export const runtimeProjectRows = request('projects.runtime.rows', { input: () => z.object({}), output: type<ProjectRow[]>(), callers: runtime })
-export const runtimeProjectRow = request('projects.runtime.row', { input: () => z.object({ project: z.string() }), output: type<ProjectRow>(), callers: runtime })
+export const runtimeProjectRows = request('projects.runtime.rows', { input: z => z.object({}), output: type<ProjectRow[]>(), callers: runtime })
+export const runtimeProjectRow = request('projects.runtime.row', { input: z => z.object({ project: z.string() }), output: type<ProjectRow>(), callers: runtime })
 export const runtimeProjectCreate = request('projects.runtime.create', { input: createInput, output: type<CreatedProject>(), callers: runtime })
 export const runtimeProjectUpdate = request('projects.runtime.update', { input: updateInput, output: type<ProjectRow>(), callers: runtime })
 export const runtimeProjectRemove = request('projects.runtime.remove', { input: removeInput, output: type<ProjectRow | RemovedProject>(), callers: runtime })
 export const runtimeProjectRoot = request('projects.runtime.root', { input: rootInput, output: type<{ root: string }>(), callers: runtime })
 
-const pc = lazy(() => z.string().min(1).optional())
+const pc = schema(z => z.string().min(1).optional())
 
-export const projectRows = request('project.rows', { input: () => z.object({}), output: type<ProjectRow[]>(), callers: 'any' })
-export const projectCreate = request('project.create', { input: () => createInput().extend({ pc: pc() }), output: type<CreatedProject>(), callers: 'any' })
+export const projectRows = request('project.rows', { input: z => z.object({}), output: type<ProjectRow[]>(), callers: 'any' })
+export const projectCreate = request('project.create', { input: z => createInput(z).extend({ pc: pc(z) }), output: type<CreatedProject>(), callers: 'any' })
 export const projectUpdate = request('project.update', { input: updateInput, output: type<ProjectRow>(), callers: 'any' })
 export const projectRemove = request('project.remove', { input: removeInput, output: type<ProjectRow | RemovedProject>(), callers: 'any' })
-export const projectRoot = request('project.root', { input: () => rootInput().extend({ pc: pc() }), output: type<{ root: string }>(), callers: 'any' })
+export const projectRoot = request('project.root', { input: z => rootInput(z).extend({ pc: pc(z) }), output: type<{ root: string }>(), callers: 'any' })
 
-export const filesList = request('files.list', { input: () => z.object({ cwd: z.string().optional() }), output: type<string[]>(), place: 'thread' })
-export const filesGrep = request('files.grep', { input: () => z.object({ cwd: z.string(), query: z.string() }), output: type<GrepMatch[]>(), place: 'thread' })
-export const filesRead = request('files.read', { input: () => z.object({ cwd: z.string(), path: z.string() }), output: type<FileContent>(), place: 'thread' })
+export const filesList = request('files.list', { input: z => z.object({ cwd: z.string().optional() }), output: type<string[]>(), place: 'thread' })
+export const filesGrep = request('files.grep', { input: z => z.object({ cwd: z.string(), query: z.string() }), output: type<GrepMatch[]>(), place: 'thread' })
+export const filesRead = request('files.read', { input: z => z.object({ cwd: z.string(), path: z.string() }), output: type<FileContent>(), place: 'thread' })
 export const fsBrowse = request('fs.browse', { input: pathInput, output: type<FolderListing>() })
 export const fsMkdir = request('fs.mkdir', { input: pathInput, output: type<void>() })
 export const projectsIgnored = request('projects.ignored', { input: pathInput, output: type<IgnoredFiles>() })

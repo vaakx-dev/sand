@@ -22,7 +22,7 @@ export const checkJoin = async (id: string): Promise<JoinCheck> => {
   const reply = await getJson(joinRequestPath(id))
   if (reply.status === 404) return { phase: 'expired' }
   const phase = phaseOf(reply.body)
-  const device = phase === 'approved' ? deviceOf(reply.body) : undefined
+  const device = phase === 'approved' ? await deviceOf(reply.body) : undefined
   if (device) return { phase: 'approved', device }
   if (phase === 'denied' || phase === 'expired') return { phase }
   if (phase === 'pending') return { phase }

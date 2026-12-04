@@ -1,7 +1,5 @@
-import { request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
+import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { event, service } from 'drydock'
-import { z } from 'zod'
 
 export interface SshHost {
   id: string
@@ -57,23 +55,23 @@ export interface SshAsk extends SshPrompt {
   id: string
 }
 
-const attempt = lazy(() => z.string().min(1).max(100))
+const attempt = schema(z => z.string().min(1).max(100))
 
-export const sshState = request('ssh.state', { input: () => z.object({}), output: type<SshState>() })
+export const sshState = request('ssh.state', { input: z => z.object({}), output: type<SshState>() })
 
 export const sshConnect = request('ssh.connect', {
-  input: () => z.object({ host: z.string().trim().min(1).max(500), attempt: attempt() }),
+  input: z => z.object({ host: z.string().trim().min(1).max(500), attempt: attempt(z) }),
   output: type<{ pc: string }>(),
 })
 
-export const sshReconnect = request('ssh.reconnect', { input: () => z.object({ pc: z.string().min(1), attempt: attempt() }), output: type<void>() })
+export const sshReconnect = request('ssh.reconnect', { input: z => z.object({ pc: z.string().min(1), attempt: attempt(z) }), output: type<void>() })
 
 export const sshAnswer = request('ssh.answer', {
-  input: () => z.object({ attempt: attempt(), id: z.string().min(1), value: z.string().max(4000).nullable() }),
+  input: z => z.object({ attempt: attempt(z), id: z.string().min(1), value: z.string().max(4000).nullable() }),
   output: type<void>(),
 })
 
-export const sshCancel = request('ssh.cancel', { input: () => z.object({ attempt: attempt() }), output: type<void>() })
+export const sshCancel = request('ssh.cancel', { input: z => z.object({ attempt: attempt(z) }), output: type<void>() })
 
 export const sshStateChange = wireEvent<SshState>('ssh.state')
 

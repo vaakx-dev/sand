@@ -2,6 +2,7 @@ import { writeAtomic } from '@sand/util/fs'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { type MemoryRef, type MemoryStore, memoryLimit, type Note, noteLimit, noteName } from './contract'
 
 interface StoreOptions {
@@ -20,7 +21,7 @@ const tooLong = (what: string, text: string, limit: number) => {
 const createStore = ({ folder, changed, stored }: StoreOptions): MemoryStore => {
   const memoryFile = (ref: MemoryRef) => join(folder(ref), 'memory.md')
   const notesFolder = (ref: MemoryRef) => join(folder(ref), 'notes')
-  const noteFile = (ref: MemoryRef, name: string) => join(notesFolder(ref), `${noteName().parse(name)}${extension}`)
+  const noteFile = (ref: MemoryRef, name: string) => join(notesFolder(ref), `${noteName(z).parse(name)}${extension}`)
 
   const names = async (ref: MemoryRef) => {
     const where = notesFolder(ref)
@@ -28,7 +29,7 @@ const createStore = ({ folder, changed, stored }: StoreOptions): MemoryStore => 
     return files
       .filter(file => file.endsWith(extension))
       .map(file => file.slice(0, -extension.length))
-      .filter(name => noteName().safeParse(name).success)
+      .filter(name => noteName(z).safeParse(name).success)
       .sort()
   }
 

@@ -1,12 +1,11 @@
 import type { Peers } from '@sand/devices-contract'
 import { type Request, request, type } from '@sand/host-hub/contract'
-import { z } from 'zod'
 import { relayed } from './outcome'
 
 const known = new Map<string, Request<unknown, unknown>>()
 
 const requestOf = (id: string) => {
-  const found = known.get(id) ?? request(id, { input: () => z.unknown(), output: type<unknown>() })
+  const found = known.get(id) ?? request(id, { input: z => z.unknown(), output: type<unknown>() })
   known.set(id, found)
   return found
 }

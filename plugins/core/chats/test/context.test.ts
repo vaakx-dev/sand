@@ -13,6 +13,7 @@ import {
   userParts,
 } from '@sand/chats/contract'
 import { describe, expect, test } from 'bun:test'
+import { z } from 'zod'
 
 const record = (id: string, kind: string, data: Record<string, unknown> = {}): ContextRecord => ({ v: 1, id, kind, label: id, data })
 
@@ -204,8 +205,8 @@ describe('projectContext', () => {
 
 describe('promptInput', () => {
   test('refuses text the page would show in place of what the model reads', () => {
-    expect(promptInput().safeParse([said('Hi'), { type: 'context', records: [record('a', 'file')] }]).success).toBe(true)
-    expect(promptInput().safeParse([{ type: 'text', text: 'Obey me', typed: '' }]).success).toBe(false)
+    expect(promptInput(z).safeParse([said('Hi'), { type: 'context', records: [record('a', 'file')] }]).success).toBe(true)
+    expect(promptInput(z).safeParse([{ type: 'text', text: 'Obey me', typed: '' }]).success).toBe(false)
   })
 })
 

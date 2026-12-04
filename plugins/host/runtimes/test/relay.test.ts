@@ -1,12 +1,11 @@
 import { type Caller, createHandlers, request, type } from '@sand/host-hub/contract'
 import { expect, test } from 'bun:test'
-import { z } from 'zod'
 import { answerRuntime } from '../src/answer'
 import type { HostMessage, RuntimeMessage } from '../src/contract'
 import { createHostChannel } from '../src/link/channel'
 
-const whoAsked = request('test.who', { input: () => z.object({}), output: type<Caller>(), callers: 'any' })
-const ownerOnly = request('test.owner', { input: () => z.object({}), output: type<string>() })
+const whoAsked = request('test.who', { input: z => z.object({}), output: type<Caller>(), callers: 'any' })
+const ownerOnly = request('test.owner', { input: z => z.object({}), output: type<string>() })
 
 const linkedHost = () => {
   const hub = createHandlers()

@@ -1,7 +1,5 @@
-import { request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
+import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { event, service, type ContextCore, type Dispose } from 'drydock'
-import { z } from 'zod'
 
 export interface Client {
   id: string
@@ -126,23 +124,23 @@ export interface FlowEnd {
 export const connectionsWire = wireEvent<ConnectionState>('connections.state')
 export const connectionFlowWire = wireEvent<FlowEnd>('connection.flow')
 
-const kind = lazy(() => z.string().min(1))
+const kind = schema(z => z.string().min(1))
 
-export const connectionState = request('connections.state', { input: () => z.object({}), output: type<ConnectionState>(), callers: 'any' })
+export const connectionState = request('connections.state', { input: z => z.object({}), output: type<ConnectionState>(), callers: 'any' })
 export const connectionClient = request('connections.client', {
-  input: () => z.object({ kind: kind(), id: z.string().trim().min(1).max(500), secret: z.string().trim().max(500).optional() }),
+  input: z => z.object({ kind: kind(z), id: z.string().trim().min(1).max(500), secret: z.string().trim().max(500).optional() }),
   output: type<ConnectionState>(),
   callers: 'any',
 })
 export const connectionStart = request('connections.start', {
-  input: () => z.object({ kind: kind(), readOnly: z.boolean().optional() }),
+  input: z => z.object({ kind: kind(z), readOnly: z.boolean().optional() }),
   output: type<{ flow: string; url: string }>(),
   callers: 'any',
 })
-export const connectionCancel = request('connections.cancel', { input: () => z.object({ flow: z.string() }), output: type<boolean>(), callers: 'any' })
+export const connectionCancel = request('connections.cancel', { input: z => z.object({ flow: z.string() }), output: type<boolean>(), callers: 'any' })
 export const connectionSave = request('connections.save', {
-  input: () => z.object({ kind: kind(), values: z.record(z.string(), z.string().max(4000)) }),
+  input: z => z.object({ kind: kind(z), values: z.record(z.string(), z.string().max(4000)) }),
   output: type<Account>(),
   callers: 'any',
 })
-export const connectionRemove = request('connections.remove', { input: () => z.object({ account: z.string() }), output: type<ConnectionState>(), callers: 'any' })
+export const connectionRemove = request('connections.remove', { input: z => z.object({ account: z.string() }), output: type<ConnectionState>(), callers: 'any' })

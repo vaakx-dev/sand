@@ -1,6 +1,6 @@
 import type { ImageBlock } from '@sand/chats/contract'
-import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
-import { z } from 'zod'
+import { helloField, request, type, wireEvent, type Zod } from '@sand/host-hub/contract'
+import type { z } from 'zod'
 
 export const sceneIds = ['blueprint', 'halftone', 'skyline', 'sunset'] as const
 
@@ -21,24 +21,24 @@ export const modes = ['system', 'light', 'dark'] as const
 
 export const cssLimit = 20_000
 
-const hex = () =>
+const hex = (z: Zod) =>
   z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/, 'A colour like #1a1033')
     .transform(value => value.toLowerCase())
 
-const colorKey = () => z.string().regex(new RegExp(`^(${colorRoles.join('|')})-(${shades.join('|')})$`), 'A colour name like accent-500 or neutral-900')
+const colorKey = (z: Zod) => z.string().regex(new RegExp(`^(${colorRoles.join('|')})-(${shades.join('|')})$`), 'A colour name like accent-500 or neutral-900')
 
-const colorSet = () => z.record(colorKey(), hex())
+const colorSet = (z: Zod) => z.record(colorKey(z), hex(z))
 
-export const themeSchema = () =>
+export const themeSchema = (z: Zod) =>
   z.object({
     name: z.string().trim().min(1).max(60).optional().describe('Theme name'),
-    base: hex().optional().describe("Base colour for backgrounds and text; sand's own when left out"),
-    accent: hex().optional().describe("Accent for buttons, links and your messages; sand's own when left out"),
+    base: hex(z).optional().describe("Base colour for backgrounds and text; sand's own when left out"),
+    accent: hex(z).optional().describe("Accent for buttons, links and your messages; sand's own when left out"),
     mode: z.enum(modes).optional().describe('Force light or dark; default follows the system'),
     colors: z
-      .object({ light: colorSet().optional(), dark: colorSet().optional() })
+      .object({ light: colorSet(z).optional(), dark: colorSet(z).optional() })
       .optional()
       .describe('Colour overrides per mode, by name like accent-500'),
     scene: z.enum(sceneIds).nullable().optional().describe('Animated background, or null for none'),
@@ -65,17 +65,17 @@ export const themeActions = ['read', 'set', 'reset'] as const
 export type ThemeAction = (typeof themeActions)[number]
 
 export const themeAct = request('theme', {
-  input: () => z.object({ action: z.enum(themeActions), theme: themeSchema().optional() }),
+  input: z => z.object({ action: z.enum(themeActions), theme: themeSchema(z).optional() }),
   output: type<ThemeState>(),
 })
 
 export const themeDecide = request('theme.decide', {
-  input: () => z.object({ trial: z.string().min(1), keep: z.boolean() }),
+  input: z => z.object({ trial: z.string().min(1), keep: z.boolean() }),
   output: type<ThemeState>(),
 })
 
 export const themeExchange = request('theme.exchange', {
-  input: () => z.object({ theme: themeSchema().nullable(), updated: z.number() }),
+  input: z => z.object({ theme: themeSchema(z).nullable(), updated: z.number() }),
   output: type<Pick<ThemeState, 'theme' | 'updated'>>(),
   callers: 'pc',
 })

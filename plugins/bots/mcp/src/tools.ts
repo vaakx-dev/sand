@@ -16,7 +16,7 @@ const bot = z.string().describe('The bot id')
 const sendInput = z.object({
   bot,
   prompt: z.string().min(1).describe('The task or question, with what the bot needs to know'),
-  files: filesInput(),
+  files: filesInput(z),
   timeoutSeconds: z.number().int().min(0).max(mostWaitSeconds).optional().describe(`Outside sand only: stop waiting after this long (default ${waitSeconds}) and get the turn as a handle; the bot keeps working`),
   clientRequestId: z.string().min(1).optional().describe('Any unique string; calling again with the same id returns the first result instead of asking twice'),
 })

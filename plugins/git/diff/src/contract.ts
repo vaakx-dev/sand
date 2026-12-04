@@ -1,8 +1,6 @@
 import type { FileKind } from '@sand/git/contract'
-import { request, type } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
+import { request, schema, type } from '@sand/host-hub/contract'
 import { service } from 'drydock'
-import { z } from 'zod'
 
 export type DiffScope =
   | { kind: 'all'; base?: string }
@@ -48,7 +46,7 @@ export interface DiffPatch {
   tooLarge?: boolean
 }
 
-const scope = lazy(() => z.discriminatedUnion('kind', [
+const scope = schema(z => z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('all'), base: z.string().optional() }),
   z.object({ kind: z.literal('uncommitted') }),
   z.object({ kind: z.literal('since'), commit: z.string() }),
@@ -56,10 +54,10 @@ const scope = lazy(() => z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('range'), from: z.string(), to: z.string() }),
 ]))
 
-export const gitDiff = request('git.diff', { input: () => z.object({ cwd: z.string(), scope: scope() }), output: type<DiffList>(), place: 'thread' })
+export const gitDiff = request('git.diff', { input: z => z.object({ cwd: z.string(), scope: scope(z) }), output: type<DiffList>(), place: 'thread' })
 
 export const gitPatch = request('git.patch', {
-  input: () => z.object({ cwd: z.string(), scope: scope(), path: z.string(), from: z.string().optional() }),
+  input: z => z.object({ cwd: z.string(), scope: scope(z), path: z.string(), from: z.string().optional() }),
   output: type<DiffPatch>(),
   place: 'thread',
 })

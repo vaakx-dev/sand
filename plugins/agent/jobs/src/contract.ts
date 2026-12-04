@@ -1,7 +1,6 @@
 import type { Session } from '@sand/chats/contract'
 import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
 import { event, service } from 'drydock'
-import { z } from 'zod'
 
 export type JobStatus = 'running' | 'done' | 'failed' | 'cancelled'
 
@@ -62,7 +61,7 @@ export const jobNoteWire = wireEvent<JobNote>('job.note')
 
 export const helloJobs = helloField<WireJob[]>('jobs')
 
-export const jobCancel = request('job.cancel', { input: () => z.object({ job: z.string() }), output: type<boolean>() })
+export const jobCancel = request('job.cancel', { input: z => z.object({ job: z.string() }), output: type<boolean>() })
 
 export interface Jobs {
   list(parent?: string): WireJob[]

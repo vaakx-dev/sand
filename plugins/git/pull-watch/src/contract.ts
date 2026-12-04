@@ -1,6 +1,4 @@
-import { request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
-import { z } from 'zod'
+import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
 
 export interface FollowedPull {
   id: string
@@ -48,13 +46,13 @@ export interface PullTalk {
 
 const callers = 'any'
 
-const one = lazy(() => z.object({ thread: z.string().min(1) }))
+const one = schema(z => z.object({ thread: z.string().min(1) }))
 
-const pull = lazy(() => z.string().trim().min(1).describe('The pull request, as its URL or owner/name#number'))
+const pull = schema(z => z.string().trim().min(1).describe('The pull request, as its URL or owner/name#number'))
 
 export const pullFollowsChangeWire = wireEvent<[thread: string, pulls: FollowedPull[]]>('pull.follows.change')
 
 export const pullFollows = request('pull.follows', { input: one, output: type<FollowedPull[]>(), callers })
-export const pullFollow = request('pull.follow', { input: () => one().extend({ pull: pull() }), output: type<FollowedPull>(), callers })
-export const pullTalk = request('pull.talk', { input: () => z.object({ pull: pull() }), output: type<PullTalk>(), callers: 'user' })
-export const pullUnfollow = request('pull.unfollow', { input: () => one().extend({ pull: pull() }), output: type<boolean>(), callers })
+export const pullFollow = request('pull.follow', { input: z => one(z).extend({ pull: pull(z) }), output: type<FollowedPull>(), callers })
+export const pullTalk = request('pull.talk', { input: z => z.object({ pull: pull(z) }), output: type<PullTalk>(), callers: 'user' })
+export const pullUnfollow = request('pull.unfollow', { input: z => one(z).extend({ pull: pull(z) }), output: type<boolean>(), callers })

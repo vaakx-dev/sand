@@ -1,7 +1,7 @@
-import { lazy } from '@sand/util'
+import { schema } from '@sand/host-hub/contract'
+import { isRecord } from '@sand/util'
 import { a } from '@vaakx-dev/vrui'
 import { type Dispose, service } from 'drydock'
-import { z } from 'zod'
 
 type AppMessage =
   | { kind: 'routes'; routes: string[] }
@@ -28,9 +28,12 @@ type AppReply =
   | { kind: 'share-waiting' }
   | { kind: 'share'; text: string; files: AppFile[] }
 
-interface AndroidApp {
+interface AppStart {
   routes: string[]
   versionCode?: number
+}
+
+interface AndroidApp extends AppStart {
   send(message: AppMessage): void
   on(listener: (reply: AppReply) => void): Dispose
   onBack(close: () => boolean): Dispose
@@ -38,11 +41,20 @@ interface AndroidApp {
 
 const appProtocol = 2
 
-const appStartSchema = lazy(() =>
-  z.object({ routes: z.array(z.url({ protocol: /^https?$/ })).min(1), versionCode: z.number().int().positive().optional() }),
-)
+const webUrl = (value: unknown): value is string => typeof value === 'string' && /^https?:$/.test(URL.parse(value)?.protocol ?? '')
 
-const appReplySchema = lazy(() =>
+const appVersion = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined)
+
+const appStartOf = (value: unknown): AppStart | undefined => {
+  if (!isRecord(value) || !Array.isArray(value.routes)) return undefined
+  const routes = value.routes.filter(webUrl)
+  const versionCode = appVersion(value.versionCode)
+  if (!routes.length || routes.length !== value.routes.length) return undefined
+  if (value.versionCode !== undefined && versionCode === undefined) return undefined
+  return { routes, versionCode }
+}
+
+const appReplySchema = schema(z =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('notices-allowed') }),
     z.object({ kind: z.literal('notices-refused'), reason: z.string() }),
@@ -73,4 +85,4 @@ const saveInBrowser = (name: string, blob: Blob) => {
 
 const saveFile = async (app: AndroidApp | undefined, name: string, blob: Blob) => (app ? saveInApp(app, name, blob) : saveInBrowser(name, blob))
 
-export { androidApp, type AndroidApp, type AppFile, type AppMessage, appProtocol, type AppReply, appReplySchema, appStartSchema, saveFile }
+export { androidApp, type AndroidApp, type AppFile, type AppMessage, appProtocol, type AppReply, appReplySchema, appStartOf, saveFile }

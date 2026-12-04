@@ -6,7 +6,7 @@ import { toastsOf } from '@sand/toasts/contract'
 import type { Subject } from '@sand/ui-shell/contract'
 import { sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
-import { type DevServer, devServersChange, devServerStop, helloDevServers, sharedSiteEntry, sharedSiteSchema } from '../contract'
+import { type DevServer, devServersChange, devServerStop, helloDevServers, isSharedSite, sharedSiteEntry } from '../contract'
 import { serversCard, sharedCard, type Shown, type Target } from './card'
 import { appTab, browserTab, openServer } from './open'
 
@@ -41,10 +41,9 @@ export default definePlugin({
     }
 
     const sharedSite = (data: unknown, conversation: string) => {
-      const site = sharedSiteSchema().safeParse(data)
-      if (!site.success) return undefined
-      const target = { port: site.data.port, session: conversation, device: pcOf(conversation) }
-      return sharedCard(ctx.kit, actions, target, site.data, running(target))
+      if (!isSharedSite(data)) return undefined
+      const target = { port: data.port, session: conversation, device: pcOf(conversation) }
+      return sharedCard(ctx.kit, actions, target, data, running(target))
     }
 
     const card = serversCard(ctx.kit, { ...actions, servers: shownIn })

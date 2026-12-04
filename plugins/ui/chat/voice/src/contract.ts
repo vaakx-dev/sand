@@ -1,5 +1,5 @@
-import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
-import { z } from 'zod'
+import { helloField, request, type, wireEvent, type Zod } from '@sand/host-hub/contract'
+import type { z } from 'zod'
 
 export const destinations = ['off', 'local', 'cloud'] as const
 
@@ -31,20 +31,20 @@ export const maxRecordingMs = 5 * 60_000
 
 export const defaultCloudModel = 'gpt-4o-mini-transcribe'
 
-const cloudChoice = () => z.object({ destination: z.literal('cloud'), model: z.string().trim().min(1) })
+const cloudChoice = (z: Zod) => z.object({ destination: z.literal('cloud'), model: z.string().trim().min(1) })
 
-const choice = () => z.discriminatedUnion('destination', [z.object({ destination: z.literal('off') }), z.object({ destination: z.literal('local') }), cloudChoice()])
+const choice = (z: Zod) => z.discriminatedUnion('destination', [z.object({ destination: z.literal('off') }), z.object({ destination: z.literal('local') }), cloudChoice(z)])
 
 export type Choice = z.output<ReturnType<typeof choice>>
 
-export const voiceState = request('voice.state', { input: () => z.object({}), output: type<VoiceState>() })
+export const voiceState = request('voice.state', { input: z => z.object({}), output: type<VoiceState>() })
 
 export const voiceUse = request('voice.use', { input: choice, output: type<VoiceState>() })
 
-export const voiceWarm = request('voice.warm', { input: () => z.object({}), output: type<void>() })
+export const voiceWarm = request('voice.warm', { input: z => z.object({}), output: type<void>() })
 
 export const voiceTranscribe = request('voice.transcribe', {
-  input: () => z.object({ transfer: z.string().min(1), size: z.number().int().positive(), chunks: z.number().int().positive() }),
+  input: z => z.object({ transfer: z.string().min(1), size: z.number().int().positive(), chunks: z.number().int().positive() }),
   output: type<Transcript>(),
 })
 

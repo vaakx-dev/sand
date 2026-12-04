@@ -1,4 +1,5 @@
 import type { Request } from '.'
+import { zod } from './zod'
 
 type Issue = { message: string; path?: ReadonlyArray<PropertyKey | { key: PropertyKey }> }
 
@@ -10,7 +11,8 @@ const describe = (issue: Issue) => {
 const prefix = 'Invalid input for '
 
 export const parseInput = async <I>(request: Request<I, unknown>, input: unknown) => {
-  const result = await request.input()['~standard'].validate(input)
+  const schema = request.input(await zod())
+  const result = await schema['~standard'].validate(input)
   if (result.issues) throw new Error(`${prefix}${request.id}: ${result.issues.map(describe).join('; ')}`)
   return result.value as I
 }

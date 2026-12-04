@@ -9,7 +9,7 @@ export const config = z.object({
   background: z.number().int().min(0).default(30_000),
   keep: z.number().int().positive().default(20_000),
   max_context: z.number().int().positive().optional(),
-  idle: z.object({ bot: idleShare().default(idleDefaults.bot), thread: idleShare().default(idleDefaults.thread) }).default(idleDefaults),
+  idle: z.object({ bot: idleShare(z).default(idleDefaults.bot), thread: idleShare(z).default(idleDefaults.thread) }).default(idleDefaults),
   instructions: z.string().optional(),
 })
 

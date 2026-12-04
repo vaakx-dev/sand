@@ -1,7 +1,6 @@
 import { type HelloField, type Request, request, type, type WireEvent, wireEvent } from '@sand/host-hub/contract'
 import type { BuildInfo } from '@sand/util/release'
 import { type Dispose, service } from 'drydock'
-import { z } from 'zod'
 import type { CallOptions } from './connection/engine'
 import type { Diagnosis } from './connection/status'
 
@@ -61,13 +60,13 @@ export interface PeerRoutes {
 
 export const peerRoutes = service<PeerRoutes>('peerRoutes')
 
-export const peersList = request('peers.list', { input: () => z.object({}), output: type<PeerView[]>(), callers: 'any' })
+export const peersList = request('peers.list', { input: z => z.object({}), output: type<PeerView[]>(), callers: 'any' })
 export const peersChange = wireEvent<PeerView[]>('peers.change')
 
 export const peersAnnounce = request('peers.announce', {
-  input: () => z.object({ routes: z.array(z.object({ url: z.string().min(1), kind: z.enum(['local', 'lan', 'tailscale']) })).max(32) }),
+  input: z => z.object({ routes: z.array(z.object({ url: z.string().min(1), kind: z.enum(['local', 'lan', 'tailscale']) })).max(32) }),
   output: type<void>(),
   callers: 'pc',
 })
 
-export const connectionPing = request('connection.ping', { input: () => z.object({}), output: type<{ at: number }>(), callers: 'any' })
+export const connectionPing = request('connection.ping', { input: z => z.object({}), output: type<{ at: number }>(), callers: 'any' })

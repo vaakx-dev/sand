@@ -1,6 +1,5 @@
 import { request, type } from '@sand/host-hub/contract'
 import { event, service } from 'drydock'
-import { z } from 'zod'
 import type { CheckOutcome } from './checks/read'
 
 export type PullState = 'open' | 'draft' | 'merged' | 'closed'
@@ -36,13 +35,13 @@ export const checksSettled = event<(conversation: string, sha: string, outcome: 
 export const pullOpened = event<(session: string, pull: Pull) => void>('github.pull.opened')
 
 export const githubPulls = request('github.pulls', {
-  input: () => z.object({ cwd: z.string() }),
+  input: z => z.object({ cwd: z.string() }),
   output: type<Pull[] | null>(),
   place: 'thread',
 })
 
 export const githubOpenPull = request('github.openPull', {
-  input: () => z.object({ cwd: z.string(), title: z.string().trim().min(1) }),
+  input: z => z.object({ cwd: z.string(), title: z.string().trim().min(1) }),
   output: type<Pull>(),
   place: 'thread',
 })

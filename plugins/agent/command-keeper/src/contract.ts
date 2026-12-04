@@ -1,5 +1,4 @@
-import { request, type, wireEvent } from '@sand/host-hub/contract'
-import { z } from 'zod'
+import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import type { OutputSnapshot } from './output'
 
 export { Keeper } from './keeper'
@@ -32,7 +31,7 @@ export interface CommandHooks {
   exit(id: string, code: number): void
 }
 
-export const launchInput = z.object({
+export const launchInput = schema(z => z.object({
   id: z.string().min(1),
   command: z.string(),
   cwd: z.string(),
@@ -41,13 +40,13 @@ export const launchInput = z.object({
   origin: z.string().optional(),
   argv: z.array(z.string()).min(1),
   verbatim: z.boolean(),
-})
+}))
 
-export const commandStart = request('shell.command.start', { input: () => launchInput, output: type<number>(), callers: 'runtime' })
+export const commandStart = request('shell.command.start', { input: launchInput, output: type<number>(), callers: 'runtime' })
 
-export const commandsKept = request('shell.commands.kept', { input: () => z.object({}), output: type<KeptCommand[]>(), callers: 'runtime' })
+export const commandsKept = request('shell.commands.kept', { input: z => z.object({}), output: type<KeptCommand[]>(), callers: 'runtime' })
 
-export const commandStop = request('shell.command.stop', { input: () => z.object({ id: z.string() }), output: type<void>(), callers: 'runtime' })
+export const commandStop = request('shell.command.stop', { input: z => z.object({ id: z.string() }), output: type<void>(), callers: 'runtime' })
 
 export const commandStarted = wireEvent<KeptCommand>('shell.command.started')
 

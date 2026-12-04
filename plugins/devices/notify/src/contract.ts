@@ -1,8 +1,6 @@
 import { pushTargetSchema } from '@sand/devices-contract'
-import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
+import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { service } from 'drydock'
-import { z } from 'zod'
 
 export const momentKinds = ['needs', 'finished', 'failed', 'routine', 'paused'] as const
 
@@ -39,17 +37,17 @@ export interface Notify {
 
 export const notify = service<Notify>('notify')
 
-export const momentKindSchema = lazy(() => z.enum(momentKinds))
+export const momentKindSchema = schema(z => z.enum(momentKinds))
 
-const momentSchema = lazy(() => z.object({
-  kind: momentKindSchema(),
+const momentSchema = schema(z => z.object({
+  kind: momentKindSchema(z),
   thread: z.string().min(1).optional(),
   bot: z.string().min(1).optional(),
   title: z.string(),
   text: z.string(),
 }))
 
-export const noticeSchema = lazy(() => z.object({
+export const noticeSchema = schema(z => z.object({
   title: z.string(),
   body: z.string(),
   tag: z.string().min(1),
@@ -61,9 +59,9 @@ export const noticeSchema = lazy(() => z.object({
 export const notifySend = request('notify.send', { input: momentSchema, output: type<void>(), callers: 'runtime' })
 export const notifyDeliver = request('notify.deliver', { input: noticeSchema, output: type<void>(), callers: 'pc' })
 export const notifySubscribe = request('notify.subscribe', { input: pushTargetSchema, output: type<void>() })
-export const notifyListen = request('notify.listen', { input: () => z.object({}), output: type<{ token: string }>() })
-export const notifyUnsubscribe = request('notify.unsubscribe', { input: () => z.object({}), output: type<void>() })
-export const notifyMoment = request('notify.moment', { input: () => z.object({ kind: momentKindSchema(), on: z.boolean() }), output: type<void>() })
+export const notifyListen = request('notify.listen', { input: z => z.object({}), output: type<{ token: string }>() })
+export const notifyUnsubscribe = request('notify.unsubscribe', { input: z => z.object({}), output: type<void>() })
+export const notifyMoment = request('notify.moment', { input: z => z.object({ kind: momentKindSchema(z), on: z.boolean() }), output: type<void>() })
 
 export const notifyNotice = wireEvent<Notice>('notify.notice')
 export const notifyMomentsOff = wireEvent<MomentKind[]>('notify.moments')

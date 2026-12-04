@@ -1,4 +1,4 @@
-import { type PcIcon, pcIconSchema, type PcView } from '@sand/devices-contract'
+import { type PcIcon, pcIcons, type PcView } from '@sand/devices-contract'
 import { div, show, span, type Sig } from '@vaakx-dev/vrui'
 import type { Ui } from '../ui'
 import { iconKinds } from './kinds'
@@ -28,7 +28,7 @@ export const iconPicker = (ui: Ui, view: Sig<PcView>, close: () => void) => {
     { class: 'pb-3 pl-12' },
     div(
       { class: 'grid max-w-80 grid-cols-4 gap-1.5', role: 'group', 'aria-label': 'Icon' },
-      ...pcIconSchema().options.map(kind => option(ui, view, kind, choose)),
+      ...pcIcons.map(kind => option(ui, view, kind, choose)),
     ),
   )
 }

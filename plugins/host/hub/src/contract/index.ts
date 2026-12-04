@@ -1,12 +1,12 @@
-import { lazy } from '@sand/util'
 import { type Dispose, event, service, type StandardSchemaV1 } from 'drydock'
-import { z } from 'zod'
+import { schema, type Zod } from './zod'
 
 export { callerAllowed } from './callers'
 export { createHandlers, type Handlers } from './handlers'
 export { hashHelloTags, hashHelloValue, type HelloTags } from './hello'
 export { parseInput, rejectedInput } from './input'
 export { nothingAnswers, unanswered } from './unanswered'
+export { pageZod, schema, type Zod } from './zod'
 
 declare const phantom: unique symbol
 
@@ -21,7 +21,7 @@ export type RequestPlace = 'home' | 'thread'
 export interface Request<I, O> {
   readonly kind: 'request'
   readonly id: string
-  readonly input: () => StandardSchemaV1<I, unknown>
+  readonly input: (zod: Zod) => StandardSchemaV1<I, unknown>
   readonly callers: RequestCallers
   readonly place: RequestPlace
   readonly waitMs?: number
@@ -29,7 +29,7 @@ export interface Request<I, O> {
 }
 
 export interface RequestSpec<S extends StandardSchemaV1, O> {
-  input: () => S
+  input: (zod: Zod) => S
   output: O
   callers?: RequestCallers
   place?: RequestPlace
@@ -56,7 +56,7 @@ export type ValueOf<F> = F extends HelloField<infer T> ? T : never
 export const type = <T>() => undefined as unknown as T
 
 export const request = <S extends StandardSchemaV1, O>(id: string, spec: RequestSpec<S, O>): Request<InferInput<S>, O> =>
-  Object.freeze({ kind: 'request', id, input: lazy(spec.input), callers: spec.callers ?? 'user', place: spec.place ?? 'home', ...(spec.waitMs && { waitMs: spec.waitMs }) })
+  Object.freeze({ kind: 'request', id, input: schema(spec.input), callers: spec.callers ?? 'user', place: spec.place ?? 'home', ...(spec.waitMs && { waitMs: spec.waitMs }) })
 
 export const wireEvent = <P>(id: string): WireEvent<P> => Object.freeze({ kind: 'wireEvent', id })
 
@@ -100,7 +100,7 @@ export type ServerMessage =
   | { type: 'event'; name: string; payload: unknown }
 
 export const hello = request('hello', {
-  input: () =>
+  input: z =>
     z.object({
       since: z.string().nullable(),
       known: z.string().optional(),

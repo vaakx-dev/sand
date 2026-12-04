@@ -1,8 +1,6 @@
-import { request, type, wireEvent } from '@sand/host-hub/contract'
+import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { pluginName } from '@sand/host-plugin-library/contract'
-import { lazy } from '@sand/util'
 import { service } from 'drydock'
-import { z } from 'zod'
 
 export interface PluginTree {
   hash: string
@@ -56,13 +54,13 @@ export interface HostPluginSync {
 
 export const hostPluginSync = service<HostPluginSync>('hostPluginSync')
 
-const choice = lazy(() => z.object({ peer: z.string().min(1), plugins: z.array(pluginName()).min(1) }))
+const choice = schema(z => z.object({ peer: z.string().min(1), plugins: z.array(pluginName(z)).min(1) }))
 
-export const pluginsState = request('plugins.state', { input: () => z.object({}), output: type<PluginSyncState>() })
+export const pluginsState = request('plugins.state', { input: z => z.object({}), output: type<PluginSyncState>() })
 export const pluginsApply = request('plugins.apply', { input: choice, output: type<PluginSyncState>() })
 export const pluginsSkip = request('plugins.skip', { input: choice, output: type<PluginSyncState>() })
-export const pluginsLocal = request('plugins.local', { input: () => z.object({ plugin: pluginName(), local: z.boolean() }), output: type<PluginSyncState>() })
-export const pluginsExchange = request('plugins.exchange', { input: () => z.object({ manifest: z.unknown() }), output: type<unknown>(), callers: 'pc' })
-export const pluginsFiles = request('plugins.files', { input: () => z.object({ plugin: pluginName() }), output: type<unknown>(), callers: 'pc' })
+export const pluginsLocal = request('plugins.local', { input: z => z.object({ plugin: pluginName(z), local: z.boolean() }), output: type<PluginSyncState>() })
+export const pluginsExchange = request('plugins.exchange', { input: z => z.object({ manifest: z.unknown() }), output: type<unknown>(), callers: 'pc' })
+export const pluginsFiles = request('plugins.files', { input: z => z.object({ plugin: pluginName(z) }), output: type<unknown>(), callers: 'pc' })
 
 export const pluginsChange = wireEvent<PluginSyncState>('plugins.change')

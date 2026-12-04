@@ -11,7 +11,7 @@ import type { Themes } from './themes'
 
 const input = z.object({
   action: z.enum(themeActions).describe('read, set or reset'),
-  theme: themeSchema().optional().describe('The whole theme, for set'),
+  theme: themeSchema(z).optional().describe('The whole theme, for set'),
 })
 
 const description = "Read, set or reset sand's one theme on every device. Read first for scenes and CSS parts; set starts a trial the user keeps or undoes, with screenshots to check."

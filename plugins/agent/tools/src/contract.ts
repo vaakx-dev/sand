@@ -3,7 +3,7 @@ import { type Block, type Message, secretMark, type ToolCallBlock, type ToolResu
 import type { Conversation, Owner, WaitReason } from '@sand/engine/contract'
 import { request, type, wireEvent } from '@sand/host-hub/contract'
 import { event, service, type Dispose } from 'drydock'
-import { z, type output, type ZodType } from 'zod'
+import type { output, ZodType } from 'zod'
 
 export interface ToolContext {
   cwd: string
@@ -127,8 +127,8 @@ export const toolsChange = event<() => void>('tools.change')
 
 export const toolsChangeWire = wireEvent<GroupState[]>('tools.change')
 
-export const toolsGroups = request('tools.groups', { input: () => z.object({}), output: type<GroupState[]>() })
+export const toolsGroups = request('tools.groups', { input: z => z.object({}), output: type<GroupState[]>() })
 export const toolsChoose = request('tools.choose', {
-  input: () => z.object({ group: z.string(), load: z.enum(['always', 'on-demand', 'off']) }),
+  input: z => z.object({ group: z.string(), load: z.enum(['always', 'on-demand', 'off']) }),
   output: type<GroupState[]>(),
 })
