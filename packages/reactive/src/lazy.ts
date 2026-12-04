@@ -56,6 +56,10 @@ const lazyValues = <T>(ctx: Context) => {
       if (!slot) return void created(load)
       if (untrack(() => slot.get()).state === 'failed') attempt(load, slot)
     },
+    forget(load: Lazy<T>) {
+      slots.get(load)?.dispose()
+      slots.delete(load)
+    },
   }
 }
 

@@ -17,8 +17,9 @@ export default definePlugin({
   description: 'Settings: a sidebar item that opens the settings pages; their list takes over the sidebar while one is open',
   inject: { kit },
   apply(ctx) {
-    const store = pageStore()
-    const loads = pageLoads(lazyValues<SettingsBody>(ctx), store)
+    const bodies = lazyValues<SettingsBody>(ctx)
+    const store = pageStore({ report: error => ctx.report(error), forget: bodies.forget })
+    const loads = pageLoads(bodies, store)
     const found = pulse(ctx, [], [shell])
     const at = found.read(() => {
       const frame = ctx.get(shell)

@@ -37,11 +37,13 @@ export const pageView = (kit: Kit, { store, loads, page }: PageParts) => {
       found => div({ class: 'contents' }, ...found.map(section => loads.show(section.body))),
     )
   const content = (shown: SettingsPage | undefined) =>
-    shown ? kit.pageBody({}, sections(shown, true), shown.body ? loads.show(shown.body) : null, sections(shown, false)) : kit.pageBody({})
+    shown ? kit.pageBody({}, sections(shown, true), loads.show(shown.body), sections(shown, false)) : kit.pageBody({})
   const root = div({ 'data-part': 'settings', class: 'flex min-h-0 min-w-0 flex-1 flex-col' }, dynamicChild(page, content))
   effect(() => {
+    const shown = page.get()
+    if (!loads.ready(shown)) return
     const wanted = store.target.get()
-    if (!wanted || wanted.page !== page.get()?.id) return
+    if (!wanted || wanted.page !== shown?.id) return
     untrack(() => store.target.set(undefined))
     onRaf(() => reveal(root, wanted.item), root)
   })

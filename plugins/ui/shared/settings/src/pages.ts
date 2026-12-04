@@ -1,5 +1,6 @@
 import { byOrder } from '@sand/util'
-import type { SettingsGroup, SettingsItem, SettingsPage, SettingsSection } from './contract'
+import type { Lazy } from '@sand/reactive'
+import type { SettingsBody, SettingsGroup, SettingsItem, SettingsPage, SettingsSection } from './contract'
 import { derive, sig } from '@vaakx-dev/vrui'
 
 export interface Group {
@@ -40,13 +41,26 @@ const words = (...texts: string[]) => texts.join(' ').toLowerCase()
 
 const hits = (text: string, query: string) => query.split(/\s+/).every(word => text.includes(word))
 
-export const pageStore = () => {
-  const registered = sig<SettingsPage[]>([])
+export interface StoreParts {
+  report(error: Error): void
+  forget(body: Lazy<SettingsBody>): void
+}
+
+const bodiless = (entry: string) => new Error(`The settings ${entry} has no body, so it isn't shown`)
+
+const hasBody = (entry: SettingsPage | SettingsSection) => typeof entry.body === 'function'
+
+export const pageStore = ({ report, forget }: StoreParts) => {
+  const pages = sig<SettingsPage[]>([])
   const sections = sig<SettingsSection[]>([])
   const target = sig<Target | undefined>(undefined)
   const sectionsOf = (page: string) => sections.get().filter(section => section.page === page)
-  const pages = derive(() => registered.get().filter(page => page.body || sectionsOf(page.id).length))
   let last: string | undefined
+
+  const skipped = (entry: string) => {
+    report(bodiless(entry))
+    return () => {}
+  }
 
   const pick = (query?: string) => {
     const all = pages.get()
@@ -96,13 +110,21 @@ export const pageStore = () => {
       last = id
     },
     add(page: SettingsPage) {
-      registered.update(all => [...all.filter(other => other.id !== page.id), page].sort(byGroup))
-      return () => registered.update(all => all.filter(other => other !== page))
+      if (!hasBody(page)) return skipped(`page ${page.id}`)
+      pages.update(all => [...all.filter(other => other.id !== page.id), page].sort(byGroup))
+      return () => {
+        pages.update(all => all.filter(other => other !== page))
+        forget(page.body)
+      }
     },
     addSection(section: SettingsSection) {
+      if (!hasBody(section)) return skipped(`section ${section.page}/${section.id}`)
       const same = (other: SettingsSection) => other.page === section.page && other.id === section.id
       sections.update(all => [...all.filter(other => !same(other)), section].sort(byOrder))
-      return () => sections.update(all => all.filter(other => other !== section))
+      return () => {
+        sections.update(all => all.filter(other => other !== section))
+        forget(section.body)
+      }
     },
   }
 }

@@ -44,8 +44,15 @@ export default definePlugin({
     const views = sig<UsageView[]>([usage])
     ctx.provide(usageViews, {
       add(view) {
+        if (typeof view.body !== 'function') {
+          ctx.report(new Error(`The usage view ${view.id} has no body, so it isn't shown`))
+          return () => {}
+        }
         views.set([...views.get(), view].toSorted((first, second) => first.order - second.order))
-        return () => views.set(views.get().filter(shown => shown !== view))
+        return () => {
+          views.set(views.get().filter(shown => shown !== view))
+          bodies.forget(view.body)
+        }
       },
     })
 

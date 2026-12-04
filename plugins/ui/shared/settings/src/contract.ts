@@ -20,7 +20,7 @@ export interface SettingsPage {
   parent?: string
   items?: SettingsItem[]
   dot?: () => boolean
-  body?: Lazy<SettingsBody>
+  body: Lazy<SettingsBody>
 }
 
 export interface SettingsSection {
