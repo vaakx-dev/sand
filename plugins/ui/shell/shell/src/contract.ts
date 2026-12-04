@@ -91,7 +91,6 @@ export interface Row {
 export interface ShellRow extends Row {
   to: Route
   menu?(): MenuAction[]
-  rows?: ShellRow[]
 }
 
 export interface ShellGroup {
@@ -191,23 +190,6 @@ export interface SheetHandle {
   close(): void
 }
 
-export interface ChipScope {
-  owner: string
-}
-
-export interface ChipItem extends Row {
-  open(): void
-}
-
-export interface ChipSource {
-  key: string
-  label: string
-  title: string
-  order?: number
-  status?: Status
-  items(scope: ChipScope): ChipItem[]
-}
-
 export type Place = 'overlay' | 'top'
 
 export type Way = 'left' | 'right' | 'up' | 'down'
@@ -234,8 +216,6 @@ export interface Shell {
   showChat(): void
   subject(source: SubjectSource): Dispose
   subjectOf(route: Route): Subject | undefined
-  chip(source: ChipSource): Dispose
-  chipBar(scope: ChipScope): HTMLElement
   row(row: () => ShellRow): HTMLElement
   mount(where: Place, view: HTMLElement, order?: number): Dispose
   swipe(way: Way): Swipe | undefined

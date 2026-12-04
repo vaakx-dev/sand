@@ -20,7 +20,6 @@ export interface RowPart {
 export interface ThreadRows {
   part(part: RowPart): Dispose
   row(thread: string): ShellRow | undefined
-  agents(owner: string): ShellRow[]
 }
 
 export interface Place {

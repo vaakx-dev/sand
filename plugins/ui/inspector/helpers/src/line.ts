@@ -21,8 +21,8 @@ const helperLine = (kit: Kit, { row, menu, open }: Line) => {
   const actions = kit.contextMenu()
   const click = (event: MouseEvent) => (open ? open() : actions.openBelow(event, menu))
   return div(
-    { class: 'flex min-w-0 items-center gap-1' },
-    kit.workRow({ surface: 'raised', class: 'min-w-0 flex-1', ...actions.target(menu, click) }, kit.rowBody(row, { form: 'line' })),
+    { class: 'flex min-w-0 flex-nowrap items-center gap-1' },
+    kit.workRow({ surface: 'raised', class: 'min-w-0 flex-1 items-center py-1', ...actions.target(menu, click) }, kit.rowBody(row, { form: 'line' })),
     actions.button(menu, { size: 'sm' }),
     actions.view(),
   )
@@ -37,4 +37,4 @@ const helperCard = <T>(kit: Kit, { caption, items, key, line }: Card<T>) => {
   )
 }
 
-export { helperCard, stopAction }
+export { helperCard, helperLine, stopAction, type Line }

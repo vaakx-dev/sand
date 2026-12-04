@@ -31,6 +31,7 @@ export interface Thread {
   jobs: Map<string, number>
   started?: number
   waiting?: WaitReason
+  childWaiting: boolean
   live: LiveBlock[]
   mark?: Mark
   tools: ToolProgress

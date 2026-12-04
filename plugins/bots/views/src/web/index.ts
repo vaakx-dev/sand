@@ -15,7 +15,7 @@ import {
   type MorningEntry,
 } from '@sand/bots/contract'
 import { threadView } from '@sand/chat/contract'
-import { threadRows, wakeTimer } from '@sand/threads-home/contract'
+import { wakeTimer } from '@sand/threads-home/contract'
 import { palette, visitsOf, type PaletteItem } from '@sand/palette/contract'
 import { owned, pulse } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
@@ -41,14 +41,13 @@ import { shownView, viewOf } from './view'
 
 export default definePlugin({
   name: 'bot-views',
-  description: "Bots in the sidebar, loose or in folders that fold, each staying in place while it works, counting its subagents and jobs, with its working subagents nested beneath it; Snoozed bots fold away; each bot's screen with its jobs and its chat; its profile and New bot",
+  description: "Bots in the sidebar, loose or in folders that fold, each staying in place while it works and showing its status; Snoozed bots fold away; each bot's screen with its jobs and its chat; its profile and New bot",
   inject,
   apply(ctx) {
     const sections = registry<BotProfileSection>()
     const automationSources = registry<BotAutomationSource>()
     const known = pulse(ctx, [projectsChange], [projects])
     const chats = botChats(ctx)
-    const rows = owned(ctx, () => pulse(ctx, [], [threadRows]).read(() => ctx.get(threadRows)))
     const parts: Parts = {
       ctx,
       store: botStore(ctx),
@@ -61,7 +60,6 @@ export default definePlugin({
       advanced: owned(ctx, () => pulse(ctx, [], [advanced]).read(() => ctx.get(advanced)?.on() ?? false)),
       threadView: owned(ctx, () => pulse(ctx, [], [threadView]).read(() => ctx.get(threadView))),
       chat: bot => chats.thread(bot),
-      agents: bot => rows.get()?.agents(bot) ?? [],
       sections,
       automationSources,
       open(bot, view) {

@@ -35,12 +35,21 @@ test("a thread whose turn ended shows it is waiting on its subagent while that s
   const box = page.getByRole('textbox').first()
   await box.fill('Find why the build is flaky')
   await box.press('Enter')
-  const waiting = page.getByText('Waiting on 1 subagent')
+  const waiting = page.getByRole('button', { name: 'Waiting on 1 subagent' })
 
   await page.getByText('The lead is on it.').waitFor()
   await waiting.waitFor()
   expect(await page.getByRole('button', { name: 'Stop' }).count()).toBe(0)
+  expect(await page.locator('[data-part="sidebar"]').getByText('Lead').count()).toBe(0)
+
+  await waiting.click()
+  const aside = page.locator('[data-part="aside"]')
+  await aside.getByText('Subagents').waitFor()
+  await aside.getByText('Lead').waitFor()
+  await aside.getByText('Worker').waitFor()
 
   await page.getByText('Noted.').waitFor({ timeout: WORKER_MS + 15_000 })
   expect(await waiting.count()).toBe(0)
+  await aside.getByText('Finished').waitFor()
+  await aside.getByText('Lead').waitFor()
 }, 60_000)

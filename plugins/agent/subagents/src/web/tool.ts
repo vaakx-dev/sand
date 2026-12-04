@@ -1,7 +1,7 @@
 import type { ToolBadge, ToolRenderer, ToolView, ToolViews } from '@sand/transcript/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import { duration, oneLine } from '@sand/util'
+import { oneLine } from '@sand/util'
 import type { Thread } from '@sand/web-client/contract'
 import type { ChildWatch } from './children'
 
@@ -38,11 +38,10 @@ export const agentRenderer = (kit: Kit, views: ToolViews, watch: ChildWatch, act
     activeVerb: 'Agent',
     label: ({ call }) => views.field(call.input, 'label') || firstSentence(views.field(call.input, 'task')),
     meta(tool) {
-      watch.tick()
       const child = childOf(tool)
       if (!child) return plainMeta(tool)
       if (!child.running || tool.status === 'running') return ''
-      return `Running · ${duration(Date.now() - (child.started ?? child.info.created))}`
+      return kit.statusLabel('running')
     },
     badge(tool) {
       const child = childOf(tool)

@@ -151,3 +151,43 @@ test('a thread counts as running while a subagent it started is in a turn', () =
   change({ ...turn, status: 'completed', ended: 2 })
   expect(store.threads.get('chat')?.running).toBe(false)
 })
+
+test('a waiting descendant subagent rolls childWaiting up through parent subagents to the root thread until it resumes or ends', () => {
+  const { wire, emit } = fakeWire()
+  const store = new Store(createApp(), 'home')
+  store.upsert(info('chat'), pc)
+  store.upsert({ ...info('lead'), kind: 'agent', parent: 'chat' }, pc)
+  store.upsert({ ...info('worker'), kind: 'agent', parent: 'lead' }, pc)
+  listenThreads(wire, store, () => {})
+  const turn: TurnInfo = {
+    id: 't1',
+    session: 'worker',
+    ordinal: 1,
+    status: 'running',
+    origin: 'agent',
+    selection: { source: 'a', model: 'a/m', speed: 'normal' },
+    prompt: 'dig',
+    step: 1,
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    started: 1,
+  }
+  const change = (next: TurnInfo) => emit(turnChangeWire, [{ $session: { id: 'worker' } }, next])
+  const waiting = { kind: 'permission', call: 'c1', title: 'Run shell command?' } as const
+
+  change({ ...turn, status: 'waiting', waiting })
+  expect(store.threads.get('worker')).toMatchObject({ waiting, childWaiting: false })
+  expect(store.threads.get('lead')?.waiting).toBeUndefined()
+  expect(store.threads.get('lead')?.childWaiting).toBe(true)
+  expect(store.threads.get('chat')?.waiting).toBeUndefined()
+  expect(store.threads.get('chat')?.childWaiting).toBe(true)
+
+  change(turn)
+  expect(store.threads.get('lead')?.childWaiting).toBe(false)
+  expect(store.threads.get('chat')?.childWaiting).toBe(false)
+
+  change({ ...turn, status: 'waiting', waiting })
+  expect(store.threads.get('chat')?.childWaiting).toBe(true)
+  store.remove('worker')
+  expect(store.threads.get('lead')?.childWaiting).toBe(false)
+  expect(store.threads.get('chat')?.childWaiting).toBe(false)
+})

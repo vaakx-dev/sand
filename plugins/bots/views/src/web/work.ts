@@ -2,6 +2,9 @@ import { plural } from '@sand/util'
 import type { BotSummary } from '@sand/bots/contract'
 import type { FaceState } from '@sand/ui-kit/contract'
 import type { Status } from '@sand/ui-shell/contract'
+import type { Thread } from '@sand/web-client/contract'
+
+type BotChat = Pick<Thread, 'waiting' | 'childWaiting'>
 
 const replyStart = (bot: BotSummary) => (bot.status === 'working' && bot.last ? [bot.last.at] : [])
 
@@ -14,13 +17,16 @@ export const workingSince = (bot: BotSummary) => {
   return found.length ? Math.min(...found) : undefined
 }
 
-export const botStatus = (bot: BotSummary): Status | undefined => {
-  if (bot.status === 'waiting' || bot.jobs.some(job => job.status === 'needs')) return 'waiting'
+const waiting = (bot: BotSummary, chat?: BotChat) =>
+  bot.status === 'waiting' || Boolean(chat?.waiting || chat?.childWaiting) || bot.jobs.some(job => job.status === 'needs')
+
+export const botStatus = (bot: BotSummary, chat?: BotChat): Status | undefined => {
+  if (waiting(bot, chat)) return 'waiting'
   return working(bot) ? 'running' : undefined
 }
 
-export const faceStateOf = (bot: BotSummary): FaceState | undefined => {
-  const status = botStatus(bot)
+export const faceStateOf = (bot: BotSummary, chat?: BotChat): FaceState | undefined => {
+  const status = botStatus(bot, chat)
   return status === 'running' || status === 'waiting' ? status : undefined
 }
 

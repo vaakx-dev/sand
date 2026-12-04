@@ -5,7 +5,6 @@ import { onAddressChange } from '@sand/web-client/contract'
 import { byId, div, dynamicChild, effect, list, mount, resizeObserver, untrack } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { routeLink } from './address'
-import { chipBar } from './chips'
 import { shell, shellChange, type Shell } from './contract'
 import { deskView } from './desk'
 import { swipeGesture } from './integrations/touch'
@@ -49,7 +48,7 @@ const shellView = (model: Model) => {
 
 export default definePlugin({
   name: 'shell',
-  description: "The app's frame: sidebar, screens and their routes, phone covers, sheets and the chips above composers",
+  description: "The app's frame: sidebar, screens and their routes, phone covers and sheets",
   inject: { kit },
   apply(ctx) {
     const model = owned(ctx, () => shellModel(ctx.kit))
@@ -94,8 +93,6 @@ export default definePlugin({
       },
       subject: source => model.addSubject(source),
       subjectOf: route => model.subjectOf(route),
-      chip: source => model.chips.add(source),
-      chipBar: scope => chipBar(ctx.kit, model.chips.items, scope),
       row: row => singleRow(model, row),
       mount: (where, view, order = 0) => model.places[where].add({ view, order }),
       swipe: way => edgeSwipe(model, way),
