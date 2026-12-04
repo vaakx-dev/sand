@@ -1,8 +1,18 @@
 import { sessions } from '@sand/chats/contract'
-import { type Hello, type HelloField, type HelloValues, helloActive, type InputOf, type hello } from '@sand/host-hub/contract'
+import {
+  hashHelloTags,
+  hashHelloValue,
+  type Hello,
+  type HelloField,
+  type HelloTags,
+  type HelloValues,
+  helloActive,
+  type InputOf,
+  type hello,
+} from '@sand/host-hub/contract'
 import { turnEnd, turnStart } from '@sand/turns-contract/contract'
 import { errorMessage } from '@sand/util'
-import { helloDelta, helloSessions, helloStarted, helloSync } from '../contract/hello'
+import { helloDelta, helloRemoved, helloSessions, helloStarted, helloSync } from '../contract/hello'
 import type { HelloOptions, HelloValue } from '../contract/server'
 import type { ServerContext } from '../context'
 
@@ -27,7 +37,13 @@ export const createHello = (ctx: ServerContext) => {
 
   const threads = (since: string | null): HelloValues => {
     const synced = ctx.get(sessions)?.synced(since, [...active.keys()])
-    return synced ? { [helloSessions.id]: synced.sessions, [helloSync.id]: synced.sync, [helloDelta.id]: synced.delta } : {}
+    if (!synced) return {}
+    return {
+      [helloSessions.id]: synced.sessions,
+      [helloSync.id]: synced.sync,
+      [helloDelta.id]: synced.delta,
+      ...(synced.removed.length > 0 && { [helloRemoved.id]: synced.removed }),
+    }
   }
 
   const own = (since: string | null): HelloValues => ({
@@ -55,15 +71,25 @@ export const createHello = (ctx: ServerContext) => {
     }
   }
 
-  const answer = ({ since, known }: InputOf<typeof hello>): Hello => {
+  const answer = ({ since, known, tags: knownTags }: InputOf<typeof hello>): Hello => {
     const fresh = own(since)
+    const tags: HelloTags = {}
     const shared: HelloValues = {}
     for (const [id, field] of fields) {
       const value = read(id, field)
-      if (value !== undefined) (field.fresh ? fresh : shared)[id] = value
+      if (value === undefined) continue
+      if (field.fresh) {
+        fresh[id] = value
+        continue
+      }
+      const fieldTag = hashHelloValue(value)
+      tags[id] = fieldTag
+      if (!knownTags || knownTags[id] !== fieldTag) shared[id] = value
     }
-    const tag = Bun.hash(JSON.stringify(shared)).toString(36)
-    return known === tag ? { tag, fresh } : { tag, fresh, shared }
+    const tag = hashHelloTags(tags)
+    if (knownTags) return Object.keys(shared).length > 0 ? { tag, tags, fresh, shared } : { tag, tags, fresh }
+    if (known === tag) return { tag, tags, fresh }
+    return Object.keys(shared).length > 0 ? { tag, tags, fresh, shared } : { tag, tags, fresh }
   }
 
   return { register, answer }

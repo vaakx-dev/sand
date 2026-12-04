@@ -7,7 +7,7 @@ import { definePlugin } from 'drydock'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { ASSETS } from './bundle/build'
-import { webBuild, webExtensions, webExtensionsReport } from './contract'
+import { helloWebBuild, webBuild, webExtensions, webExtensionsReport } from './contract'
 import { discover } from './extensions/discover'
 import { createSite } from './extensions/site'
 import { createStates } from './extensions/states'
@@ -15,6 +15,7 @@ import { assetResponse } from './page/asset'
 import { headers } from './page/headers'
 import { iconRoutes } from './page/icons'
 import { page } from './page/page'
+import { createTextCache } from './page/response'
 import { manifestRoute, schemeHint } from './pwa/manifest'
 import { workerResponse } from './pwa/worker'
 
@@ -41,15 +42,18 @@ export default definePlugin({
     const states = createStates(site, switches)
     ctx.provide(webExtensions, { list: states.list })
     const { id: pc } = await loadPcIdentity(home)
+    const servePage = createTextCache()
     const routes = {
-      '/': () => new Response(page(site.current(), pc, states.unmounted()), { headers: { ...headers('text/html'), 'accept-ch': schemeHint } }),
+      '/': (request: Request) =>
+        servePage(page(site.current(), pc, states.unmounted()), request, { ...headers('text/html', 'no-cache'), 'accept-ch': schemeHint }),
       [ASSETS]: (request: Request) => assetResponse(request, site.current()),
       '/build': () => new Response(site.current().entry, { headers: headers('text/plain') }),
       '/manifest.webmanifest': manifestRoute,
-      '/sw.js': () => workerResponse(site.current()),
+      '/sw.js': (request: Request) => workerResponse(site.current(), request),
       ...iconRoutes,
     }
     for (const [path, handler] of Object.entries(routes)) ctx.effect(() => ctx.server.route(path, handler, { public: true }))
+    ctx.effect(() => ctx.server.hello(helloWebBuild, () => site.current().entry))
     ctx.effect(() => ctx.server.handle(webExtensionsReport, request => states.report(request.states)))
     ctx.server.broadcast(webBuild, site.current().entry)
   },

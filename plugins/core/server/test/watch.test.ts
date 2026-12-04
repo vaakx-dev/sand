@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
 import { createWatchers } from '../src/stream/watch'
 
+test('an unwatched socket that has not focused or watched sees nothing', () => {
+  const watchers = createWatchers<string>()
+  expect(watchers.sees('peer', 'any-session')).toBe(false)
+})
+
 test('a socket sees its focus and the threads it watches, and nothing else', () => {
   const watchers = createWatchers<string>()
   watchers.focus('page', 'current')

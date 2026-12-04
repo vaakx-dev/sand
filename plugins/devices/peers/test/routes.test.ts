@@ -1,7 +1,7 @@
 import { connectionPing, deviceParams, devicePaths, type DeviceRecord, type PcRoutes, peersAnnounce, type RouteStore } from '@sand/devices-contract'
 import { deviceIdOf, generateKeyPair, identityProof, newNonce, sign, signerOf } from '@sand/devices-identity'
 import { until } from '@sand/harness/until'
-import { type ClientMessage, hello } from '@sand/host-hub/contract'
+import { type ClientMessage, hello, helloField } from '@sand/host-hub/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,10 +16,15 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup()
 })
 
+const demoField = helloField<string>('demo')
+const changingField = helloField<string>('changing')
+
 const fakePc = () => {
   const keys = generateKeyPair()
   const id = deviceIdOf(keys.publicKey)
   const announced: unknown[] = []
+  const greetings: { since: string | null; known?: string; tags?: Record<string, string> }[] = []
+  const sockets = new Set<{ close(): void }>()
 
   const identity = async (url: URL) => {
     const nonce = newNonce()
@@ -28,7 +33,22 @@ const fakePc = () => {
   }
 
   const resultOf = ({ type, input }: ClientMessage) => {
-    if (type === hello.id) return { tag: 't', fresh: {} }
+    if (type === hello.id) {
+      const greeting = input as { since: string | null; known?: string; tags?: Record<string, string> }
+      greetings.push(greeting)
+      const count = greetings.length
+      const sync = `sync-${count}`
+      const tags = { [demoField.id]: 'demo-v1', [changingField.id]: `changing-v${count}` }
+      const shared: Record<string, unknown> = {}
+      if (greeting.tags?.[demoField.id] !== tags[demoField.id]) shared[demoField.id] = 'cached-value'
+      if (greeting.tags?.[changingField.id] !== tags[changingField.id]) shared[changingField.id] = `value-${count}`
+      return {
+        tag: `tag-${count}`,
+        tags,
+        fresh: { sync },
+        ...(Object.keys(shared).length > 0 && { shared }),
+      }
+    }
     if (type === connectionPing.id) return { at: Date.now() }
     if (type === peersAnnounce.id) announced.push(input)
     return null
@@ -45,6 +65,12 @@ const fakePc = () => {
       return new Response('not found', { status: 404 })
     },
     websocket: {
+      open(socket) {
+        sockets.add(socket)
+      },
+      close(socket) {
+        sockets.delete(socket)
+      },
       message(socket, raw) {
         const message: ClientMessage = JSON.parse(String(raw))
         socket.send(JSON.stringify({ type: 'result', id: message.id, result: resultOf(message) }))
@@ -54,7 +80,14 @@ const fakePc = () => {
   cleanups.push(() => void server.stop(true))
 
   const record: DeviceRecord = { id, kind: 'pc', name: 'Box', keys: [{ publicKey: keys.publicKey, added: 0 }], added: 0, addedBy: id, updated: 0 }
-  return { record, url: server.url.origin, announced, stop: () => server.stop(true) }
+  return {
+    record,
+    url: server.url.origin,
+    announced,
+    greetings,
+    dropSockets: () => sockets.forEach(socket => socket.close()),
+    stop: () => server.stop(true),
+  }
 }
 
 const savingStore = () => {
@@ -132,4 +165,27 @@ test('a loopback route another PC announces gets dialed', async () => {
   store.publish(box.record.id, [{ url: box.url, kind: 'local' }])
   set.links.renew(box.record.id)
   await until(() => connected(set, box.record.id))
+})
+
+test('reconnecting a peer link sends cached since and known tags and keeps cached shared fields', async () => {
+  const box = fakePc()
+  const set = peerSet()
+  set.links.sync([box.record])
+  cleanups.push(set.links.addRoute(box.record.id, box.url))
+  await until(() => connected(set, box.record.id))
+
+  expect(box.greetings).toEqual([{ since: null }])
+  expect(set.peers.hello(demoField, box.record.id)).toBe('cached-value')
+  expect(set.peers.hello(changingField, box.record.id)).toBe('value-1')
+
+  box.dropSockets()
+  await until(() => box.greetings.length === 2 && connected(set, box.record.id))
+
+  expect(box.greetings[1]).toEqual({
+    since: 'sync-1',
+    known: 'tag-1',
+    tags: { [demoField.id]: 'demo-v1', [changingField.id]: 'changing-v1' },
+  })
+  expect(set.peers.hello(demoField, box.record.id)).toBe('cached-value')
+  expect(set.peers.hello(changingField, box.record.id)).toBe('value-2')
 })

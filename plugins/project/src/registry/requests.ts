@@ -11,6 +11,6 @@ interface ProjectRequests {
 
 export const projectRequests = ({ hub, registry, list }: ProjectRequests): (() => Dispose)[] => [
   () => hub.handle(projectsList, () => list()),
-  () => hub.greet(helloProjects, () => list()),
+  () => hub.greet(helloProjects, () => list(), { fresh: false }),
   () => hub.handle(projectsInspect, ({ path }) => registry.inspect(path)),
 ]

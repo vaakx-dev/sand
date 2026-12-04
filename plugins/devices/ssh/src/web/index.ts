@@ -14,21 +14,79 @@ export default definePlugin({
   inject: { wire, pcs, kit },
   apply(ctx) {
     const state = sig<SshState>({ hosts: [], machines: [] })
+    let loaded = false
+    let loading = false
+    let needed = false
+    let mounted = 0
+
     const set = (next: SshState) => {
       state.set(next)
       ctx.emit(sshHostsChange)
     }
-    const refresh = () => ctx.wire.call(sshState, {}).then(set, error => ctx.report(error))
-    ctx.effect(() => ctx.wire.on(sshStateChange, set))
-    ctx.on(wireHello, () => void refresh())
-    if (ctx.wire.ready()) void refresh()
+
+    const load = () => {
+      if (loading || !ctx.wire.ready()) return
+      loading = true
+      void ctx.wire
+        .call(sshState, {})
+        .then(
+          next => {
+            loaded = true
+            set(next)
+          },
+          error => ctx.report(error),
+        )
+        .finally(() => {
+          loading = false
+        })
+    }
+
+    const ensure = () => {
+      needed = true
+      if (!loaded) load()
+    }
+
+    ctx.effect(() =>
+      ctx.wire.on(sshStateChange, next => {
+        loaded = true
+        set(next)
+      }),
+    )
+    ctx.on(wireHello, () => {
+      if (mounted > 0) load()
+      else if (needed && !loaded) load()
+      else loaded = false
+    })
 
     const machines = {
-      hosts: () => state.get().hosts,
-      machines: () => state.get().machines,
+      hosts: () => {
+        ensure()
+        return state.get().hosts
+      },
+      machines: () => {
+        ensure()
+        return state.get().machines
+      },
       ...attempts({ ctx, wire: ctx.wire, pcs: ctx.pcs, prompt: askSheet(ctx, ctx.kit) }),
     }
     ctx.provide(sshMachines, machines)
-    ctx.watch(settings, found => found?.section({ page: 'devices', id: 'ssh', order: 10, items: [{ id: 'ssh', label: 'SSH', keywords: ['ssh host', 'remote machine', 'server', 'user@host'] }], render: () => sshSection(ctx.kit, machines, state) }))
+    ctx.watch(settings, found =>
+      found?.section({
+        page: 'devices',
+        id: 'ssh',
+        order: 10,
+        items: [{ id: 'ssh', label: 'SSH', keywords: ['ssh host', 'remote machine', 'server', 'user@host'] }],
+        render: () => {
+          ensure()
+          return sshSection(ctx.kit, machines, state, () => {
+            mounted++
+            ensure()
+            return () => {
+              mounted--
+            }
+          })
+        },
+      }),
+    )
   },
 })

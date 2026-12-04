@@ -41,9 +41,9 @@ const groupRows = (kit: Kit, groups: Sig<GroupState[] | undefined>, choose: Choo
 
 export const toolItems = [groupsItem]
 
-export const toolsPage = (kit: Kit, groups: Sig<GroupState[] | undefined>, choose: Choose) =>
+export const toolsPage = (kit: Kit, groups: Sig<GroupState[] | undefined>, choose: Choose, onMount?: () => (() => void) | void) =>
   div(
-    { class: 'flex flex-col gap-6' },
+    { class: 'flex flex-col gap-6', onMount },
     dynamicChild(
       groups.map(value => value === undefined),
       loading => (loading ? kit.loadingState() : groupRows(kit, groups, choose)),

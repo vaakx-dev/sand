@@ -9,6 +9,7 @@ import { createReceiver } from './receive'
 
 export const createHub = (runtimes: Runtimes, opened: (device: string) => void) => {
   const clients = new Map<HubSocket, Client>()
+  const byCaller = new Map<Caller, Client>()
   const leaves = new Set<(caller: Caller) => void>()
   const handlers = createHandlers()
   const greetings = createGreetings()
@@ -25,6 +26,7 @@ export const createHub = (runtimes: Runtimes, opened: (device: string) => void) 
     open(socket, caller) {
       const client = createClient(socket, { ...caller })
       clients.set(socket, client)
+      byCaller.set(client.caller, client)
       links.sync(client)
       opened(caller.device)
     },
@@ -36,12 +38,14 @@ export const createHub = (runtimes: Runtimes, opened: (device: string) => void) 
       const client = clients.get(socket)
       if (!client) return
       clients.delete(socket)
+      byCaller.delete(client.caller)
       forget(client)
     },
     disconnect(device) {
       for (const [socket, client] of clients) {
         if (client.caller.device !== device) continue
         clients.delete(socket)
+        byCaller.delete(client.caller)
         forget(client)
         socket.close()
       }
@@ -52,7 +56,8 @@ export const createHub = (runtimes: Runtimes, opened: (device: string) => void) 
       for (const client of clients.values()) if (callerAllowed(to, client.caller.kind)) send(client, raw)
     },
     tell(caller, event, payload) {
-      for (const client of clients.values()) if (client.caller === caller) send(client, eventFrame(event.id, payload))
+      const client = byCaller.get(caller)
+      if (client) send(client, eventFrame(event.id, payload))
     },
     onLeave(listener) {
       leaves.add(listener)
@@ -70,6 +75,7 @@ export const createHub = (runtimes: Runtimes, opened: (device: string) => void) 
   const dispose = () => {
     for (const client of clients.values()) forget(client)
     clients.clear()
+    byCaller.clear()
   }
 
   return { hub, sync, dispose }

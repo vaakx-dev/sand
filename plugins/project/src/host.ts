@@ -9,7 +9,7 @@ import { projectsChange } from './contract'
 import { iconSync } from './icons/sync'
 import { manageRequests } from './manage/requests'
 import { seedSandHome } from './registry/home'
-import { projectList } from './registry/list'
+import { createProjectLister } from './registry/list'
 import { createRegistry } from './registry/registry'
 import { projectRequests } from './registry/requests'
 import { projectRoot } from './registry/root'
@@ -27,8 +27,12 @@ export default definePlugin({
     const store = await projectStore(home)
     await seedSandHome(store, home, device).catch(report)
     const root = await projectRoot(home)
-    const list = () => projectList(store.all(), { device, home: homedir(), sep, root: root.get() })
-    const placeChanged = () => ctx.hub.broadcast(projectsChange, list())
+    const lister = createProjectLister()
+    const list = () => lister.list(store.all(), { device, home: homedir(), sep, root: root.get() })
+    const placeChanged = () => {
+      lister.invalidate()
+      ctx.hub.broadcast(projectsChange, list())
+    }
 
     const git = () => ctx.get(gitRunner)
     const registry = createRegistry(store, device, { changed: () => changed(), pull: () => sync.pull(), git })

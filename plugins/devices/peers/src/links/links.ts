@@ -4,7 +4,7 @@ import { type CallOptions, type DeviceRecord, PcUnavailable, peerError, type Rou
 import { parseInput, type Request } from '@sand/host-hub/contract'
 import type { Dispose } from 'drydock'
 import type { Events } from './events'
-import { type LinkSetup, openPeerLink, type PeerLink } from './link'
+import { createHelloCache, type HelloCache, type LinkSetup, openPeerLink, type PeerLink } from './link'
 import { pinnedKey, seedsFor } from './seeds'
 
 interface LinksOptions {
@@ -32,10 +32,20 @@ const wantedOf = (record: DeviceRecord, pcs: DeviceRecord[], added: Route[]): Wa
 
 export const createPeerLinks = ({ signer, store, events, opened, changed }: LinksOptions) => {
   const links = new Map<string, PeerLink>()
+  const hellos = new Map<string, HelloCache>()
   const wanted = new Map<string, Wanted>()
   const added = new Map<string, Route[]>()
   let records: DeviceRecord[] = []
   let closed = false
+
+  const helloCacheFor = (pc: string) => {
+    let cache = hellos.get(pc)
+    if (!cache) {
+      cache = createHelloCache()
+      hellos.set(pc, cache)
+    }
+    return cache
+  }
 
   const call = async <I, O>(pc: string, request: Request<I, O>, input: I, options?: CallOptions): Promise<O> => {
     const link = links.get(pc)
@@ -72,7 +82,8 @@ export const createPeerLinks = ({ signer, store, events, opened, changed }: Link
     links.get(pc)?.connection.close()
     links.delete(pc)
     const want = wanted.get(pc)
-    if (want && !closed) links.set(pc, openPeerLink(want.record, want.seeds, want.key, setup))
+    if (want && !closed) links.set(pc, openPeerLink(want.record, want.seeds, want.key, setup, helloCacheFor(pc)))
+    else hellos.delete(pc)
     changed()
   }
 
@@ -120,6 +131,7 @@ export const createPeerLinks = ({ signer, store, events, opened, changed }: Link
       closed = true
       for (const link of links.values()) link.connection.close()
       links.clear()
+      hellos.clear()
       wanted.clear()
     },
   }

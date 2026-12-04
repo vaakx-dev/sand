@@ -25,7 +25,12 @@ export const applyLiveEvent = (live: LiveBlock[], event: LiveEvent): LiveBlock[]
     return update(live, event.index, block => (block.type === 'tool' ? { ...block, input: block.input + event.json } : undefined))
   if (event.type === 'block') return update(live, event.index, block => (block.type !== 'tool' ? { ...block, done: true } : undefined))
   if (event.type !== 'text' && event.type !== 'thinking') return live
-  const block = live.find(other => other.index === event.index)
-  if (block && block.type === event.type) return update(live, event.index, () => ({ ...block, text: block.text + event.text }))
+  const at = live.findIndex(other => other.index === event.index)
+  const block = live[at]
+  if (block && block.type === event.type) {
+    const next = [...live]
+    next[at] = { ...block, text: block.text + event.text }
+    return next
+  }
   return place(live, { type: event.type, index: event.index, text: event.text })
 }

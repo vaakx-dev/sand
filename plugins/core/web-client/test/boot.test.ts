@@ -1,0 +1,329 @@
+import type { SessionSummary } from '@sand/chats/contract'
+import { pcHello, type Pcs, type Wire, wireHello, type WireListener } from '@sand/devices-contract'
+import { type HelloField, type Request, type WireEvent } from '@sand/host-hub/contract'
+import {
+  helloEfforts,
+  helloModels,
+  helloPicks,
+  helloSources,
+  modelsChange as modelsUpdate,
+  type ModelsUpdate,
+  type SettingsState,
+} from '@sand/model/contract'
+import { helloDelta, helloRemoved, helloSessions, helloSync } from '@sand/server/contract'
+import { helloSkills, skillsChange as skillsUpdate, type SkillSummary } from '@sand/skills/contract'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { createApp } from 'drydock'
+import { type Thread, type Threads, threadChange, threadSelect, threadsChange } from '../src/contract'
+import { createModels } from '../src/data/models'
+import { createSkillIndex } from '../src/data/skills'
+import { applyHello } from '../src/threads/hello'
+import { Store } from '../src/threads/store'
+
+let scheduled: (() => void)[] = []
+
+beforeAll(() => {
+  Object.assign(globalThis, {
+    window: {
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      requestAnimationFrame: (callback: () => void) => {
+        scheduled.push(callback)
+        return scheduled.length
+      },
+      cancelAnimationFrame: () => {},
+    },
+  })
+})
+
+afterAll(() => Reflect.deleteProperty(globalThis, 'window'))
+
+const flushFrames = () => {
+  const callbacks = scheduled
+  scheduled = []
+  for (const callback of callbacks) callback()
+}
+
+const waitTick = () => new Promise<void>(resolve => setTimeout(resolve, 10))
+
+const fakeWire = (initialHello: Record<string, unknown> = {}) => {
+  const listeners = new Map<string, WireListener<unknown>[]>()
+  const calls: { type: string; input: unknown; pc?: string }[] = []
+  let helloData = { ...initialHello }
+  const responses = new Map<string, (input: unknown) => unknown>()
+
+  const wire: Wire = {
+    ready: () => true,
+    call: <I, O>(request: Request<I, O>, input: I, to?: string) => {
+      calls.push({ type: request.id, input, pc: to })
+      const handler = responses.get(request.id)
+      return handler ? Promise.resolve(handler(input) as O) : new Promise<O>(() => {})
+    },
+    on: <P>(event: WireEvent<P>, listener: WireListener<P>) => {
+      listeners.set(event.id, [...(listeners.get(event.id) ?? []), listener as WireListener<unknown>])
+      return () => {}
+    },
+    hello: <T>(field: HelloField<T>) => helloData[field.id] as T | undefined,
+    fetch: () => Promise.reject(new Error('no fetch')),
+    url: path => path,
+  }
+
+  const emit = <P>(event: WireEvent<P>, payload: P, pc = 'home') => {
+    for (const listener of listeners.get(event.id) ?? []) listener(payload, pc)
+  }
+
+  const setHello = (next: Record<string, unknown>) => {
+    helloData = { ...next }
+  }
+
+  return { wire, calls, emit, setHello, responses }
+}
+
+const fakePcs = (ids: string[] = ['home']): Pcs =>
+  ({
+    here: () => ({ id: 'home', name: 'Home', self: true, online: true }),
+    list: () => ids.map(id => ({ id, name: id, self: id === 'home', online: true })),
+    get: (id: string) => (ids.includes(id) ? { id, name: id, self: id === 'home', online: true } : undefined),
+    online: () => true,
+    name: (id: string) => id,
+    rename: async () => {},
+    remove: async () => {},
+  }) as unknown as Pcs
+
+const summary = (id: string, overrides: Partial<SessionSummary> = {}): SessionSummary => ({
+  id,
+  created: 1,
+  updated: 1,
+  messages: 1,
+  cwd: '',
+  project: null,
+  head: 'e1',
+  kind: 'thread',
+  parent: null,
+  origin: null,
+  title: id,
+  talked: 1,
+  seen: true,
+  pinned: false,
+  archived: null,
+  snoozed: null,
+  position: null,
+  ...overrides,
+})
+
+const readFrom =
+  (values: Record<string, unknown>) =>
+  <T>(field: HelloField<T>) =>
+    values[field.id] as T | undefined
+
+const sampleSettings: SettingsState = {
+  current: {
+    model: 'a/m1',
+    speed: 'normal',
+    supportsEffort: false,
+    supportsFast: false,
+    chosen: {},
+    source: { model: 'default', speed: 'default' },
+  },
+}
+
+const baseCatalog: ModelsUpdate = {
+  models: [{ id: 'a/m1', name: 'M1', label: 'M1', source: 'a', efforts: [], fast: false }],
+  sources: [],
+  efforts: [],
+  picks: { shown: {}, chosen: {} },
+}
+
+test('createSkillIndex uses helloSkills without calling skills.list on hello or unchanged reconnect', async () => {
+  const ctx = createApp()
+  const globalSkills: SkillSummary[] = [{ name: 'commit', description: 'Make a commit' }]
+  const projectSkills: SkillSummary[] = [
+    ...globalSkills,
+    { name: 'deploy', description: 'Deploy project' },
+  ]
+  const { wire, calls, emit, responses } = fakeWire({ [helloSkills.id]: globalSkills })
+  responses.set('skills.list', () => projectSkills)
+
+  let active: Thread | undefined
+  const threads = {
+    current: () => active,
+    cwd: () => '',
+  } as unknown as Threads
+
+  const index = createSkillIndex(ctx, wire, threads)
+  await waitTick()
+
+  expect(index.list()).toEqual(globalSkills)
+  expect(calls).toEqual([])
+
+  ctx.emit(wireHello)
+  await waitTick()
+  expect(calls).toEqual([])
+
+  const store = new Store(ctx, 'home')
+  active = store.upsert(summary('t1', { cwd: '/repo', project: 'p1' }), 'home')
+  ctx.emit(threadSelect, 't1')
+  await waitTick()
+
+  expect(calls).toEqual([{ type: 'skills.list', input: { session: 't1' }, pc: undefined }])
+  expect(index.list()).toEqual(projectSkills)
+
+  ctx.emit(wireHello)
+  await waitTick()
+  expect(calls).toHaveLength(1)
+  expect(index.list()).toEqual(projectSkills)
+
+  emit(skillsUpdate, undefined)
+  await waitTick()
+  expect(calls).toHaveLength(2)
+})
+
+test('createSkillIndex loads cwd project skills on wireHello for a draft with cwd set', async () => {
+  const ctx = createApp()
+  const globalSkills: SkillSummary[] = [{ name: 'global', description: 'Global skill' }]
+  const draftSkills: SkillSummary[] = [
+    ...globalSkills,
+    { name: 'draft-project', description: 'Draft project skill' },
+  ]
+  const { wire, calls, responses } = fakeWire({ [helloSkills.id]: globalSkills })
+  responses.set('skills.list', () => draftSkills)
+
+  const threads = {
+    current: () => undefined,
+    cwd: () => '/repo',
+  } as unknown as Threads
+
+  const index = createSkillIndex(ctx, wire, threads)
+  await waitTick()
+
+  expect(calls).toEqual([{ type: 'skills.list', input: { cwd: '/repo' }, pc: undefined }])
+  expect(index.list()).toEqual(draftSkills)
+
+  ctx.emit(wireHello)
+  await waitTick()
+  expect(calls).toHaveLength(1)
+  expect(index.list()).toEqual(draftSkills)
+})
+
+test('applyHello emits zero store.changed events on an empty reconnect delta and updates only changed or removed threads', () => {
+  const ctx = createApp()
+  const store = new Store(ctx, 'home')
+  const threadEvents: string[] = []
+  let listEvents = 0
+  ctx.on(threadChange, id => void threadEvents.push(id))
+  ctx.on(threadsChange, () => void listEvents++)
+
+  applyHello(
+    store,
+    readFrom({
+      [helloSessions.id]: [summary('t1'), summary('t2')],
+      [helloDelta.id]: false,
+      [helloSync.id]: 's1',
+    }),
+    'home',
+  )
+  flushFrames()
+  threadEvents.length = 0
+  listEvents = 0
+
+  const t1 = store.threads.get('t1')!
+  const t2 = store.threads.get('t2')!
+  t1.loaded = true
+  t2.loaded = true
+  const v1 = t1.version
+  const v2 = t2.version
+
+  applyHello(
+    store,
+    readFrom({
+      [helloSessions.id]: [],
+      [helloDelta.id]: true,
+      [helloSync.id]: 's1',
+    }),
+    'home',
+  )
+  flushFrames()
+
+  expect(threadEvents).toEqual([])
+  expect(listEvents).toBe(0)
+  expect(t1.loaded).toBe(true)
+  expect(t2.loaded).toBe(true)
+  expect(t1.version).toBe(v1)
+  expect(t2.version).toBe(v2)
+
+  applyHello(
+    store,
+    readFrom({
+      [helloSessions.id]: [summary('t1', { head: 'e2', updated: 2 })],
+      [helloRemoved.id]: ['t2'],
+      [helloDelta.id]: true,
+      [helloSync.id]: 's2',
+    }),
+    'home',
+  )
+  flushFrames()
+
+  expect(threadEvents).toEqual(['t1'])
+  expect(listEvents).toBe(1)
+  expect(t1.loaded).toBe(false)
+  expect(t1.info.head).toBe('e2')
+  expect(store.threads.has('t2')).toBe(false)
+})
+
+test('createModels preserves cached thread settings on unchanged reconnect or modelsChange and clears them when the catalog changes', async () => {
+  const ctx = createApp()
+  const store = new Store(ctx, 'home')
+  store.upsert(summary('t1'), 'home')
+  store.current = 't1'
+  store.settings.set('t1', sampleSettings)
+
+  const { wire, calls, emit, setHello, responses } = fakeWire({
+    [helloModels.id]: baseCatalog.models,
+    [helloSources.id]: baseCatalog.sources,
+    [helloEfforts.id]: baseCatalog.efforts,
+    [helloPicks.id]: baseCatalog.picks,
+  })
+  responses.set('settings.get', () => sampleSettings)
+
+  const threads = {
+    current: () => store.currentThread(),
+  } as unknown as Threads
+
+  const models = createModels(ctx, wire, fakePcs(), threads, store)
+  await waitTick()
+
+  expect(store.settings.get('t1')).toEqual(sampleSettings)
+  expect(models.state('t1')).toEqual(sampleSettings)
+  expect(calls).toEqual([])
+
+  ctx.emit(pcHello, 'home', false)
+  emit(modelsUpdate, baseCatalog, 'home')
+  await waitTick()
+
+  expect(store.settings.get('t1')).toEqual(sampleSettings)
+  expect(calls).toEqual([])
+
+  store.current = undefined
+  expect(models.state()).toBeUndefined()
+  await waitTick()
+  expect(calls).toEqual([{ type: 'settings.get', input: { settings: {} }, pc: 'home' }])
+  expect(models.state()).toEqual(sampleSettings)
+
+  const updatedCatalog = {
+    ...baseCatalog,
+    models: [
+      ...baseCatalog.models,
+      { id: 'a/m2', name: 'M2', label: 'M2', source: 'a', efforts: [], fast: false },
+    ],
+  }
+  setHello({
+    [helloModels.id]: updatedCatalog.models,
+    [helloSources.id]: updatedCatalog.sources,
+    [helloEfforts.id]: updatedCatalog.efforts,
+    [helloPicks.id]: updatedCatalog.picks,
+  })
+  emit(modelsUpdate, updatedCatalog, 'home')
+  await waitTick()
+
+  expect(store.settings.has('t1')).toBe(false)
+})

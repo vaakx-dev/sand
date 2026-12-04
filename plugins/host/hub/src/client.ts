@@ -1,12 +1,17 @@
-import type { Caller, HubSocket } from './contract'
+import type { Caller, HelloTags, HubSocket } from './contract'
 import type { Upstream } from './upstream'
+
+export interface HelloKnown {
+  tag?: string
+  tags?: HelloTags
+}
 
 export interface Client {
   readonly socket: HubSocket
   readonly caller: Caller
   readonly upstreams: Map<string, Upstream>
   readonly waiting: Map<number, string>
-  readonly hellos: Set<number>
+  readonly hellos: Map<number, HelloKnown>
   queue: Promise<void>
   open: boolean
 }
@@ -16,7 +21,7 @@ export const createClient = (socket: HubSocket, caller: Caller): Client => ({
   caller,
   upstreams: new Map(),
   waiting: new Map(),
-  hellos: new Set(),
+  hellos: new Map(),
   queue: Promise.resolve(),
   open: true,
 })

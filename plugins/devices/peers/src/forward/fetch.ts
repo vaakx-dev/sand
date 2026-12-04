@@ -1,7 +1,7 @@
 import { devicePaths, type ViaHead, viaChunk, type viaFetch, type RelayChunk } from '@sand/devices-contract'
 import type { Caller, Hub, InputOf } from '@sand/host-hub/contract'
 import { errorMessage } from '@sand/util'
-import { bodylessStatuses, decodeBody, encodeBytes, replyHeaders } from '../encoding'
+import { bodylessStatuses, decodeBody, decodedReplyHeaders, encodeBytes } from '../encoding'
 
 interface Body {
   owner: Caller
@@ -9,8 +9,12 @@ interface Body {
 }
 
 const openPaths: string[] = [devicePaths.identity, devicePaths.ticket, devicePaths.pair, devicePaths.joinRequest]
-const passedHeaders = new Set(['accept', 'content-type', 'authorization'])
+const passedHeaders = new Set(['accept', 'accept-encoding', 'content-type', 'authorization'])
 const ANSWER_TIMEOUT_MS = 30_000
+const MAX_CHUNK_BYTES = 64 * 1024
+const YIELD_EVERY_BYTES = 256 * 1024
+
+const yieldTurn = () => new Promise<void>(resolve => setTimeout(resolve, 0))
 
 const open = (pathname: string) => openPaths.includes(pathname) || pathname.startsWith(`${devicePaths.joinRequest}/`)
 
@@ -36,7 +40,13 @@ interface Asked {
 const answer = async ({ url, input, headers, controller }: Asked) => {
   const timer = setTimeout(() => controller.abort(new Error(`${url.host} didn't answer in time`)), ANSWER_TIMEOUT_MS)
   try {
-    return await fetch(url, { method: input.method ?? 'GET', headers, body: decodeBody(input.body), redirect: 'manual', signal: controller.signal })
+    return await fetch(url, {
+      method: input.method ?? 'GET',
+      headers,
+      body: decodeBody(input.body),
+      redirect: 'manual',
+      signal: controller.signal,
+    })
   } finally {
     clearTimeout(timer)
   }
@@ -49,11 +59,21 @@ export const forwardFetches = (hub: Pick<Hub, 'tell'>) => {
 
   const pump = async (stream: string, owner: Caller, body: ReadableStream<Uint8Array>) => {
     const reader = body.getReader()
+    let sentSinceYield = 0
     try {
       for (;;) {
         const { done, value } = await reader.read()
         if (done) return send(owner, { stream, done: true })
-        send(owner, { stream, data: encodeBytes(value) })
+        for (let offset = 0; offset < value.byteLength; offset += MAX_CHUNK_BYTES) {
+          if (!bodies.has(stream)) return void (await reader.cancel())
+          const slice = offset === 0 && value.byteLength <= MAX_CHUNK_BYTES ? value : value.subarray(offset, offset + MAX_CHUNK_BYTES)
+          send(owner, { stream, data: encodeBytes(slice) })
+          sentSinceYield += slice.byteLength
+          if (sentSinceYield >= YIELD_EVERY_BYTES) {
+            sentSinceYield = 0
+            await yieldTurn()
+          }
+        }
       }
     } catch (error) {
       if (bodies.has(stream)) send(owner, { stream, error: errorMessage(error) })
@@ -67,7 +87,7 @@ export const forwardFetches = (hub: Pick<Hub, 'tell'>) => {
     const url = targetUrl(base, input.path, headers)
     const controller = new AbortController()
     const response = await answer({ url, input, headers, controller })
-    const head = { status: response.status, headers: replyHeaders(response.headers) }
+    const head = { status: response.status, headers: decodedReplyHeaders(response.headers) }
     if (!response.body || bodylessStatuses.has(response.status)) return head
     const stream = crypto.randomUUID()
     bodies.set(stream, { owner, controller })

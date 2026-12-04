@@ -48,6 +48,23 @@ const jobOf = (record: Record, runs: Entry[]): Job => {
   return { ...record, status, ...(ask && { ask }), runs: runs.map(runOf) }
 }
 
+const applyJobRun = (jobs: Job[], entry: Entry): Job[] => {
+  const run = entry.data as RunEntry
+  const index = jobs.findIndex(job => job.id === run.job)
+  if (index < 0) return jobs
+  const job = jobs[index]!
+  const ask = askOf(entry)
+  const status = job.paused ? 'paused' : ask ? 'needs' : 'on'
+  const { ask: _, ...base } = job
+  const updated: Job = {
+    ...base,
+    status,
+    ...(ask && { ask }),
+    runs: [runOf(entry), ...job.runs].slice(0, RECENT_RUNS),
+  }
+  return jobs.with(index, updated)
+}
+
 export const createJobs = (db: Database, hooks: JobHooks) => {
   const ofBot = db.query<Row, { bot: string }>('select * from bot_jobs where bot = $bot order by created')
   const one = db.query<Row, { id: string }>('select * from bot_jobs where id = $id')
@@ -103,3 +120,5 @@ export const createJobs = (db: Database, hooks: JobHooks) => {
     forget: (bot: string) => void removeAll.run({ bot }),
   }
 }
+
+export { applyJobRun }

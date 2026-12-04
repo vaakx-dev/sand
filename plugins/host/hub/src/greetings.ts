@@ -1,16 +1,29 @@
 import { errorMessage } from '@sand/util'
 import type { Dispose } from 'drydock'
 import type { Client } from './client'
-import type { HelloField, HelloSource, HelloValues } from './contract'
+import type { GreetOptions, HelloField, HelloSource, HelloValues } from './contract'
+
+interface GreetingEntry {
+  source: HelloSource<unknown>
+  fresh: boolean
+}
+
+export interface HostGreetings {
+  fresh: HelloValues
+  shared: HelloValues
+}
 
 export const createGreetings = () => {
-  const sources = new Map<string, HelloSource<unknown>>()
+  const sources = new Map<string, GreetingEntry>()
 
-  const greet = <T>(field: HelloField<T>, value: HelloSource<T>): Dispose => {
-    const source = value as HelloSource<unknown>
-    sources.set(field.id, source)
+  const greet = <T>(field: HelloField<T>, value: HelloSource<T>, options?: GreetOptions): Dispose => {
+    const entry: GreetingEntry = {
+      source: value as HelloSource<unknown>,
+      fresh: options?.fresh ?? value.length >= 2,
+    }
+    sources.set(field.id, entry)
     return () => {
-      if (sources.get(field.id) === source) sources.delete(field.id)
+      if (sources.get(field.id) === entry) sources.delete(field.id)
     }
   }
 
@@ -26,13 +39,14 @@ export const createGreetings = () => {
     }
   }
 
-  const values = (client: Client): HelloValues => {
-    const found: HelloValues = {}
-    for (const [id, source] of sources) {
-      const value = read(id, source, client)
-      if (value !== undefined) found[id] = value
+  const values = (client: Client): HostGreetings => {
+    const fresh: HelloValues = {}
+    const shared: HelloValues = {}
+    for (const [id, entry] of sources) {
+      const value = read(id, entry.source, client)
+      if (value !== undefined) (entry.fresh ? fresh : shared)[id] = value
     }
-    return found
+    return { fresh, shared }
   }
 
   return { greet, values }

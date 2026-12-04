@@ -6,9 +6,8 @@ import { helloSafe, pageLeft, pagesChange, type Server, server as serverService,
 import { inject } from './context'
 import { createHello } from './requests/hello'
 import { createRoutes } from './routes'
-import { forwardEvents, type Send } from './socket/forward'
+import { forwardEvents, type Emit, type Send } from './socket/forward'
 import { createSockets, eventFrame, everyone, type Socket } from './socket/sockets'
-import { trimForPage } from './socket/trim'
 import { createLiveTracker } from './stream/live'
 import { createStream } from './stream/stream'
 import { markSeen, serveThreads } from './threads'
@@ -47,20 +46,23 @@ export default definePlugin({
       answer(socket, request) {
         if (request.type === uiFocus.id) return focus(socket, request)
         if (request.type === uiWatch.id) return watch(socket, request)
-        return handlers.answer(request.type, request.input, socket.data).then(trimForPage)
+        return handlers.answer(request.type, request.input, socket.data)
       },
-      settle: () => stream.flush(),
+      settle: session => stream.flush(session),
       malformed: error => ctx.report(error),
     })
     const stream = createStream(ctx, sockets.publish, live)
-    const send: Send = (event, payload, to = everyone) => {
-      stream.flush()
-      sockets.publish(() => eventFrame(event.id, trimForPage(payload)), to)
+    const emit: Emit = (event, payload, to = everyone) => {
+      sockets.publish(() => eventFrame(event.id, payload), to)
+    }
+    const send: Send = (event, payload, to = everyone, session) => {
+      if (session !== undefined) stream.flush(session)
+      emit(event, payload, to)
     }
     const listener = Bun.serve({ hostname: '127.0.0.1', port: 0, idleTimeout: idleTimeoutSecs, websocket: sockets.websocket, fetch: routes.respond })
     ctx.effect(() => () => void listener.stop(true))
 
-    forwardEvents(ctx, send, stream.sees)
+    forwardEvents(ctx, send, emit, stream.sees)
     ctx.effect(() => handlers.handle(hello, hellos.answer))
     ctx.effect(() => hellos.register(helloSafe, () => ctx.cli.safe))
     ctx.watch(sessions, found => found && serveThreads(ctx, found, handlers, stream))

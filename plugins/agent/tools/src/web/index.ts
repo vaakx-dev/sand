@@ -14,18 +14,55 @@ export default definePlugin({
   inject: { wire, kit },
   apply(ctx) {
     const groups = sig<GroupState[] | undefined>(undefined)
-    const load = () =>
-      ctx.wire.call(toolsGroups, {}).then(
-        value => groups.set(value),
-        () => groups.set(undefined),
-      )
+    let mounted = 0
+    let loading = false
+
+    const load = () => {
+      if (loading || !ctx.wire.ready()) return
+      loading = true
+      void ctx.wire
+        .call(toolsGroups, {})
+        .then(
+          value => groups.set(value),
+          () => groups.set(undefined),
+        )
+        .finally(() => {
+          loading = false
+        })
+    }
+
+    const ensure = () => {
+      if (groups.get() === undefined) load()
+    }
+
     const choose = (group: string, load: ToolLoad) =>
       void ctx.wire.call(toolsChoose, { group, load }).then(value => groups.set(value), () => {})
 
-    ctx.on(wireHello, () => void load())
-    if (ctx.wire.ready()) void load()
+    ctx.on(wireHello, () => {
+      if (mounted > 0) load()
+      else groups.set(undefined)
+    })
     ctx.effect(() => ctx.wire.on(toolsChangeWire, value => groups.set(value)))
-    ctx.watch(settings, found => found?.page({ id: 'tools', label: 'Tools', icon: 'wrench', group: 'agents', order: 22, items: toolItems, render: () => toolsPage(ctx.kit, groups, choose) }))
+    ctx.watch(settings, found =>
+      found?.page({
+        id: 'tools',
+        label: 'Tools',
+        icon: 'wrench',
+        group: 'agents',
+        order: 22,
+        items: toolItems,
+        render: () => {
+          ensure()
+          return toolsPage(ctx.kit, groups, choose, () => {
+            mounted++
+            ensure()
+            return () => {
+              mounted--
+            }
+          })
+        },
+      }),
+    )
     ctx.watch(toolViews, views => views && ctx.watch(transcript, found => found?.tool('find_tools', foundRenderer(ctx.kit, views))))
   },
 })

@@ -10,10 +10,16 @@ import {
   botMove,
   botUpdate,
   freshColor,
+  gistEntry,
   helloBotFolders,
+  helloBots,
+  jobCreate,
+  jobReport,
+  morningEntry,
 } from '@sand/bots/contract'
 import type { Message } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
+import { turnChange } from '@sand/turns-contract/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -144,4 +150,50 @@ test('a new bot takes a colour no other bot uses, then the least used, and can b
   const id = crypto.randomUUID()
   expect((await ask(botCreate, { id, name: 'Mine' })).id).toBe(id)
   await expect(ask(botCreate, { id, name: 'Again' })).rejects.toThrow('already exists')
+})
+
+test('helloBots serves cached summaries and updates them incrementally on bot events', async () => {
+  sand = await startSand([{ id: 'fake', models: ['m'], replies: [], api: 'anthropic', price: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } }], {
+    plugins: ['bots/bots'],
+  })
+  const { app, ask, hello, sessions } = sand
+  const bot = await ask(botCreate, { name: 'Scout' })
+  await ask(botUpdate, { bot: bot.id, patch: { budget: 1 } })
+
+  const initial = hello(helloBots)
+  expect(initial).toHaveLength(1)
+  expect(hello(helloBots)?.[0]).toBe(initial?.[0])
+
+  const chat = sessions.require(bot.id)
+  const reply = chat.append('message', said('assistant', 'Finished scanning the logs.'))
+  expect(hello(helloBots)?.[0]?.last).toMatchObject({ entry: reply.id, role: 'assistant', text: 'Finished scanning the logs.' })
+
+  chat.append(gistEntry, { entry: reply.id, text: 'Logs scanned' })
+  expect(hello(helloBots)?.[0]?.last?.gist).toBe('Logs scanned')
+
+  chat.append(morningEntry, { lines: [{ job: 'j1', title: 'Watch', status: 'on', text: 'All quiet' }] })
+  expect(hello(helloBots)?.[0]?.morning?.lines).toEqual([{ job: 'j1', title: 'Watch', status: 'on', text: 'All quiet' }])
+
+  const job = await ask(jobCreate, { bot: bot.id, title: 'Watch', goal: 'Check alerts', done: 'Clear' })
+  await ask(jobReport, { job: job.id, outcome: 'needs', summary: 'One alert', question: 'Restart service?' })
+  expect(hello(helloBots)?.[0]?.jobs[0]).toMatchObject({ id: job.id, status: 'needs', ask: { question: 'Restart service?' } })
+
+  chat.append('usage', { id: Bun.randomUUIDv7(), model: 'fake/m', source: 'fake', billing: 'api', usage: { input: 1_250_000, output: 0, cacheRead: 0, cacheWrite: 0 } })
+  expect(hello(helloBots)?.[0]).toMatchObject({ spent: 1.25, hold: 'limit' })
+
+  const turn = {
+    id: 'turn-1',
+    session: bot.id,
+    ordinal: 1,
+    origin: 'user' as const,
+    selection: { source: 'fake', model: 'fake/m', speed: 'normal' as const },
+    prompt: 'check',
+    step: 0,
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    started: Date.now(),
+  }
+  app.emit(turnChange, { ...turn, status: 'running' })
+  expect(hello(helloBots)?.[0]?.status).toBe('working')
+  app.emit(turnChange, { ...turn, status: 'completed', ended: Date.now() })
+  expect(hello(helloBots)?.[0]?.status).toBe('idle')
 })

@@ -1,4 +1,4 @@
-import type { Markdown, NodeOptions } from '@sand/markdown/contract'
+import type { Markdown, NodeOptions, StreamingCode } from '@sand/markdown/contract'
 import { collectScope, disposeAll, scoped, type Disposer } from '@vaakx-dev/vrui'
 import { morph } from './morph'
 
@@ -11,6 +11,7 @@ export const streamedMarkdown = (node: Node, markdown: Markdown, options: NodeOp
   let prefix = ''
   let count = 0
   let builds: Build[] = []
+  let activeCode: StreamingCode | undefined
 
   const shown = (build: Build) => build.adopted.some(adopted => node.contains(adopted))
 
@@ -24,6 +25,7 @@ export const streamedMarkdown = (node: Node, markdown: Markdown, options: NodeOp
   const whole = (source: string) => {
     prefix = ''
     count = 0
+    activeCode = undefined
     const { value, scope } = collectScope(() => markdown.nodes(source, options))
     place(value, scope, 0)
   }
@@ -32,7 +34,10 @@ export const streamedMarkdown = (node: Node, markdown: Markdown, options: NodeOp
 
   return (source: string, streaming: boolean) => {
     if (!streaming || !source.startsWith(prefix)) return whole(source)
-    const { value: next, scope } = collectScope(() => markdown.settle(source.slice(prefix.length), options))
+    const rest = source.slice(prefix.length)
+    if (activeCode && activeCode.append(rest)) return
+    activeCode = undefined
+    const { value: next, scope } = collectScope(() => markdown.settle(rest, options))
     if (!next) {
       disposeAll(scope)
       return whole(source)
@@ -40,5 +45,6 @@ export const streamedMarkdown = (node: Node, markdown: Markdown, options: NodeOp
     place([...next.settled, ...next.open], scope, count)
     count += next.settled.length
     prefix = source.slice(0, prefix.length + next.length)
+    activeCode = next.code && node.contains(next.code.node) ? next.code : undefined
   }
 }

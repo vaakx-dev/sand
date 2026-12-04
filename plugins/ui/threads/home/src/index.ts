@@ -8,13 +8,13 @@ import { owned, pulse } from '@sand/reactive'
 import { byOrder } from '@sand/util'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
-import { projects, projectsChange, threadSelect, threads, threadsChange, type Thread } from '@sand/web-client/contract'
+import { projects, projectsChange, threads, threadsChange, type Thread } from '@sand/web-client/contract'
 import { derive, sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { changesModel } from './changes'
 import { newThreads, threadRows, type RowPart } from './contract'
 import { listGroups, pageSize } from './groups'
-import { threadEntries, threadRow } from './items/items'
+import { EntryCache, threadEntries, threadRow } from './items/items'
 import { RowLooks } from './items/looks'
 import { chooseDraftPlace, lastPlace, newThread } from './launch/launch'
 import { threadLinks } from './links'
@@ -26,14 +26,15 @@ export default definePlugin({
   description: "Threads in the sidebar grouped Threads, Working, Snoozed and Archived, newest first; New thread opens a new chat in the last project, and its header picks another; New thread in Search; threads and projects in Search; thread links in chats drawn as their sidebar row",
   inject: { kit, threads, projects, shell },
   apply(ctx) {
-    const events = pulse(ctx, [projectsChange, threadsChange, threadSelect, pcsChange, draftsChange, jobsChange], [projects, pcs, drafts, jobs])
+    const events = pulse(ctx, [projectsChange, threadsChange, pcsChange, draftsChange, jobsChange], [projects, pcs, drafts, jobs])
     const changes = changesModel(ctx)
     const parts = { ctx, kit: ctx.kit, threads: ctx.threads, projects: ctx.projects, shell: ctx.shell }
     const limit = sig(pageSize)
     const more = () => limit.update(shown => shown + pageSize)
     const trail = sig<RowPart[]>([])
     const looks = new RowLooks()
-    const sources = () => ({ changes, trail: trail.get(), looks })
+    const cache = new EntryCache()
+    const sources = () => ({ changes, trail: trail.get(), looks, cache })
     const entries = owned(ctx, () => events.read(() => threadEntries(parts, sources())))
     const listed = owned(ctx, () => derive(() => new Map(entries.get().map(entry => [entry.row.id, entry.row]))))
     const rowOf = (thread: Thread) => listed.get().get(thread.id) ?? threadRow(parts, thread, sources())

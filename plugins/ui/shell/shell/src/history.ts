@@ -1,5 +1,5 @@
 import { Slide, type Kit } from '@sand/ui-kit/contract'
-import { derive, effect, sig, stored, untrack, type Derive } from '@vaakx-dev/vrui'
+import { batch, derive, effect, sig, stored, untrack, type Derive, type Sig } from '@vaakx-dev/vrui'
 import { nowhere, sameScreen, screenKey } from './address'
 import type { Route, RouteSpec, SubjectSource } from './contract'
 import type { Layers } from './layer'
@@ -19,6 +19,47 @@ interface HistoryParts {
   layers: Layers
 }
 
+const routeKey = ({ kind, id, tab }: Route) => {
+  if (id === undefined) return tab === undefined ? `k:${kind}` : `kt:${kind}\0${tab}`
+  return tab === undefined ? `ki:${kind}\0${id}` : `kit:${kind}\0${id}\0${tab}`
+}
+
+const matchedKeys = ({ kind, id, tab }: Route) => {
+  const keys = [`k:${kind}`]
+  if (tab !== undefined) keys.push(`kt:${kind}\0${tab}`)
+  if (id !== undefined) {
+    keys.push(`ki:${kind}\0${id}`)
+    if (tab !== undefined) keys.push(`kit:${kind}\0${id}\0${tab}`)
+  }
+  return keys
+}
+
+const routeSelection = (current: Derive<Route>) => {
+  const watchers = new Map<string, Sig<boolean>>()
+  let active = new Set(matchedKeys(untrack(() => current.get())))
+
+  effect(() => {
+    const next = new Set(matchedKeys(current.get()))
+    untrack(() => {
+      batch(() => {
+        for (const key of active) if (!next.has(key)) watchers.get(key)?.set(false)
+        for (const key of next) if (!active.has(key)) watchers.get(key)?.set(true)
+      })
+    })
+    active = next
+  })
+
+  return (to: Route) => {
+    const key = routeKey(to)
+    let slot = watchers.get(key)
+    if (!slot) {
+      slot = sig(active.has(key))
+      watchers.set(key, slot)
+    }
+    return slot.get()
+  }
+}
+
 const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
   const subjects = sig<SubjectSource[]>([])
   const lastChat = stored<Route | null>('sand.shell.last-chat', null)
@@ -35,6 +76,7 @@ const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
 
   const shown = (route: Route) => (known(route.kind) ? route : landing.get())
   const current = derive(() => shown(nav.place.get().route))
+  const isCurrent = routeSelection(current)
   const before = sig<Route>(nowhere)
   let last = nowhere
   effect(() => {
@@ -105,7 +147,7 @@ const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
       subjects.update(all => [...all, source])
       return () => subjects.update(all => all.filter(other => other !== source))
     },
-    isCurrent: (to: Route) => (to.id === undefined ? to.kind === current.get().kind : sameScreen(to, current.get())) && (to.tab === undefined || to.tab === current.get().tab),
+    isCurrent,
     open,
     land(forget?: Route) {
       const remembered = lastChat.get()
@@ -121,4 +163,4 @@ const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
   }
 }
 
-export { routeHistory, type Frame }
+export { routeHistory, routeSelection, type Frame }

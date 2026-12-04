@@ -6,7 +6,7 @@ import { textReply } from '@sand/util/host'
 import { replyHeaders } from '../encoding'
 
 const passedPaths = [mediaPath]
-const passedHeaders = ['accept', 'if-none-match', 'if-modified-since']
+const passedHeaders = ['accept', 'accept-encoding', 'if-none-match', 'if-modified-since']
 const fetchTimeout = 30_000
 
 const splitPath = (pathname: string) => {
@@ -35,6 +35,7 @@ const pass = async (request: Request, target: URL) => {
     method: request.method,
     headers: headersOf(request),
     redirect: 'manual',
+    decompress: false,
     signal: AbortSignal.any([request.signal, AbortSignal.timeout(fetchTimeout)]),
   })
   return new Response(response.body, { status: response.status, headers: replyHeaders(response.headers) })

@@ -1,7 +1,7 @@
 import type { Runtimes, RuntimeView } from '@sand/host-runtimes/contract'
-import { errorMessage } from '@sand/util'
-import { answer, type Client } from './client'
-import { type ClientMessage, type Handlers, hello } from './contract'
+import { errorMessage, isRecord } from '@sand/util'
+import { answer, type Client, type HelloKnown } from './client'
+import { type ClientMessage, type Handlers, type HelloTags, hello } from './contract'
 import { route } from './route'
 import type { Upstream } from './upstream'
 
@@ -12,6 +12,19 @@ interface ReceiveOptions {
   runtimes: Runtimes
   handlers: Handlers
   upstream(client: Client, runtime: RuntimeView): Upstream
+}
+
+const helloKnownOf = (input: unknown): HelloKnown => {
+  if (!isRecord(input)) return {}
+  const tag = typeof input.known === 'string' ? input.known : undefined
+  let tags: HelloTags | undefined
+  if (isRecord(input.tags)) {
+    tags = {}
+    for (const [key, value] of Object.entries(input.tags)) {
+      if (typeof value === 'string') tags[key] = value
+    }
+  }
+  return { ...(tag && { tag }), ...(tags && { tags }) }
 }
 
 const parse = (raw: string) => {
@@ -49,7 +62,7 @@ export const createReceiver = ({ runtimes, handlers, upstream }: ReceiveOptions)
     if (!client.open) return
     if (!runtime) return answer(client, request.id, { error: 'sand is not running a runtime right now' })
     client.waiting.set(request.id, runtime.id)
-    if (request.type === hello.id) client.hellos.add(request.id)
+    if (request.type === hello.id) client.hellos.set(request.id, helloKnownOf(request.input))
     upstream(client, runtime).send(raw)
     if (everyRuntime.has(request.type)) copyToOthers(client, request, runtime)
   }
