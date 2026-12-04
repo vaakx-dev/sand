@@ -170,7 +170,7 @@ const recorder = () => {
 const open = (agy: ReturnType<typeof fakeAgy>, seen: ReturnType<typeof recorder>, { tools = LOOK, resume }: Opening = {}) =>
   openSession({ model: 'gemini-test', system: '', tools, cwd: '/work', persist: false }, seen.output, { media, asides: '/asides', report() {}, connect: agy.connect }, resume)
 
-test('a steer during a sand tool call goes to agy as another prompt; the tool still gets its answer and only the newest prompt’s reply ends the step', async () => {
+test('a sand tool call gets its answer and the prompt’s reply ends the step with its usage; agy takes no second prompt mid-turn', async () => {
   const agy = fakeAgy()
   const seen = recorder()
   const session = await open(agy, seen)
@@ -181,24 +181,16 @@ test('a steer during a sand tool call goes to agy as another prompt; the tool st
   const toolReply = agy.callTool('mcp_sand_look', { at: 'sky' })
   const call = await seen.called
 
-  const second = agy.nextPrompt()
-  session.steer!([{ type: 'text', text: 'Also check the sea' }])
-  const steer = await second
-  opening.reply.resolve({ stopReason: 'end_turn', usage: { inputTokens: 100, outputTokens: 5 } })
+  expect(session.steer).toBeUndefined()
   session.answer(call.id, { type: 'tool_result', callId: call.id, content: [{ type: 'text', text: 'Clear and blue' }] })
-
-  expect(steer.text).toBe('Also check the sea')
   expect(await toolReply).toMatchObject({ result: { content: [{ type: 'text', text: 'Clear and blue' }] } })
   expect(seen.finishes).toEqual([])
 
-  steer.reply.resolve({ stopReason: 'max_tokens', usage: { inputTokens: 20, outputTokens: 7, cachedReadTokens: 90 } })
+  opening.reply.resolve({ stopReason: 'max_tokens', usage: { inputTokens: 20, outputTokens: 7, cachedReadTokens: 90 } })
   await seen.finished
 
   expect(seen.finishes).toEqual(['max_tokens'])
-  expect(seen.usage).toEqual([
-    { input: 100, output: 5, cacheRead: 0, cacheWrite: 0 },
-    { input: 20, output: 7, cacheRead: 90, cacheWrite: 0 },
-  ])
+  expect(seen.usage).toEqual([{ input: 20, output: 7, cacheRead: 90, cacheWrite: 0 }])
   await session.close()
 })
 

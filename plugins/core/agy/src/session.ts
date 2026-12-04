@@ -226,17 +226,14 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
     turns.fail(refusal(tool))
   }
 
-  let latestPrompt = 0
   const runPrompt = async (content: ModelContent[], wanted?: Effort) => {
-    const prompt = ++latestPrompt
-    const superseded = () => prompt !== latestPrompt
     try {
       await chooseEffort(wanted)
       const result = await client.request('session/prompt', { sessionId, prompt: promptBlocks(content, needs.media) })
       reportUsage(fieldsOf(result.usage), output)
-      if (!superseded()) end(result)
+      end(result)
     } catch (error) {
-      if (!superseded()) turns.fail(turns.stopping ? error : await failureOf(needs, error))
+      turns.fail(turns.stopping ? error : await failureOf(needs, error))
     }
   }
 
@@ -250,7 +247,6 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
     pid: client.pid,
     aside,
     prompt: (content, wanted) => void runPrompt(content, wanted),
-    steer: content => void runPrompt(content),
     stop: () => client.notify('session/cancel', { sessionId }),
     close: () => shut(linked),
   })
