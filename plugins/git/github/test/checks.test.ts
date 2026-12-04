@@ -78,14 +78,19 @@ const github = (first: Poll, ...later: Poll[]) => {
   return { client, paths, polls: () => at, failedJob }
 }
 
-const waitFor = async (client: Logs, input: { target?: number | string }, folder: TargetGit = git) => {
+interface Waiting {
+  folder?: TargetGit
+  messaged?: AbortSignal
+  intervalMs?: number
+}
+
+const waitFor = async (client: Logs, input: { target?: number | string }, { folder = git, messaged = new AbortController().signal, intervalMs = 1 }: Waiting = {}) => {
   const progress: string[] = []
   const settled: string[] = []
   const tool = checksTool({
     git: folder,
     client,
-    listen: () => ({ signal: new AbortController().signal, stop() {} }),
-    timing: { intervalMs: 1, graceMs: 200 },
+    timing: { intervalMs, graceMs: 200 },
     settled: (conversation, commit, outcome) => settled.push(`${conversation} ${commit} ${outcome}`),
   })
   const context: ToolContext = {
@@ -98,6 +103,7 @@ const waitFor = async (client: Logs, input: { target?: number | string }, folder
     turn: 'turn1',
     progress: text => progress.push(text),
     wait: () => () => {},
+    messaged,
   }
   const result = await tool.run(input, context)
   return { result, progress, settled }
@@ -202,7 +208,7 @@ test.each(['acme/tiles#7', 'https://github.com/acme/tiles/pull/7', 'https://gith
   async reference => {
     const { client, paths } = github({ runs: [run('check', 'completed', 'success')], statuses: [] })
 
-    const { result } = await waitFor(client, { target: reference }, notARepo)
+    const { result } = await waitFor(client, { target: reference }, { folder: notARepo })
 
     expect(paths[0]).toBe('/repos/acme/tiles/pulls/7')
     expect(result).toBe('Checks on abc1234: all 1 passed: check.')
@@ -243,7 +249,7 @@ test.each([
     { runs: [run('test', 'completed', 'success'), run('lint', 'completed', 'skipped')], statuses: [status('deploy', 'pending')] },
   )
 
-  const { result, settled } = await waitFor(client, { target: reference }, folder)
+  const { result, settled } = await waitFor(client, { target: reference }, { folder })
 
   expect(paths.filter(path => path.includes('/status'))).toEqual([])
   expect(result).toBe('CI run 99 on abc1234: all 2 passed: test, lint.')
@@ -264,7 +270,7 @@ test('a failed job in a workflow run reports why it failed', async () => {
 test('asks for a URL when a target needs this folder\'s repo and it has none', async () => {
   const { client } = github({ runs: [], statuses: [] })
 
-  await expect(waitFor(client, { target: 7 }, notARepo)).rejects.toThrow("This folder isn't in a GitHub repo; pass a pull request or Actions run URL.")
+  await expect(waitFor(client, { target: 7 }, { folder: notARepo })).rejects.toThrow("This folder isn't in a GitHub repo; pass a pull request or Actions run URL.")
 })
 
 test('keeps waiting while no checks are reported right after a push, then reports them passed', async () => {
@@ -309,6 +315,18 @@ test('rides out GitHub failing a few polls in a row, then reports the checks', a
   expect(polls()).toBe(7)
   expect(progress).toContain('0 of 1 done, running: check; retrying after: GitHub is having trouble (HTTP 502); try again later.')
   expect(result).toBe('Checks on abc1234: all 1 passed: check.')
+})
+
+test('stops waiting at once when a message comes in, with the checks it last saw', async () => {
+  const { client } = github({ runs: [run('check', 'in_progress')], statuses: [] })
+  const messaged = new AbortController()
+  setTimeout(() => messaged.abort(), 50)
+  const started = performance.now()
+
+  const { result } = await waitFor(client, {}, { messaged: messaged.signal, intervalMs: 60_000 })
+
+  expect(result).toStartWith('Checks on abc1234: 0 of 1 done, running: check. Stopped waiting')
+  expect(performance.now() - started).toBeLessThan(5_000)
 })
 
 test('gives up saying what failed when GitHub keeps failing', async () => {

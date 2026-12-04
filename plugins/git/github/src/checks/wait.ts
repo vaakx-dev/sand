@@ -1,3 +1,4 @@
+import { messagedNote } from '@sand/tools/contract'
 import { duration, errorMessage, untilAborted } from '@sand/util'
 import type { Check, CheckOutcome } from './read'
 
@@ -16,7 +17,7 @@ export interface Watch {
   settled(outcome: CheckOutcome): void
   progress(text: string): void
   signal: AbortSignal
-  spoke: AbortSignal
+  messaged: AbortSignal
   timeoutMs: number
   timing: Timing
 }
@@ -52,9 +53,9 @@ const verdict = async (checks: Check[], waited: number, { timing, explain }: Wat
 }
 
 export const waitChecks = async (watch: Watch) => {
-  const { read, settled, progress, signal, spoke, timeoutMs, timing } = watch
+  const { read, settled, progress, signal, messaged, timeoutMs, timing } = watch
   const started = Date.now()
-  const stop = AbortSignal.any([signal, spoke])
+  const stop = AbortSignal.any([signal, messaged])
   let checks: Check[] = []
   let failures: string[] = []
   for (;;) {
@@ -76,6 +77,6 @@ export const waitChecks = async (watch: Watch) => {
     progress(status)
     await untilAborted(Bun.sleep(Math.min(timing.intervalMs, timeoutMs - waited)), stop).catch(() => {})
     signal.throwIfAborted()
-    if (spoke.aborted) return `the user sent a message: ${status}`
+    if (messaged.aborted) return `${status}. ${messagedNote}`
   }
 }

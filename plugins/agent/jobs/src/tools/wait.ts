@@ -1,6 +1,5 @@
-import { clipResult, type Session } from '@sand/chats/contract'
-import type { Tool } from '@sand/tools/contract'
-import { turnPending } from '@sand/turns-contract/contract'
+import { clipResult } from '@sand/chats/contract'
+import { messagedNote, type Tool } from '@sand/tools/contract'
 import { duration } from '@sand/util'
 import { z } from 'zod'
 import type { JobsContext } from '../context'
@@ -32,7 +31,12 @@ interface Wait {
   pattern?: RegExp
 }
 
-const userSpoke = 'The user sent a message; running jobs keep running.'
+interface Stops {
+  signal: AbortSignal
+  messaged: AbortSignal
+}
+
+const messagedReason = `${messagedNote} Running jobs keep running.`
 
 const endReason = ({ entries, early }: Wait) => {
   const ended = entries.filter(({ job }) => job.status !== 'running')
@@ -40,19 +44,20 @@ const endReason = ({ entries, early }: Wait) => {
   if (early && ended.length) return `${ended.map(({ job }) => job.id).join(', ')} finished; the others keep running.`
 }
 
-const settle = (ctx: JobsContext, wait: Wait, session: Session, timeout: number, signal: AbortSignal) =>
+const settle = (ctx: JobsContext, wait: Wait, timeout: number, { signal, messaged }: Stops) =>
   new Promise<string>(resolve => {
     const { entries, pattern } = wait
-    const spoke = () => ctx.turns.pending(session).some(item => item.kind === 'steer' && item.origin === 'user')
     const matches = ({ job, spec }: Entry, length: number) => !!pattern && job.status === 'running' && pattern.test(Bun.stripANSI(spec.output(length)))
     const matched = ({ job }: Entry) => `${job.id} output matched; it keeps running.`
     const finish = (reason: string) => {
       clearTimeout(timer)
       for (const stop of stops) void stop()
       signal.removeEventListener('abort', abort)
+      messaged.removeEventListener('abort', heard)
       resolve(reason)
     }
     const abort = () => finish('Interrupted.')
+    const heard = () => finish(messagedReason)
     const timer = setTimeout(() => finish(`Timed out after ${duration(timeout)}; running jobs keep running.`), timeout)
     const stops = [
       ctx.on(jobEnd, () => {
@@ -63,33 +68,30 @@ const settle = (ctx: JobsContext, wait: Wait, session: Session, timeout: number,
         const entry = entries.find(({ job }) => job.id === id)
         if (entry && matches(entry, text.length + matchWindow)) finish(matched(entry))
       }),
-      ctx.on(turnPending, changed => {
-        if (changed.id === session.id && spoke()) finish(userSpoke)
-      }),
     ]
     signal.addEventListener('abort', abort, { once: true })
+    messaged.addEventListener('abort', heard, { once: true })
     const ended = endReason(wait)
     const ready = entries.find(entry => matches(entry, Infinity))
     if (ended) finish(ended)
     else if (ready) finish(matched(ready))
-    else if (spoke()) finish(userSpoke)
+    else if (messaged.aborted) finish(messagedReason)
   })
 
 export const waitTool = (ctx: JobsContext, store: Store, delivery: Delivery): Tool<typeof input> => ({
   name: 'job_wait',
   description:
-    'Wait for background commands to finish and get their exit code and last output. Returns early on timeout or a user message; jobs keep running.',
+    'Wait for background commands to finish and get their exit code and last output. Returns early on timeout or when a message comes in; jobs keep running.',
   group,
   input,
   effect: 'read',
   timeoutMs: maxTimeout + settleGrace,
   needs: ['thread'],
-  async run({ jobs, any = false, until, timeout_ms = defaultTimeout }, { conversation, signal, progress }) {
-    const session = ctx.sessions.require(conversation.id)
-    const entries = jobs.map(id => store.own(session.id, id))
+  async run({ jobs, any = false, until, timeout_ms = defaultTimeout }, { conversation, signal, messaged, progress }) {
+    const entries = jobs.map(id => store.own(conversation.id, id))
     const pattern = until === undefined ? undefined : new RegExp(until, 'i')
     const stopProgress = showProgress(ctx, entries, progress)
-    const reason = await settle(ctx, { entries, early: any || !!pattern, pattern }, session, timeout_ms, signal)
+    const reason = await settle(ctx, { entries, early: any || !!pattern, pattern }, timeout_ms, { signal, messaged })
     stopProgress()
     signal.throwIfAborted()
     const reports = entries.map(({ job, spec, output }) => {

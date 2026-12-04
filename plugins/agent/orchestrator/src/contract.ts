@@ -97,6 +97,7 @@ export interface StartInput {
 export interface Notice {
   text: string
   clientRequestId: string
+  asks?: true
 }
 
 export interface Report {
@@ -286,12 +287,9 @@ export const threadStart = request('thread.start', {
   callers,
   place,
 })
-export interface Finish {
+export interface Finish extends Notice {
   to: ConversationRef
   thread: string
-  text: string
-  clientRequestId: string
-  asks?: true
 }
 export const threadReports = request('thread.reports', {
   input: () => z.object({ delivered: z.array(z.string()) }),
@@ -371,11 +369,17 @@ export type Call = <I, O>(request: Request<I, O>, input: I, options?: { timeout?
 const slice = 20_000
 export const answerGrace = 10_000
 
-export const waitThread = async (call: Call, session: string, until: WaitUntil, deadline = Infinity, signal?: AbortSignal): Promise<ThreadState> => {
+export interface ThreadWaiting {
+  deadline?: number
+  signal?: AbortSignal
+  messaged?: AbortSignal
+}
+
+export const waitThread = async (call: Call, session: string, until: WaitUntil, { deadline = Infinity, signal, messaged }: ThreadWaiting = {}): Promise<ThreadState> => {
   for (;;) {
     signal?.throwIfAborted()
     const timeoutMs = Math.max(0, Math.min(slice, deadline - Date.now()))
     const state = await call(threadWait, { session, until, timeoutMs }, { timeout: timeoutMs + answerGrace })
-    if (settled(state.status, until) || Date.now() >= deadline) return state
+    if (settled(state.status, until) || Date.now() >= deadline || messaged?.aborted) return state
   }
 }

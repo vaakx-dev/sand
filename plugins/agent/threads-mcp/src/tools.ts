@@ -2,6 +2,7 @@ import { filesInput, promptWithFiles } from '@sand/attachments/contract'
 import { historyItem, historyReading, type HistoryReading, historyText, itemText, threadLinkNote } from '@sand/chats/contract'
 import { compactTimeoutMs, contextCompact } from '@sand/compaction/contract'
 import type { McpGroup, McpTool, McpToolContext } from '@sand/mcp-server/contract'
+import { messagedNote } from '@sand/tools/contract'
 import {
   historyRead,
   type HistoryRead,
@@ -194,12 +195,14 @@ export const threadTools: McpTool[] = [
   {
     name: 'thread_wait',
     description:
-      'Wait until a thread is done or waits on the user, and get its status and reply',
+      'Wait until a thread is done or waits on the user, and get its status and reply. Returns early when a message comes in for you',
     input: waitInput,
     access: 'read',
     group: group.name,
-    run: async ({ thread, until = 'attention', timeoutSeconds = waitSeconds }, { call, signal }) =>
-      stateText(await waitThread(call, thread, until, Date.now() + timeoutSeconds * 1000, signal), 'thread'),
+    run: async ({ thread, until = 'attention', timeoutSeconds = waitSeconds }, { call, signal, messaged }) => {
+      const state = stateText(await waitThread(call, thread, until, { deadline: Date.now() + timeoutSeconds * 1000, signal, messaged }), 'thread')
+      return messaged?.aborted ? `${state}\n${messagedNote}` : state
+    },
   } satisfies McpTool<typeof waitInput>,
   {
     name: 'thread_stop',

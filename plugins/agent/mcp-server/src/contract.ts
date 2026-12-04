@@ -10,6 +10,7 @@ export interface McpToolContext {
   actor?: Actor
   here?: string
   signal?: AbortSignal
+  messaged?: AbortSignal
 }
 
 export interface McpToolPart<S extends ZodObject = ZodObject> {

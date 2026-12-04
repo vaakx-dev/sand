@@ -69,7 +69,7 @@ const registry = () => {
 
 const use = async (conversation: Conversation | Session, name: string, input: Record<string, unknown>) => {
   const call = { type: 'tool_call', id: `${name}-${Bun.randomUUIDv7()}`, name, input } as const
-  const result = await registry().run(call, { cwd: conversation.cwd, signal: new AbortController().signal, conversation, turn: 'test', progress() {}, wait: () => () => {} })
+  const result = await registry().run(call, { cwd: conversation.cwd, signal: new AbortController().signal, conversation, turn: 'test', progress() {}, wait: () => () => {}, messaged: new AbortController().signal })
   const text = textOf(result.content)
   if (result.isError) throw new Error(text)
   return text
@@ -177,7 +177,7 @@ test("a bot's subagent works in the bot's folder, reports back to the bot, and l
   await start([said('Found three.')], [])
   const bot = await createBot('Scout')
   const call = { type: 'tool_call', id: 'agent-call', name: 'agent', input: { label: 'Count files', task: 'Count the files', does: 'find', background: true } } as const
-  const result = await registry().run(call, { cwd: sand.home, signal: new AbortController().signal, conversation: asBot(bot.id), turn: 'test', progress() {}, wait: () => () => {} })
+  const result = await registry().run(call, { cwd: sand.home, signal: new AbortController().signal, conversation: asBot(bot.id), turn: 'test', progress() {}, wait: () => () => {}, messaged: new AbortController().signal })
   const [, id] = /^Started subagent (\S+)\./.exec(textOf(result.content)) ?? []
 
   const child = sand.sessions.require(id!)

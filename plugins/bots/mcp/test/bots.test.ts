@@ -43,7 +43,7 @@ const run = async (conversation: Conversation, name: string, input: Record<strin
   const registry = sand.app.get(tools)
   if (!registry) throw new Error('tools did not start')
   const call = { type: 'tool_call', id: `${name}-${Bun.randomUUIDv7()}`, name, input } as const
-  const result = await registry.run(call, { cwd: conversation.cwd, signal: new AbortController().signal, conversation, turn: 'test', progress() {}, wait: () => () => {} })
+  const result = await registry.run(call, { cwd: conversation.cwd, signal: new AbortController().signal, conversation, turn: 'test', progress() {}, wait: () => () => {}, messaged: new AbortController().signal })
   return { text: textOf(result.content), failed: Boolean(result.isError) }
 }
 

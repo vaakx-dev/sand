@@ -14,7 +14,7 @@ const start = () => startSand([{ id: 'parent', models: ['m'], replies: [], api: 
 
 const script = async (session: Session, code: string, timeout_seconds?: number) => {
   const call = { type: 'tool_call', id: `script-${Bun.randomUUIDv7()}`, name: 'script', input: { title: 'Test', code, timeout_seconds } } as const
-  const result = await sand.app.get(tools)!.run(call, { cwd: session.cwd, signal: new AbortController().signal, conversation: session, turn: 'test', progress: () => {}, wait: () => () => {} })
+  const result = await sand.app.get(tools)!.run(call, { cwd: session.cwd, signal: new AbortController().signal, conversation: session, turn: 'test', progress: () => {}, wait: () => () => {}, messaged: new AbortController().signal })
   const saved = session.entries().find(entry => entry.type === scriptEntry && (entry.data as ScriptRun).id === call.id)?.data as ScriptRun | undefined
   return { text: textOf(result.content), failed: result.isError === true, saved }
 }
@@ -85,7 +85,7 @@ test('images a script’s tools return and the tools it finds reach the agent, e
   const thread = sand.chat('parent/m')
 
   const call = { type: 'tool_call', id: 'script-media', name: 'script', input: { title: 'Test', code: `await tools.snap(); await tools.find_tools({ query: 'snap' }); console.log('done')` } } as const
-  const result = await sand.app.get(tools)!.run(call, { cwd: thread.cwd, signal: new AbortController().signal, conversation: thread, turn: 'test', progress: () => {}, wait: () => () => {} })
+  const result = await sand.app.get(tools)!.run(call, { cwd: thread.cwd, signal: new AbortController().signal, conversation: thread, turn: 'test', progress: () => {}, wait: () => () => {}, messaged: new AbortController().signal })
 
   expect(result.content).toEqual([
     { type: 'text', text: 'done' },

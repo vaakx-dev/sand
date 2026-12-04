@@ -33,7 +33,7 @@ const run = <Input extends z.ZodType>(tool: Tool<Input>, input: z.infer<Input>) 
     call: { type: 'tool_call', id: 'c1', name: tool.name, input },
     turn: 'turn1',
     progress: () => {},
-    wait: () => () => {},
+    wait: () => () => {}, messaged: new AbortController().signal,
   }
   return tool.run(input, context)
 }

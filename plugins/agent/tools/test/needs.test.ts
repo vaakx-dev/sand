@@ -45,7 +45,7 @@ test('a conversation gets only the tools whose needs its owner offers', async ()
 
 test('a tool whose needs nobody offers cannot be run by name', async () => {
   const catalog = startCatalog()
-  const context = { cwd: '.', signal: new AbortController().signal, conversation: conversationOf('bot'), turn: 't', progress() {}, wait: () => () => {} }
+  const context = { cwd: '.', signal: new AbortController().signal, conversation: conversationOf('bot'), turn: 't', progress() {}, wait: () => () => {}, messaged: new AbortController().signal }
 
   expect(await catalog.run(call('shell'), context)).toMatchObject({ isError: true, content: [{ text: 'Unknown tool: shell' }] })
   expect(await catalog.run(call('plain'), context)).toMatchObject({ content: [{ text: 'plain' }] })

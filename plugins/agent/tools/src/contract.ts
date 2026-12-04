@@ -8,6 +8,7 @@ import { z, type output, type ZodType } from 'zod'
 export interface ToolContext {
   cwd: string
   signal: AbortSignal
+  messaged: AbortSignal
   conversation: Conversation
   call: ToolCallBlock
   turn: string
@@ -68,6 +69,8 @@ export type Gate = (act: Act, tool: Tool, context: ToolContext) => Promise<strin
 export type Allow = (tool: string, conversation: Conversation, act?: Act) => boolean
 
 export const findName = 'find_tools'
+
+export const messagedNote = 'Stopped waiting because a message came in; it follows.'
 
 export type ToolLoad = 'always' | 'on-demand' | 'off'
 

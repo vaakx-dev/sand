@@ -1,7 +1,7 @@
 import { notificationText, threadLinkNote } from '@sand/chats/contract'
 import { server } from '@sand/server/contract'
 import type { OrchestratorContext } from './context'
-import { failure, threadReported } from './contract'
+import { failure, type Finish, threadReported } from './contract'
 import { findThread } from './find'
 import type { Outbox } from './outbox'
 import type { Owners } from './owners'
@@ -24,9 +24,9 @@ export const createAsk =
     if (!starter) throw failure('invalid_request', 'Only a subagent asks the agent that started it')
     const label = session.title || 'Untitled thread'
     const notice = notificationText({ from: 'thread', id: session.id, kind: 'thread', label, status: 'asks', at: Date.now(), result: question, link: threadLinkNote(session.id, label) })
-    const finish = { to: { owner: starter.owner, id: starter.id }, thread: session.id, text: `${notice}\n${howToAnswer}`, clientRequestId: `${session.id}?${id}` }
+    const finish: Finish = { to: { owner: starter.owner, id: starter.id }, thread: session.id, text: `${notice}\n${howToAnswer}`, clientRequestId: `${session.id}?${id}`, asks: true }
     if (starter.pc) {
-      outbox.put(starter.pc, { ...finish, asks: true })
+      outbox.put(starter.pc, finish)
       return void ctx.get(server)?.broadcast(threadReported, session.id)
     }
     if (!(await owners.deliver(finish.to, finish))) throw failure('not_found', 'The agent that started you is gone')

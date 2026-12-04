@@ -21,7 +21,7 @@ const memoryChoices = (): Choices => {
   return { get: group => saved.get(group), set: async (group, load) => void saved.set(group, load) }
 }
 
-const context = { cwd: '.', signal: new AbortController().signal, conversation, turn: 't', progress() {}, wait: () => () => {} }
+const context = { cwd: '.', signal: new AbortController().signal, conversation, turn: 't', progress() {}, wait: () => () => {}, messaged: new AbortController().signal }
 
 const call = (name: string) => ({ type: 'tool_call' as const, id: name, name, input: {} })
 

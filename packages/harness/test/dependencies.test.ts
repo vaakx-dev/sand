@@ -20,7 +20,7 @@ test('a listed plugin brings the plugins it injects from, and theirs', async () 
     expect(sand.app.get(tools)!.names(session)).toEqual(expect.arrayContaining(['read', 'write', 'edit', 'glob', 'grep']))
     const result = await sand.app.get(tools)!.run(
       { type: 'tool_call', id: 'read-call', name: 'read', input: { path: 'notes.txt' } },
-      { cwd: session.cwd, signal: new AbortController().signal, conversation: session, turn: 'test', progress() {}, wait: () => () => {} },
+      { cwd: session.cwd, signal: new AbortController().signal, conversation: session, turn: 'test', progress() {}, wait: () => () => {}, messaged: new AbortController().signal },
     )
     expect(result.isError).toBeFalsy()
     expect(textOf(result.content)).toContain('buy figs')

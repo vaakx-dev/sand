@@ -25,7 +25,7 @@ const run = (edits: { path: string; old_string: string; new_string: string; repl
     call: { type: 'tool_call', id: 'c1', name: 'edit', input },
     turn: 'turn1',
     progress: () => {},
-    wait: () => () => {},
+    wait: () => () => {}, messaged: new AbortController().signal,
   }
   return edit.run(input, context)
 }

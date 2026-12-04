@@ -94,6 +94,10 @@ export interface PendingItem {
   at: number
 }
 
+const SENDER_ORIGINS = new Set<TurnOrigin>(['user', 'cli', 'mcp', 'agent', 'bot'])
+
+export const stopsWaits = ({ kind, origin }: PendingItem) => kind === 'steer' && SENDER_ORIGINS.has(origin)
+
 export type WaitUntil = 'end' | 'attention'
 
 export interface RunOptions {

@@ -27,9 +27,9 @@ export const createOwners = (ctx: OrchestratorContext) => {
 
   return {
     register,
-    async deliver(to: ConversationRef, { text, clientRequestId }: Notice) {
+    async deliver(to: ConversationRef, { text, clientRequestId, asks }: Notice) {
       const session = chatOf(to)
-      if (session) await ctx.turns.send(session, { prompt: text, origin: 'job', clientRequestId })
+      if (session) await ctx.turns.send(session, { prompt: text, origin: asks ? 'agent' : 'job', clientRequestId })
       return Boolean(session)
     },
     async record(to: ConversationRef, text: string) {
