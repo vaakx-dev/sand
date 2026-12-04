@@ -6,7 +6,6 @@ import { z } from 'zod'
 
 interface Hooks {
   gate: Gate | undefined
-  allowed(act: Act): boolean
   hint(tool: Tool, input: unknown): string | undefined
 }
 
@@ -30,13 +29,12 @@ const withHint = (content: ToolResultContent[], hint: string | undefined): ToolR
 
 export const actOf = (tool: Tool, input: unknown, conversation: Conversation): Act => tool.act?.(input, conversation) ?? { effect: tool.effect ?? 'run' }
 
-export const run = async (tool: Tool | undefined, call: ToolCallBlock, context: Omit<ToolContext, 'call'>, { gate, allowed, hint }: Hooks): Promise<ToolResultBlock> => {
+export const run = async (tool: Tool | undefined, call: ToolCallBlock, context: Omit<ToolContext, 'call'>, { gate, hint }: Hooks): Promise<ToolResultBlock> => {
   if (!tool) return result(call, `Unknown tool: ${call.name}`, true)
   if (call.malformed !== undefined) return result(call, JSON.stringify({ INVALID_JSON: tool.secret?.length ? secretMark : call.malformed }), true)
   const parsed = tool.input.safeParse(call.input)
   if (!parsed.success) return result(call, `Invalid input:\n${z.prettifyError(parsed.error)}`, true)
   const act = actOf(tool, parsed.data, context.conversation)
-  if (!allowed(act)) return result(call, `${tool.name} isn't available to this agent for this call: the call would ${act.effect}, and this agent only reads.`, true)
   const refusal = await gate?.(act, tool, { ...context, call })
   if (refusal) return result(call, refusal, true)
   const timeoutMs = tool.timeoutMs ?? defaultTimeoutMs
