@@ -62,8 +62,8 @@ export const createInstaller = (deps: UpdaterDeps, progress: InstallProgress) =>
     return false
   }
 
-  const needsRestart = async (prepared: PreparedBuild, force: boolean) =>
-    force || prepared.bun !== Bun.version || (await deps.hostChanged(deps.hostRoot, prepared.root))
+  const needsRestart = async (prepared: PreparedBuild) =>
+    prepared.bun !== Bun.version || (await deps.hostChanged(deps.hostRoot, prepared.root))
 
   const refreshShim = () =>
     deps.refreshShim().catch(failure => console.error(`sand could not update the sand command: ${errorMessage(failure)}`))
@@ -89,15 +89,15 @@ export const createInstaller = (deps: UpdaterDeps, progress: InstallProgress) =>
     await refreshShim()
   }
 
-  const install = async (release: GithubRelease, ticket: number, force: boolean) => {
+  const install = async (release: GithubRelease, ticket: number) => {
     try {
       refuseOlder(release)
       const running = await deps.current()
       const bytes = await deps.download(release)
       progress.step('installing', ticket)
-      const prepared = await deps.prepare(bytes, force)
+      const prepared = await deps.prepare(bytes)
       await deps.checkLoads(prepared.root, prepared.bunPath)
-      const changed = await needsRestart(prepared, force)
+      const changed = await needsRestart(prepared)
       await switchBuild(prepared, release, ticket)
       if (!changed && (await swapRuntime(prepared, ticket, running))) return
       progress.step('waiting', ticket)

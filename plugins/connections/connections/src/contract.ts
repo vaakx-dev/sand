@@ -10,6 +10,55 @@ export interface Client {
 
 export type Authorized = (url: string | URL, init?: RequestInit) => Promise<Response>
 
+export interface Endpoints {
+  api: string
+  authorize: string
+  token: string
+}
+
+export interface JsonApi {
+  name: string
+  conflict: string
+  headers?: Record<string, string>
+}
+
+export interface JsonRequest {
+  method?: string
+  body?: unknown
+  etag?: string
+  signal?: AbortSignal
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string | undefined,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+const failure = async (response: Response, { name, conflict }: JsonApi) => {
+  if (response.status === 412) return new ApiError(412, undefined, conflict)
+  const body = (await response.json().catch(() => undefined)) as { error?: { code?: string; message?: string } } | undefined
+  return new ApiError(response.status, body?.error?.code, `${name} answered ${response.status}: ${body?.error?.message ?? response.statusText}`)
+}
+
+export const statusOf = (error: unknown) => (error instanceof ApiError ? error.status : undefined)
+
+export const codeOf = (error: unknown) => (error instanceof ApiError ? error.code : undefined)
+
+export const jsonApi =
+  (api: JsonApi) =>
+  async <T>(fetch: Authorized, url: string | URL, { method = 'GET', body, etag, signal }: JsonRequest = {}): Promise<T> => {
+    const headers = { ...api.headers, ...(body !== undefined && { 'content-type': 'application/json' }), ...(etag && { 'if-match': etag }) }
+    const response = await fetch(url, { method, headers, signal, ...(body !== undefined && { body: JSON.stringify(body) }) })
+    if (!response.ok) throw await failure(response, api)
+    const text = await response.text()
+    return (text ? JSON.parse(text) : undefined) as T
+  }
+
 export interface Setup {
   help: string
   steps: string

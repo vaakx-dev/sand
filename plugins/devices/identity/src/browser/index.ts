@@ -15,3 +15,5 @@ export const loadBrowserIdentity = (): BrowserKeys => {
   const keys = generateKeyPair()
   return { id: deviceIdOf(keys.publicKey), ...keys, persisted: writeStored(browserIdentityKey, keys) }
 }
+
+export { readStored, writeStored }

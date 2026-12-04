@@ -4,7 +4,7 @@ import { errorMessage } from '@sand/util'
 import { writeShim } from '@sand/boot/setup'
 import { clearUpdateNotice } from '@sand/boot/notice'
 import { loadUpdateStore } from '@sand/boot/updates'
-import { peers, thisPc } from '@sand/devices-contract'
+import { peers } from '@sand/devices-contract'
 import { hostApp, hostOptions, hostRestart } from '@sand/host-daemon/contract'
 import { hostHealth } from '@sand/host-health/contract'
 import { hub } from '@sand/host-hub/contract'
@@ -20,7 +20,6 @@ import { homeNotices, setAsideIds } from './notices'
 import { checkLoads } from './install/check'
 import { cleanupBuilds } from './install/cleanup'
 import { prepareBuild } from './install/prepare'
-import { repairRequests } from './repair/requests'
 import { updateRequests } from './requests'
 import { createUpdater } from './updater'
 
@@ -47,7 +46,7 @@ export default definePlugin({
         current: () => buildInfo(hostApp.root()),
         find: findRelease,
         download: downloadRelease,
-        prepare: (bytes, force) => prepareBuild(home, bytes, force),
+        prepare: bytes => prepareBuild(home, bytes),
         checkLoads,
         addons: () => ctx.get(buildAddons),
         upgrade: () => readUpgrade(databaseFile(home)),
@@ -68,7 +67,6 @@ export default definePlugin({
       store,
     )
     for (const setup of updateRequests(hub, updater, () => ctx.get(peers))) ctx.effect(setup)
-    for (const setup of repairRequests(hub, { self: () => ctx.get(thisPc)?.id, peers: () => ctx.get(peers) })) ctx.effect(setup)
     ctx.effect(() => {
       updater.start()
       return updater.stop

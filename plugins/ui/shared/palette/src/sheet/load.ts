@@ -5,7 +5,7 @@ const LIMIT = 100
 
 export const loadItems = async (page: PalettePage, query: string, used: Used) => {
   const items = (await page.items?.(query)) ?? []
-  if (page.field || page.filter === false || !query.trim()) return items.slice(0, LIMIT)
+  if (page.filter === false || !query.trim()) return items.slice(0, LIMIT)
   return ranked(items, query, used).slice(0, LIMIT)
 }
 

@@ -19,8 +19,6 @@ const syncAcrossPcs = (ctx: Context, replica: Replica) => {
 
   const round = (linked: Peers, pc: string) => exchange(linked, pc).catch(reportFailure)
 
-  const roundAll = (linked: Peers) => Promise.all(linked.connected().map(pc => round(linked, pc)))
-
   const push = async (revisions: Revision[]) => {
     const linked = ctx.get(peers)
     if (!linked || !revisions.length) return
@@ -41,7 +39,7 @@ const syncAcrossPcs = (ctx: Context, replica: Replica) => {
   )
   ctx.watch(peers, linked => {
     if (!linked) return
-    void roundAll(linked)
+    for (const pc of linked.connected()) void round(linked, pc)
     return linked.onOpen(pc => void round(linked, pc))
   })
 }

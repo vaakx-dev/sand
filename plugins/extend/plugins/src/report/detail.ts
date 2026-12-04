@@ -1,6 +1,6 @@
+import { folderName } from '@sand/util'
 import { type Context, inspector } from 'drydock'
 import type { PluginDetail, PluginRow } from '../contract'
-import { folderName } from '../folder'
 import { report } from './build'
 
 const STACK_LINES = 8

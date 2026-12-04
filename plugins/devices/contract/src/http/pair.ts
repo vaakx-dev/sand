@@ -34,8 +34,6 @@ export interface JoinTicket {
   approve: ShareLink[]
 }
 
-export type JoinPhase = 'pending' | 'approved' | 'denied' | 'expired'
-
 export type JoinStatus =
   | { phase: 'pending'; expires: number }
   | { phase: 'approved'; device: DeviceRecord; pc: PcIdentity }

@@ -13,7 +13,6 @@ export interface Toast {
   tone: BannerTone
   title: string
   detail?: string
-  output?: string
   actions?: ToastAction[]
   sticky?: boolean
 }

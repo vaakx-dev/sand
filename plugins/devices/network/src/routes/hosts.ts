@@ -5,8 +5,6 @@ const ipv4Parts = (address: string) => {
   return numbers.every(part => part <= 255) ? numbers : undefined
 }
 
-export const isIpv4 = (address: string) => Boolean(ipv4Parts(address))
-
 export const isTailscaleIp = (address: string) => {
   if (address.toLowerCase().startsWith('fd7a:115c:a1e0:')) return true
   const [first, second = 0] = ipv4Parts(address) ?? []

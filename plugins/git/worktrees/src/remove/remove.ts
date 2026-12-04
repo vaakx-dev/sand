@@ -102,10 +102,10 @@ const removeNow = async (deps: WorktreeDeps, record: WorktreeRecord, force: bool
   return { removed: true }
 }
 
-export const sandRecord = async (deps: WorktreeDeps, path: string) => {
+const sandRecord = async (deps: WorktreeDeps, path: string) => {
   await deps.store.ready()
   const record = deps.store.get(path)
-  if (!record) throw new Error('Sand only removes and restores worktrees it made.')
+  if (!record) throw new Error('Sand only removes worktrees it made.')
   return record
 }
 

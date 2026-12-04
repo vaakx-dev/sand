@@ -1,10 +1,10 @@
 import type { BotAutomation, BotAutomationSource, BotProfileSection } from '@sand/bots/contract'
 import type { ThreadView } from '@sand/chat/contract'
+import type { Registry } from '@sand/reactive'
 import type { Toasts } from '@sand/toasts/contract'
 import type { ProjectGroup, ProjectShown, Thread } from '@sand/web-client/contract'
 import type { Derive } from '@vaakx-dev/vrui'
 import type { BotsContext } from './context'
-import type { Registry } from './registry'
 import type { BotStore } from './store'
 
 export type BotView = 'jobs' | 'chat'

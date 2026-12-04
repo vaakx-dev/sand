@@ -1,6 +1,5 @@
 import type { ContextMenu, Kit } from '@sand/ui-kit/contract'
-import { derive, div, dynamicChild, keys, list, show, untrack } from '@vaakx-dev/vrui'
-import { cardView, reviewView } from './card'
+import { div, keys, list, show, untrack } from '@vaakx-dev/vrui'
 import type { PageModel } from './model'
 import { rowView } from './row'
 
@@ -15,8 +14,8 @@ const opensActions = (event: KeyboardEvent, model: PageModel) =>
   event.key === 'ArrowRight' && !event.shiftKey && caretAtEnd(event) && model.openActions()
 
 export const pageKeys = (model: PageModel) => {
-  const { box, nav, nested, enter } = model
-  const listMap = { ...box.keyMap, Enter: enter }
+  const { box, nav, nested } = model
+  const listMap = { ...box.keyMap, Enter: () => void box.pick() }
   const listKeys = keys(listMap, { stop: true })
   const backKeys = keys({ ...listMap, Backspace: () => nav.back() }, { stop: true })
   return (event: KeyboardEvent) => {
@@ -30,12 +29,6 @@ export const pageKeys = (model: PageModel) => {
     handle(event)
   }
 }
-
-const failureLine = ({ errorState }: Kit, model: PageModel, onReview: boolean) =>
-  show(
-    derive(() => Boolean(model.failure.get()) && Boolean(model.page.review) === onReview),
-    () => errorState({ surface: 'raised', text: () => model.failure.get() }),
-  )
 
 const results = (kit: Kit, model: PageModel, menu: ContextMenu) =>
   list(
@@ -52,20 +45,8 @@ const results = (kit: Kit, model: PageModel, menu: ContextMenu) =>
 
 export const pageBody = (kit: Kit, model: PageModel) => {
   const menu = kit.contextMenu()
-  const { page } = model
   return div(
-    {
-      tabIndex: -1,
-      class: 'flex min-h-0 flex-col outline-none',
-      onKeyDown: pageKeys(model),
-      onMount: node => {
-        if (page.review) node.focus()
-      },
-    },
-    failureLine(kit, model, false),
-    dynamicChild(model.card, found => (found ? cardView(kit, found) : null)),
-    page.review ? reviewView(kit, page.review, model.busy, model.progress, () => void model.confirm()) : null,
-    failureLine(kit, model, true),
+    { tabIndex: -1, class: 'flex min-h-0 flex-col outline-none', onKeyDown: pageKeys(model) },
     results(kit, model, menu),
     menu.view(),
     show(model.empty.map(Boolean), () => div({ class: 'px-2' }, kit.emptyState({ text: () => model.empty.get() }))),

@@ -2,7 +2,6 @@ import type { Ask } from '@sand/ask/contract'
 import type { Sessions } from '@sand/chats/contract'
 import type { GitRepo } from '@sand/git/contract'
 import type { GitRunner } from '@sand/git-runner/contract'
-import type { Proposals } from './proposal/proposals'
 import type { RecordStore } from './records/store'
 import type { Setups } from './setup/setups'
 
@@ -12,7 +11,6 @@ export interface WorktreeDeps {
   sessions: Sessions
   store: RecordStore
   setups: Setups
-  proposals: Proposals
   folder: string
   prefix: string
   keepDays: { archived: number; removed: number }

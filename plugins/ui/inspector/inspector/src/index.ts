@@ -1,7 +1,7 @@
+import { sortedRegistry } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Route, type Subject } from '@sand/ui-shell/contract'
-import { byOrder } from '@sand/util'
-import { derive, div, dynamicChild, list, sig } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, list } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { inspector, type InspectorRow } from './contract'
 
@@ -12,8 +12,8 @@ export default definePlugin({
   description: "A small card at a chat's top right with rows about where and how its thread runs",
   inject: { kit, shell },
   apply(ctx) {
-    const rows = sig<InspectorRow[]>([])
-    const shownRows = (subject: Subject) => rows.get().filter(row => row.shows(subject)).toSorted(byOrder)
+    const rows = sortedRegistry<InspectorRow>()
+    const shownRows = (subject: Subject) => rows.items.get().filter(row => row.shows(subject))
 
     const groupsOf = (subject: () => Subject) =>
       derive(() => {
@@ -63,11 +63,6 @@ export default definePlugin({
         render: route => div({ class: 'scrollbars-thin flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain' }, card(route)),
       }),
     )
-    ctx.provide(inspector, {
-      row(row) {
-        rows.update(all => [...all, row])
-        return () => rows.update(all => all.filter(other => other !== row))
-      },
-    })
+    ctx.provide(inspector, { row: rows.add })
   },
 })

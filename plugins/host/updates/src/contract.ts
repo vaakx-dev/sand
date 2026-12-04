@@ -64,13 +64,6 @@ export interface BuildAddons {
   stage(target: AddonTarget): Promise<StagedAddons>
 }
 
-export interface PcRepairResult {
-  device: string
-  build: string
-  ok: boolean
-  error?: string
-}
-
 const channel = lazy(() => z.enum(['release', 'nightly', 'dev'] satisfies UpdateChannel[]))
 const build = lazy(() => z.string().min(1))
 const onPc = lazy(() => z.object({ pc: z.string().min(1).optional() }))
@@ -81,9 +74,7 @@ export const updatesLater = request('updates.later', { input: onPc, output: type
 export const updatesApply = request('updates.apply', { input: () => onPc().extend({ build: build() }), output: type<UpdateState>(), callers: 'any' })
 export const updatesHeard = request('updates.heard', { input: () => z.object({ channel: channel(), build: build() }), output: type<UpdateState>(), callers: 'pc' })
 export const updatesChannel = request('updates.channel', { input: () => onPc().extend({ channel: channel() }), output: type<UpdateState>(), callers: 'any' })
-export const updatesRepair = request('updates.repair', { input: () => z.object({}), output: type<UpdateState & { target: BuildInfo }>(), callers: 'pc' })
 export const updatesDismiss = request('updates.dismiss', { input: () => onPc().extend({ id: z.string().min(1) }), output: type<UpdateState>(), callers: 'any' })
-export const pcRepair = request('pc.repair', { input: () => z.object({ device: z.string().min(1), resume: z.boolean().optional() }), output: type<PcRepairResult>() })
 
 export const updatesChange = wireEvent<UpdateState>('updates.change')
 

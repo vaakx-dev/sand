@@ -12,7 +12,7 @@
     "summary": "A card at a chat's top right: where it runs, its branch and changes, helpers and context"
   },
   "dependencies": {
-    "@sand/util": "workspace:*",
+    "@sand/reactive": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",

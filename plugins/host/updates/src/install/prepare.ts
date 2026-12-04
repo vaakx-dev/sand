@@ -19,9 +19,8 @@ const readyBun = async (home: string, root: string, build: BuildInfo) => {
 
 const freshFolder = (home: string, build: BuildInfo) => buildFolder(home, `${build.id}-${Date.now().toString(36)}`)
 
-const chooseFolder = async (home: string, build: BuildInfo, force: boolean) => {
+const chooseFolder = async (home: string, build: BuildInfo) => {
   const root = buildFolder(home, build.id)
-  if (force) return { root: freshFolder(home, build) }
   const bun = await readyBun(home, root, build)
   if (bun) return { root, bun }
   if ((await pointers(home)).includes(build.id)) return { root: freshFolder(home, build) }
@@ -33,14 +32,14 @@ const sandBun = async (home: string, version: string) => {
   return ensureBun(home, version, () => fetchOfficialBun(version, target))
 }
 
-export const prepareBuild = async (home: string, bytes: Uint8Array, force: boolean): Promise<PreparedBuild> => {
+export const prepareBuild = async (home: string, bytes: Uint8Array): Promise<PreparedBuild> => {
   const folder = appsFolder(home)
   await mkdir(folder, { recursive: true })
   const temp = join(folder, `.incoming-${crypto.randomUUID()}`)
   let placed: string | undefined
   try {
     const build = await extractBundle(bytes, temp)
-    const chosen = await chooseFolder(home, build, force)
+    const chosen = await chooseFolder(home, build)
     const root = chosen.root
     if (!inAppsFolder(home, root)) throw new Error(`build ${build.id} is not a valid sand build`)
     if (chosen.bun) {

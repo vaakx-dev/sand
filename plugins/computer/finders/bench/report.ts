@@ -1,4 +1,5 @@
-import { bars, percent, page, seconds, table, type Cell } from '@sand/report'
+import { percent } from '@sand/util'
+import { bars, page, seconds, table, type Cell } from '@sand/report'
 import { buckets, summarize, type Outcome, type Summary } from './score'
 
 export interface Report {

@@ -17,7 +17,7 @@ import {
 import { threadView } from '@sand/chat/contract'
 import { wakeTimer } from '@sand/threads-home/contract'
 import { palette, visitsOf, type PaletteItem } from '@sand/palette/contract'
-import { owned, pulse } from '@sand/reactive'
+import { owned, pulse, sortedRegistry } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
 import { transcript } from '@sand/transcript/contract'
 import { joinDisposers } from '@sand/util'
@@ -32,7 +32,6 @@ import { morningNote } from './jobs/morning'
 import { runNote } from './jobs/run'
 import { projectNames, type Parts } from './parts'
 import { openProfile } from './profile/sheet'
-import { registry } from './registry'
 import { botScreen } from './screen/bot'
 import { botsGroups } from './sidebar'
 import { botStore } from './store'
@@ -44,8 +43,8 @@ export default definePlugin({
   description: "Bots in the sidebar, loose or in folders that fold, each staying in place while it works and showing its status; Snoozed bots fold away; each bot's screen with its jobs and its chat; its profile and New bot",
   inject,
   apply(ctx) {
-    const sections = registry<BotProfileSection>()
-    const automationSources = registry<BotAutomationSource>()
+    const sections = sortedRegistry<BotProfileSection>()
+    const automationSources = sortedRegistry<BotAutomationSource>()
     const known = pulse(ctx, [projectsChange], [projects])
     const chats = botChats(ctx)
     const parts: Parts = {

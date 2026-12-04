@@ -1,11 +1,5 @@
-import type { Kind } from '@sand/connections/contract'
+import type { Endpoints, Kind } from '@sand/connections/contract'
 import { call, type Address } from './graph'
-
-export interface Endpoints {
-  api: string
-  authorize: string
-  token: string
-}
 
 const login = 'https://login.microsoftonline.com/common/oauth2/v2.0'
 

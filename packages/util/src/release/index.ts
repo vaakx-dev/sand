@@ -6,7 +6,6 @@ export {
   addonFolders,
   addonPicture,
   addonStampFile,
-  clearAddonFault,
   coreBuild,
   installedAddons,
   isAddonFolder,

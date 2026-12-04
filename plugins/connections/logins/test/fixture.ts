@@ -3,6 +3,7 @@ import { type Message, textOf } from '@sand/chats/contract'
 import type { Computer, Fill, Filled } from '@sand/computers/contract'
 import { computers } from '@sand/computers/contract'
 import { type SandOptions, startSand } from '@sand/harness'
+import { until } from '@sand/harness/until'
 import type { Request } from '@sand/host-hub/contract'
 import { modelSettings } from '@sand/model/contract'
 import type { Source } from '@sand/replay/contract'
@@ -66,14 +67,7 @@ export const browser = (sand: Sand) => {
   return fills
 }
 
-const until = async <T>(found: () => Promise<T | undefined> | T | undefined, what: string) => {
-  for (let tries = 0; tries < 1000; tries++) {
-    const value = await found()
-    if (value !== undefined) return value
-    await Bun.sleep(10)
-  }
-  throw new Error(`Timed out waiting for ${what}`)
-}
+const WAITING = { timeoutMs: 10_000 }
 
 type Entries = () => Promise<{ type: string; data: unknown }[]> | { type: string; data: unknown }[]
 
@@ -85,7 +79,7 @@ export const answer = async <I>(sand: Sand, session: string, entries: Entries, t
     if (!asked) return undefined
     const waiting = await sand.ask(askWaiting, { session })
     return waiting.some(found => found.id === asked.id) ? asked.id : undefined
-  }, type)
+  }, WAITING)
   await sand.ask(request, reply(id))
 }
 
@@ -122,7 +116,7 @@ export const idle = (sand: Sand, bot: string) =>
   until(async () => {
     const found = (await sand.ask(botList, {})).find(listed => listed.id === bot)
     return found?.status === 'idle' && found.last?.role === 'assistant' ? found : undefined
-  }, `bot ${bot} to finish`)
+  }, WAITING)
 
 export const heardBack = async (sand: Sand, bot: string, text: string) => {
   const spoke = () =>
@@ -130,8 +124,8 @@ export const heardBack = async (sand: Sand, bot: string, text: string) => {
       .require(bot)
       .path()
       .some(entry => entry.type === 'message' && (entry.data as Message).role === 'assistant' && textOf((entry.data as Message).content) === text) || undefined
-  await until(spoke, `bot ${bot} to say ${text}`)
+  await until(spoke, WAITING)
   await idle(sand, bot)
 }
 
-export const agentOf = (sand: Sand, bot: string) => until(() => sand.sessions.children(bot)[0]?.id, `an agent of bot ${bot}`)
+export const agentOf = (sand: Sand, bot: string) => until(() => sand.sessions.children(bot)[0]?.id, WAITING)

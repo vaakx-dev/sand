@@ -11,7 +11,6 @@ export interface AttachmentLimits {
 export interface Attachments {
   isMedia(path: string): boolean
   fromFile(path: string): Promise<ImageBlock | DocumentBlock>
-  fromBytes(data: Uint8Array, name: string): Promise<ImageBlock | DocumentBlock>
 }
 
 export const attachments = service<Attachments>('attachments')

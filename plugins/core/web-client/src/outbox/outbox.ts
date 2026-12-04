@@ -1,8 +1,8 @@
 import { isPcUnavailable } from '@sand/devices-contract'
+import { after } from '@sand/reactive'
 import type { SendResult } from '@sand/turns-contract/contract'
 import { errorMessage } from '@sand/util'
 import type { Outbox, OutboxItem } from '../contract'
-import { after } from '../detached'
 import type { Link } from './link'
 
 export interface OutboxSaved {

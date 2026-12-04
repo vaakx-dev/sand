@@ -32,8 +32,6 @@ export type PagePairing =
   | { phase: 'removed'; at?: number; by?: string }
   | { phase: 'failed'; error: string }
 
-export type PagePairingPhase = PagePairing['phase']
-
 export interface Pcs {
   self(): string | undefined
   here(): PcView

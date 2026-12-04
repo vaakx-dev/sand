@@ -1,6 +1,5 @@
-import { request, type, wireEvent } from '@sand/host-hub/contract'
+import { wireEvent } from '@sand/host-hub/contract'
 import { event, service, type Dispose } from 'drydock'
-import { z } from 'zod'
 import type { Key } from './keys'
 
 export { parseKeys, typedKey, type Key } from './keys'
@@ -133,7 +132,5 @@ export const computers = service<Computers>('computers')
 export const computersChange = event<() => void>('computers.change')
 
 export const computersChangeWire = wireEvent<ComputerInfo[]>('computers.change')
-
-export const computersList = request('computers.list', { input: () => z.object({}), output: type<ComputerInfo[]>() })
 
 export const center = ({ left, top, right, bottom }: Box): Point => ({ x: (left + right) / 2, y: (top + bottom) / 2 })

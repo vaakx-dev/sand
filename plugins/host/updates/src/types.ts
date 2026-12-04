@@ -27,7 +27,7 @@ export interface UpdaterDeps {
   current(): Promise<BuildInfo>
   find(channel: UpdateChannel): Promise<GithubRelease>
   download(release: GithubRelease): Promise<Uint8Array>
-  prepare(bytes: Uint8Array, force: boolean): Promise<PreparedBuild>
+  prepare(bytes: Uint8Array): Promise<PreparedBuild>
   checkLoads(root: string, bun: string): Promise<void>
   addons(): BuildAddons | undefined
   notices: Notices
@@ -51,7 +51,6 @@ export interface Updater {
   setChannel(channel: UpdateChannel): Promise<UpdateState>
   apply(build: string): Promise<UpdateState>
   heard(channel: UpdateChannel, build: string): UpdateState
-  repair(): Promise<UpdateState & { target: BuildInfo }>
   start(): void
   stop(): void
 }

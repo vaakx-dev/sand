@@ -64,5 +64,3 @@ export const pairSettledSchema = lazy(() => z.object({
   by: z.string().optional(),
   device: deviceRecordSchema().optional(),
 }))
-
-export const routePrefsSchema = lazy(() => z.object({ order: z.array(z.string()), disabled: z.array(z.string()) }))

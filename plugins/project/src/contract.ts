@@ -83,13 +83,6 @@ export interface GrepMatch {
   text: string
 }
 
-export interface FileContent {
-  size: number
-  text?: string
-  image?: string
-  skipped?: 'large' | 'binary'
-}
-
 export interface LocalCopy {
   project: string
   path: string
@@ -148,12 +141,6 @@ export interface IgnoredFiles {
   files: LocalFile[]
   folders: string[]
   truncated: boolean
-}
-
-export interface BringStep {
-  project: string
-  path: string
-  step: string
 }
 
 const iconInput = lazy(() => z.object({
@@ -219,7 +206,6 @@ export const projectRoot = request('project.root', { input: () => rootInput().ex
 
 export const filesList = request('files.list', { input: () => z.object({ cwd: z.string().optional() }), output: type<string[]>(), place: 'thread' })
 export const filesGrep = request('files.grep', { input: () => z.object({ cwd: z.string(), query: z.string() }), output: type<GrepMatch[]>(), place: 'thread' })
-export const filesRead = request('files.read', { input: () => z.object({ cwd: z.string(), path: z.string() }), output: type<FileContent>(), place: 'thread' })
 export const fsBrowse = request('fs.browse', { input: pathInput, output: type<FolderListing>() })
 export const fsMkdir = request('fs.mkdir', { input: pathInput, output: type<void>() })
 export const projectsIgnored = request('projects.ignored', { input: pathInput, output: type<IgnoredFiles>() })
@@ -227,4 +213,3 @@ export const projectsBring = request('projects.bring', { input: bringInput, outp
 export const projectsSource = request('projects.source', { input: sourceInput, output: type<CopySource>(), callers: 'pc' })
 
 export const projectsChange = wireEvent<ProjectList>('projects.change')
-export const projectsBringing = wireEvent<BringStep>('projects.bringing')

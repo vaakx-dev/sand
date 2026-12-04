@@ -1,6 +1,5 @@
-import { byOrder } from '@sand/util'
+import { sortedRegistry } from '@sand/reactive'
 import type { PlusEntry } from '../contract'
-import { sig } from '@vaakx-dev/vrui'
 
 interface Ranked {
   entry: PlusEntry
@@ -8,15 +7,14 @@ interface Ranked {
 }
 
 export const createPlus = () => {
-  const ranked = sig<Ranked[]>([])
-  const entries = ranked.map(all => all.map(({ entry }) => entry))
+  const ranked = sortedRegistry<Ranked>()
+  const entries = ranked.items.map(all => all.map(({ entry }) => entry))
 
   const add = (entry: PlusEntry, order = 0) => {
-    const added = { entry, order }
-    ranked.update(all => [...all, added].sort(byOrder))
+    const remove = ranked.add({ entry, order })
     return () => {
       entry.open.set(false)
-      ranked.update(all => all.filter(other => other !== added))
+      remove()
     }
   }
 
