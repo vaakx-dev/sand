@@ -78,7 +78,7 @@ export default definePlugin({
       land: options => model.land(options?.forget),
       link: routeLink,
       back: () => model.back(),
-      current: () => model.current.get(),
+      current: () => model.requested.get(),
       state: () => model.state.get(),
       sheet(spec) {
         model.showSheet(spec)

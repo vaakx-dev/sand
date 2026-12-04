@@ -1,11 +1,12 @@
 import { Slide, type Kit } from '@sand/ui-kit/contract'
 import { batch, derive, effect, sig, stored, untrack, type Derive, type Sig } from '@vaakx-dev/vrui'
-import { nowhere, sameScreen, screenKey, type Place } from './address'
+import { nowhere, sameScreen, screenKey } from './address'
 import type { Route, RouteSpec, SubjectSource } from './contract'
 import type { Layers } from './layer'
 import { navigation } from './navigation'
 import type { Registry } from './registry'
 import { screenCache, type Built } from './screens'
+import { stagedRoute } from './stage'
 
 interface Frame {
   route: Route
@@ -60,25 +61,6 @@ const routeSelection = (current: Derive<Route>) => {
   }
 }
 
-interface StageParts {
-  place: Sig<Place>
-  requested: Derive<Route>
-  ready(route: Route): boolean
-}
-
-const stagedRoute = ({ place, requested, ready }: StageParts) => {
-  let shownPlace = untrack(() => place.get())
-  const staged = sig(untrack(() => requested.get()))
-  effect(() => {
-    const at = place.get()
-    const route = requested.get()
-    if (at !== shownPlace && !ready(route)) return
-    shownPlace = at
-    untrack(() => staged.set(route))
-  })
-  return derive(() => staged.get())
-}
-
 const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
   const subjects = sig<SubjectSource[]>([])
   const lastChat = stored<Route | null>('sand.shell.last-chat', null)
@@ -97,7 +79,8 @@ const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
   const requested = derive(() => shown(nav.place.get().route))
   const routeOf = (key: string) => (screenKey(requested.get()) === key ? requested.get() : undefined)
   const screens = screenCache(specFor, routeOf, text => kit.barTitle(text))
-  const current = stagedRoute({ place: nav.place, requested, ready: route => screens.get(route)?.ready() ?? true })
+  const prefetch = (route: Route) => specFor(route.kind)?.prefetch?.(route)
+  const current = stagedRoute({ place: nav.place, requested, ready: route => screens.get(route)?.ready() ?? true, prefetch })
   const isCurrent = routeSelection(current)
   const before = sig<Route>(nowhere)
   let last = nowhere
@@ -154,6 +137,7 @@ const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
   })
 
   return {
+    requested,
     current,
     screen,
     screens,
@@ -169,7 +153,7 @@ const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
     },
     isCurrent,
     open,
-    prefetch: (route: Route) => specFor(route.kind)?.prefetch?.(route),
+    prefetch,
     land(forget?: Route) {
       const remembered = lastChat.get()
       if (forget && remembered && sameScreen(forget, remembered)) lastChat.set(null)
