@@ -34,9 +34,12 @@ export const openViaSocket = async ({ relay, pc, path, handlers, init }: ViaSock
   let stream: string | undefined
   let closed = false
 
+  const outbox = sendQueue()
+
   const finish = (reason: string) => {
     if (closed) return
     closed = true
+    outbox.cancel()
     stopFrames()
     handlers.closed(reason)
   }
@@ -59,7 +62,6 @@ export const openViaSocket = async ({ relay, pc, path, handlers, init }: ViaSock
   }
   const opened = stream
   for (const frame of early.splice(0)) if (frame.stream === opened) deliver(frame)
-  const outbox = sendQueue()
 
   return {
     send(data) {
@@ -70,7 +72,7 @@ export const openViaSocket = async ({ relay, pc, path, handlers, init }: ViaSock
       if (closed) return
       closed = true
       stopFrames()
-      outbox.push(() => relay.call(viaClose, { stream: opened }).catch(() => {}))
+      outbox.close(() => relay.call(viaClose, { stream: opened }).catch(() => {}))
     },
   }
 }

@@ -1,8 +1,11 @@
+import { brotliCompressSync, gzipSync } from 'node:zlib'
 import { type ViaRelay, viaTransport } from '@sand/devices-connect'
-import { viaClose, viaFetch } from '@sand/devices-contract'
+import { devicePaths, type RelayChunk, viaChunk, viaClose, viaFetch } from '@sand/devices-contract'
 import type { Caller, WireEvent } from '@sand/host-hub/contract'
+import { mediaPath } from '@sand/media/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { forwardFetches } from '../src/forward/fetch'
+import { viaHttpRoute } from '../src/forward/http'
 
 const TIMEOUT_MS = 300
 const GAP_MS = 100
@@ -30,12 +33,17 @@ const chunks = (count: number, gapMs: (index: number) => number) => {
   })
 }
 
-const throughRelay = (body: () => ReadableStream<Uint8Array>) => {
-  server = Bun.serve({ port: 0, idleTimeout: 0, fetch: () => new Response(body()) })
+const throughRelay = (respond: (request: Request) => Response, onChunk?: (chunk: RelayChunk) => void) => {
+  server = Bun.serve({ port: 0, idleTimeout: 0, fetch: respond })
   const base = `http://127.0.0.1:${server.port}`
   const caller: Caller = { device: 'far-pc', kind: 'pc' }
   const listeners = new Set<(name: string, payload: unknown) => void>()
-  const fetches = forwardFetches({ tell: (_, event, payload) => listeners.forEach(listener => listener(event.id, payload)) })
+  const fetches = forwardFetches({
+    tell: (_, event, payload) => {
+      if (event.id === viaChunk.id) onChunk?.(payload as RelayChunk)
+      listeners.forEach(listener => listener(event.id, payload))
+    },
+  })
   const relay: ViaRelay = {
     async call(request, input) {
       if (request.id === viaFetch.id) return fetches.fetchHead(base, input as never, caller) as never
@@ -54,7 +62,7 @@ const throughRelay = (body: () => ReadableStream<Uint8Array>) => {
 const signedIn = { authorization: 'Bearer session' }
 
 test('a reply through a relay PC streams past the timeout', async () => {
-  const transport = throughRelay(() => chunks(8, () => GAP_MS))
+  const transport = throughRelay(() => new Response(chunks(8, () => GAP_MS)))
   const response = await transport.fetch('/stream', { headers: signedIn, timeout: TIMEOUT_MS })
   const reader = response.body!.getReader()
   const first = await reader.read()
@@ -65,7 +73,7 @@ test('a reply through a relay PC streams past the timeout', async () => {
 })
 
 test('a reply through a relay PC that goes quiet fails and stops on the far PC', async () => {
-  const transport = throughRelay(() => chunks(8, index => (index === 2 ? TIMEOUT_MS * 10 : GAP_MS)))
+  const transport = throughRelay(() => new Response(chunks(8, index => (index === 2 ? TIMEOUT_MS * 10 : GAP_MS))))
   const response = await transport.fetch('/stream', { headers: signedIn, timeout: TIMEOUT_MS })
   await expect(response.text()).rejects.toThrow(/went quiet/)
   await Bun.sleep(TIMEOUT_MS)
@@ -73,6 +81,73 @@ test('a reply through a relay PC that goes quiet fails and stops on the far PC',
 })
 
 test('a relay PC only forwards requests that carry a session, besides pairing', async () => {
-  const transport = throughRelay(() => chunks(1, () => 0))
+  const transport = throughRelay(() => new Response(chunks(1, () => 0)))
   await expect(transport.fetch('/stream', { timeout: TIMEOUT_MS })).rejects.toThrow(/needs a session/)
+})
+
+test('viaFetch returns decoded body text and strips content-encoding for gzip and brotli upstream responses', async () => {
+  const payloadText = 'compressed payload '.repeat(500)
+  const payload = Buffer.from(payloadText)
+  const gzipped = gzipSync(payload)
+  const brotlied = brotliCompressSync(payload)
+  const transport = throughRelay(request => {
+    const pathname = new URL(request.url).pathname
+    if (pathname === '/gzip') {
+      return new Response(gzipped, {
+        headers: { 'content-encoding': 'gzip', 'content-length': String(gzipped.byteLength), 'content-type': 'text/plain' },
+      })
+    }
+    return new Response(brotlied, {
+      headers: { 'content-encoding': 'br', 'content-length': String(brotlied.byteLength), 'content-type': 'text/plain' },
+    })
+  })
+
+  const gzipReply = await transport.fetch('/gzip', { headers: signedIn, timeout: TIMEOUT_MS })
+  expect(gzipReply.headers.get('content-encoding')).toBeNull()
+  expect(gzipReply.headers.get('content-length')).toBeNull()
+  expect(await gzipReply.text()).toBe(payloadText)
+
+  const brReply = await transport.fetch('/br', { headers: signedIn, timeout: TIMEOUT_MS })
+  expect(brReply.headers.get('content-encoding')).toBeNull()
+  expect(brReply.headers.get('content-length')).toBeNull()
+  expect(await brReply.text()).toBe(payloadText)
+})
+
+test('viaHttpRoute preserves compressed content-encoding and raw bytes for gzip upstream responses', async () => {
+  const gzipped = gzipSync(Buffer.from('media payload '.repeat(200)))
+  server = Bun.serve({
+    port: 0,
+    fetch: () =>
+      new Response(gzipped, {
+        headers: { 'content-encoding': 'gzip', 'content-length': String(gzipped.byteLength), 'content-type': 'text/plain' },
+      }),
+  })
+  const base = `http://127.0.0.1:${server.port}`
+  const route = viaHttpRoute(() => base)
+  const url = new URL(`http://local${devicePaths.via}/target-pc${mediaPath}/clip.txt`)
+  const reply = await route.handle({
+    request: new Request(url, { headers: { 'accept-encoding': 'gzip' } }),
+    url,
+    caller: { device: 'browser', kind: 'browser' },
+  } as Parameters<typeof route.handle>[0])
+  expect(reply.headers.get('content-encoding')).toBe('gzip')
+  expect(reply.headers.get('content-length')).toBe(String(gzipped.byteLength))
+  expect(new Uint8Array(await reply.arrayBuffer())).toEqual(new Uint8Array(gzipped))
+})
+
+test('viaFetch slices large responses into bounded chunks', async () => {
+  const large = new Uint8Array(300 * 1024)
+  for (let index = 0; index < large.length; index++) large[index] = index & 0xff
+  const chunkSizes: number[] = []
+  const transport = throughRelay(
+    () => new Response(large),
+    chunk => {
+      if ('data' in chunk) chunkSizes.push(Buffer.from(chunk.data, 'base64').byteLength)
+    },
+  )
+
+  const reply = await transport.fetch('/large', { headers: signedIn, timeout: 5_000 })
+  expect(new Uint8Array(await reply.arrayBuffer())).toEqual(large)
+  expect(chunkSizes.length).toBeGreaterThanOrEqual(5)
+  expect(Math.max(...chunkSizes)).toBeLessThanOrEqual(64 * 1024)
 })

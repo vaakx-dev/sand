@@ -1,6 +1,7 @@
 import type { ViaBody } from '@sand/devices-contract'
 
-const droppedReplyHeaders = new Set(['connection', 'content-encoding', 'content-length', 'set-cookie', 'transfer-encoding'])
+const droppedReplyHeaders = new Set(['connection', 'keep-alive', 'set-cookie', 'transfer-encoding', 'upgrade'])
+const droppedDecodedReplyHeaders = new Set([...droppedReplyHeaders, 'content-encoding', 'content-length'])
 
 export const bodylessStatuses = new Set([101, 204, 205, 304])
 
@@ -27,10 +28,14 @@ export const headerRecord = (headers: HeadersInit | undefined) => {
   return kept
 }
 
-export const replyHeaders = (headers: Headers) => {
+const filterHeaders = (headers: Headers, dropped: ReadonlySet<string>) => {
   const kept: Record<string, string> = {}
   headers.forEach((value, name) => {
-    if (!droppedReplyHeaders.has(name.toLowerCase())) kept[name] = value
+    if (!dropped.has(name.toLowerCase())) kept[name] = value
   })
   return kept
 }
+
+export const replyHeaders = (headers: Headers) => filterHeaders(headers, droppedReplyHeaders)
+
+export const decodedReplyHeaders = (headers: Headers) => filterHeaders(headers, droppedDecodedReplyHeaders)

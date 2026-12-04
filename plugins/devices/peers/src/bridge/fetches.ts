@@ -2,7 +2,7 @@ import { type Peers, peersChunk, type peersRelayFetch, type RelayChunk, type Rel
 import type { InputOf } from '@sand/host-hub/contract'
 import type { Runtimes } from '@sand/host-runtimes/contract'
 import { errorMessage } from '@sand/util'
-import { bodylessStatuses, decodeBody, encodeBytes, replyHeaders } from '../encoding'
+import { bodylessStatuses, decodeBody, decodedReplyHeaders, encodeBytes } from '../encoding'
 import { relayed } from './outcome'
 
 type FetchInput = InputOf<typeof peersRelayFetch>
@@ -38,7 +38,7 @@ export const relayFetches = (peers: Peers, runtimes: () => Runtimes | undefined)
       const streamed = bodylessStatuses.has(response.status) ? null : response.body
       if (streamed) void pump(runtime, stream, streamed)
       else active.delete(key)
-      return { status: response.status, headers: replyHeaders(response.headers), streamed: streamed !== null }
+      return { status: response.status, headers: decodedReplyHeaders(response.headers), streamed: streamed !== null }
     } catch (error) {
       active.delete(key)
       throw error
