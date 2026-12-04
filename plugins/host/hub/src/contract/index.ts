@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 export { callerAllowed } from './callers'
 export { createHandlers, type Handlers } from './handlers'
+export { hashHelloTags, hashHelloValue, type HelloTags } from './hello'
 export { parseInput, rejectedInput } from './input'
 export { nothingAnswers, unanswered } from './unanswered'
 
@@ -83,8 +84,13 @@ export type HelloValues = Record<string, unknown>
 
 export interface Hello {
   tag: string
+  tags?: Record<string, string>
   fresh: HelloValues
   shared?: HelloValues
+}
+
+export interface GreetOptions {
+  fresh?: boolean
 }
 
 export type ClientMessage = { type: string; id: number; input: unknown }
@@ -94,7 +100,12 @@ export type ServerMessage =
   | { type: 'event'; name: string; payload: unknown }
 
 export const hello = request('hello', {
-  input: () => z.object({ since: z.string().nullable(), known: z.string().optional() }),
+  input: () =>
+    z.object({
+      since: z.string().nullable(),
+      known: z.string().optional(),
+      tags: z.record(z.string(), z.string()).optional(),
+    }),
   output: type<Hello>(),
   callers: 'any',
 })
@@ -121,7 +132,7 @@ export interface Hub extends WireHost {
   answer(type: string, input: unknown, caller: Caller): Promise<unknown>
   tell<P>(caller: Caller, event: WireEvent<P>, payload: P): void
   onLeave(listener: (caller: Caller) => void): Dispose
-  greet<T>(field: HelloField<T>, value: HelloSource<T>): Dispose
+  greet<T>(field: HelloField<T>, value: HelloSource<T>, options?: GreetOptions): Dispose
 }
 
 export const hub = service<Hub>('hub')

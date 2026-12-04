@@ -19,8 +19,14 @@ const gistOf = (line: LastLine, gist: Entry | undefined) => {
   return found?.entry === line.entry ? found.text : undefined
 }
 
-export const lastLine = (messages: Entry[], gist: Entry | undefined) => {
-  const line = messages.map(lineOf).find(Boolean)
-  const text = line && gistOf(line, gist)
+const withGist = (line: LastLine, gist: Entry | undefined): LastLine => {
+  const text = gistOf(line, gist)
   return text ? { ...line, gist: text } : line
 }
+
+const lastLine = (messages: Entry[], gist: Entry | undefined) => {
+  const line = messages.map(lineOf).find(Boolean)
+  return line && withGist(line, gist)
+}
+
+export { lastLine, lineOf, withGist }

@@ -34,19 +34,27 @@ export interface DeviceModels extends Models {
 
 export const createModels = (ctx: Context, wire: Wire, pcs: Pcs, threads: Threads, store: Store): DeviceModels => {
   const catalogs = new Map<string, ModelsUpdate>()
-  let defaultState: SettingsState | undefined
+  const signatures = new Map<string, string>()
+  const defaults = new Map<string, SettingsState>()
   const asking = new Set<string>()
+  const askingDefaults = new Set<string>()
   const changed = () => ctx.emit(modelsChange)
 
   const knownCatalog = (device = store.device()) => catalogs.get(device) ?? catalogs.get(store.here())
 
   const catalogOf = (device?: string) => knownCatalog(device) ?? empty
 
-  const refreshDefaults = () =>
-    void wire.call(settingsGet, { settings: {} }).then(state => {
-      defaultState = state
-      changed()
-    }, () => {})
+  const askDefaults = (device: string) => {
+    if (askingDefaults.has(device) || wire.hello(helloPicks, device) === undefined) return
+    askingDefaults.add(device)
+    void wire
+      .call(settingsGet, { settings: {} }, device)
+      .then(state => {
+        defaults.set(device, state)
+        changed()
+      }, () => {})
+      .finally(() => askingDefaults.delete(device))
+  }
 
   const askSettings = (thread: string) => {
     if (asking.has(thread)) return
@@ -60,10 +68,18 @@ export const createModels = (ctx: Context, wire: Wire, pcs: Pcs, threads: Thread
       .finally(() => asking.delete(thread))
   }
 
-  const useCatalog = (device: string, next: ModelsUpdate) => {
-    catalogs.set(device, next)
+  const clearDeviceSettings = (device: string) => {
+    defaults.delete(device)
     for (const thread of [...store.settings.keys()]) if (store.deviceOf(thread) === device) store.settings.delete(thread)
-    if (device === store.device() && wire.hello(helloPicks, device) !== undefined) refreshDefaults()
+  }
+
+  const useCatalog = (device: string, next: ModelsUpdate) => {
+    const signature = JSON.stringify(next)
+    const previous = signatures.get(device)
+    if (previous === signature) return
+    catalogs.set(device, next)
+    signatures.set(device, signature)
+    if (previous !== undefined) clearDeviceSettings(device)
     changed()
   }
 
@@ -83,7 +99,12 @@ export const createModels = (ctx: Context, wire: Wire, pcs: Pcs, threads: Thread
   const infoOn = (device: string, id?: string) => catalogOf(device).models.find(model => model.id === id)
 
   const state = (thread = threads.current()?.id) => {
-    if (!thread) return defaultState
+    if (!thread) {
+      const device = store.device()
+      const known = defaults.get(device)
+      if (!known) askDefaults(device)
+      return known
+    }
     const known = store.settings.get(thread)
     if (!known) askSettings(thread)
     return known
@@ -128,6 +149,8 @@ export const createModels = (ctx: Context, wire: Wire, pcs: Pcs, threads: Thread
       return current && labelOn(thread ? store.deviceOf(thread) : store.device(), current)
     },
     forget(device) {
+      signatures.delete(device)
+      defaults.delete(device)
       if (!catalogs.delete(device)) return
       changed()
     },

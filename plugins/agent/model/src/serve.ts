@@ -1,4 +1,4 @@
-import { llm, llmLimits, llmModels } from '@sand/accounts/contract'
+import { llm, llmModels } from '@sand/accounts/contract'
 import { sessionEntry, sessions, type Sessions } from '@sand/chats/contract'
 import type { Actor, InputOf } from '@sand/host-hub/contract'
 import type { Server } from '@sand/server/contract'
@@ -11,6 +11,7 @@ import {
   helloPicks,
   helloSources,
   modelsChange,
+  type ModelsUpdate,
   modelSettingsChange,
   settingsChange,
   modelsList,
@@ -62,14 +63,19 @@ const savePick = (ctx: Context, picks: UsePicks, { use, model, effort, speed }: 
 }
 
 export const serveSettings = (ctx: Context, server: Server, choices: Choices, picks: UsePicks) => {
+  let lastCatalogHash: string | undefined
   const shareModels = () => {
     const current = ctx.get(llm)
-    server.broadcast(modelsChange, {
+    const update: ModelsUpdate = {
       models: current?.models?.() ?? [],
       sources: current?.sources?.() ?? [],
       efforts: current?.levels?.() ?? [],
       picks: picks.state(),
-    })
+    }
+    const hash = Bun.hash(JSON.stringify(update)).toString(36)
+    if (hash === lastCatalogHash) return
+    lastCatalogHash = hash
+    server.broadcast(modelsChange, update)
   }
   const changePick = async (change: PickChange) => {
     const saved = await savePick(ctx, picks, change)
@@ -84,7 +90,6 @@ export const serveSettings = (ctx: Context, server: Server, choices: Choices, pi
     }),
     server.handle(pickSet, changePick),
     ctx.on(llmModels, shareModels),
-    ctx.on(llmLimits, shareModels),
     ctx.watch(llm, shareModels),
     ctx.watch(sessions, found => found && serveThreadSettings(ctx, server, choices, found)),
   )

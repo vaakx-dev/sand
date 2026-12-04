@@ -37,9 +37,9 @@ const serverRows = (kit: Kit, servers: Sig<ServerState[] | undefined>) =>
         : kit.emptyState({ text: 'None. Add them under [plugins.mcp.servers.<name>] in sand.toml.' }),
   )
 
-export const serversPage = (kit: Kit, servers: Sig<ServerState[] | undefined>) =>
+export const serversPage = (kit: Kit, servers: Sig<ServerState[] | undefined>, onMount?: () => (() => void) | void) =>
   div(
-    { class: 'flex flex-col gap-6' },
+    { class: 'flex flex-col gap-6', onMount },
     dynamicChild(
       servers.map(value => value === undefined),
       loading => (loading ? kit.loadingState() : serverRows(kit, servers)),

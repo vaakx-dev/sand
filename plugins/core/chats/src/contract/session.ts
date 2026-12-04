@@ -68,6 +68,7 @@ export interface Branch {
 
 export interface SyncedSummaries {
   sessions: SessionSummary[]
+  removed: string[]
   sync: string
   delta: boolean
 }

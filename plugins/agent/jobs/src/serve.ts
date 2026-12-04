@@ -4,13 +4,24 @@ import type { Context } from 'drydock'
 import { helloJobs, jobCancel, jobEnd, jobEndWire, jobNote, jobNoteWire, jobStart, jobStartWire, type Job, type WireJob } from './contract'
 import type { Store } from './store'
 
+const HELLO_FINISHED_LIMIT = 10
+
 const wireJob = ({ cancel: _, ...job }: Job): WireJob => job
+
+const helloList = (jobs: Job[]): WireJob[] => {
+  const running = jobs.filter(job => job.status === 'running')
+  const finished = jobs
+    .filter(job => job.status !== 'running')
+    .toSorted((first, second) => (second.ended ?? 0) - (first.ended ?? 0))
+    .slice(0, HELLO_FINISHED_LIMIT)
+  return [...running, ...finished].map(wireJob)
+}
 
 export const serveJobs = (ctx: Context, store: Store) =>
   ctx.watch(server, found => {
     if (!found) return
     return joinDisposers(
-      found.hello(helloJobs, () => store.list().map(wireJob)),
+      found.hello(helloJobs, () => helloList(store.list())),
       found.handle(jobCancel, ({ job }) => {
         store
           .list()
@@ -19,7 +30,7 @@ export const serveJobs = (ctx: Context, store: Store) =>
         return true
       }),
       ctx.on(jobStart, job => found.broadcast(jobStartWire, wireJob(job))),
-      ctx.on(jobEnd, (job, output) => found.broadcast(jobEndWire, [wireJob(job), output])),
+      ctx.on(jobEnd, job => found.broadcast(jobEndWire, [wireJob(job), ''])),
       ctx.on(jobNote, note => found.broadcast(jobNoteWire, note)),
     )
   })

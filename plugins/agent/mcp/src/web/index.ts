@@ -12,14 +12,50 @@ export default definePlugin({
   inject: { wire, kit },
   apply(ctx) {
     const servers = sig<ServerState[] | undefined>(undefined)
-    const load = () =>
-      ctx.wire.call(mcpServers, {}).then(
-        value => servers.set(value),
-        () => servers.set(undefined),
-      )
-    ctx.on(wireHello, () => void load())
-    if (ctx.wire.ready()) void load()
+    let mounted = 0
+    let loading = false
+
+    const load = () => {
+      if (loading || !ctx.wire.ready()) return
+      loading = true
+      void ctx.wire
+        .call(mcpServers, {})
+        .then(
+          value => servers.set(value),
+          () => servers.set(undefined),
+        )
+        .finally(() => {
+          loading = false
+        })
+    }
+
+    const ensure = () => {
+      if (servers.get() === undefined) load()
+    }
+
+    ctx.on(wireHello, () => {
+      if (mounted > 0) load()
+      else servers.set(undefined)
+    })
     ctx.effect(() => ctx.wire.on(mcpServersWire, value => servers.set(value)))
-    ctx.watch(settings, found => found?.page({ id: 'mcp', label: 'MCP servers', icon: 'server', group: 'agents', order: 23, render: () => serversPage(ctx.kit, servers) }))
+    ctx.watch(settings, found =>
+      found?.page({
+        id: 'mcp',
+        label: 'MCP servers',
+        icon: 'server',
+        group: 'agents',
+        order: 23,
+        render: () => {
+          ensure()
+          return serversPage(ctx.kit, servers, () => {
+            mounted++
+            ensure()
+            return () => {
+              mounted--
+            }
+          })
+        },
+      }),
+    )
   },
 })

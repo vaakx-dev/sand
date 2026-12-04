@@ -84,7 +84,7 @@ export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, 
     watches.greeted(pc)
     refocus(pc)
     const current = store.currentThread()
-    if (current?.device === pc) void load(current.id)
+    if (current?.device === pc && !current.loaded) void load(current.id)
   }
 
   onPcHello(ctx, wire, pcs, greetedBy)

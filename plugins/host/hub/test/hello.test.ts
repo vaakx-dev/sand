@@ -1,0 +1,93 @@
+import { expect, test } from 'bun:test'
+import type { Runtimes } from '@sand/host-runtimes/contract'
+import { createClient } from '../src/client'
+import { type Caller, type HubSocket, helloField, wireEvent } from '../src/contract'
+import { createGreetings } from '../src/greetings'
+import { mergeHello } from '../src/hello'
+import { createHub } from '../src/hub'
+
+const socketStub = (frames: string[] = []): HubSocket => ({
+  send: raw => frames.push(raw),
+  close() {},
+  terminate() {},
+})
+
+test('mergeHello diffs cacheable host greetings per field while keeping per-socket greetings fresh', () => {
+  const greetings = createGreetings()
+  const routesField = helloField<string[]>('routes')
+  const sessionField = helloField<string>('session')
+  let routes = ['https://a.example']
+
+  greetings.greet(routesField, () => routes)
+  greetings.greet(sessionField, (_caller, _socket) => 'tok-1')
+
+  const client = createClient(socketStub(), { device: 'phone', kind: 'phone' })
+  const runtimeHello = { tag: 'rt-1', tags: { models: 'm-hash' }, fresh: { active: [] }, shared: { models: ['a'] } }
+
+  const first = mergeHello(runtimeHello, [], greetings.values(client))
+  expect(first.fresh.session).toBe('tok-1')
+  expect(first.shared).toEqual({ models: ['a'], routes: ['https://a.example'] })
+  expect(first.tags?.routes).toBeDefined()
+
+  const unchanged = mergeHello({ tag: 'rt-1', tags: { models: 'm-hash' }, fresh: { active: [] } }, [], greetings.values(client), {
+    tag: first.tag,
+    tags: first.tags,
+  })
+  expect(unchanged.shared).toBeUndefined()
+  expect(unchanged.fresh.session).toBe('tok-1')
+  expect(unchanged.tag).toBe(first.tag)
+
+  routes = ['https://b.example']
+  const updated = mergeHello({ tag: 'rt-1', tags: { models: 'm-hash' }, fresh: { active: [] } }, [], greetings.values(client), {
+    tag: first.tag,
+    tags: first.tags,
+  })
+  expect(updated.shared).toEqual({ routes: ['https://b.example'] })
+  expect(updated.tag).not.toBe(first.tag)
+})
+
+test('hub.tell delivers only to the matching caller via O(1) lookup', async () => {
+  const runtimes: Runtimes = {
+    current: () => undefined,
+    live: () => [],
+    wait: async () => undefined,
+    swap: async () => false,
+    retire: async () => {},
+    swapped: () => undefined,
+    status: () => {
+      throw new Error('not used')
+    },
+    tell: () => false,
+  }
+  const { hub, dispose } = createHub(runtimes, () => {})
+  const firstFrames: string[] = []
+  const secondFrames: string[] = []
+  const firstSocket = socketStub(firstFrames)
+  const secondSocket = socketStub(secondFrames)
+  const ping = wireEvent<string>('test.ping')
+
+  hub.open(firstSocket, { device: 'd1', kind: 'browser' })
+  hub.open(secondSocket, { device: 'd2', kind: 'browser' })
+
+  const seen: Caller[] = []
+  hub.handle(
+    { kind: 'request', id: 'who', input: () => ({ '~standard': { version: 1, vendor: 't', validate: value => ({ value }) } }), callers: 'any', place: 'home' },
+    (_input, caller) => {
+      seen.push(caller)
+      return 'ok'
+    },
+  )
+  hub.message(firstSocket, JSON.stringify({ type: 'who', id: 1, input: {} }))
+  await Bun.sleep(0)
+
+  expect(seen).toHaveLength(1)
+  hub.tell(seen[0]!, ping, 'only-first')
+  expect(firstFrames.some(raw => raw.includes('"only-first"'))).toBe(true)
+  expect(secondFrames.some(raw => raw.includes('"only-first"'))).toBe(false)
+
+  hub.close(firstSocket)
+  const beforeCount = firstFrames.length
+  hub.tell(seen[0]!, ping, 'after-close')
+  expect(firstFrames).toHaveLength(beforeCount)
+  dispose()
+})

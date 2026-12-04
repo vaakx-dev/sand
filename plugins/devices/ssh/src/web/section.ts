@@ -19,7 +19,7 @@ const aborted = (error: unknown) => error instanceof DOMException && error.name 
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-export const sshSection = (kit: Kit, ssh: SshMachines, state: Sig<SshState>) => {
+export const sshSection = (kit: Kit, ssh: SshMachines, state: Sig<SshState>, onMount?: () => (() => void) | void) => {
   const { icon, quietButton, rowList, secondaryAction, settingsRow, settingsSection, spinner, statusLine, textInput } = kit
   const runs = sig<Record<string, Run>>({})
   const typed = sig('')
@@ -104,7 +104,7 @@ export const sshSection = (kit: Kit, ssh: SshMachines, state: Sig<SshState>) => 
       hostRow,
     ),
     form(
-      { class: 'flex flex-col gap-2 py-3', onSubmit: preventThen(() => void connectTyped()) },
+      { class: 'flex flex-col gap-2 py-3', onMount, onSubmit: preventThen(() => void connectTyped()) },
       div(
         { class: 'flex items-center gap-2' },
         textInput({ bindValue: typed, placeholder: 'user@host or alias', 'aria-label': 'SSH host', class: 'min-w-0 flex-1' }),

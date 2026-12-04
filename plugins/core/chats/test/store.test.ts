@@ -127,3 +127,29 @@ test('a chat open in two runtimes reads what the other one appended', async () =
   expect(chat.head).toBe(prompt.id)
   expect(chat.messages()).toEqual([said('user', 'hi'), said('assistant', 'hello'), said('user', 'next')])
 })
+
+test('deleting a thread records a tombstone delta without resetting the sync epoch or re-sending unchanged threads', async () => {
+  const kept = sand.sessions.thread(sand.home)
+  const victim = sand.sessions.thread(sand.home)
+  const child = sand.sessions.agent({ parent: victim.id, cwd: sand.home, title: 'helper' })
+
+  const initial = sand.sessions.synced(null, [])
+  const initialEpoch = initial.sync.split('.')[0]
+  expect(initial.delta).toBe(false)
+  expect(initial.removed).toEqual([])
+  expect(initial.sessions.map(session => session.id)).toContain(kept.id)
+
+  await sand.sessions.remove(victim.id)
+
+  const after = sand.sessions.synced(initial.sync, [])
+  expect(after.delta).toBe(true)
+  expect(after.sync.split('.')[0]).toBe(initialEpoch)
+  expect(after.sessions).toEqual([])
+  expect(after.removed.toSorted()).toEqual([child.id, victim.id].toSorted())
+
+  const steady = sand.sessions.synced(after.sync, [])
+  expect(steady.delta).toBe(true)
+  expect(steady.sessions).toEqual([])
+  expect(steady.removed).toEqual([])
+})
+

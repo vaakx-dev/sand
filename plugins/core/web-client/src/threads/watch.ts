@@ -25,7 +25,7 @@ export const threadWatches = (wire: Wire, store: Store, load: (id: string) => vo
   const greeted = (device: string) => {
     const ids = store.watchedOn(device)
     if (ids.length) send(device)
-    for (const id of ids) if (id !== store.current) load(id)
+    for (const id of ids) if (id !== store.current && !store.threads.get(id)?.loaded) load(id)
   }
 
   return { watch, greeted }

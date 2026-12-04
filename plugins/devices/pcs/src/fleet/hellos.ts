@@ -1,46 +1,60 @@
-import type { Hello, HelloField, HelloValues, hello, InputOf } from '@sand/host-hub/contract'
+import type { Hello, HelloField, HelloTags, HelloValues, hello, InputOf } from '@sand/host-hub/contract'
 import { isRecord } from '@sand/util'
 import { readStored, writeStored } from '../integrations/storage'
 
-const keptTags = 4
-
 interface Kept {
   tag: string
+  tags: HelloTags
   shared: HelloValues
 }
 
-const isKept = (value: unknown): value is Kept => isRecord(value) && typeof value.tag === 'string' && isRecord(value.shared)
+const isTags = (value: unknown): value is HelloTags =>
+  isRecord(value) && Object.values(value).every(entry => typeof entry === 'string')
+
+const isKept = (value: unknown): value is Kept =>
+  isRecord(value) && typeof value.tag === 'string' && isTags(value.tags) && isRecord(value.shared)
+
+const mergeShared = (cached: HelloValues, reply: Hello): HelloValues => {
+  if (!reply.tags) return reply.shared ?? cached
+  const next: HelloValues = {}
+  for (const id of Object.keys(reply.tags)) {
+    if (id in cached) next[id] = cached[id]
+  }
+  if (reply.shared) Object.assign(next, reply.shared)
+  return next
+}
 
 export const helloMemory = (pc: string) => {
   const key = `sand-hello-${pc}`
-  const shared = new Map<string, HelloValues>()
   const kept = readStored(key)
   let tag: string | undefined
+  let tags: HelloTags = {}
+  let cachedShared: HelloValues = {}
   let taken: string | undefined
   let values: HelloValues | undefined
-  if (isKept(kept)) {
-    shared.set(kept.tag, kept.shared)
-    tag = kept.tag
-  }
 
-  const remember = (next: string, sharedValues: HelloValues) => {
-    shared.delete(next)
-    shared.set(next, sharedValues)
-    while (shared.size > keptTags) shared.delete(shared.keys().next().value!)
-    writeStored(key, { tag: next, shared: sharedValues })
+  if (isKept(kept)) {
+    tag = kept.tag
+    tags = { ...kept.tags }
+    cachedShared = { ...kept.shared }
   }
 
   return {
     greeting: (since: string | undefined): InputOf<typeof hello> => ({
       since: since ?? null,
-      ...(tag && shared.has(tag) && { known: tag }),
+      ...(tag && { known: tag, tags: { ...tags } }),
     }),
     take(reply: Hello) {
-      if (reply.shared) remember(reply.tag, reply.shared)
+      const nextShared = mergeShared(cachedShared, reply)
+      const nextTags = reply.tags ? { ...reply.tags } : {}
+      const changed = tag !== reply.tag || reply.shared !== undefined
+      tag = reply.tag
+      tags = nextTags
+      cachedShared = nextShared
+      if (changed) writeStored(key, { tag, tags, shared: cachedShared })
       const retagged = taken !== undefined && taken !== reply.tag
       taken = reply.tag
-      tag = reply.tag
-      values = { ...shared.get(reply.tag), ...reply.fresh }
+      values = { ...cachedShared, ...reply.fresh }
       return retagged
     },
     read: <T>(field: HelloField<T>) => values?.[field.id] as T | undefined,
