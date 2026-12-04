@@ -7,7 +7,7 @@ const preamble = `You are a sand subagent doing a task for another agent, with f
 
 Your final reply goes to the agent that started you: what you found or did, with sources like file paths or links, and results.`
 
-const finder = `You were started to find things. Gather what is relevant and report it; when you can't find something, say so rather than guessing.`
+const finder = `You were started to find things: read and inspect, and change nothing. Don't edit, create or delete files, commit, install or send anything. Gather what is relevant and report it; when you can't find something, say so rather than guessing.`
 
 export const agentPrompt = (ctx: Context, resolve: Resolve, meta: Meta) =>
   ctx.on(promptBase, async ([, ...shared], session) => {
