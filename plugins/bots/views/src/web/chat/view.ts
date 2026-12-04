@@ -18,7 +18,6 @@ const composerExtras = (chat: ChatParts) => {
   const { ctx } = chat.parts
   return joinDisposers(
     ctx.composer.placeholder(() => `Message ${botName(chat.bot() ?? { name: '' })}`),
-    ctx.composer.slot('above', () => ctx.shell.chipBar({ owner: chat.id })),
     holdSlot(ctx.kit, chat, ctx.composer),
   )
 }

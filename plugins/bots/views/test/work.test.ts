@@ -1,6 +1,6 @@
 import type { BotSummary } from '@sand/bots/contract'
 import { expect, test } from 'bun:test'
-import { botStatus, statusLine, workingSince } from '../src/web/work'
+import { botStatus, faceStateOf, statusLine, workingSince } from '../src/web/work'
 
 const bot = (extra: Partial<BotSummary> = {}): BotSummary => ({
   id: 'harbor',
@@ -40,4 +40,12 @@ test("a bot's line counts the jobs it runs itself, even while it replies, leaves
   expect(workingSince(bot({ status: 'working' }))).toBe(500)
   expect(statusLine(bot())).toBe('Check the harbour schedule')
   expect(workingSince(bot())).toBeUndefined()
+})
+
+test('a bot shows waiting when its chat or a descendant subagent needs the user', () => {
+  const idle = bot({ subagents: [100] })
+  expect(botStatus(idle, { childWaiting: true })).toBe('waiting')
+  expect(faceStateOf(idle, { childWaiting: true })).toBe('waiting')
+  expect(botStatus(idle, { childWaiting: false })).toBe('running')
+  expect(faceStateOf(idle, { childWaiting: false })).toBe('running')
 })

@@ -1,6 +1,6 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import { derive, sig, stored } from '@vaakx-dev/vrui'
-import type { Aside, ChipSource, Fold, NavItem, Place, Route, RouteSpec, ShellSection } from './contract'
+import type { Aside, Fold, NavItem, Place, Route, RouteSpec, ShellSection } from './contract'
 import { routeHistory } from './history'
 import { layerStack } from './layer'
 import { shellLayout } from './layout'
@@ -18,7 +18,6 @@ const shellModel = (kit: Kit) => {
   const navs = registry<NavItem>()
   const sections = registry<ShellSection>()
   const routes = registry<RouteSpec>()
-  const chips = registry<ChipSource>()
   const asides = registry<Aside>()
   const places: Record<Place, ReturnType<typeof registry<Placed>>> = { overlay: registry(), top: registry() }
   const toggledFolds = stored<string[]>('sand.shell.toggled-groups', [])
@@ -47,7 +46,6 @@ const shellModel = (kit: Kit) => {
     navs,
     sections,
     routes,
-    chips,
     asides,
     places,
     width,

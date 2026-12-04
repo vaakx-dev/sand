@@ -82,22 +82,22 @@ const addMenu = (parts: Parts): MenuAction[] => [
 ]
 
 const rowOf = (parts: Parts, bot: BotSummary): ShellRow => {
+  const chat = parts.chat(bot.id)
   const at = workingSince(bot) ?? bot.last?.at
   const detail = statusLine(bot)
-  const status = botStatus(bot)
+  const status = botStatus(bot, chat)
   return {
     id: bot.id,
     label: botName(bot),
     to: { kind: botRoute, id: bot.id },
     menu: () => botMenu(parts, bot),
     lead: () => {
-      const state = faceStateOf(bot)
+      const state = faceStateOf(bot, chat)
       return parts.ctx.kit.botFace(bot.id, bot.color, 32, state ? { state } : {})
     },
     ...(status && { status }),
     ...(detail && { detail: () => detail }),
     ...(at !== undefined && { at }),
-    rows: parts.agents(bot.id),
   }
 }
 
@@ -109,7 +109,7 @@ interface Placed {
 
 const placedOf = (parts: Parts, bot: BotSummary): Placed => {
   const chat = parts.chat(bot.id)
-  const snoozed = chat && !botStatus(bot) ? snoozedUntil(chat) : undefined
+  const snoozed = chat && !botStatus(bot, chat) ? snoozedUntil(chat) : undefined
   return { bot, row: rowOf(parts, bot), ...(snoozed && { snoozed }) }
 }
 

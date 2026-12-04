@@ -2,6 +2,7 @@ import { ownerOf } from '@sand/chats/contract'
 import { composer } from '@sand/composer/contract'
 import { scriptCalls } from '@sand/scripts/contract'
 import { itemNode, itemSpot, type ItemSpot, type ShownChat } from '@sand/transcript/contract'
+import { shell } from '@sand/ui-shell/contract'
 import { joinDisposers } from '@sand/util'
 import { modelsChange, threadChange, threadsChange, type Thread } from '@sand/web-client/contract'
 import { collectScope, derive, div, effect, onRaf, untrack } from '@vaakx-dev/vrui'
@@ -119,7 +120,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
     view.rowEntries = drawn.map(({ entry }) => entry)
     view.more.set(view.above > 0 || ctx.threads.older(thread.id))
     view.branches.follow(thread)
-    view.rows.set([...drawn.map(({ row }) => row), ...subagentRows(kit, ctx.threads, thread), ...pendingRows(ctx, thread, rows, untrack(() => ctx.get(composer)?.sending()))])
+    const openDetails = () => ctx.get(shell)?.showAside('inspector', true)
+    view.rows.set([...drawn.map(({ row }) => row), ...subagentRows(kit, ctx.threads, thread, openDetails), ...pendingRows(ctx, thread, rows, untrack(() => ctx.get(composer)?.sending()))])
   }
 
   const grow = () => {

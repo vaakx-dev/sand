@@ -2,23 +2,54 @@ import type { Row } from '@sand/transcript/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { plural } from '@sand/util'
 import type { Thread, Threads } from '@sand/web-client/contract'
-import { div, span } from '@vaakx-dev/vrui'
+import { button, dynamicChild, span } from '@vaakx-dev/vrui'
 
-const runningCount = (threads: Threads, thread: Thread) => threads.children(thread.id).filter(child => child.running).length
+interface WaitingSummary {
+  running: number
+  waiting: number
+}
 
-const waitingRow = (kit: Kit, count: number): Row<number> => ({
+const activeChildren = (threads: Threads, owner: string) =>
+  threads.children(owner).filter(child => child.running || child.waiting !== undefined)
+
+const waitingDescendants = (threads: Threads, owner: string): number =>
+  activeChildren(threads, owner).reduce(
+    (total, child) => total + (child.waiting ? 1 : 0) + waitingDescendants(threads, child.id),
+    0,
+  )
+
+const waitingLabel = ({ running, waiting }: WaitingSummary) => {
+  const base = `Waiting on ${plural(running, 'subagent')}`
+  if (!waiting) return base
+  return `${base} (${waiting} ${waiting === 1 ? 'needs' : 'need'} you)`
+}
+
+const waitingRow = (kit: Kit, summary: WaitingSummary, openDetails: () => void): Row<WaitingSummary> => ({
   key: 'waiting-on-subagents',
-  data: count,
+  data: summary,
   view: data =>
-    div(
-      { class: 'chat-row mb-3 flex min-w-0 items-center gap-2 text-xs leading-6 text-neutral-500 touch:leading-8' },
-      span({ class: 'inline-flex w-3 shrink-0 justify-center' }, kit.spinner('xs')),
-      span({ class: 'min-w-0 truncate' }, () => `Waiting on ${plural(data.get(), 'subagent')}`),
+    button(
+      {
+        type: 'button',
+        class: 'chat-row mb-3 flex min-w-0 items-center gap-2 rounded-md text-left text-xs leading-6 text-neutral-500 transition-colors hover:text-neutral-200 touch:leading-8',
+        onClick: openDetails,
+      },
+      span(
+        { class: 'inline-flex w-3 shrink-0 justify-center' },
+        dynamicChild(
+          () => data.get().waiting > 0,
+          needs => (needs ? kit.dot('warning') : kit.spinner('xs')),
+        ),
+      ),
+      span({ class: 'min-w-0 truncate' }, () => waitingLabel(data.get())),
     ),
 })
 
-export const subagentRows = (kit: Kit, threads: Threads, thread: Thread): Row[] => {
+const subagentRows = (kit: Kit, threads: Threads, thread: Thread, openDetails: () => void): Row[] => {
   if (thread.turn) return []
-  const count = runningCount(threads, thread)
-  return count ? [waitingRow(kit, count)] : []
+  const running = activeChildren(threads, thread.id).length
+  if (!running) return []
+  return [waitingRow(kit, { running, waiting: waitingDescendants(threads, thread.id) }, openDetails)]
 }
+
+export { subagentRows, waitingLabel }

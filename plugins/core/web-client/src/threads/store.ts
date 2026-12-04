@@ -6,7 +6,7 @@ import { type DraftTarget, type Thread, threadChange, threadsChange } from '../c
 import type { Context } from 'drydock'
 import { nextFrame } from '../detached'
 
-const listKey = ({ info, device, running, started }: Thread) =>
+const listKey = ({ info, device, running, started, waiting, childWaiting }: Thread) =>
   JSON.stringify([
     running ? 0 : info.updated,
     info.project,
@@ -24,6 +24,8 @@ const listKey = ({ info, device, running, started }: Thread) =>
     device,
     running,
     started,
+    waiting?.kind,
+    childWaiting,
   ])
 
 const blank = (info: SessionSummary, device: string): Thread => ({
@@ -34,6 +36,7 @@ const blank = (info: SessionSummary, device: string): Thread => ({
   loaded: false,
   running: false,
   turn: false,
+  childWaiting: false,
   jobs: new Map(),
   live: [],
   tools: { running: new Map(), results: new Map(), logs: new Map() },
@@ -59,6 +62,7 @@ export class Store {
   known = false
   private keys = new WeakMap<Thread, string>()
   private children = new Map<string, Set<string>>()
+  private waiting = new Set<string>()
   private frame: (() => void) | undefined
 
   constructor(
@@ -149,21 +153,29 @@ export class Store {
   remove(id: string) {
     const thread = this.threads.get(id)
     if (!thread || !this.threads.delete(id)) return
+    const hadActivity = thread.running || this.waiting.has(id)
+    this.waiting.delete(id)
     if (thread.info.parent) this.children.get(thread.info.parent)?.delete(id)
     this.dirty.delete(id)
     for (const watcher of this.watchers) watcher.removed(id)
-    this.changed(undefined, true)
+    if (hadActivity && thread.info.parent) this.changed(thread.info.parent, true)
+    else this.changed(undefined, true)
   }
 
   changed(id?: string, list = false) {
     const thread = id ? this.threads.get(id) : undefined
     if (thread) {
-      const was = thread.running
+      const wasRunning = thread.running
+      const wasWaiting = this.waiting.has(thread.id)
       thread.running = thread.turn || thread.jobs.size > 0 || this.runningChild(thread.id)
+      thread.childWaiting = this.waitingChild(thread.id)
+      const nowWaiting = thread.waiting !== undefined || thread.childWaiting
+      if (nowWaiting) this.waiting.add(thread.id)
+      else this.waiting.delete(thread.id)
       thread.version++
       this.dirty.add(thread.id)
       for (const watcher of this.watchers) watcher.changed(thread.id)
-      if (thread.running !== was && thread.info.parent) this.changed(thread.info.parent)
+      if ((thread.running !== wasRunning || nowWaiting !== wasWaiting) && thread.info.parent) this.changed(thread.info.parent)
     }
     this.listed ||= list
     this.frame ??= nextFrame(() => this.flush())
@@ -175,6 +187,14 @@ export class Store {
 
   private runningChild(id: string) {
     for (const child of this.children.get(id) ?? []) if (this.threads.get(child)?.running) return true
+    return false
+  }
+
+  private waitingChild(id: string) {
+    for (const child of this.children.get(id) ?? []) {
+      const found = this.threads.get(child)
+      if (found && (found.waiting !== undefined || found.childWaiting)) return true
+    }
     return false
   }
 
