@@ -5,6 +5,8 @@ import type { Typeset } from '../contract'
 import { frame } from './frame'
 import { preloadMathFonts } from './integrations/fonts'
 
+export { mathCss } from './style'
+
 const OPTIONS: KatexOptions = { strict: 'ignore', trust: false, macros: { '\label': { tokens: [], numArgs: 1 } } }
 
 export const render = (tex: string, displayMode: boolean): Typeset => {

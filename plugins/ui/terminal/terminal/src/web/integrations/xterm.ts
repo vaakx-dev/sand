@@ -2,6 +2,9 @@ import type { Size } from '@sand/devices-terminal/contract'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { type ITheme, Terminal } from '@xterm/xterm'
+import xtermCss from '@xterm/xterm/css/xterm.css' with { type: 'text' }
+
+export { xtermCss }
 
 export interface ScreenEvents {
   input(data: string): void

@@ -11,11 +11,14 @@ interface Held {
   born: number
 }
 
-let xterm: Promise<CreateScreen> | undefined
+interface Parts {
+  place: Place
+  wire: Wire
+  colors(): ITheme
+  screens(): Promise<CreateScreen>
+}
 
-const screens = () => (xterm ??= import('./integrations/xterm').then(module => module.createScreen))
-
-export const createShelf = (place: Place, wire: Wire, colors: () => ITheme) => {
+export const createShelf = ({ place, wire, colors, screens }: Parts) => {
   const held = sig<Held[]>([])
   const selected = sig<Tab | undefined>(undefined)
   const failure = sig('')
