@@ -1,15 +1,19 @@
 import { keys } from '@sand/keys/contract'
-import { owned } from '@sand/reactive'
+import { lazyValues, owned } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
-import { effect, sig } from '@vaakx-dev/vrui'
+import { collectScope, disposeAll, effect, sig, untrack } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { palette, visitsOf, type Palette, type PaletteLater, type PalettePage, type PaletteSource } from './contract'
 import { readVisits, writeVisits } from './integrations/visits'
 import { merged, rootPage } from './root'
-import { searchSheet } from './sheet/sheet'
+import type { searchSheet } from './sheet/sheet'
 import { Visits } from './visits'
+
+type SearchSheet = typeof searchSheet
+
+const loadSheet = () => import('./sheet/sheet').then(({ searchSheet }) => searchSheet)
 
 export default definePlugin({
   name: 'palette',
@@ -24,10 +28,14 @@ export default definePlugin({
     )
     const stack = sig<PalettePage[]>([])
     const visits = new Visits({ saved: readVisits(), save: writeVisits })
+    const sheets = lazyValues<SearchSheet>(ctx)
+    const wanted = sig(false)
+    const prefetch = () => wanted.set(true)
     let query = ''
 
     const host: Palette = {
       open(start = '') {
+        prefetch()
         query = typeof start === 'string' ? start : ''
         stack.set([typeof start === 'string' ? root : start])
       },
@@ -53,19 +61,25 @@ export default definePlugin({
       }),
     )
 
+    const parts = {
+      kit: ctx.kit,
+      shell: ctx.shell,
+      stack,
+      query: () => query,
+      used: host.used,
+      fail: (error: unknown) => void toastsOf(ctx).error('Couldn’t finish that', error),
+    }
     owned(ctx, () =>
-      searchSheet({
-        kit: ctx.kit,
-        shell: ctx.shell,
-        stack,
-        query: () => query,
-        used: host.used,
-        fail: error => void toastsOf(ctx).error('Couldn’t finish that', error),
+      effect(() => {
+        const searchSheet = wanted.get() ? sheets.value(loadSheet) : undefined
+        if (!searchSheet) return
+        const { scope } = collectScope(() => untrack(() => searchSheet(parts)))
+        return () => disposeAll(scope)
       }),
     )
     const toggle = () => (stack.get().length ? host.close() : host.open())
     ctx.provide(palette, host)
     ctx.watch(keys, found => found?.bind({ key: 'mod+k', global: true, passthrough: true, run: toggle }))
-    ctx.effect(() => ctx.shell.nav({ id: 'search', label: 'Search', icon: 'search', order: 0, look: 'field', keys: 'mod+k', run: () => host.open() }))
+    ctx.effect(() => ctx.shell.nav({ id: 'search', label: 'Search', icon: 'search', order: 0, look: 'field', keys: 'mod+k', run: () => host.open(), prefetch }))
   },
 })
