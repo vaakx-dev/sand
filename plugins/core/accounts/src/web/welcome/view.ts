@@ -1,8 +1,10 @@
 import type { Kit } from '@sand/ui-kit/contract'
-import { dynamicChild, show } from '@vaakx-dev/vrui'
+import { dynamicChild } from '@vaakx-dev/vrui'
 import type { LoginControl } from '../state'
-import type { WelcomeModel } from './model'
+import { welcomeFlow } from './flow'
 import { addView, startView } from './start'
 
-export const welcomeView = (kit: Kit, model: WelcomeModel, control: LoginControl) =>
-  show(model.active, () => kit.setupFrame(dynamicChild(model.step, step => (step === 'add' ? addView(kit, model) : startView(kit, model, control)))))
+export const welcomeView = (kit: Kit, control: LoginControl, skipped: () => void) => {
+  const flow = welcomeFlow(control, skipped)
+  return dynamicChild(flow.step, step => (step === 'add' ? addView(kit, flow) : startView(kit, flow, control)))
+}

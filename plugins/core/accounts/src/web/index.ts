@@ -2,16 +2,22 @@ import { wire, wireHello } from '@sand/devices-contract'
 import { place } from '@sand/ui-shell/contract'
 import { settings } from '@sand/settings/contract'
 import { kit } from '@sand/ui-kit/contract'
-import { owned } from '@sand/reactive'
+import { lazyValues, owned } from '@sand/reactive'
+import { dynamicChild, effect, show } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import type { LoginAccount } from '../contract'
-import { addAccount } from './add/sheet'
+import { addAccount } from './add/account'
 import { stepFor } from './add/steps'
 import { planSheets } from './plan'
 import { accountRename } from './rename'
 import { loginState } from './state'
 import { welcomeModel } from './welcome/model'
-import { welcomeView } from './welcome/view'
+
+type WelcomeView = typeof import('./welcome/view').welcomeView
+
+const loadWelcome = () => import('./welcome/view').then(({ welcomeView }) => welcomeView)
+
+const loadPage = () => import('./page')
 
 const items = [{ id: 'add-account', label: 'Add an account', keywords: ['sign in', 'API key', 'plan', 'subscription', 'local server', 'Ollama', 'LM Studio'] }]
 
@@ -27,8 +33,19 @@ export default definePlugin({
     const plans = planSheets(ctx, { control, actions, add })
     ctx.on(wireHello, () => void control.load())
     if (ctx.wire.ready()) void control.load()
-    ctx.watch(settings, found => found?.page({ id: 'accounts', label: 'Accounts', icon: 'lock', group: 'accounts', order: 25, items, body: () => import('./page').then(({ accountsPage }) => () => accountsPage(ctx.kit, { control, add, actions, plans })) }))
+    const pageBody = () => {
+      add.prefetch()
+      return loadPage().then(({ accountsPage }) => () => accountsPage(ctx.kit, { control, add, actions, plans }))
+    }
+    ctx.watch(settings, found => found?.page({ id: 'accounts', label: 'Accounts', icon: 'lock', group: 'accounts', order: 25, items, body: pageBody }))
     const welcome = owned(ctx, () => welcomeModel(ctx, control))
-    place(ctx, 'overlay', () => welcomeView(ctx.kit, welcome, control), 0.5)
+    const welcomeViews = lazyValues<WelcomeView>(ctx)
+    owned(ctx, () =>
+      effect(() => {
+        if (welcome.signedOut.get()) welcomeViews.prefetch(loadWelcome)
+      }),
+    )
+    const welcomeScreen = () => dynamicChild(() => welcomeViews.value(loadWelcome), view => view?.(ctx.kit, control, welcome.skip) ?? null)
+    place(ctx, 'overlay', () => show(welcome.active, () => ctx.kit.setupFrame(welcomeScreen())), 0.5)
   },
 })
