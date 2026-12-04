@@ -26,10 +26,43 @@ const statusOf = (thread: Thread, jobs: number, change: ThreadChanges | undefine
   return changeStatus(change)
 }
 
+const sameEntry = (a: ListEntry, b: ListEntry) =>
+  a.moved === b.moved &&
+  a.snoozed === b.snoozed &&
+  a.archived === b.archived &&
+  a.pinned === b.pinned &&
+  a.row.id === b.row.id &&
+  a.row.label === b.row.label &&
+  a.row.end === b.row.end &&
+  a.row.at === b.row.at &&
+  a.row.status === b.row.status &&
+  a.row.trail === b.row.trail &&
+  a.row.place?.label === b.row.place?.label &&
+  a.row.place?.mark === b.row.place?.mark &&
+  a.row.to.kind === b.row.to.kind &&
+  a.row.to.id === b.row.to.id
+
+export class EntryCache {
+  private entries = new Map<string, ListEntry>()
+
+  reuse(next: ListEntry[]): ListEntry[] {
+    const kept = new Map<string, ListEntry>()
+    const result = next.map(entry => {
+      const previous = this.entries.get(entry.row.id)
+      const chosen = previous && sameEntry(previous, entry) ? previous : entry
+      kept.set(chosen.row.id, chosen)
+      return chosen
+    })
+    this.entries = kept
+    return result
+  }
+}
+
 export interface RowSources {
   changes: Changes
   trail: RowPart[]
   looks: RowLooks
+  cache?: EntryCache
 }
 
 const projectPlaceOf = (parts: MenuParts, looks: RowLooks, project: ProjectShown) => ({
@@ -88,5 +121,6 @@ export const threadEntries = (parts: MenuParts, sources: RowSources): ListEntry[
   const draftEntries = saved ? saved.list().map(draft => draftEntry(parts, sources.looks, saved, draft)) : []
   const jobsOf = runningJobs(parts.ctx, parts.threads)
   const listed = visibleThreads(parts.threads.list())
-  return [...draftEntries, ...listed.map(thread => threadEntry(parts, thread, jobsOf, sources))]
+  const built = [...draftEntries, ...listed.map(thread => threadEntry(parts, thread, jobsOf, sources))]
+  return sources.cache ? sources.cache.reuse(built) : built
 }
