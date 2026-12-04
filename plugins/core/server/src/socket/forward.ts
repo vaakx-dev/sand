@@ -25,31 +25,42 @@ import {
 } from '@sand/turns-contract/contract'
 import { sessionHeadWire } from '../contract'
 import type { ServerContext } from '../context'
+import { createProgressCoalescer } from '../stream/progress'
 import { sessionRef } from '../stream/wire'
 import { isSession } from './serialize'
 import type { Audience, Socket } from './sockets'
 
-export type Send = (event: WireEvent<unknown>, payload: unknown, to?: Audience) => void
+export type Send = (event: WireEvent<unknown>, payload: unknown, to?: Audience, session?: string) => void
+
+export type Emit = (event: WireEvent<unknown>, payload: unknown, to?: Audience) => void
 
 export type Sees = (socket: Socket, session: string) => boolean
 
 const headOf = ({ data, ...head }: Entry) => head
 
-export const forwardEvents = (ctx: ServerContext, send: Send, sees: Sees) => {
+export const forwardEvents = (ctx: ServerContext, send: Send, emit: Emit, sees: Sees) => {
   const watching = (session: Session): Audience => socket => sees(socket, session.id)
   const elsewhere = (session: Session): Audience => socket => !sees(socket, session.id)
   const watchingFamily = (session: Session): Audience => socket => sees(socket, session.id) || (!!session.parent && sees(socket, session.parent))
 
+  const progress = createProgressCoalescer((call, text, session) =>
+    emit(toolProgressWire, [call, text, sessionRef(session)], watching(session)),
+  )
+  ctx.effect(() => progress.stop)
+
   const split = (session: Session, event: WireEvent<unknown>, full: unknown, slim: unknown) => {
-    send(event, full, watching(session))
+    send(event, full, watching(session), session.id)
     send(event, slim, elsewhere(session))
   }
 
   ctx.on(turnStart, (session, prompt) => split(session, turnStartWire, [session, prompt], [session, { ...prompt, content: [] }]))
-  ctx.on(turnEnd, (session, result) => split(session, turnEndWire, [session, result], [session, { ...result, text: '' }]))
+  ctx.on(turnEnd, (session, result) => {
+    progress.flush(session.id)
+    split(session, turnEndWire, [session, result], [session, { ...result, text: '' }])
+  })
   ctx.on(llmLimits, limits => send(llmLimitsWire, limits))
   ctx.on(sessionEntry, (session, entry) => {
-    send(sessionEntryWire, [session, entry], watching(session))
+    send(sessionEntryWire, [session, entry], watching(session), session.id)
     send(sessionHeadWire, [session, headOf(entry)], elsewhere(session))
   })
   ctx.on(sessionUpdate, session => send(sessionUpdateWire, session))
@@ -57,10 +68,11 @@ export const forwardEvents = (ctx: ServerContext, send: Send, sees: Sees) => {
   ctx.on(artifactSaved, (conversation, artifact) => {
     if (isSession(conversation)) send(artifactSavedWire, [conversation, artifact])
   })
-  ctx.on(toolStart, (call, session, started) => send(toolStartWire, [call, sessionRef(session), started], watchingFamily(session)))
-  ctx.on(toolProgress, (call, text, session) => send(toolProgressWire, [call, text, sessionRef(session)], watching(session)))
+  ctx.on(toolStart, (call, session, started) => send(toolStartWire, [call, sessionRef(session), started], watchingFamily(session), session.id))
+  ctx.on(toolProgress, (call, text, session) => progress.push(call, text, session))
   ctx.on(toolResult, (result, call, session) => {
-    send(toolResultWire, [result, call, sessionRef(session)], watchingFamily(session))
+    progress.flush(session.id, call.id)
+    send(toolResultWire, [result, call, sessionRef(session)], watchingFamily(session), session.id)
     return undefined
   })
 }

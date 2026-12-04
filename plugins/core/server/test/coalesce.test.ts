@@ -32,8 +32,40 @@ test('words held past the overdue time go out by whole lines', async () => {
   const { sent, coalescer } = watch(20)
   coalescer.push(text('Start'), session)
   coalescer.push(text(' of a line\nand half'), session)
-  await Bun.sleep(60)
+  for (let start = Date.now(); sent.length < 3 && Date.now() - start < 250; ) await Bun.sleep(10)
   expect(sent.join('')).toBe('Start of a line\nand half')
   expect(sent[1]).toBe(' of a line\n')
+  coalescer.stop()
+})
+
+test('flushing one session leaves other sessions buffered', () => {
+  const sent: Array<{ id: string; text: string }> = []
+  const coalescer = createCoalescer<{ id: string }>(
+    (event, current) => {
+      if (event.type === 'text') sent.push({ id: current.id, text: event.text })
+    },
+    1000,
+  )
+  const first = { id: 'first' }
+  const second = { id: 'second' }
+  coalescer.push(text('A1'), first)
+  coalescer.push(text('B1'), second)
+  coalescer.push(text(' A2'), first)
+  coalescer.push(text(' B2'), second)
+
+  coalescer.flush('first')
+  expect(sent).toEqual([
+    { id: 'first', text: 'A1' },
+    { id: 'second', text: 'B1' },
+    { id: 'first', text: ' A2' },
+  ])
+
+  coalescer.flush('second')
+  expect(sent).toEqual([
+    { id: 'first', text: 'A1' },
+    { id: 'second', text: 'B1' },
+    { id: 'first', text: ' A2' },
+    { id: 'second', text: ' B2' },
+  ])
   coalescer.stop()
 })

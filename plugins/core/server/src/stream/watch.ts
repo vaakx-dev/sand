@@ -30,7 +30,8 @@ export const createWatchers = <S>() => {
 
   const sees = (socket: S, session: string) => {
     const watch = watches.get(socket)
-    if (!watch || watch.focus === session || watch.watched.has(session)) return true
+    if (!watch) return false
+    if (watch.focus === session || watch.watched.has(session)) return true
     return (watch.recent.get(session) ?? 0) > Date.now()
   }
 

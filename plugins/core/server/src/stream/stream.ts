@@ -8,7 +8,7 @@ import type { LiveTracker } from './live'
 import { createWatchers } from './watch'
 import { liveEvent, sessionRef } from './wire'
 
-const overdueMs = 1500
+const OVERDUE_MS = 60
 
 type Publish = (frame: () => string, to: Audience) => void
 
@@ -21,12 +21,12 @@ export const createStream = (ctx: ServerContext, publish: Publish, tracker: Live
     publish(() => eventFrame(llmEventWire.id, payload), socket => watchers.sees(socket, session.id))
   }
 
-  const coalescer = createCoalescer(send, overdueMs)
+  const coalescer = createCoalescer(send, OVERDUE_MS)
   ctx.on(llmEvent, coalescer.push)
   ctx.effect(() => coalescer.stop)
 
   const snapshot = (session: string) => {
-    coalescer.flush()
+    coalescer.flush(session)
     return tracker.snapshot(session)
   }
 
@@ -36,13 +36,13 @@ export const createStream = (ctx: ServerContext, publish: Publish, tracker: Live
   }
 
   const focus = (socket: Socket, session: string | undefined) => {
-    coalescer.flush()
+    if (session) coalescer.flush(session)
     watchers.focus(socket, session)
     if (session) catchUp(socket, session)
   }
 
   const watch = (socket: Socket, sessions: string[]) => {
-    coalescer.flush()
+    for (const session of sessions) coalescer.flush(session)
     watchers.watch(socket, sessions)
     for (const session of sessions) catchUp(socket, session)
   }

@@ -58,7 +58,8 @@ export const createCoalescer = <S extends { id: string }>(send: (event: LLMEvent
     wait(held)
   }
 
-  const flush = () => {
+  const flush = (session?: string) => {
+    if (session !== undefined) return release(session)
     for (const id of [...pending.keys()]) release(id)
   }
 

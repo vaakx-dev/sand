@@ -1,7 +1,7 @@
 import type { Caller, ClientMessage, ServerMessage } from '@sand/host-hub/contract'
-import { errorMessage } from '@sand/util'
+import { errorMessage, isRecord } from '@sand/util'
 import type { ServerWebSocket, WebSocketHandler } from 'bun'
-import { serialize } from './serialize'
+import { stringifyWire } from './serialize'
 
 export type Socket = ServerWebSocket<Caller>
 
@@ -13,7 +13,7 @@ export interface SocketHandlers {
   leave(socket: Socket): void
   counted(pages: number): void
   answer(socket: Socket, request: ClientMessage): Promise<unknown>
-  settle(): void
+  settle(session: string): void
   malformed(error: unknown): void
 }
 
@@ -21,9 +21,13 @@ export const deliver = (socket: Socket, payload: string) => {
   if (socket.send(payload) === 0) socket.terminate()
 }
 
-const send = (socket: Socket, payload: ServerMessage) => deliver(socket, JSON.stringify(payload))
+export const eventFrame = (name: string, payload: unknown) => stringifyWire({ type: 'event', name, payload } satisfies ServerMessage)
 
-export const eventFrame = (name: string, payload: unknown) => JSON.stringify({ type: 'event', name, payload: serialize(payload) } satisfies ServerMessage)
+const resultFrame = (id: number, result: unknown) => stringifyWire({ type: 'result', id, result } satisfies ServerMessage)
+
+const errorFrame = (id: number, error: string) => JSON.stringify({ type: 'result', id, error } satisfies ServerMessage)
+
+const sessionOf = (input: unknown) => (isRecord(input) && typeof input.session === 'string' ? input.session : undefined)
 
 const parse = (raw: string) => {
   const request = JSON.parse(raw) as ClientMessage
@@ -41,14 +45,15 @@ export const createSockets = (handlers: SocketHandlers) => {
     } catch (error) {
       return handlers.malformed(new Error(`Dropped a malformed frame: ${errorMessage(error)}`))
     }
-    let message: ServerMessage
+    let frame: string
     try {
-      message = { type: 'result', id: request.id, result: serialize(await handlers.answer(socket, request)) }
+      frame = resultFrame(request.id, await handlers.answer(socket, request))
     } catch (error) {
-      message = { type: 'result', id: request.id, error: errorMessage(error) }
+      frame = errorFrame(request.id, errorMessage(error))
     }
-    handlers.settle()
-    send(socket, message)
+    const session = sessionOf(request.input)
+    if (session) handlers.settle(session)
+    deliver(socket, frame)
   }
 
   const publish = (frame: () => string, to: Audience) => {
