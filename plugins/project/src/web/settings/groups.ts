@@ -7,9 +7,8 @@ import { type Derive, dynamicChild, sig, type Sig } from '@vaakx-dev/vrui'
 import { projectAdd } from '../../contract'
 import type { ProjectsContext } from '../context'
 import { iconSheet, type Picking } from './icon'
+import { projectsItem } from './items'
 import { groupRow } from './row'
-
-export const projectsItem = { id: 'projects', label: 'Projects', keywords: ['folders', 'repositories', 'add project', 'pin', 'archive', 'rename'] }
 
 const heading = (groups: ProjectGroup[]) => {
   const pcs = new Set(groups.flatMap(group => group.locations.map(entry => entry.device))).size

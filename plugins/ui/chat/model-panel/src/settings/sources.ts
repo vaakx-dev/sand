@@ -1,15 +1,10 @@
 import type { SourceInfo } from '@sand/accounts/contract'
 import { favouritesOf } from '@sand/model-picker/contract'
-import { settingMark, type SettingsItem } from '@sand/settings/contract'
+import { settingMark } from '@sand/settings/contract'
 import { accountsAction } from './accounts'
+import { FAVOURITES_ITEM, SOURCES_ITEM } from './items'
 import { FAVOURITES, sourcePageId, type Page } from './page'
 import { logo, whereText } from './parts'
-
-const FAVOURITES_ITEM: SettingsItem = { id: 'favourites', label: 'Favourite models', keywords: ['star', 'starred', 'favorites'] }
-
-const SOURCES_ITEM: SettingsItem = { id: 'model-accounts', label: 'Models in the picker', keywords: ['accounts', 'providers', 'hide', 'show', 'new models'] }
-
-export const sourceItems = [FAVOURITES_ITEM, SOURCES_ITEM]
 
 export const sourcesKey = (page: Page) =>
   JSON.stringify([page.ctx.models.known(), page.ctx.models.sources(), favouritesOf(page.ctx.models.list()).map(model => model.label)])

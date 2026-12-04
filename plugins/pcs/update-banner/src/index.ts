@@ -6,11 +6,7 @@ import { owned } from '@sand/reactive'
 import { definePlugin } from 'drydock'
 import { createAppUpdate } from './app/update'
 import { createFleet } from './fleet/model'
-import { updatesPage } from './page'
-import { appItem } from './page/app'
-import { channelItem } from './page/channel'
-import { latestItem } from './page/latest'
-import { pcsItem } from './page/pcs'
+import { appItem, channelItem, latestItem, pcsItem } from './page/items'
 import { updateSheet } from './sheet/view'
 
 export default definePlugin({
@@ -26,7 +22,7 @@ export default definePlugin({
     const items = [latestItem, ...(app ? [appItem] : []), pcsItem, channelItem]
     const dot = () => fleet.pcs.get().some(pc => pc.state?.notices?.length) || fleet.pending.get().some(pc => !pc.state?.later) || !!app?.offer.get()
     ctx.watch(settings, found =>
-      found?.page({ id: 'updates', label: 'Updates', icon: 'reload', group: 'app', order: 70, dot, items, render: () => updatesPage(ctx.kit, fleet, open, app) }),
+      found?.page({ id: 'updates', label: 'Updates', icon: 'reload', group: 'app', order: 70, dot, items, body: () => import('./page').then(({ updatesPage }) => () => updatesPage(ctx.kit, fleet, open, app)) }),
     )
   },
 })

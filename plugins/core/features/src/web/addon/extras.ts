@@ -2,20 +2,8 @@ import type { Kit } from '@sand/ui-kit/contract'
 import type { Addon, Feature, FeatureChoice } from '../../contract'
 import { busy, working } from '../rows'
 import { addonControls, addonLine } from './controls'
+import { extrasOf } from './related'
 import type { FeatureStore } from '../store'
-
-const extrasOf = ({ addons }: FeatureChoice, id: string) => addons.filter(addon => addon.parent === id)
-
-const isExtra = ({ addons }: FeatureChoice, addon: Addon) => addons.some(other => other.id === addon.parent)
-
-const hostsOf = (choice: FeatureChoice, addons: Addon[]) => [...new Set(addons.map(addon => choice.addons.find(other => other.id === addon.parent) ?? addon))]
-
-const extrasLine = (choice: FeatureChoice, id: string) => {
-  const extras = extrasOf(choice, id)
-  if (!extras.length) return ''
-  const on = extras.filter(extra => choice.features.find(feature => feature.id === extra.id)?.on).length
-  return `${on} of ${extras.length} extras on`
-}
 
 const getButton = (kit: Kit, store: FeatureStore, { id, label, needsSand }: Addon) =>
   kit.secondaryAction({ size: 'sm', 'aria-label': `Get ${label}`, disabled: () => busy(store) || Boolean(needsSand), onClick: () => void store.install(id) }, 'Get')
@@ -41,4 +29,4 @@ const extrasSection = (kit: Kit, store: FeatureStore, choice: FeatureChoice, add
   )
 }
 
-export { extrasLine, extrasOf, extrasSection, hostsOf, isExtra }
+export { extrasSection }

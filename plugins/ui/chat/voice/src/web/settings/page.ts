@@ -7,8 +7,6 @@ import type { VoiceModel } from '../model'
 import { cloudForm } from './cloud'
 import { localStatus } from './local'
 
-const voiceItems = [{ id: 'voice-speech', label: 'Speech to text', keywords: ['microphone', 'mic', 'dictation', 'transcribe', 'whisper', 'openai'] }]
-
 const voicePage = (kit: Kit, model: VoiceModel, openAccounts: () => void) => {
   model.refresh()
   const pending = sig<Destination | undefined>(undefined)
@@ -54,4 +52,4 @@ const voicePage = (kit: Kit, model: VoiceModel, openAccounts: () => void) => {
   )
 }
 
-export { voiceItems, voicePage }
+export { voicePage }

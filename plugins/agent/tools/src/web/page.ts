@@ -1,7 +1,8 @@
-import { settingMark, type SettingsItem } from '@sand/settings/contract'
+import { settingMark } from '@sand/settings/contract'
 import type { Choice, Kit } from '@sand/ui-kit/contract'
 import type { GroupState, ToolLoad } from '../contract'
 import { div, dynamicChild, untrack, type Sig } from '@vaakx-dev/vrui'
+import { groupsItem } from './items'
 
 export type Choose = (group: string, load: ToolLoad) => void
 
@@ -10,8 +11,6 @@ const loads: Choice<ToolLoad>[] = [
   { value: 'on-demand', label: 'On demand', title: 'The agent loads them with find_tools when a task needs them' },
   { value: 'off', label: 'Off', title: 'The agent never gets them' },
 ]
-
-const groupsItem: SettingsItem = { id: 'tool-groups', label: 'Tool groups', keywords: ['always', 'on demand', 'off', 'find_tools', 'load'] }
 
 const countText = (group: GroupState) => (group.tools.length === 1 ? '1 tool' : `${group.tools.length} tools`)
 
@@ -38,8 +37,6 @@ const groupRows = (kit: Kit, groups: Sig<GroupState[] | undefined>, choose: Choo
       group => groupRow(kit, group, choose),
     ),
   )
-
-export const toolItems = [groupsItem]
 
 export const toolsPage = (kit: Kit, groups: Sig<GroupState[] | undefined>, choose: Choose, onMount?: () => (() => void) | void) =>
   div(

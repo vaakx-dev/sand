@@ -6,7 +6,7 @@ import { kit } from '@sand/ui-kit/contract'
 import { definePlugin } from 'drydock'
 import { micButton } from './mic'
 import { voiceModel } from './model'
-import { voiceItems, voicePage } from './settings/page'
+import { voiceItems } from './settings/items'
 
 const PAGE = 'voice'
 
@@ -27,7 +27,7 @@ export default definePlugin({
         group: 'everyday',
         order: 30,
         items: voiceItems,
-        render: () => voicePage(ctx.kit, model, () => ctx.get(settings)?.open('accounts')),
+        body: () => import('./settings/page').then(({ voicePage }) => () => voicePage(ctx.kit, model, () => ctx.get(settings)?.open('accounts'))),
       }),
     )
     ctx.watch(composer, found => found?.shared('end', here => micButton({ kit: ctx.kit, model, here, toasts: toastsOf(ctx), openSettings }), MIC_ORDER))

@@ -5,10 +5,8 @@ import { kit } from '@sand/ui-kit/contract'
 import { definePlugin } from 'drydock'
 import { featureState } from '../contract'
 import { addonPages } from './addon/pages'
-import { corePage } from './core'
 import { CORE, emptyHome } from './empty'
-import { availableItem, coreItem, featuresPage } from './page'
-import { sourcesItem } from './sources'
+import { availableItem, coreItem, sourcesItem } from './items'
 import { featureStore } from './store'
 
 export default definePlugin({
@@ -22,7 +20,7 @@ export default definePlugin({
       if (!found) return
       const addons = addonPages(found, { kit: ctx.kit, store, markdown: () => ctx.get(markdown) })
       const links = { ...addons, core: () => found.open(CORE) }
-      const core = found.page({ id: CORE, label: 'Core features', parent: 'features', group: 'app', render: () => corePage(ctx.kit, store) })
+      const core = found.page({ id: CORE, label: 'Core features', parent: 'features', group: 'app', body: () => import('./core').then(({ corePage }) => () => corePage(ctx.kit, store)) })
       const list = found.page({
         id: 'features',
         label: 'Add-ons',
@@ -30,7 +28,7 @@ export default definePlugin({
         group: 'app',
         order: 15,
         items: [availableItem, sourcesItem, coreItem],
-        render: () => featuresPage(ctx.kit, store, links),
+        body: () => import('./page').then(({ featuresPage }) => () => featuresPage(ctx.kit, store, links)),
       })
       return () => {
         addons.dispose()

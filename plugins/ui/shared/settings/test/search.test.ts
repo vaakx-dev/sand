@@ -2,13 +2,13 @@ import { expect, test } from 'bun:test'
 import { div } from '@vaakx-dev/vrui'
 import { pageStore } from '../src/pages'
 
-const render = () => div()
+const body = () => () => div()
 
 test('search finds settings by label or keyword, names their page, and puts label matches first', () => {
-  const store = pageStore()
-  store.add({ id: 'look', label: 'Look', render, items: [{ id: 'scene', label: 'Scene', keywords: ['background', 'dark sky'] }] })
-  store.add({ id: 'darkroom', label: 'Darkroom', render })
-  store.addSection({ page: 'look', id: 'extra', render, items: [{ id: 'motion', label: 'Motion', keywords: ['animation'] }] })
+  const store = pageStore({ report: () => {}, forget: () => {} })
+  store.add({ id: 'look', label: 'Look', body, items: [{ id: 'scene', label: 'Scene', keywords: ['background', 'dark sky'] }] })
+  store.add({ id: 'darkroom', label: 'Darkroom', body })
+  store.addSection({ page: 'look', id: 'extra', body, items: [{ id: 'motion', label: 'Motion', keywords: ['animation'] }] })
 
   const found = (query: string) => store.search(query).map(({ label, place, item }) => ({ label, place, item }))
 

@@ -6,7 +6,7 @@ import { sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { toolsChangeWire, toolsChoose, toolsGroups, type GroupState, type ToolLoad } from '../contract'
 import { foundRenderer } from './found'
-import { toolItems, toolsPage } from './page'
+import { toolItems } from './items'
 
 export default definePlugin({
   name: 'tools-web',
@@ -51,16 +51,17 @@ export default definePlugin({
         group: 'agents',
         order: 22,
         items: toolItems,
-        render: () => {
-          ensure()
-          return toolsPage(ctx.kit, groups, choose, () => {
-            mounted++
+        body: () =>
+          import('./page').then(({ toolsPage }) => () => {
             ensure()
-            return () => {
-              mounted--
-            }
-          })
-        },
+            return toolsPage(ctx.kit, groups, choose, () => {
+              mounted++
+              ensure()
+              return () => {
+                mounted--
+              }
+            })
+          }),
       }),
     )
     ctx.watch(toolViews, views => views && ctx.watch(transcript, found => found?.tool('find_tools', foundRenderer(ctx.kit, views))))

@@ -1,12 +1,13 @@
 import { keys } from '@sand/keys/contract'
-import { owned, pulse } from '@sand/reactive'
+import { lazyValues, owned, pulse } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { derive, effect, untrack } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
-import { settings, settingsChange, type Settings } from './contract'
-import { pageStore } from './pages'
+import { settings, settingsChange, type Settings, type SettingsBody } from './contract'
 import { listLabel } from './list'
+import { pageLoads } from './load'
+import { pageStore } from './pages'
 import { settingsScreen } from './screen'
 
 const kind = 'settings'
@@ -16,7 +17,9 @@ export default definePlugin({
   description: 'Settings: a sidebar item that opens the settings pages; their list takes over the sidebar while one is open',
   inject: { kit },
   apply(ctx) {
-    const store = pageStore()
+    const bodies = lazyValues<SettingsBody>(ctx)
+    const store = pageStore({ report: error => ctx.report(error), forget: bodies.forget })
+    const loads = pageLoads(bodies, store)
     const found = pulse(ctx, [], [shell])
     const at = found.read(() => {
       const frame = ctx.get(shell)
@@ -38,8 +41,9 @@ export default definePlugin({
       open(id, item) {
         const page = id ? store.pick(id)?.id : undefined
         if (page && item) store.target.set({ page, item })
-        const replace = Boolean(at.get() && !at.get()?.phone)
-        ctx.get(shell)?.open({ kind, ...(page && { id: page }) }, { replace })
+        const frame = ctx.get(shell)
+        const replace = frame?.requested().kind === kind && frame.state() !== 'phone'
+        frame?.open({ kind, ...(page && { id: page }) }, { replace })
       },
       close() {
         if (at.get()) ctx.get(shell)?.back()
@@ -66,7 +70,11 @@ export default definePlugin({
       if (!frame) return
       const stops = [
         frame.nav({ id: 'settings', label: 'Settings', icon: 'gear', order: 100, place: 'foot', dot, to: { kind } }),
-        frame.route({ kind, render: route => settingsScreen(ctx.kit, { store, shell: frame, choose: host.open }, route) }),
+        frame.route({
+          kind,
+          render: route => settingsScreen(ctx.kit, { store, loads, shell: frame, choose: host.open }, route),
+          prefetch: route => loads.prefetch(store.shown(route.id, frame.state() === 'phone')),
+        }),
       ]
       return () => {
         for (const stop of stops) void stop()

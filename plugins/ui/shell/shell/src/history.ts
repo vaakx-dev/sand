@@ -6,6 +6,7 @@ import type { Layers } from './layer'
 import { navigation } from './navigation'
 import type { Registry } from './registry'
 import { screenCache, type Built } from './screens'
+import { stagedRoute } from './stage'
 
 interface Frame {
   route: Route
@@ -75,7 +76,11 @@ const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
   const nav = navigation(kind => untrack(() => known(kind)), () => untrack(() => landing.get()))
 
   const shown = (route: Route) => (known(route.kind) ? route : landing.get())
-  const current = derive(() => shown(nav.place.get().route))
+  const requested = derive(() => shown(nav.place.get().route))
+  const routeOf = (key: string) => (screenKey(requested.get()) === key ? requested.get() : undefined)
+  const screens = screenCache(specFor, routeOf, text => kit.barTitle(text))
+  const prefetch = (route: Route) => specFor(route.kind)?.prefetch?.(route)
+  const current = stagedRoute({ place: nav.place, requested, ready: route => screens.get(route)?.ready() ?? true, prefetch })
   const isCurrent = routeSelection(current)
   const before = sig<Route>(nowhere)
   let last = nowhere
@@ -85,8 +90,6 @@ const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
     last = now
   })
 
-  const routeOf = (key: string) => (screenKey(current.get()) === key ? current.get() : undefined)
-  const screens = screenCache(specFor, routeOf, text => kit.barTitle(text))
   const screen = () => screens.get(current.get())
 
   const open = (route: Route, replace = false) => {
@@ -134,11 +137,12 @@ const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
   })
 
   return {
+    requested,
     current,
     screen,
     screens,
     frames,
-    alive: derive(() => new Set(frames.get().map(({ route }) => screenKey(route)))),
+    alive: derive(() => new Set([...frames.get().map(({ route }) => screenKey(route)), screenKey(requested.get())])),
     leaving,
     settleBack: (back: boolean) => leaving.aim(back ? 1 : 0),
     backOf,
@@ -149,6 +153,7 @@ const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
     },
     isCurrent,
     open,
+    prefetch,
     land(forget?: Route) {
       const remembered = lastChat.get()
       if (forget && remembered && sameScreen(forget, remembered)) lastChat.set(null)

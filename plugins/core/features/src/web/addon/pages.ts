@@ -2,8 +2,8 @@ import type { Settings } from '@sand/settings/contract'
 import { effect, untrack } from '@vaakx-dev/vrui'
 import type { Dispose } from 'drydock'
 import type { Addon } from '../../contract'
-import { isExtra } from './extras'
-import { addonPage, type PageParts } from './page'
+import type { PageParts } from './page'
+import { isExtra } from './related'
 
 const LIST = 'features'
 
@@ -14,7 +14,7 @@ const addonPages = (host: Settings, parts: PageParts) => {
   const add = ({ id, label }: Addon) => {
     const before = shown.get(id)
     if (before?.label === label) return
-    const dispose = host.page({ id: pageId(id), label, parent: LIST, group: 'app', render: () => addonPage(parts, id) })
+    const dispose = host.page({ id: pageId(id), label, parent: LIST, group: 'app', body: () => import('./page').then(({ addonPage }) => () => addonPage(parts, id)) })
     shown.set(id, { label, dispose })
     void before?.dispose()
   }

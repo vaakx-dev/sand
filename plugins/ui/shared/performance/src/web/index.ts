@@ -3,7 +3,6 @@ import { kit } from '@sand/ui-kit/contract'
 import { usageViews } from '@sand/usage-page/contract'
 import { definePlugin } from 'drydock'
 import { createModel } from './model'
-import { performancePage } from './view/page'
 
 const ORDER = 10
 
@@ -13,6 +12,13 @@ export default definePlugin({
   inject: { usageViews, wire, pcs, kit },
   apply(ctx) {
     const model = createModel(ctx)
-    ctx.effect(() => ctx.usageViews.add({ id: 'performance', label: 'Performance', order: ORDER, render: () => performancePage(ctx.kit, model) }))
+    ctx.effect(() =>
+      ctx.usageViews.add({
+        id: 'performance',
+        label: 'Performance',
+        order: ORDER,
+        body: () => import('./view/page').then(({ performancePage }) => () => performancePage(ctx.kit, model)),
+      }),
+    )
   },
 })

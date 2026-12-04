@@ -5,10 +5,9 @@ import { clock, derive, dynamicChild, show } from '@vaakx-dev/vrui'
 import { changesRow } from '../changes'
 import type { Fleet } from '../fleet/model'
 import { changesFor } from '../fleet/status'
+import { latestItem } from './items'
 
 const listedWhenCurrent = 10
-
-export const latestItem = { id: 'latest', label: 'Check for updates', keywords: ['latest', 'version', 'release notes', 'update now'] }
 
 const localState = (fleet: Fleet) => fleet.pcs.get().find(pc => pc.home)?.state
 

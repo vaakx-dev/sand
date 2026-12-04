@@ -1,4 +1,4 @@
-import { settingMark, type SettingsItem } from '@sand/settings/contract'
+import { settingMark } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { derive, div, span } from '@vaakx-dev/vrui'
 import type { Theme } from '../../contract'
@@ -13,12 +13,6 @@ const APPEARANCES: { value: Appearance; label: string }[] = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
-]
-
-const themeItems: SettingsItem[] = [
-  { id: 'theme-appearance', label: 'Appearance', keywords: ['dark', 'light', 'system', 'mode', 'colour scheme', 'color scheme'] },
-  { id: 'theme-css', label: 'Custom CSS', keywords: ['css', 'style', 'stylesheet'] },
-  { id: 'theme-reset', label: 'Reset theme', keywords: ['default', 'restore'] },
 ]
 
 const lineCount = (css: string | undefined) => (css?.trim() ? css.trim().split('\n').length : 0)
@@ -63,4 +57,4 @@ const themePage = (kit: Kit, model: ThemeModel, links: PageLinks) => {
   )
 }
 
-export { themeItems, themePage }
+export { themePage }

@@ -10,7 +10,7 @@ import { definePlugin } from 'drydock'
 import { helloMomentsOff, helloPushKey, notifyMomentsOff, notifyNotice } from '../contract'
 import { onNoticeOpen, permission, showNotice, support } from './browser'
 import { pushChannel } from './channel'
-import { notificationsPage, notifyItems } from './page'
+import { notifyItems } from './items'
 
 export default definePlugin({
   name: 'devices-notify',
@@ -34,7 +34,7 @@ export default definePlugin({
     const app = ctx.get(androidApp)
     const channel = pushChannel(app, ctx.wire)
     const page = { kit: ctx.kit, wire: ctx.wire, toasts: toastsOf(ctx), on, key, off, channel, device: () => record()?.name ?? 'This device' }
-    ctx.watch(settings, found => found?.page({ id: 'notifications', label: 'Notifications', icon: 'bell', group: 'everyday', order: 20, items: notifyItems, render: () => notificationsPage(page) }))
+    ctx.watch(settings, found => found?.page({ id: 'notifications', label: 'Notifications', icon: 'bell', group: 'everyday', order: 20, items: notifyItems, body: () => import('./page').then(({ notificationsPage }) => () => notificationsPage(page)) }))
 
     if (app || support() !== 'ready') return
     const shows = () => on.get() && document.visibilityState === 'hidden' && permission() === 'granted'

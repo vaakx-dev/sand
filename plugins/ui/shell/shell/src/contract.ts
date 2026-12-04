@@ -64,7 +64,7 @@ interface NavBase {
   current?(): boolean
 }
 
-export type NavItem = NavBase & ({ to: Route; run?: never } | { run(): void; to?: never })
+export type NavItem = NavBase & ({ to: Route; run?: never; prefetch?: never } | { run(): void; prefetch?(): void; to?: never })
 
 export type GroupAction = { label: string; icon: string } & ({ run(): void } | { menu(): MenuAction[] })
 
@@ -155,6 +155,7 @@ export interface Screen {
   head(): Child
   back?(): Route | undefined
   main(): HTMLElement
+  ready?(): boolean
   nav?: ScreenNav
   split?: boolean
   column?: boolean
@@ -165,6 +166,7 @@ export interface RouteSpec {
   order?: number
   lands?: boolean
   render(route: () => Route): Screen
+  prefetch?(route: Route): void
 }
 
 export type SheetSize = 'sm' | 'md' | 'lg'
@@ -208,6 +210,7 @@ export interface Shell {
   link(route: Route): string
   back(): void
   current(): Route
+  requested(): Route
   state(): ShellState
   sheet(spec: SheetSpec): SheetHandle
   aside(spec: Aside): Dispose

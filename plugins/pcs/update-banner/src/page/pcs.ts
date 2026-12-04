@@ -5,9 +5,8 @@ import { actionButton, fleetAction, pcActionKind } from '../actions'
 import type { Fleet, PcView } from '../fleet/model'
 import { channelNames, versionText } from '../fleet/text'
 import { pcStatusLine } from '../pc-line'
+import { pcsItem } from './items'
 import { pcMenu } from './pc-menu'
-
-export const pcsItem = { id: 'pcs', label: 'PCs', keywords: ['devices', 'versions', 'update all'] }
 
 const channelButton = (kit: Kit, fleet: Fleet) => {
   const { secondaryAction } = kit

@@ -55,7 +55,7 @@ export const idleSettings = (ctx: SettingsContext) => {
       icon: 'archive',
       group: 'agents',
       order: 25,
-      render: () => idlePage(ctx.kit, shares, choose),
+      body: () => () => idlePage(ctx.kit, shares, choose),
     }),
   )
 }

@@ -2,8 +2,6 @@ import type { Settings } from '@sand/settings/contract'
 import { effect, untrack } from '@vaakx-dev/vrui'
 import type { Dispose } from 'drydock'
 import type { Login } from '../../contract'
-import { listPage } from './list'
-import { loginPage } from './login'
 import type { PageParts } from './model'
 
 const listId = 'logins'
@@ -15,7 +13,7 @@ const childPages = (host: Settings, parts: PageParts) => {
   const add = (login: Login) => {
     const before = shown.get(login.id)
     if (before?.name === login.name) return
-    const dispose = host.page({ id: pageId(login.id), label: login.name, parent: listId, group: 'accounts', render: () => loginPage(parts, login) })
+    const dispose = host.page({ id: pageId(login.id), label: login.name, parent: listId, group: 'accounts', body: () => import('./login').then(({ loginPage }) => () => loginPage(parts, login)) })
     shown.set(login.id, { name: login.name, dispose })
     void before?.dispose()
   }
@@ -54,7 +52,7 @@ export const loginsPages = (host: Settings, parts: PageParts) => {
       { id: 'add-key', label: 'Add a key or token', keywords: ['API key', 'token', 'secret', 'environment variable'] },
       { id: 'managers', label: 'Password managers', keywords: ['Bitwarden', '1Password', 'Secrets Manager', 'vault'] },
     ],
-    render: () => listPage(parts.kit, { model: parts.model, open, added: login => open(login.id) }),
+    body: () => import('./list').then(({ listPage }) => () => listPage(parts.kit, { model: parts.model, open, added: login => open(login.id) })),
   })
   const children = childPages(host, parts)
   return () => {

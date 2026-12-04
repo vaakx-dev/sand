@@ -1,13 +1,8 @@
 import { pickSet, type SettingsPatch, type Use, uses } from '@sand/model/contract'
 import type { PickerTarget } from '@sand/model-picker/contract'
-import { settingMark, type SettingsItem } from '@sand/settings/contract'
+import { settingMark } from '@sand/settings/contract'
+import { USE_ITEMS } from './items'
 import type { Page } from './page'
-
-const USE_ITEMS: Record<Use, SettingsItem> = {
-  default: { id: 'default-model', label: 'Default model', keywords: ['model', 'chats', 'bots'] },
-  subagent: { id: 'subagent-model', label: 'Subagent model', keywords: ['subagents', 'agents'] },
-  text: { id: 'text-model', label: 'Text model', keywords: ['titles', 'summaries', 'background'] },
-}
 
 const UNSET_TEXT: Record<Use, string> = {
   default: 'Not set',
@@ -37,7 +32,5 @@ const useRow = (page: Page, use: Use) => {
     page.ctx.modelPicker.button(useTarget(page, use), { label }),
   )
 }
-
-export const pickItems = uses.map(use => USE_ITEMS[use])
 
 export const picksSection = (page: Page) => page.ctx.kit.settingsSection({ title: 'For each job' }, ...uses.map(use => useRow(page, use)))

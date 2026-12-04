@@ -1,10 +1,11 @@
-import { settingMark, type SettingsItem } from '@sand/settings/contract'
+import { settingMark } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { derive, div, dynamicChild, media, show } from '@vaakx-dev/vrui'
 import type { Addon, FeatureChoice } from '../contract'
 import { addonCard, coverFile } from './addon/card'
 import { addonControls, addonLine } from './addon/controls'
-import { extrasLine, hostsOf, isExtra } from './addon/extras'
+import { extrasLine, hostsOf, isExtra } from './addon/related'
+import { availableItem, coreItem } from './items'
 import { row, tree, working } from './rows'
 import { searchAddons } from './search'
 import { sourcesSection } from './sources'
@@ -14,9 +15,6 @@ interface AddonLinks {
   open(id: string): void
   core(): void
 }
-
-const availableItem: SettingsItem = { id: 'available', label: 'Available add-ons', keywords: ['install', 'browse', 'get', 'catalog'] }
-const coreItem: SettingsItem = { id: 'core', label: 'Core features', keywords: ['turn off', 'threads', 'bots', 'phones', 'features'] }
 
 interface Shown {
   kit: Kit
@@ -95,4 +93,4 @@ const featuresPage = (kit: Kit, store: FeatureStore, links: AddonLinks) => {
   )
 }
 
-export { availableItem, coreItem, featuresPage, type AddonLinks }
+export { featuresPage, type AddonLinks }

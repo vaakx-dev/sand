@@ -2,10 +2,12 @@ import type { Kit } from '@sand/ui-kit/contract'
 import { colorVar, derive, div, dynamicChild, effect, onRaf, untrack, type Derive } from '@vaakx-dev/vrui'
 import { settingAttribute, type SettingsPage } from './contract'
 import { whenFound } from './integrations/appear'
+import type { PageLoads } from './load'
 import type { PageStore } from './pages'
 
 export interface PageParts {
   store: PageStore
+  loads: PageLoads
   page: Derive<SettingsPage | undefined>
 }
 
@@ -28,17 +30,20 @@ const flash = (row: Element) => {
 
 const reveal = (root: HTMLElement, item: string) => whenFound(root, `[${settingAttribute}="${CSS.escape(item)}"]`, flash, waitMs)
 
-export const pageView = (kit: Kit, { store, page }: PageParts) => {
-  const sections = (above: boolean) =>
+export const pageView = (kit: Kit, { store, loads, page }: PageParts) => {
+  const sections = (shown: SettingsPage, above: boolean) =>
     dynamicChild(
-      derive(() => store.sections.get().filter(section => section.page === page.get()?.id && (section.order ?? 0) < 0 === above)),
-      shown => div({ class: 'contents' }, ...shown.map(section => section.render())),
+      derive(() => store.sectionsOf(shown.id).filter(section => (section.order ?? 0) < 0 === above)),
+      found => div({ class: 'contents' }, ...found.map(section => loads.show(section.body))),
     )
-  const body = (shown: SettingsPage | undefined) => kit.pageBody({}, sections(true), shown?.render?.() ?? null, sections(false))
-  const root = div({ 'data-part': 'settings', class: 'flex min-h-0 min-w-0 flex-1 flex-col' }, dynamicChild(page, body))
+  const content = (shown: SettingsPage | undefined) =>
+    shown ? kit.pageBody({}, sections(shown, true), loads.show(shown.body), sections(shown, false)) : kit.pageBody({})
+  const root = div({ 'data-part': 'settings', class: 'flex min-h-0 min-w-0 flex-1 flex-col' }, dynamicChild(page, content))
   effect(() => {
+    const shown = page.get()
+    if (!loads.ready(shown)) return
     const wanted = store.target.get()
-    if (!wanted || wanted.page !== page.get()?.id) return
+    if (!wanted || wanted.page !== shown?.id) return
     untrack(() => store.target.set(undefined))
     onRaf(() => reveal(root, wanted.item), root)
   })

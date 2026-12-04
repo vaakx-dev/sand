@@ -4,7 +4,6 @@ import { kit } from '@sand/ui-kit/contract'
 import { sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { mcpServers, mcpServersWire, type ServerState } from '../contract'
-import { serversPage } from './page'
 
 export default definePlugin({
   name: 'mcp-web',
@@ -45,16 +44,17 @@ export default definePlugin({
         icon: 'server',
         group: 'agents',
         order: 23,
-        render: () => {
-          ensure()
-          return serversPage(ctx.kit, servers, () => {
-            mounted++
+        body: () =>
+          import('./page').then(({ serversPage }) => () => {
             ensure()
-            return () => {
-              mounted--
-            }
-          })
-        },
+            return serversPage(ctx.kit, servers, () => {
+              mounted++
+              ensure()
+              return () => {
+                mounted--
+              }
+            })
+          }),
       }),
     )
   },

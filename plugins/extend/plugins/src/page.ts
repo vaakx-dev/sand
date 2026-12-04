@@ -2,7 +2,9 @@ import type { Kit } from '@sand/ui-kit/contract'
 import { div } from '@vaakx-dev/vrui'
 import { historySections } from './history/section'
 import type { VersionsSource } from './history/source'
+import { historyDetail, historyToggle } from './history/versions'
 import { catalogSection } from './library/catalog'
+import type { ReportSource } from './library/report'
 import type { RowActions } from './library/row'
 import type { LibrarySource } from './library/source'
 import { changesSection } from './sync/changes'
@@ -13,14 +15,27 @@ export interface PageSources {
   sync: SyncSource
   library: LibrarySource
   versions: VersionsSource
-  actions: RowActions
+  report: ReportSource
 }
 
-export const pluginsPage = (kit: Kit, { sync, library, versions, actions }: PageSources): HTMLElement =>
+const rowActions = (kit: Kit, { library, versions, report }: PageSources): RowActions => ({
+  busy: () => library.busy.get() !== undefined,
+  failure: report.failure,
+  offNeeds: report.offNeeds,
+  historyToggle: (key, open) => historyToggle(kit, versions, key, open),
+  historyDetail: (key, open) => historyDetail(kit, versions, key, open),
+  hasHistory: key => versions.targets.get().some(item => item.key === key && item.versions.length > 0),
+  copy: versions.copy,
+  customise: plugin => void library.customise(plugin.name),
+  restore: plugin => library.restore(plugin.name),
+  keep: plugin => library.keep(plugin.name),
+})
+
+export const pluginsPage = (kit: Kit, sources: PageSources): HTMLElement =>
   div(
     { class: 'flex flex-col gap-6' },
-    changesSection(kit, sync),
-    catalogSection(kit, library, actions),
-    historySections(kit, versions),
-    installedSection(kit, sync),
+    changesSection(kit, sources.sync),
+    catalogSection(kit, sources.library, rowActions(kit, sources)),
+    historySections(kit, sources.versions),
+    installedSection(kit, sources.sync),
   )

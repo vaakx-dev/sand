@@ -17,6 +17,7 @@ export interface Built {
   main: HTMLElement
   nav?: Nav
   back?: Screen['back']
+  ready(): boolean
   split: boolean
   column: boolean
   scope: Dispose[]
@@ -48,6 +49,7 @@ export const screenCache = (specFor: (kind: string) => RouteSpec | undefined, ro
         main: screen.main(),
         ...(screen.nav && { nav: navOf(screen.nav) }),
         ...(screen.back && { back: screen.back }),
+        ready: screen.ready ?? (() => true),
         split: Boolean(screen.split),
         column: Boolean(screen.column),
       }
