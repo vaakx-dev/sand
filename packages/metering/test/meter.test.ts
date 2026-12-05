@@ -295,7 +295,7 @@ test('createSpend rolls up a three-level project tree, propagates parent pauses 
 })
 
 test('createBills persists turn reassignments in a named table and createSpend preserves them across reloads', () => {
-  const db = new Database(':memory:')
+  const db = new Database(':memory:', { strict: true })
   db.run('create table project_bills (turn text primary key, payer text not null, session text not null, at integer not null)')
 
   expect(() => createBills(db, 'bad; drop table project_bills')).toThrow()

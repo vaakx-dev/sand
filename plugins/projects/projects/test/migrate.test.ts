@@ -19,7 +19,7 @@ const createLegacyEnv = () => {
   const home = mkdtempSync(join(tmpdir(), 'sand-migrate-'))
   tempDirs.push(home)
   const dbPath = join(home, 'sand.db')
-  const db = new Database(dbPath)
+  const db = new Database(dbPath, { strict: true })
   openDbs.push(db)
 
   const ledger: Ledger = {

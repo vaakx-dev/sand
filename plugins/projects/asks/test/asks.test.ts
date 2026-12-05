@@ -38,7 +38,7 @@ const makeSession = (id: string, entries: Entry[] = []): Session =>
   }) as unknown as Session
 
 const setup = (options: { perHour?: number; expiryMs?: number; turnEntries?: Map<string, Entry[]> } = {}) => {
-  const db = new Database(':memory:')
+  const db = new Database(':memory:', { strict: true })
   for (const statements of schema) {
     for (const statement of statements) db.exec(statement)
   }

@@ -102,7 +102,7 @@ describe('project-watches', () => {
   })
 
   test('persists watch pause state in SQLite', () => {
-    const db = new Database(':memory:')
+    const db = new Database(':memory:', { strict: true })
     for (const statements of schema) {
       for (const statement of statements) db.exec(statement)
     }
