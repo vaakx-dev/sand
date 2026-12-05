@@ -1,5 +1,4 @@
-import { type AndroidApp, appReplySchema, appStartOf, type PcConnection, type WakeSource } from '@sand/devices-contract'
-import { pageZod } from '@sand/host-hub/contract'
+import { type AndroidApp, appReplyOf, appStartOf, type PcConnection, type WakeSource } from '@sand/devices-contract'
 import { joinDisposers, lazy } from '@sand/util'
 import { listen } from '@vaakx-dev/vrui'
 
@@ -15,11 +14,10 @@ declare global {
   }
 }
 
-const replyOf = async (data: unknown) => {
+const replyOf = (data: unknown) => {
   if (typeof data !== 'string') return undefined
-  const replies = appReplySchema(await pageZod())
   try {
-    return replies.safeParse(JSON.parse(data)).data
+    return appReplyOf(JSON.parse(data))
   } catch {
     return undefined
   }
@@ -29,8 +27,8 @@ const appOver = (port: AppPort, start: Pick<AndroidApp, 'routes' | 'versionCode'
   ...start,
   send: message => port.postMessage(JSON.stringify(message)),
   on: listener =>
-    listen<MessageEvent<unknown>>(port, 'message', async event => {
-      const reply = await replyOf(event.data)
+    listen<MessageEvent<unknown>>(port, 'message', event => {
+      const reply = replyOf(event.data)
       if (reply) listener(reply)
     }),
   onBack: close => {
