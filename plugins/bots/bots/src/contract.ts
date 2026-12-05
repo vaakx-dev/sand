@@ -1,4 +1,5 @@
-import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
+import type { Effort, Speed } from '@sand/accounts/contract'
+import { type Actor, helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import type { WaitReason } from '@sand/turns-contract/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import { type Dispose, event, service } from 'drydock'
@@ -17,7 +18,13 @@ export type Computer = 'none' | ChosenComputer
 
 export type ChosenComputer = 'own' | 'this-pc' | `pc:${string}`
 
-export interface Bot {
+export const botCaps = ['turnsPerHour', 'turnsPerDay', 'tokensPerHour', 'tokensPerDay'] as const
+
+export type BotCap = (typeof botCaps)[number]
+
+export type BotCaps = Record<BotCap, number>
+
+export interface Bot extends Record<BotCap, number | null> {
   id: string
   name: string
   initial: string
@@ -27,8 +34,25 @@ export interface Bot {
   paused: boolean
   budget: number | null
   folderId: string | null
+  parent: string | null
+  domain: string
   created: number
   updated: number
+}
+
+export type BotRank = 'bot' | 'project' | 'team'
+
+export const botRank = ({ parent, projects }: Pick<Bot, 'parent' | 'projects'>): BotRank => {
+  if (parent !== null) return 'team'
+  return projects.length ? 'project' : 'bot'
+}
+
+export { messagePriority, messageProblem, seeProblem, threadProblem } from './access'
+
+export interface BotSettings {
+  model: string | null
+  effort: Effort | null
+  speed: Speed | null
 }
 
 export interface BotFolder {
@@ -38,6 +62,12 @@ export interface BotFolder {
 }
 
 export type BotHold = 'paused' | 'limit'
+
+export interface BotLimit {
+  reason: string
+  until: number
+  stops: boolean
+}
 
 export type BotStatus = 'idle' | 'working' | 'waiting' | 'failed'
 
@@ -64,7 +94,7 @@ export const changeEntry = 'bot-change'
 
 export interface ChangeEntry {
   by: Changer
-  before: Partial<Bot>
+  before: Partial<Bot & BotSettings>
   after: BotPatch
 }
 
@@ -106,12 +136,15 @@ export const byStatus = (first: Pick<Job, 'status'>, second: Pick<Job, 'status'>
 
 export const runEntry = 'job-run'
 
+export type QuestionTo = 'user' | 'lead'
+
 export interface RunEntry {
   job: string
   title: string
   outcome: RunOutcome
   summary: string
   question?: string
+  to?: 'lead'
 }
 
 export const morningEntry = 'job-morning'
@@ -121,6 +154,12 @@ export interface MorningLine {
   title: string
   status: JobStatus
   text: string
+  from?: MorningFrom
+}
+
+export interface MorningFrom {
+  bot: string
+  name: string
 }
 
 export interface MorningEntry {
@@ -132,7 +171,7 @@ export interface Morning extends MorningEntry {
   at: number
 }
 
-export interface BotSummary extends Bot {
+export interface BotSummary extends Bot, BotSettings {
   folder: string
   subagents: number[]
   background: number[]
@@ -140,7 +179,9 @@ export interface BotSummary extends Bot {
   status: BotStatus
   waiting?: WaitReason['kind']
   spent: number
+  spentOwn: number
   hold?: BotHold
+  limit?: BotLimit
   last?: LastLine
   jobs: Job[]
   morning?: Morning
@@ -150,6 +191,14 @@ const computer = schema(z => z.union([z.enum(['own', 'this-pc']), z.templateLite
 
 export const projectIds = schema(z => z.array(z.string().min(1)).transform(ids => [...new Set(ids)]))
 
+export const stopsWork = ({ hold, limit }: Pick<BotSummary, 'hold' | 'limit'>) => hold === 'paused' || limit?.stops === true
+
+export const domainLimit = 300
+
+const turnCap = schema(z => z.number().int().positive().max(100_000).nullable())
+
+const tokenCap = schema(z => z.number().int().positive().max(1_000_000_000_000).nullable())
+
 const botFields = schema(z => z.object({
   name: z.string().trim().min(1).max(60),
   initial: z.string().trim().min(1).max(2),
@@ -158,6 +207,15 @@ const botFields = schema(z => z.object({
   projects: projectIds(z),
   paused: z.boolean(),
   budget: z.number().positive().max(1_000_000).nullable(),
+  parent: z.string().min(1).nullable(),
+  domain: z.string().trim().max(domainLimit),
+  turnsPerHour: turnCap(z),
+  turnsPerDay: turnCap(z),
+  tokensPerHour: tokenCap(z),
+  tokensPerDay: tokenCap(z),
+  model: z.string().trim().min(1).nullable(),
+  effort: z.string().trim().min(1).nullable(),
+  speed: z.enum(['normal', 'fast']).nullable(),
 }))
 
 export const newBot = schema(z => botFields(z).partial().extend({ id: z.uuid().optional() }))
@@ -174,7 +232,7 @@ export const summaryLimit = 300
 
 const jobFields = schema(z =>
   z.object({
-    title: z.string().trim().min(1).max(60).describe('A short name the user sees, like "Morning CI triage"'),
+    title: z.string().trim().min(1).max(60).describe('A short name the user sees, like "Morning inbox triage"'),
     goal: z.string().trim().min(1).max(jobTextLimit).describe('What the job is for, in a sentence'),
     done: z.string().trim().min(1).max(jobTextLimit).describe('What done right looks like, in a sentence'),
   }),
@@ -188,7 +246,7 @@ const runFields = schema(z =>
   z.object({
     job: z.string().describe('The job id'),
     outcome: z.enum(runOutcomes).describe('done when you did work, nothing when there was nothing to do, needs when the user has to decide'),
-    summary: z.string().trim().max(summaryLimit).optional().describe('One line on what you did, like "Fixed 2 failures, opened PR #412"; needed unless outcome is nothing'),
+    summary: z.string().trim().max(summaryLimit).optional().describe('One line on what you did, like "Answered 3 emails, booked the dentist"; needed unless outcome is nothing'),
     question: z.string().trim().max(jobTextLimit).optional().describe('What the user has to decide, with what they need to know; only and always with outcome needs'),
   }),
 )
@@ -210,7 +268,7 @@ export interface Jobs {
   create(bot: string, spec: Omit<NewJob, 'bot'>): Job
   update(id: string, patch: JobPatch): Job
   remove(id: string): boolean
-  report(id: string, report: RunReport): Job
+  report(id: string, report: RunReport, to: QuestionTo): Job
 }
 
 export interface BotFolders {
@@ -223,6 +281,10 @@ export interface BotFolders {
 export interface Bots {
   list(): BotSummary[]
   get(id: string): BotSummary | undefined
+  acting(actor: Actor | undefined): BotSummary | undefined
+  held(session: string): boolean
+  billTurn(turn: string, payer: string): void
+  guard(actor: Actor | undefined, bot: string): void
   create(spec: NewBot): BotSummary
   update(id: string, patch: BotPatch, by: Changer): BotSummary
   move(id: string, folder: string | null): BotSummary

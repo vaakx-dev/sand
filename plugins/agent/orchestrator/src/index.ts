@@ -4,7 +4,7 @@ import { definePlugin } from 'drydock'
 import { inject } from './context'
 import { createAnswer } from './answer'
 import { createAsk } from './ask'
-import { type Orchestrator, orchestrator, threadSend } from './contract'
+import { type Orchestrator, orchestrator, threadForward } from './contract'
 import { findThread } from './find'
 import { reportFinished } from './finished'
 import { createOwners } from './owners'
@@ -56,7 +56,7 @@ export default definePlugin({
       async reply(thread, { prompt, from, ...input }) {
         const pc = await pcs.ownerOf(thread)
         const message = { ...input, prompt: owners.sign(prompt, from) }
-        if (pc) return pcs.call(pc, threadSend, { session: thread, ...message })
+        if (pc) return pcs.call(pc, threadForward, { session: thread, ...message })
         return { ...(await ctx.turns.send(findThread(ctx, thread), message)), thread }
       },
       read,

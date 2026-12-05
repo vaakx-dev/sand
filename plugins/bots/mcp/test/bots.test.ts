@@ -1,10 +1,11 @@
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { McpServer } from '@modelcontextprotocol/server'
-import { botCreate, botList, botUpdate, changeEntry } from '@sand/bots/contract'
+import { botCreate, botList, botUpdate, changeEntry, jobCreate } from '@sand/bots/contract'
+import { type Moment, notify } from '@sand/devices-notify/contract'
 import { type Message, promptText, textOf } from '@sand/chats/contract'
 import type { Conversation } from '@sand/engine/contract'
 import { startSand, type Sand } from '@sand/harness'
-import type { Call } from '@sand/orchestrator/contract'
+import { type Call, threadStart } from '@sand/orchestrator/contract'
 import type { Reply } from '@sand/replay/contract'
 import { resultText } from '@sand/mcp-server/contract'
 import { tools } from '@sand/tools/contract'
@@ -77,6 +78,55 @@ test('a bot cannot message itself', async () => {
   const bot = await createBot('Ping')
 
   expect(await run(asBot(bot.id), 'bot_send', { bot: bot.id, prompt: 'me' })).toEqual({ text: expect.stringContaining("can't message itself"), failed: true })
+})
+
+test('a Team Lead messages only its Project Lead and the Team Leads beside it, through bot_send and thread_send alike', async () => {
+  await start([said('Noted.')], ['agent/threads-mcp'])
+  const atlas = await sand.ask(botCreate, { name: 'Atlas', projects: ['atlas-app'] })
+  const borealis = await sand.ask(botCreate, { name: 'Borealis', projects: ['borealis-site'] })
+  const docs = await sand.ask(botCreate, { name: 'Docs', parent: atlas.id })
+  const refused = { text: expect.stringContaining('Borealis is out of reach'), failed: true }
+
+  expect(await run(asBot(docs.id), 'bot_send', { bot: borealis.id, prompt: 'Can I borrow your runner?' })).toEqual(refused)
+  expect(await run(asBot(docs.id), 'thread_send', { thread: borealis.id, prompt: 'Can I borrow your runner?' })).toEqual(refused)
+  expect(await use(asBot(docs.id), 'bot_send', { bot: atlas.id, prompt: 'Docs are up to date.' })).toStartWith(`Bot ${atlas.id} started turn`)
+  expect(await userTexts(borealis.id)).toEqual([])
+})
+
+test('a busy Project Lead queues messages instead of being steered: its Team Leads at lead priority, other bots at ask priority', async () => {
+  await start([[{ type: 'hold' }]])
+  const atlas = await sand.ask(botCreate, { name: 'Atlas', projects: ['atlas-app'] })
+  const borealis = await sand.ask(botCreate, { name: 'Borealis', projects: ['borealis-site'] })
+  const docs = await sand.ask(botCreate, { name: 'Docs', parent: atlas.id })
+  await sand.turns.send(chatOf(atlas.id), { prompt: 'Plan the release', clientRequestId: 'plan' })
+
+  await use(asBot(docs.id), 'bot_send', { bot: atlas.id, prompt: 'Docs are ready.' })
+  await use(asBot(borealis.id), 'bot_send', { bot: atlas.id, prompt: 'Can we share a runner?' })
+
+  expect(sand.turns.pending(chatOf(atlas.id)).map(({ priority, kind }) => ({ priority, kind }))).toEqual([
+    { priority: 'lead', kind: 'queue' },
+    { priority: 'ask', kind: 'queue' },
+  ])
+})
+
+test("a Team Lead starts no threads, even through the wire, and its job's question goes to its Project Lead instead of the user", async () => {
+  await start([said('Started.')])
+  const told: { source: unknown; moment: Moment }[] = []
+  sand.app.provide(notify, { routeAttention: async (source, moment) => void told.push({ source, moment }) })
+  const atlas = await sand.ask(botCreate, { name: 'Atlas', projects: ['atlas-app'] })
+  const docs = await sand.ask(botCreate, { name: 'Docs', parent: atlas.id })
+  const thread = { cwd: sand.home, prompt: 'Draft the guide', origin: 'mcp', clientRequestId: 'guide' } as const
+  const as = (bot: string) => sand.askAs({ device: 'sand', kind: 'agent', actor: { owner: 'bot', id: bot } })
+
+  await expect(as(docs.id)(threadStart, thread)).rejects.toThrow("Team Leads don't start threads")
+  expect(await as(atlas.id)(threadStart, thread)).toMatchObject({ disposition: 'started' })
+
+  const me = asBot(docs.id)
+  const job = await sand.ask(jobCreate, { bot: docs.id, title: 'Guides', goal: 'Keep the guides current.', done: 'Every page matches the app.' })
+  expect(await use(me, 'job_report', { job: job.id, outcome: 'needs', summary: 'Two pages disagree', question: 'Which page is right?' })).toBe(
+    `Reported. Job ${job.id} "Guides" (on); your Project Lead gets the question.`,
+  )
+  expect(told).toEqual([{ source: { owner: 'bot', id: docs.id }, moment: { kind: 'needs', title: 'Guides', text: 'Which page is right?' } }])
 })
 
 const changes = (bot: string) => sand.sessions.entriesIn(bot, changeEntry).map(entry => entry.data)
