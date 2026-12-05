@@ -213,7 +213,7 @@ export const createUpdater = (deps: UpdaterDeps, store: UpdateStore): Updater =>
         })
         .catch(() => {})
       const cleanup = installed ? () => void installer.cleanup([deps.app.root(), deps.hostRoot]) : undefined
-      stopSchedule = scheduleChecks(() => void check(), store.channel, cleanup)
+      stopSchedule = scheduleChecks(() => void check(), cleanup)
     },
     stop() {
       epoch++
