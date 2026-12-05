@@ -187,7 +187,7 @@ const openStore = (ledger: Ledger) => {
     `delete from memory_history where exists (select 1 from memory_entries e where e.status = 'retired' and e.updated < $cutoff
        and e.space = memory_history.space and e.owner = memory_history.owner and e.id = memory_history.entry)`,
   )
-  const purgeEntries = db.query("delete from memory_entries where status = 'retired' and updated < $cutoff")
+  const purgeEntries = db.query<{ id: string }, { cutoff: number }>("delete from memory_entries where status = 'retired' and updated < $cutoff returning id")
   const expirePurged = db.query('delete from memory_purged where at < $expired')
   const purgedIds = db.query<{ id: string }, Bound>('select id from memory_purged where space = $space and owner = $id')
   const dropEntries = db.query('delete from memory_entries where space = $space and owner = $id')
@@ -247,7 +247,7 @@ const openStore = (ledger: Ledger) => {
         markPurged.run({ cutoff, now })
         purgeHistory.run({ cutoff })
         expirePurged.run({ expired: now - PURGED_KEPT_MS })
-        return purgeEntries.run({ cutoff }).changes
+        return purgeEntries.all({ cutoff }).length
       }),
     forget: (ref: MemoryRef) =>
       tx(() => {
