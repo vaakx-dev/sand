@@ -1,6 +1,7 @@
 import type { ConversationRef, Owner } from '@sand/engine/contract'
 import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
-import type { Effect, Use } from '@sand/tools/contract'
+import { commandAct, SHELL_TOOL } from '@sand/shell/contract'
+import type { Act, Effect, Use } from '@sand/tools/contract'
 import { event, service } from 'drydock'
 
 export const modes = ['off', 'ask', 'auto'] as const
@@ -23,6 +24,8 @@ export const verdicts = ['allow', 'deny'] as const
 
 export type Verdict = (typeof verdicts)[number]
 
+export type Vetted = Verdict | 'ask'
+
 export interface Rule {
   id: string
   owner: Owner
@@ -37,7 +40,7 @@ export type NewRule = Omit<Rule, 'id' | 'at'>
 
 export type Outcome = 'waiting' | 'allowed' | 'denied' | 'expired' | 'cancelled'
 
-export type Decider = 'default' | 'rule' | 'owner' | 'auto' | 'grant'
+export type Decider = 'default' | 'rule' | 'owner' | 'auto' | 'grant' | 'lead'
 
 export type Late = 'allowed' | 'dismissed' | 'used'
 
@@ -90,6 +93,7 @@ export interface PermissionSettings {
 
 export interface Permissions {
   mode(conversation: ConversationRef): ModeState
+  vet(conversation: ConversationRef, tool: string, act: Act): Vetted
   setMode(conversation: ConversationRef, mode: Mode): ModeState
   questions(): Decision[]
   answer(id: string, answer: Answer): Decision
@@ -102,6 +106,9 @@ export interface Permissions {
 export const permissions = service<Permissions>('permissions')
 
 export const permissionAsked = event<(decision: Decision) => void>('permission.asked')
+
+export const vetCommand = (found: Permissions | undefined, conversation: ConversationRef, command: string): Vetted =>
+  found?.vet(conversation, SHELL_TOOL, commandAct(command)) ?? 'allow'
 
 export const strictness: Record<Mode, number> = { off: 0, auto: 1, ask: 2 }
 

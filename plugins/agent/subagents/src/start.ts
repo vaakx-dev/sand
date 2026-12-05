@@ -1,6 +1,6 @@
 import type { Effort } from '@sand/accounts/contract'
 import type { Session } from '@sand/chats/contract'
-import { modelSettings, type Role, type SessionSettings } from '@sand/model/contract'
+import { modelSettings, type SessionSettings } from '@sand/model/contract'
 import type { AgentLimits } from '@sand/orchestrator/contract'
 import type { AgentsContext } from './context'
 import type { AgentDefinition } from './contract'
@@ -33,8 +33,6 @@ export const createStart = (ctx: AgentsContext, resolve: Resolve, limits: AgentL
     return definition
   }
 
-  const roleOf = (parent: Session, does: Does | undefined): Role => (parent.kind === 'bot' ? 'lead' : DOES_ROLES[does ?? 'build'])
-
   const presetOf = (definition: AgentDefinition | undefined): SessionSettings =>
     definition?.model ? definition : (ctx.get(modelSettings)?.pick('subagent') ?? {})
 
@@ -43,7 +41,7 @@ export const createStart = (ctx: AgentsContext, resolve: Resolve, limits: AgentL
     const from = { owner: parent.owner, id: parent.id }
     const definition = await definitionOf(request.agent, parent.cwd, project ?? parent.project)
     const scope = limits.child(parent, definition?.name, definition?.tools)
-    const role = roleOf(parent, request.does ?? definition?.does)
+    const role = scope.role ?? DOES_ROLES[request.does ?? definition?.does ?? 'build']
     const preset = presetOf(definition)
     const model = request.model ?? preset.model
     const effort = request.effort ?? definition?.effort ?? preset.effort

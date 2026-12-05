@@ -1,7 +1,7 @@
 {
   "name": "@sand/bot-views",
   "version": "0.0.0",
-  "description": "Bots in the sidebar, each bot's screen with its jobs and its chat, its profile and New bot",
+  "description": "Bots and Projects in the sidebar, each bot's screen with its jobs and its chat, a Project Lead's Team, a Team Lead's memory and watches, profiles, New bot and New Team Lead",
   "type": "module",
   "sand": {
     "feature": "bots",
@@ -11,12 +11,18 @@
   },
   "dependencies": {
     "@sand/advanced": "workspace:*",
+    "@sand/bot-memory": "workspace:*",
     "@sand/bots": "workspace:*",
     "@sand/chat": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/composer": "workspace:*",
     "@sand/devices-contract": "workspace:*",
+    "@sand/engine": "workspace:*",
+    "@sand/features": "workspace:*",
     "@sand/host-hub": "workspace:*",
+    "@sand/memory": "workspace:*",
+    "@sand/model": "workspace:*",
+    "@sand/model-picker": "workspace:*",
     "@sand/orchestrator": "workspace:*",
     "@sand/palette": "workspace:*",
     "@sand/reactive": "workspace:*",

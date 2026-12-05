@@ -2,7 +2,7 @@ import { botMemorySpace } from '@sand/bot-memory/contract'
 import { wire } from '@sand/devices-contract'
 import { featureState, type FeatureState } from '@sand/features/contract'
 import { markdown, type Markdown } from '@sand/markdown/contract'
-import { memoryChangeWire, memoryNoteWrite, memoryRead, memoryWrite, type MemoryRef } from '@sand/memory/contract'
+import { memoryChangeWire, memoryRead, memoryWrite, type MemoryRef } from '@sand/memory/contract'
 import { panel } from '@sand/panel/contract'
 import { projectMemorySpace } from '@sand/project-memory/contract'
 import { pulse, wireValues } from '@sand/reactive'
@@ -25,7 +25,7 @@ const keyOf = ({ space, id }: MemoryRef) => `${space}/${id}`
 
 export default definePlugin({
   name: 'panel-memory',
-  description: "The side panel's Memory tab: a bot's own memory and notes in its chat, or the project's shared memory in a thread's chat, live and editable",
+  description: "The side panel's Memory tab: a bot's own memory in its chat, or the project's shared memory in a thread's chat, live and editable as Markdown",
   inject: { panel, kit, wire, threads },
   apply(ctx) {
     const threadInfo = pulse(ctx, [threadsChange])
@@ -33,7 +33,7 @@ export default definePlugin({
     const features = sig<FeatureState | undefined>(undefined)
     ctx.watch(featureState, found => features.set(found))
     const remembering = () => features.get()?.on('memory') !== false
-    const files = wireValues(ctx, ctx.wire, {
+    const docs = wireValues(ctx, ctx.wire, {
       key: keyOf,
       read: ref => ctx.wire.call(memoryRead, ref),
       change: memoryChangeWire,
@@ -54,10 +54,9 @@ export default definePlugin({
       memoryView({
         kit: ctx.kit,
         markdown,
-        files: () => files(ref),
+        doc: () => docs(ref),
         about,
-        saveMemory: text => ctx.wire.call(memoryWrite, { ...ref, text }),
-        saveNote: note => ctx.wire.call(memoryNoteWrite, { ...ref, ...note }),
+        save: doc => ctx.wire.call(memoryWrite, { ...ref, ...doc }),
       })
 
     const render = (subject: () => Subject, markdown: Markdown) => {

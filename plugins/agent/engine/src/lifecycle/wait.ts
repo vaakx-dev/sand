@@ -3,6 +3,8 @@ import type { Owned } from '../owned'
 
 const pollEvery = 1_000
 
+const HELD = "It can't take turns now, so this was taken back from its queue"
+
 const reached = (info: TurnInfo, until: WaitUntil) => info.ended !== undefined || (until === 'attention' && info.status === 'waiting')
 
 const watched = <C extends Conversation>({ announce, leases }: Owned<C>, done: () => boolean, signal?: AbortSignal) =>
@@ -37,12 +39,20 @@ export const createWait =
 
 export const createFollow = <C extends Conversation>(owned: Owned<C>) => {
   const wait = createWait(owned)
-  const { stores } = owned
+  const { stores, holds, announce } = owned
+
+  const takeBack = (conversation: C, pending: string) => {
+    if (stores.pending.remove(conversation, pending)) announce.pending(conversation)
+    throw new Error(HELD)
+  }
 
   const startedFrom = async (conversation: C, pending: string, signal?: AbortSignal) => {
     const turn = () => stores.turns.from(conversation, pending)
-    await watched(owned, () => turn() !== undefined || !stores.pending.has(conversation, pending), signal)
-    return turn()
+    const stuck = () => holds.on(conversation) || stores.pending.held(conversation, pending)
+    await watched(owned, () => turn() !== undefined || !stores.pending.has(conversation, pending) || stuck(), signal)
+    const started = turn()
+    if (!started && stuck()) takeBack(conversation, pending)
+    return started
   }
 
   return async (conversation: C, sent: SendResult, signal?: AbortSignal) => {

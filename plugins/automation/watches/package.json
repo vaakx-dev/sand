@@ -21,10 +21,13 @@
   },
   "dependencies": {
     "@sand/boot": "workspace:*",
+    "@sand/bots": "workspace:*",
     "@sand/config": "workspace:*",
     "@sand/github": "workspace:*",
     "@sand/host-gateway": "workspace:*",
+    "@sand/ical": "workspace:*",
     "@sand/ledger": "workspace:*",
+    "@sand/permissions": "workspace:*",
     "@sand/server": "workspace:*",
     "@sand/shell": "workspace:*",
     "@sand/util": "workspace:*",

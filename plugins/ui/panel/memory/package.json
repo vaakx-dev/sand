@@ -1,13 +1,13 @@
 {
   "name": "@sand/panel-memory",
   "version": "0.0.0",
-  "description": "The side panel's Memory tab: a bot's own memory and notes in its chat, or the project's shared memory in a thread's chat, live and editable",
+  "description": "The side panel's Memory tab: a bot's own memory in its chat, or the project's shared memory in a thread's chat, live and editable as Markdown",
   "type": "module",
   "sand": {
     "feature": "memory-tab",
     "web": "./src/index.ts",
     "label": "Memory tab",
-    "summary": "Shows a chat's memory and notes in the side panel, where you can edit them"
+    "summary": "Shows a chat's memory in the side panel, where you can edit it"
   },
   "dependencies": {
     "@sand/bot-memory": "workspace:*",

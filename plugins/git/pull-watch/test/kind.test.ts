@@ -29,6 +29,7 @@ const watching = (github: GitHub) => {
   let state: unknown
   const context: KindContext = {
     id: 'w1',
+    subject: 'thread',
     get state() {
       return state
     },

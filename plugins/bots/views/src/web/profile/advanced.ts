@@ -3,7 +3,7 @@ import { pcs } from '@sand/devices-contract'
 import { pageZod } from '@sand/host-hub/contract'
 import { dollars } from '@sand/util'
 import { div, dynamicChild, sig, span } from '@vaakx-dev/vrui'
-import type { Parts } from '../parts'
+import { saveBot, type Parts } from '../parts'
 
 type Bot = () => BotSummary | undefined
 
@@ -77,7 +77,7 @@ const limitRow = (parts: Parts, bot: Bot, save: (patch: BotPatch) => void) => {
 }
 
 export const advancedBlock = (parts: Parts, id: string, bot: Bot) => {
-  const save = (patch: BotPatch) => void parts.toasts.attempt('Couldn’t save the bot', () => parts.store.update(id, patch))
+  const save = saveBot(parts, id)
   return dynamicChild(parts.advanced, on =>
     on
       ? parts.ctx.kit.pageSection(

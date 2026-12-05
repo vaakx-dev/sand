@@ -11,10 +11,21 @@ const answerCalls = async (turn: Turn, message: Message, stopReason: StopReason)
   return stopReason !== 'refusal'
 }
 
+const STEP_LIMIT = 'max_steps'
+
+const stepLimitCause = (maxSteps: number) => `Stopped after ${maxSteps} steps, the most one turn may take. Send a message to carry on.`
+
+const ended = (outcome: TurnOutcome) => outcome.handed === true || outcome.stopReason === STEP_LIMIT
+
 const step = async (turn: Turn, outcome: TurnOutcome) => {
   turn.signal.throwIfAborted()
   if (turn.leaving()) {
     outcome.handed = true
+    return false
+  }
+  if (turn.steps() >= turn.maxSteps) {
+    outcome.stopReason = STEP_LIMIT
+    outcome.cause = stepLimitCause(turn.maxSteps)
     return false
   }
   const { message, stopReason } = await turn.hooks.step()
@@ -32,7 +43,7 @@ export const runReact = async (turn: Turn, resumed?: Resumption): Promise<TurnOu
   let more = resumed ? await resume(turn, resumed) : true
   do {
     while (more) more = await step(turn, outcome)
-    more = !outcome.handed && (await turn.hooks.steer())
+    more = !ended(outcome) && (await turn.hooks.steer())
   } while (more)
   return outcome
 }

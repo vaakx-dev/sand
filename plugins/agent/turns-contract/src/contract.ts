@@ -26,6 +26,7 @@ import { event, service } from 'drydock'
 export type {
   PendingItem,
   PendingKind,
+  Priority,
   RunOptions,
   SendResult,
   TurnEnding,

@@ -31,7 +31,7 @@ const inputSchema = (ctx: AgentsContext) => {
     label: z.string().describe('A short title, 3 to 6 words'),
     task: z.string().describe('What to ask or do, in plain words. It works in your folder but sees nothing of this chat.'),
     agent: z.string().optional().describe('A named agent from the list (default: a plain agent with your tools)'),
-    does: z.enum(doings).describe('find = only finds and reads things (files, docs, web pages, screens) and changes nothing; build = edits files, runs commands and tests'),
+    does: z.enum(doings).describe("find = only looks things up (files, docs, web pages, screens) and can't write, delete, send or spend; build = does the work and may change things"),
     model: z.string().optional().describe('A model id for this one call, from any signed-in provider (default: the subagent model set in Settings › Models)'),
     effort: effortInput(ctx).optional().describe("Reasoning effort (default: the effort set with the subagent model, else the model's)"),
     project: z.string().optional().describe('A project id to work in instead of your folder, from project_list'),

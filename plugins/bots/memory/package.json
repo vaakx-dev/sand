@@ -1,7 +1,7 @@
 {
   "name": "@sand/bot-memory",
   "version": "0.0.0",
-  "description": "Each bot's own memory: its memory and notes live in its folder and load into its conversations",
+  "description": "Each bot's own memory, which only it writes, and the memories it may read: a Team Lead its Project Lead's and its projects', a Project Lead its projects', and a project's threads its Project Lead's",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"
@@ -10,15 +10,18 @@
     "feature": "bots",
     "runtime": "./src/index.ts",
     "label": "Bot memory",
-    "summary": "Gives each bot a memory of its own, in files you can read and edit"
+    "summary": "Gives each bot a memory of its own, which its Team Leads can read"
   },
   "dependencies": {
     "@sand/bots": "workspace:*",
     "@sand/memory": "workspace:*",
+    "@sand/project-memory": "workspace:*",
+    "@sand/util": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   },
   "devDependencies": {
     "@sand/harness": "workspace:*",
+    "@sand/model": "workspace:*",
     "@sand/replay": "workspace:*"
   }
 }

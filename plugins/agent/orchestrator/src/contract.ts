@@ -1,7 +1,7 @@
 import { type HistoryItem, type HistoryItemPage, type HistoryPage, type HistoryReading, historyReading, notificationText, type Prompt, promptInput, type Session, threadLinkNote } from '@sand/chats/contract'
-import type { ConversationRef, Owner } from '@sand/engine/contract'
+import { type ConversationRef, type Owner, priorities } from '@sand/engine/contract'
 import { type Actor, helloField, request, type Request, schema, type, wireEvent } from '@sand/host-hub/contract'
-import { type SendResult, type TurnOrigin, type TurnStatus, type WaitReason, type WaitUntil } from '@sand/turns-contract/contract'
+import { type Priority, type SendResult, type TurnOrigin, type TurnStatus, type WaitReason, type WaitUntil } from '@sand/turns-contract/contract'
 import { type Role, roles, type SessionSettings, sessionSettings, type SettingsPatch } from '@sand/model/contract'
 import { duration, errorMessage, plurals, timestamp } from '@sand/util'
 import { type Dispose, event, service } from 'drydock'
@@ -169,6 +169,7 @@ export interface SendInput {
   label?: string
   settings?: SettingsPatch
   origin: TurnOrigin
+  priority?: Priority
   clientRequestId: string
   from?: ConversationRef
 }
@@ -213,6 +214,14 @@ export const agentLimits = service<AgentLimits>('agentLimits')
 export const subagentStarted = event<(subagent: string, starter: ConversationRef) => void>('subagent.started')
 
 export const workingChange = event<(starter: string) => void>('working.change')
+
+export type Outgoing = { kind: 'send'; prompt: Prompt; priority?: Priority } | { kind: 'refused'; reason: string }
+
+export const startRefusal = event<(from: Actor) => string | undefined>('thread.start.refusal')
+
+export const reachRefusal = event<(from: Actor, to: string) => string | undefined>('thread.reach.refusal')
+
+export const messageOut = event<(message: Outgoing, from: Actor, to: string) => Outgoing>('thread.message.out')
 
 export const workingReport = wireEvent<[starter: string, subagents: number[]]>('working.report')
 
@@ -296,16 +305,20 @@ export const threadReports = request('thread.reports', {
   callers: 'pc',
 })
 export const threadReported = wireEvent<string>('thread.reported')
-export const threadSend = request('thread.send', {
-  input: z => session(z).extend({
+const sendInput = schema(z =>
+  session(z).extend({
     prompt: prompt(z),
     label: z.string().optional(),
     settings: sessionSettings(z).optional(),
     origin: origin(z),
     clientRequestId: clientRequestId(z),
   }),
+)
+export const threadSend = request('thread.send', { input: sendInput, output: type<Sent>(), callers, place })
+export const threadForward = request('thread.forward', {
+  input: z => sendInput(z).extend({ priority: z.enum(priorities).optional() }),
   output: type<Sent>(),
-  callers,
+  callers: 'pc',
   place,
 })
 export const threadPending = request('thread.pending', {

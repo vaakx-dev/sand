@@ -2,7 +2,7 @@ import { type ConversationRef, stopsWaits } from '@sand/engine/contract'
 import type { Actor, Caller, InputOf, Request } from '@sand/host-hub/contract'
 import { type Server, server } from '@sand/server/contract'
 import { joinDisposers, untilAborted } from '@sand/util'
-import { adoptBy, checkSend, checkWait } from './acting'
+import { adoptBy, checkReach, checkWait, outgoing } from './acting'
 import type { OrchestratorContext } from './context'
 import {
   answerGrace,
@@ -11,6 +11,8 @@ import {
   itemRead,
   type Orchestrator,
   originOf,
+  reachRefusal,
+  startRefusal,
   threadList,
   threadPending,
   threadRemove,
@@ -18,6 +20,8 @@ import {
   threadSend,
   threadStart,
   threadStop,
+  threadForward,
+  type ThreadRow,
   threadUpdate,
   threadWait,
   waitLimit,
@@ -54,11 +58,17 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
   const startFor = ({ from, ...input }: InputOf<typeof threadStart>, { device }: Caller) =>
     start({ ...input, ...(from && { from: { ...from, pc: device } }) })
 
-  const begin = ({ pc, ...input }: InputOf<typeof threadStart>, caller: Caller) => {
+  const refuseStart = async (actor: Actor | undefined) => {
+    const refusal = actor && (await ctx.bail(startRefusal, actor))
+    if (refusal) throw failure('denied', refusal)
+  }
+
+  const begin = async ({ pc, ...input }: InputOf<typeof threadStart>, caller: Caller) => {
     if (forwarded(caller)) return startFor(input, caller)
     if (input.from || input.subagent) throw failure('invalid_request', 'Only another PC starts a subagent through thread.start')
-    if (pc) return pcs.start(pcs.find(pc), input)
     const { actor } = caller
+    await refuseStart(actor)
+    if (pc) return pcs.start(pcs.find(pc), input)
     return start({ ...input, origin: originOf(actor, input.origin), ...(actor && { from: actor }) }, adoptBy(ctx, actor))
   }
 
@@ -74,6 +84,7 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
   const wait = async ({ session, until = 'attention', timeoutMs = waitLimit }: InputOf<typeof threadWait>, caller: Caller) => {
     const { actor } = caller
     checkWait(actor, session)
+    await checkReach(ctx, actor, session)
     const pc = forwarded(caller) ? undefined : await pcs.ownerOf(session)
     const input = { session, until, timeoutMs }
     if (!actor) return waitOn(pc, input, UNHEARD)
@@ -88,10 +99,16 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
   const send = async ({ session: id, prompt, ...input }: InputOf<typeof threadSend>, caller: Caller) => {
     const { actor } = caller
     const pc = forwarded(caller) ? undefined : await pcs.ownerOf(id)
-    const message = { ...input, prompt: threads.sign(prompt, actor), origin: originOf(actor, input.origin) }
-    if (pc) return pcs.call(pc, threadSend, { session: id, ...message })
-    checkSend(ctx, actor, id)
+    const signed = { ...input, prompt: threads.sign(prompt, actor), origin: originOf(actor, input.origin) }
+    const message = { ...signed, ...(await outgoing(ctx, actor, id, signed.prompt)) }
+    if (pc) return pcs.call(pc, threadForward, { session: id, ...message })
     return threads.send(id, message)
+  }
+
+  const reachable = async (rows: ThreadRow[], actor: Actor | undefined) => {
+    if (!actor) return rows
+    const refused = await Promise.all(rows.map(row => row.thread !== actor.id && ctx.bail(reachRefusal, actor, row.thread)))
+    return rows.filter((_, index) => !refused[index])
   }
 
   const starterAsked = ({ mine, bot, thread }: InputOf<typeof threadList>, actor: Actor | undefined): Actor | undefined => {
@@ -109,12 +126,12 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
 
   const askedOf = ({ owner, id }: Actor) => (owner === 'bot' ? { bot: id } : { thread: id })
 
-  const list = (input: InputOf<typeof threadList>, caller: Caller) => {
+  const list = async (input: InputOf<typeof threadList>, caller: Caller) => {
     const { mine, bot, thread, ...filter } = input
     const starter = starterAsked(input, caller.actor)
     const here = listThreads(ctx, starter ? { ...filter, subagents: true, ids: startedBy(starter) } : filter)
     if (forwarded(caller)) return here
-    return pcs.besides(here, starter ? { ...filter, ...askedOf(starter) } : filter)
+    return reachable(await pcs.besides(here, starter ? { ...filter, ...askedOf(starter) } : filter), caller.actor)
   }
 
   const conversationOf = (session: string | undefined, bot: string | undefined, actor: Actor | undefined): ConversationRef => {
@@ -125,12 +142,13 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
     return { owner: actor.owner, id: actor.id }
   }
 
-  const onOwner = <I extends { session?: string }, O>(
+  const onOwner = <I extends { session?: string; bot?: string }, O>(
     found: Server,
     request: Request<I, O>,
     here: (input: I, caller: Caller) => O | Promise<O>,
   ) =>
     found.handle(request, async (input, caller) => {
+      if (!forwarded(caller)) await checkReach(ctx, caller.actor, input.session ?? input.bot)
       const pc = forwarded(caller) || !input.session ? undefined : await pcs.ownerOf(input.session)
       return pc ? pcs.call(pc, request, input) : here(input, caller)
     })
@@ -141,6 +159,7 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
       found.handle(threadStart, begin),
       found.handle(threadList, list),
       found.handle(threadSend, send),
+      found.handle(threadForward, ({ session, ...message }) => threads.send(session, message)),
       found.handle(threadWait, wait),
       found.handle(threadReports, ({ delivered }, { device }) => outbox.take(device, delivered)),
       found.handle(threadRemove, ({ session }, { device }) => remove(session, device)),

@@ -37,13 +37,12 @@ const openJob = (parts: Parts, bot: string, job?: Job) => {
     body: () =>
       div(
         { class: 'flex flex-col gap-4 pt-2' },
-        kit.field({ label: 'Title' }, kit.textInput({ bindValue: title, maxLength: TITLE_LIMIT, placeholder: 'Morning CI triage', onMount: node => node.focus() })),
-        kit.field({ label: 'Goal' }, kit.textArea({ bindValue: goal, rows: 2, maxLength: jobTextLimit, placeholder: 'Check failing CI on main every weekday morning.' })),
+        kit.field({ label: 'Title' }, kit.textInput({ bindValue: title, maxLength: TITLE_LIMIT, placeholder: 'Weekly review', onMount: node => node.focus() })),
+        kit.field({ label: 'Goal' }, kit.textArea({ bindValue: goal, rows: 2, maxLength: jobTextLimit, placeholder: 'Sum up the week every Friday.' })),
         kit.field(
           { label: 'Done right' },
-          kit.textArea({ bindValue: done, rows: 2, maxLength: jobTextLimit, placeholder: 'Every red build has an owner or a fix PR.' }),
+          kit.textArea({ bindValue: done, rows: 2, maxLength: jobTextLimit, placeholder: 'A short summary with what needs a decision.' }),
         ),
-        job ? null : kit.secondaryText(`${name} runs it when you ask. Ask ${name} to run it on a schedule or when something changes.`),
         show(
           () => Boolean(failure.get()),
           () => kit.errorText(() => failure.get()),

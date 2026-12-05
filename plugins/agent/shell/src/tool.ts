@@ -3,7 +3,7 @@ import type { Tool } from '@sand/tools/contract'
 import { duration, elide, oneLine } from '@sand/util'
 import type { Context } from 'drydock'
 import { z } from 'zod'
-import { shellReady } from './contract'
+import { commandAct, shellReady } from './contract'
 import type { Shell } from './detect'
 import { liveTail } from './live'
 import { loginEnv, loginsAct, loginsField } from './logins'
@@ -86,7 +86,7 @@ export const shellTool = (ctx: Context, { spec, shell, limits, logins, trackFor 
     description: `${spec.description} ${rules(limits)}`,
     input: inputOf(limits, logins !== undefined),
     needs: ['pc'],
-    act: ({ command, logins: wanted }) => (logins && wanted ? loginsAct(wanted, command) : { effect: 'run', summary: command }),
+    act: ({ command, logins: wanted }) => (logins && wanted ? loginsAct(wanted, command) : commandAct(command)),
     timeoutMs: limits.limit_ms + stopGrace,
     hint: ({ command }) => (WAITS_ON_CI.test(command) ? CI_HINT : undefined),
     async run({ command, silence_ms: silence = limits.silence_ms, logins: wanted }, context) {

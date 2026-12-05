@@ -1,54 +1,35 @@
 import { request, schema, type } from '@sand/host-hub/contract'
-import { noteName } from '@sand/memory/contract'
+import { type Entry, entryId, entrySchema, type Versions } from '@sand/memory/contract'
 
-export interface Version {
-  at: number
-  hash: string
-}
-
-export interface FileRef {
+export interface EntryRef {
   project: string
-  file: string
+  id: string
 }
 
-export interface Revision extends FileRef {
-  at: number
-  text: string
+export interface Revision {
+  project: string
+  entry: Entry
 }
-
-export type FileVersions = Record<string, Version>
-
-export type ProjectVersions = Record<string, FileVersions>
 
 export interface Exchanged {
   revisions: Revision[]
-  wanted: FileRef[]
+  wanted: EntryRef[]
 }
 
 export const projectMemorySpace = 'project'
 
-export const memoryFile = 'memory.md'
-
-const NOTE_FILE = /^notes\/(.+)\.md$/
-
-export const noteFile = (name: string) => `notes/${name}.md`
-
-export const noteOfFile = (file: string) => file.match(NOTE_FILE)?.[1]
-
 export const projectId = schema(z => z.string().regex(/^[\w-]+$/))
 
-const file = schema(z => z.string().refine(path => path === memoryFile || noteName(z).safeParse(noteOfFile(path)).success, 'Not a memory file'))
+const version = schema(z => z.object({ at: z.number(), hash: z.string() }))
 
-export const fileVersions = schema(z => z.record(file(z), z.object({ at: z.number(), hash: z.string() })))
-
-const fileRef = schema(z => z.object({ project: projectId(z), file: file(z) }))
-
-const revisions = schema(z => z.array(fileRef(z).extend({ at: z.number(), text: z.string() })))
+const revisions = schema(z => z.array(z.object({ project: projectId(z), entry: entrySchema(z) })))
 
 export const projectMemoryExchange = request('project-memory.exchange', {
-  input: z => z.object({ versions: z.record(projectId(z), fileVersions(z)) }),
+  input: z => z.object({ versions: z.record(projectId(z), z.record(entryId(z), version(z))) }),
   output: type<Exchanged>(),
   callers: 'pc',
 })
 
 export const projectMemoryPut = request('project-memory.put', { input: z => z.object({ revisions: revisions(z) }), output: type<void>(), callers: 'pc' })
+
+export type { Versions }

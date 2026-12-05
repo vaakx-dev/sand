@@ -6,7 +6,6 @@ import { contentOf } from './view'
 
 const guide = [
   'Look into what changed, as far as you need to understand it.',
-  'Save what you learn about this system to your memory, so you know it better each time.',
   'If the user needs to know or act, say so plainly at the top of your reply. If not, reply in one line.',
 ].join('\n')
 

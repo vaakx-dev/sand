@@ -4,10 +4,21 @@ import { div, span } from '@vaakx-dev/vrui'
 import { momentOf } from './runs'
 import { prose, statusMark } from './status'
 
-const lineText = ({ title, status, text }: MorningLine) => {
+interface Brief {
+  lead: string
+  show(line: MorningLine): void
+}
+
+const titleOf = ({ title, from }: MorningLine) => (from ? `${from.name} · ${title}` : title)
+
+const asksUser = ({ status, from }: MorningLine) => status === 'needs' && !from
+
+const lineText = (line: MorningLine, lead: string) => {
+  const { status, text } = line
+  const title = titleOf(line)
   switch (status) {
     case 'needs':
-      return `${title} needs you: ${text}`
+      return asksUser(line) ? `${title} needs you: ${text}` : `${title} is with ${lead}: ${text}`
     case 'paused':
       return `${title} is paused.`
     case 'on':
@@ -15,10 +26,11 @@ const lineText = ({ title, status, text }: MorningLine) => {
   }
 }
 
-const noteText = ({ status, text }: MorningLine) => {
+const noteText = (line: MorningLine, lead: string) => {
+  const { status, text } = line
   switch (status) {
     case 'needs':
-      return `Needs you: ${text}`
+      return asksUser(line) ? `Needs you: ${text}` : `With ${lead}: ${text}`
     case 'paused':
       return 'Paused'
     case 'on':
@@ -28,41 +40,43 @@ const noteText = ({ status, text }: MorningLine) => {
 
 const lineLook = 'items-start gap-3 rounded-md px-2 py-1.5 hover:bg-neutral-800'
 
-const lead = (kit: Kit, status: JobStatus) =>
-  span({ class: 'mt-1 inline-flex shrink-0' }, status === 'needs' ? kit.stateIcon('waiting', 'sm', true) : span({ class: 'inline-flex text-neutral-500' }, kit.icon('right', 'sm')))
+const leadMark = (kit: Kit, line: MorningLine) =>
+  span({ class: 'mt-1 inline-flex shrink-0' }, asksUser(line) ? kit.stateIcon('waiting', 'sm', true) : span({ class: 'inline-flex text-neutral-500' }, kit.icon('right', 'sm')))
 
-const summaryLine = (kit: Kit, line: MorningLine, show: (job: string) => void) =>
+const summaryLine = (kit: Kit, line: MorningLine, brief: Brief) =>
   kit.rowButton(
-    { class: lineLook, onClick: () => show(line.job) },
-    lead(kit, line.status),
-    span({ class: 'flex min-w-0 flex-1 flex-col' }, prose(line.status === 'needs' ? 'text-neutral-100' : 'text-neutral-200', lineText(line))),
+    { class: lineLook, onClick: () => brief.show(line) },
+    leadMark(kit, line),
+    span({ class: 'flex min-w-0 flex-1 flex-col' }, prose(asksUser(line) ? 'text-neutral-100' : 'text-neutral-200', lineText(line, brief.lead))),
   )
 
 const morningToday = (morning: Morning | undefined) => (morning && new Date(morning.at).toDateString() === new Date().toDateString() ? morning : undefined)
 
-const morningSection = (kit: Kit, morning: Morning, show: (job: string) => void) =>
+const morningSection = (kit: Kit, morning: Morning, brief: Brief) =>
   kit.pageSection(
     { title: 'This morning', action: kit.metaLine(momentOf(morning.at)) },
-    div({ class: '-mx-2 flex flex-col' }, ...morning.lines.map(line => summaryLine(kit, line, show))),
+    div({ class: '-mx-2 flex flex-col' }, ...morning.lines.map(line => summaryLine(kit, line, brief))),
   )
 
-const noteLine = (kit: Kit, line: MorningLine, show: (job: string) => void) =>
+const markStatus = (line: MorningLine): JobStatus => (line.status === 'needs' && !asksUser(line) ? 'on' : line.status)
+
+const noteLine = (kit: Kit, line: MorningLine, brief: Brief) =>
   kit.rowButton(
-    { class: lineLook, onClick: () => show(line.job) },
-    span({ class: 'mt-1 inline-flex shrink-0' }, statusMark(kit, line.status)),
+    { class: lineLook, onClick: () => brief.show(line) },
+    span({ class: 'mt-1 inline-flex shrink-0' }, statusMark(kit, markStatus(line))),
     span(
       { class: 'flex min-w-0 flex-1 flex-col' },
-      span({ class: ['text-sm font-medium', line.status === 'paused' ? 'text-neutral-400' : 'text-neutral-100'] }, line.title),
-      prose('text-neutral-400', noteText(line)),
+      span({ class: ['text-sm font-medium', line.status === 'paused' ? 'text-neutral-400' : 'text-neutral-100'] }, titleOf(line)),
+      prose('text-neutral-400', noteText(line, brief.lead)),
     ),
     span({ class: 'mt-1 inline-flex shrink-0 text-neutral-500' }, kit.icon('right', 'sm')),
   )
 
-const morningNote = (kit: Kit, lines: MorningLine[], show: (job: string) => void) =>
+const morningNote = (kit: Kit, lines: MorningLine[], brief: Brief) =>
   div(
     { class: 'my-3 flex min-w-0 flex-col gap-1' },
     div({ class: 'flex items-center gap-2 text-neutral-400' }, kit.icon('list-checks', 'sm'), kit.metaLine('This morning’s jobs')),
-    div({ class: '-mx-2 flex flex-col' }, ...lines.map(line => noteLine(kit, line, show))),
+    div({ class: '-mx-2 flex flex-col' }, ...lines.map(line => noteLine(kit, line, brief))),
   )
 
-export { morningNote, morningSection, morningToday }
+export { morningNote, morningSection, morningToday, type Brief }

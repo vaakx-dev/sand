@@ -9,6 +9,11 @@ import { describe } from './when'
 
 const failure = ({ next, last }: Routine) => (next === undefined && last?.outcome === 'failed' ? (last.error ?? 'Failed') : undefined)
 
+const skipped = ({ last }: Routine) => last?.outcome === 'skipped' && `Skipped${last.reason ? `: ${last.reason}` : ''}`
+
+const detailOf = (routine: Routine) =>
+  [routine.check && `If ${oneLine(routine.check)}`, oneLine(routine.instructions), routine.fresh && 'Starts fresh', skipped(routine)].filter(Boolean).join(' · ')
+
 export default definePlugin({
   name: 'routines-web',
   description: "Each bot's routines, with their schedule, pause and delete, for the bots UI's automations, and a clock on their wakes in the chat",
@@ -20,7 +25,7 @@ export default definePlugin({
       icon: 'clock',
       title: routine.name,
       when: describe(routine.when),
-      detail: oneLine(routine.instructions),
+      detail: detailOf(routine),
       ...(routine.job && { job: routine.job }),
       paused: routine.paused,
       error: failure(routine),

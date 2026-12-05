@@ -4,20 +4,11 @@ import type { Watcher } from '@sand/watch/contract'
 import { stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { z } from 'zod'
-import type { Change, Kind } from '../contract'
-
-const validPattern = (pattern: string) => {
-  try {
-    new RegExp(pattern)
-    return true
-  } catch {
-    return false
-  }
-}
+import { type Change, checkPattern, type Kind } from '../contract'
 
 const input = z.object({
   path: z.string().min(1).describe('The log file to follow'),
-  pattern: z.string().refine(validPattern, 'not a valid regular expression').optional().describe('Only lines matching this regular expression, ignoring case'),
+  pattern: z.string().superRefine(checkPattern).optional().describe('Only lines matching this regular expression, ignoring case'),
 })
 
 const position = z.object({ offset: z.number().int().nonnegative(), ino: z.number().optional() })

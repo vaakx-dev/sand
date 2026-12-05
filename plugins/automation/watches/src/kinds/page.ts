@@ -1,9 +1,8 @@
 import { head } from '@sand/util'
 import { z } from 'zod'
 import type { Kind } from '../contract'
-import { poll } from './poll'
+import { fetchText, poll } from './poll'
 
-const timeoutMs = 30_000
 const shownLength = 2000
 
 const textOf = (html: string) =>
@@ -27,9 +26,7 @@ export const page: Kind<typeof input> = {
   describe: ({ url }) => url,
   start({ url, every_minutes }, context) {
     poll(every_minutes, context, async () => {
-      const response = await fetch(url, { signal: AbortSignal.any([context.signal, AbortSignal.timeout(timeoutMs)]) })
-      if (!response.ok) throw new Error(`${url} answered ${response.status}`)
-      const text = textOf(await response.text())
+      const text = textOf(await fetchText(url, context.signal))
       const hash = String(Bun.hash(text))
       const seen = context.state
       if (seen === hash) return

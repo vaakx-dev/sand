@@ -14,12 +14,13 @@ export interface NewSchedule {
   data?: unknown
 }
 
-export type Outcome = 'ran' | 'missed' | 'failed'
+export type Outcome = 'ran' | 'skipped' | 'missed' | 'failed'
 
 export interface LastRun {
   at: number
   outcome: Outcome
   error?: string
+  reason?: string
 }
 
 export interface Retry {
@@ -48,7 +49,11 @@ export interface Fire {
   final: boolean
 }
 
-export type Handler = (schedule: Schedule, fire: Fire, signal: AbortSignal) => Promise<void>
+export interface Skip {
+  skipped: string
+}
+
+export type Handler = (schedule: Schedule, fire: Fire, signal: AbortSignal) => Promise<Skip | void>
 
 export interface Schedules {
   handle(owner: string, handler: Handler): Dispose

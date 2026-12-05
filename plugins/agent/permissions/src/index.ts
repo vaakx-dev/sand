@@ -11,6 +11,7 @@ import { tools } from '@sand/tools/contract'
 import { definePlugin } from 'drydock'
 import { type Decision, modeWire, permissionAsked, permissions, questionsWire, settingsWire } from './contract'
 import { createGate } from './gate'
+import { leadTool } from './lead'
 import { createQuestions } from './questions'
 import { reviewCall } from './review'
 import { createScopes } from './scope'
@@ -29,7 +30,7 @@ export default definePlugin({
   inject: { ledger, tools, engine },
   apply(ctx) {
     const stores = openStores(ctx.ledger)
-    const scopes = createScopes(stores, () => ctx.get(orchestrator))
+    const scopes = createScopes(stores, { orchestrator: () => ctx.get(orchestrator), bots: () => ctx.get(bots) })
     const questions = createQuestions()
     ctx.effect(() => questions.stop)
     ctx.on(runtimeDrain, questions.move)
@@ -39,12 +40,10 @@ export default definePlugin({
     const notifyAsked = (decision: Decision) =>
       void ctx
         .get(notify)
-        ?.send({
-          kind: 'needs',
-          ...(decision.owner === 'thread' ? { thread: decision.conversation } : { bot: decision.conversation }),
-          title: decision.title,
-          text: `Allow ${decision.tool}? ${decision.summary}`,
-        })
+        ?.routeAttention(
+          { owner: decision.owner, id: decision.conversation },
+          { kind: 'needs', title: decision.title, text: `Allow ${decision.tool}? ${decision.summary}`, leadNote: `Answer it with permission_answer, question ${decision.id}.` },
+        )
         .catch(error => ctx.report(error))
 
     const service = createService({
@@ -82,6 +81,7 @@ export default definePlugin({
     )
     ctx.effect(() => ctx.tools.group(toolGroup))
     ctx.effect(() => ctx.tools.register(modeTool(() => service)))
+    ctx.effect(() => ctx.tools.register(leadTool({ stores, scopes, service, bots: () => ctx.get(bots) })))
     ctx.effect(() => {
       const prune = () => stores.decisions.prune(Date.now() - KEEP_FOR_MS)
       prune()

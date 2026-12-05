@@ -27,6 +27,8 @@ const settingPhrases = ({ before, after }: Pick<ChangeEntry, 'before' | 'after'>
     after.projects !== undefined && 'changed its projects',
     after.paused !== undefined && (after.paused ? 'paused it' : 'resumed it'),
     after.budget !== undefined && `changed its limit from ${limitOf(before.budget)} to ${limitOf(after.budget)}`,
+    after.domain !== undefined && 'changed its domain',
+    (after.model !== undefined || after.effort !== undefined || after.speed !== undefined) && 'changed its model',
   ].filter(phrase => phrase !== false)
 
 const sentence = (phrases: string[]) => (phrases.length < 2 ? phrases.join('') : `${phrases.slice(0, -1).join(', ')} and ${phrases.at(-1)}`)

@@ -40,10 +40,10 @@ export const newBotSheet = (parts: Parts): SheetSpec => {
         { class: 'flex flex-col gap-4 pt-2' },
         kit.field(
           { label: 'What should it take care of?' },
-          kit.textArea({ bindValue: work, rows: 3, maxLength: 20_000, placeholder: 'Keep the CLI’s tests green and answer new issues.', onMount: node => node.focus() }),
+          kit.textArea({ bindValue: work, rows: 3, maxLength: 20_000, placeholder: 'Plan my week and keep my inbox tidy.', onMount: node => node.focus() }),
         ),
         kit.field({ label: 'Projects' }, div({ class: '-mx-2' }, projectChecklist(parts, { chosen: () => chosen.get(), toggle, fresh }))),
-        kit.field({ label: 'Name' }, kit.textInput({ bindValue: name, maxLength: 60, placeholder: 'Optional; it picks one if you leave this empty' })),
+        kit.field({ label: 'Name' }, kit.textInput({ bindValue: name, maxLength: 60, placeholder: 'Optional' })),
         show(
           () => Boolean(failure.get()),
           () => kit.errorText(() => failure.get()),

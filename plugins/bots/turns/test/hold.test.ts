@@ -24,6 +24,8 @@ const start = async (replies: Reply[]) => {
 const reached = (bot: string, done: (found: BotSummary) => boolean) =>
   until(async () => (await sand.ask(botList, {})).find(listed => listed.id === bot && done(listed)))
 
+const listed = async (bot: string) => (await sand.ask(botList, {})).find(found => found.id === bot)
+
 const answered = (text: string) => (found: BotSummary) => found.status === 'idle' && found.last?.text === text
 
 const chatOf = (bot: string) => sand.sessions.require(bot)
@@ -62,10 +64,10 @@ test('pausing a bot stops its turn, and what is sent to it meanwhile waits until
   expect(sand.turns.pending(chatOf(bot.id))).toEqual([])
 })
 
-test('a bot that spends its monthly limit in API money holds new work and says so once, and a higher limit lets it go on; plan usage costs nothing', async () => {
+test('a bot holds new work once its next turn would likely pass its monthly limit and says so once, keeps holding when it reaches it, and a higher limit lets it go on; plan usage costs nothing', async () => {
   await start([[said('Planned.'), { type: 'usage', input: 3_000_000, output: 0 }], [said('Booked.')]])
   const told: Moment[] = []
-  sand.app.provide(notify, { send: async moment => void told.push(moment) })
+  sand.app.provide(notify, { routeAttention: async (_source, moment) => void told.push(moment) })
   const bot = await sand.ask(botCreate, { name: 'Travel', budget: 2 })
 
   await send(bot.id, 'Plan a trip')
@@ -74,9 +76,10 @@ test('a bot that spends its monthly limit in API money holds new work and says s
   expect(planned.hold).toBeUndefined()
 
   spend(bot.id, 1_500_000, 'api')
+  expect(await listed(bot.id)).toMatchObject({ spent: 1.5, hold: 'limit', limit: { reason: 'Would likely pass its $2.00 monthly limit with the next turn', stops: false } })
   spend(bot.id, 500_000, 'credits')
   spend(bot.id, 1_000_000, 'api')
-  expect((await sand.ask(botList, {})).find(listed => listed.id === bot.id)).toMatchObject({ spent: 3, hold: 'limit' })
+  expect(await listed(bot.id)).toMatchObject({ spent: 3, hold: 'limit', limit: { reason: 'Reached its $2.00 monthly limit', stops: true } })
   expect(told).toEqual([expect.objectContaining({ kind: 'paused', title: 'Travel' })])
 
   expect(await send(bot.id, 'Book it')).toMatchObject({ disposition: 'queued' })

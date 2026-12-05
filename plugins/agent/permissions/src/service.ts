@@ -1,5 +1,7 @@
 import type { ConversationRef, Engine } from '@sand/engine/contract'
-import type { Answer, Decision, ModeState, Permissions } from './contract'
+import type { Answer, Decider, Decision, ModeState, Permissions } from './contract'
+import { homedir } from 'node:os'
+import { decide } from './decide'
 import type { Questions } from './questions'
 import type { Scopes } from './scope'
 import type { Stores } from './store'
@@ -16,6 +18,12 @@ export interface ServiceDeps {
   settingsChanged(): void
 }
 
+export interface Service extends Permissions {
+  answerAsLead(id: string, answer: Exclude<Answer, 'always'>): Decision
+}
+
+type Answerer = Extract<Decider, 'owner' | 'lead'>
+
 const RECENT_DECISIONS = 30
 
 const lateNote = ({ tool, summary }: Decision) =>
@@ -23,7 +31,7 @@ const lateNote = ({ tool, summary }: Decision) =>
 
 const refOf = ({ owner, conversation }: Decision): ConversationRef => ({ owner, id: conversation })
 
-export const createService = (deps: ServiceDeps): Permissions => {
+export const createService = (deps: ServiceDeps): Service => {
   const { stores, scopes, questions } = deps
 
   const live = ({ owner, turn }: Decision) => {
@@ -55,32 +63,48 @@ export const createService = (deps: ServiceDeps): Permissions => {
     return settled
   }
 
-  const answerNow = (decision: Decision, answer: Answer) =>
+  const answerNow = (decision: Decision, answer: Answer, by: Answerer) =>
     deps.tx(() => {
       const rule = answer === 'deny' ? undefined : ruleFor(decision, answer)
-      const done = stores.decisions.settle(decision.id, { outcome: answer === 'deny' ? 'denied' : 'allowed', by: 'owner', ...(rule && { rule: rule.id }) })
+      const done = stores.decisions.settle(decision.id, { outcome: answer === 'deny' ? 'denied' : 'allowed', by, ...(rule && { rule: rule.id }) })
       if (!done) throw new Error('This call is no longer waiting for an answer')
       return { done, rule }
     })
 
+  const answered = ({ done, rule }: ReturnType<typeof answerNow>) => {
+    questions.answered(done.id)
+    deps.questionsChanged()
+    if (rule) deps.settingsChanged()
+    return done
+  }
+
+  const forUser = (decision: Decision) => !scopes(refOf(decision)).lead && (decision.outcome !== 'waiting' || live(decision))
+
+  const known = (id: string) => {
+    const found = stores.decisions.get(id)
+    if (!found) throw new Error('No such question')
+    return found
+  }
+
   return {
     mode: modeOf,
+    vet(conversation, tool, act) {
+      const { mode, chain, strict } = scopes(conversation)
+      if (mode === 'off') return 'allow'
+      return decide(stores.rules.list(), { chain, strict, cwd: homedir(), tool, act }).verdict
+    },
     setMode(conversation, mode) {
       stores.modes.set(conversation, mode)
       deps.modeChanged(conversation)
       deps.settingsChanged()
       return modeOf(conversation)
     },
-    questions: () => stores.decisions.open().filter(decision => decision.outcome !== 'waiting' || live(decision)),
+    questions: () => stores.decisions.open().filter(forUser),
     answer(id, answer) {
-      const found = stores.decisions.get(id)
-      if (!found) throw new Error('No such question')
-      const { done, rule } = found.outcome === 'expired' ? answerLate(found, answer) : answerNow(found, answer)
-      questions.answered(id)
-      deps.questionsChanged()
-      if (rule) deps.settingsChanged()
-      return done
+      const found = known(id)
+      return answered(found.outcome === 'expired' ? answerLate(found, answer) : answerNow(found, answer, 'owner'))
     },
+    answerAsLead: (id, answer) => answered(answerNow(known(id), answer, 'lead')),
     decisions: query => stores.decisions.list(query),
     settings: () => ({
       deadlineMinutes: stores.settings.deadlineMinutes(),

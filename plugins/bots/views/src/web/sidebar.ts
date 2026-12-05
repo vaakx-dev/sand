@@ -1,9 +1,9 @@
-import { botName, botRoute, type BotFolder, type BotSummary } from '@sand/bots/contract'
+import { botName, botRank, botRoute, type BotFolder, type BotRank, type BotSummary } from '@sand/bots/contract'
 import { snoozeAction, snoozedUntil } from '@sand/threads-home/contract'
-import type { MenuAction, MenuAsk, MenuChoice, ShellGroup, ShellRow } from '@sand/ui-shell/contract'
-import { deleteAction } from './delete'
+import type { MenuAction, MenuAsk, MenuChoice, ShellGroup, ShellRow, Status } from '@sand/ui-shell/contract'
+import { deleteAction, pauseAction, profileAction } from './actions'
 import type { Parts } from './parts'
-import { botStatus, faceStateOf, statusLine, workingSince } from './work'
+import { botStatus, faceStateOf, statusLine, teamSince, teamStatus } from './work'
 
 const EMPTY_FOLDER = 'Long-press a bot to move it here.'
 
@@ -39,13 +39,9 @@ const moveAction = (parts: Parts, bot: BotSummary): MenuAction => ({
 const botMenu = (parts: Parts, bot: BotSummary): MenuAction[] => {
   const chat = parts.chat(bot.id)
   return [
-    { id: 'profile', label: 'Profile', icon: 'sliders', run: () => parts.profile(bot.id) },
+    profileAction(parts, bot),
     moveAction(parts, bot),
-    {
-      id: 'pause',
-      label: bot.paused ? 'Resume' : 'Pause',
-      run: () => parts.toasts.attempt(`Couldn’t ${bot.paused ? 'resume' : 'pause'} ${botName(bot)}`, () => parts.store.update(bot.id, { paused: !bot.paused })),
-    },
+    pauseAction(parts, bot),
     ...(chat ? [snoozeAction(parts.ctx.threads, chat)] : []),
     deleteAction(parts, bot.id, botName(bot)),
   ]
@@ -81,11 +77,15 @@ const addMenu = (parts: Parts): MenuAction[] => [
   { id: 'folder', label: 'New folder', icon: 'folder-plus', ask: newFolderAsk(parts), run: () => {} },
 ]
 
+const statusOf = (parts: Parts, bot: BotSummary, team: BotSummary[]): Status | undefined =>
+  botRank(bot) === 'project' ? teamStatus(bot, team, parts.chat) : botStatus(bot, parts.chat(bot.id))
+
 const rowOf = (parts: Parts, bot: BotSummary): ShellRow => {
   const chat = parts.chat(bot.id)
-  const at = workingSince(bot) ?? bot.last?.at
+  const team = parts.team(bot.id)
+  const at = teamSince(bot, team) ?? bot.last?.at
   const detail = statusLine(bot)
-  const status = botStatus(bot, chat)
+  const status = statusOf(parts, bot, team)
   return {
     id: bot.id,
     label: botName(bot),
@@ -109,11 +109,14 @@ interface Placed {
 
 const placedOf = (parts: Parts, bot: BotSummary): Placed => {
   const chat = parts.chat(bot.id)
-  const snoozed = chat && !botStatus(bot, chat) ? snoozedUntil(chat) : undefined
-  return { bot, row: rowOf(parts, bot), ...(snoozed && { snoozed }) }
+  const row = rowOf(parts, bot)
+  const snoozed = chat && !row.status ? snoozedUntil(chat) : undefined
+  return { bot, row, ...(snoozed && { snoozed }) }
 }
 
 const rowsIn = (placed: Placed[], folder: string | null) => placed.filter(({ bot }) => bot.folderId === folder).map(({ row }) => row)
+
+const looseOf = (placed: Placed[], rank: BotRank) => rowsIn(placed.filter(({ bot }) => botRank(bot) === rank), null)
 
 const folderGroup = (parts: Parts, folder: BotFolder, placed: Placed[]): ShellGroup => ({
   id: `folder:${folder.id}`,
@@ -127,17 +130,19 @@ const folderGroup = (parts: Parts, folder: BotFolder, placed: Placed[]): ShellGr
 
 export const botsGroups = (parts: Parts): ShellGroup[] => {
   const bots = parts.store.bots.get()
-  const placed = (bots ?? []).map(bot => placedOf(parts, bot))
+  const placed = (bots ?? []).filter(bot => botRank(bot) !== 'team').map(bot => placedOf(parts, bot))
   const shown = placed.filter(entry => !entry.snoozed)
   const snoozed = placed.filter(entry => entry.snoozed).map(({ row }) => row)
+  const projects = looseOf(shown, 'project')
   return [
     {
       id: 'bots',
       label: 'Bots',
-      rows: rowsIn(shown, null),
+      rows: looseOf(shown, 'bot'),
       action: { label: 'New bot or folder', icon: 'plus', menu: () => addMenu(parts) },
       ...(bots && !bots.length && { empty: 'No bots yet.' }),
     },
+    ...(projects.length ? [{ id: 'projects', label: 'Projects', rows: projects }] : []),
     ...(parts.store.folders.list.get() ?? []).map(folder => folderGroup(parts, folder, shown)),
     ...(snoozed.length ? [{ id: 'snoozed', label: 'Snoozed', fold: 'closed' as const, rows: snoozed }] : []),
   ]

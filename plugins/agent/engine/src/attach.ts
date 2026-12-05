@@ -1,6 +1,7 @@
 import { type Conversation, type Conversations, conversationStop, type Interruption, type Runner } from './contract'
 import type { EngineContext } from './context'
 import { createDispatch } from './lifecycle/dispatch'
+import { createHolds } from './lifecycle/hold'
 import type { Leases } from './lifecycle/lease'
 import { createRecovery } from './lifecycle/recover'
 import { createDriver } from './lifecycle/run'
@@ -13,6 +14,7 @@ import type { Stores } from './store'
 export interface Shared {
   stores: Stores
   leases: Leases
+  maxSteps: number
   ready(): boolean
   running(): boolean
 }
@@ -26,15 +28,15 @@ export interface Attached<C extends Conversation> {
 
 export const attachConversations = <C extends Conversation>(
   ctx: EngineContext,
-  { stores, leases, ready, running }: Shared,
+  { stores, leases, maxSteps, ready, running }: Shared,
   conversations: Conversations<C>,
   detach: () => void,
 ): Attached<C> => {
   const { owner } = conversations
-  const owned: Owned<C> = { conversations, stores, leases, announce: createAnnounce(conversations, stores) }
+  const owned: Owned<C> = { conversations, stores, leases, holds: createHolds(ctx), announce: createAnnounce(conversations, stores) }
   const { announce } = owned
   const opener = createOpener(ctx, owned)
-  const drive = createDriver(ctx, owned, conversation => dispatch(conversation).catch(error => ctx.report(error)))
+  const drive = createDriver(ctx, owned, { maxSteps, ended: conversation => dispatch(conversation).catch(error => ctx.report(error)) })
   const dispatch = createDispatch(ctx, owned, { opener, drive, running })
   const recover = createRecovery(ctx, owned, { drive, running })
 
@@ -53,7 +55,7 @@ export const attachConversations = <C extends Conversation>(
   const runner: Runner<C> = {
     send: createSend(ctx, owned, { opener, drive, dispatch, recover, ready }),
     async run(conversation, prompt, { origin = 'user', signal } = {}) {
-      const opening = await opener.prepare(conversation, prompt, origin)
+      const opening = await opener.prepare(conversation, { prompt, origin, fresh: false })
       const started = ctx.ledger.tx(() => {
         if (stores.turns.current(conversation)) throw new Error('A turn is already running in this conversation')
         return opener.open(opening)

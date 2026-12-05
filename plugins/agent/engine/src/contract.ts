@@ -38,7 +38,7 @@ export interface WaitReason {
 }
 
 export interface TurnResult {
-  stopReason: StopReason | 'interrupted' | 'error' | 'limited' | 'moved' | 'reloaded'
+  stopReason: StopReason | 'interrupted' | 'error' | 'limited' | 'moved' | 'reloaded' | 'max_steps'
   usage: Usage
   text: string
   steps: number
@@ -71,12 +71,19 @@ export interface TurnInfo {
   detail?: string
   started: number
   ended?: number
+  pending?: string
 }
+
+export const priorities = ['user', 'lead', 'ask', 'watch', 'routine'] as const
+
+export type Priority = (typeof priorities)[number]
 
 export interface SendInput {
   prompt: Prompt
   label?: string
   origin?: TurnOrigin
+  priority?: Priority
+  fresh?: boolean
   clientRequestId: string
 }
 
@@ -90,6 +97,8 @@ export interface PendingItem {
   label: string
   prompt: Prompt
   origin: TurnOrigin
+  priority: Priority
+  fresh: boolean
   held: boolean
   at: number
 }
@@ -99,6 +108,8 @@ const SENDER_ORIGINS = new Set<TurnOrigin>(['user', 'cli', 'mcp', 'agent', 'bot'
 export const stopsWaits = ({ kind, origin }: PendingItem) => kind === 'steer' && SENDER_ORIGINS.has(origin)
 
 export type WaitUntil = 'end' | 'attention'
+
+export const freshEntry = 'fresh-context'
 
 export interface RunOptions {
   origin?: TurnOrigin

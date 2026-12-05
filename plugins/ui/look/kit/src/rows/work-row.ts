@@ -28,6 +28,7 @@ const statusLooks: Partial<Record<Status, { label: string; tone: Tone }>> = {
   running: { label: 'Running', tone: 'run' },
   merging: { label: 'Merging', tone: 'run' },
   waiting: { label: 'Needs you', tone: 'warning' },
+  team: { label: 'With the team', tone: 'neutral' },
   ready: { label: 'Ready', tone: 'success' },
   done: runLooks.done,
   failed: runLooks.failed,

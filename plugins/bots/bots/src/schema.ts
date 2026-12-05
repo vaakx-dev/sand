@@ -92,4 +92,17 @@ export const schema = (root: string) => [
     )`,
     'alter table bots add column folder_id text',
   ],
+  ['alter table bots add column parent text', "alter table bots add column domain text not null default ''"],
+  [
+    'alter table bots add column turns_per_hour integer',
+    'alter table bots add column turns_per_day integer',
+    'alter table bots add column tokens_per_hour integer',
+    'alter table bots add column tokens_per_day integer',
+    `create table bot_bills (
+      turn text primary key,
+      payer text not null,
+      session text not null,
+      at integer not null
+    )`,
+  ],
 ]

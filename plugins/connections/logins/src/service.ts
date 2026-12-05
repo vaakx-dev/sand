@@ -61,6 +61,7 @@ export interface Deps {
   commands: Commands
   responsible(conversation: ConversationRef): Responsible
   title(conversation: ConversationRef): string
+  needs(conversation: ConversationRef, text: string): void
   changed(): void
 }
 
@@ -171,8 +172,8 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
   }
 
   const grantOf = (entry: Saved, conversation: ConversationRef): Grant | undefined => {
-    const { bot, threads } = deps.responsible(conversation)
-    if (bot && entry.bots.includes(bot)) return 'bot'
+    const { bot, lead, threads } = deps.responsible(conversation)
+    if ([bot, lead].some(owner => owner && entry.bots.includes(owner))) return 'bot'
     return threads.some(thread => entry.threads.includes(thread)) ? 'thread' : undefined
   }
 
@@ -188,10 +189,17 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
       `Not used: the login ${name} isn't shared with this ${owner}. Tell the user: they can let it use the login in the login's settings (Settings → Logins), or use it themselves.`,
   }
 
+  const wants: Record<Exclude<Access, 'allowed'>, (name: string) => string> = {
+    ask: name => `Wants the login ${name}, which is set to ask every time`,
+    unshared: name => `Wants the login ${name}, which isn't shared with it`,
+  }
+
   const granted = (entry: Saved, conversation: ConversationRef): Grant => {
     const grant = entry.ask ? undefined : grantOf(entry, conversation)
     if (grant) return grant
-    throw new Error(refusals[entry.ask ? 'ask' : 'unshared'](entry.name, conversation.owner))
+    const refusal = entry.ask ? 'ask' : 'unshared'
+    deps.needs(conversation, wants[refusal](entry.name))
+    throw new Error(refusals[refusal](entry.name, conversation.owner))
   }
 
   const record = async (entry: Saved, { conversation, action, site }: UseRequest, grant: Grant) => {

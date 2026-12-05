@@ -1,6 +1,4 @@
-import { type BotHold, botName, type BotSummary, type Job } from '@sand/bots/contract'
-
-const HOLD_TEXT: Record<BotHold, string> = { paused: 'paused', limit: 'at its spend limit' }
+import { botName, type BotSummary, type Job } from '@sand/bots/contract'
 
 const dollars = (value: number) => `$${value.toFixed(2)}`
 
@@ -24,15 +22,20 @@ const jobText = (job: Job) => {
 const spendOf = ({ spent, budget }: BotSummary) => (budget === null ? `spent ${dollars(spent)} this month, no limit` : `spent ${dollars(spent)} of ${dollars(budget)} this month`)
 
 const botLine = (bot: BotSummary) => {
-  const state = [bot.status, bot.hold && HOLD_TEXT[bot.hold]].filter(Boolean).join(', ')
+  const state = [bot.status, bot.hold === 'paused' && 'paused', bot.limit?.reason].filter(Boolean).join(', ')
   const projects = bot.projects.length ? `projects ${bot.projects.join(', ')}` : 'no projects'
-  return `${bot.id} "${botName(bot)}": ${state}; ${projects}; ${spendOf(bot)}`
+  const team = [bot.parent && `Team Lead under ${bot.parent}`, bot.domain && `domain: ${bot.domain}`].filter(Boolean)
+  return [`${bot.id} "${botName(bot)}": ${state}`, ...team, projects, spendOf(bot)].join('; ')
 }
 
 const botText = (bot: BotSummary) => [botLine(bot), ...(bot.jobs.length ? ['Jobs:', ...bot.jobs.map(jobText)] : ['No jobs.'])].join('\n')
 
 const botsText = (bots: BotSummary[]) => (bots.length ? bots.map(botText).join('\n\n') : 'No bots.')
 
-const reportText = (job: Job) => (job.ask ? `Reported. Job ${jobHead(job)} asks the user: ${job.ask.question}` : `Reported. Job ${jobHead(job)}.`)
+const reportText = (job: Job, { question }: { question?: string }) => {
+  if (job.ask) return `Reported. Job ${jobHead(job)} asks the user: ${job.ask.question}`
+  if (question) return `Reported. Job ${jobHead(job)}; your Project Lead gets the question.`
+  return `Reported. Job ${jobHead(job)}.`
+}
 
 export { botLine, botsText, jobHead, reportText }

@@ -62,6 +62,8 @@ export const sectionLength = (system: string, start: string, end: RegExp) => {
 
 export const contextUsage = event<(conversation: Conversation, usage: ContextUsage) => void>('context.usage')
 
+export const compactionFocus = event<(focus: string[], conversation: Conversation) => string[] | Promise<string[]>>('compaction.focus')
+
 export const contextChange = wireEvent<[session: string, usage: ContextUsage]>('context.change')
 
 export interface Compacted {

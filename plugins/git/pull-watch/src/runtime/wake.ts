@@ -44,10 +44,14 @@ export const wakeThread =
   async (watch, changes) => {
     const ending = endingOf(changes)
     if (ending) archive.end(watch.id)
-    if (ending === 'merged') return archive.settle(watch.subject)
+    if (ending === 'merged') {
+      await archive.settle(watch.subject)
+      return 'done'
+    }
     const session = sessions.open(watch.subject)
     const fresh = known.fresh(watch.subject, changes)
-    if (!session || !fresh.length) return
+    if (!session || !fresh.length) return 'done'
     const clientRequestId = `watch:${watch.id}:${Bun.hash(JSON.stringify(fresh))}`
     await turns.send(session, { prompt: wakePrompt(watch, fresh), origin: 'wake', label: labelOf(watch, fresh), clientRequestId })
+    return 'done'
   }

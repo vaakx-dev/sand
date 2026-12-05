@@ -1,4 +1,5 @@
 import type { CommandSpec, KeptCommand } from '@sand/command-keeper/contract'
+import type { Act } from '@sand/tools/contract'
 import { type Dispose, event, service } from 'drydock'
 
 export interface ShellCommand {
@@ -28,6 +29,10 @@ export interface ShellRunner {
   follow(found: (command: KeptCommand) => void): Dispose
   outlives(): boolean
 }
+
+export const SHELL_TOOL = 'shell'
+
+export const commandAct = (command: string): Act => ({ effect: 'run', summary: command })
 
 export const shellRunner = service<ShellRunner>('shellRunner')
 

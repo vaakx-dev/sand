@@ -1,4 +1,4 @@
-import { type Conversation, turnHold } from '../contract'
+import type { Conversation } from '../contract'
 import type { EngineContext } from '../context'
 import type { Owned } from '../owned'
 import type { Drive } from './run'
@@ -10,7 +10,7 @@ export interface DispatchDeps<C extends Conversation> {
   running(): boolean
 }
 
-export const createDispatch = <C extends Conversation>(ctx: EngineContext, { stores, announce }: Owned<C>, { opener, drive, running }: DispatchDeps<C>) => {
+export const createDispatch = <C extends Conversation>(ctx: EngineContext, { stores, holds, announce }: Owned<C>, { opener, drive, running }: DispatchDeps<C>) => {
   const hold = (conversation: C, item: string) => {
     stores.pending.hold(conversation, item, true)
     announce.pending(conversation)
@@ -19,11 +19,11 @@ export const createDispatch = <C extends Conversation>(ctx: EngineContext, { sto
   return async (conversation: C) => {
     if (!running() || stores.turns.current(conversation)) return
     const next = stores.pending.next(conversation)
-    if (!next || (await ctx.bail(turnHold, conversation, next.origin, 'dispatch'))) return
-    const opening = await opener.prepare(conversation, next.prompt, next.origin).catch(() => undefined)
+    if (!next || (await holds.check(conversation, next.origin, 'dispatch'))) return
+    const opening = await opener.prepare(conversation, next).catch(() => undefined)
     if (!opening) return hold(conversation, next.id)
     const started = ctx.ledger.tx(() =>
-      stores.turns.current(conversation) || !stores.pending.remove(conversation, next.id) ? undefined : opener.open(opening, next),
+      stores.turns.current(conversation) || !stores.pending.take(conversation, next) ? undefined : opener.open(opening, next),
     )
     if (!started) return
     announce.pending(conversation)
