@@ -1,7 +1,6 @@
-import { request, type } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
+import { request, schema, type } from '@sand/host-hub/contract'
 import { service } from 'drydock'
-import { z } from 'zod'
+import type { z } from 'zod'
 import type { ChunkedFile, PcFetch } from './chunks'
 
 export * from './client'
@@ -20,23 +19,23 @@ export interface Transfers {
 
 export const transfers = service<Transfers>('transfers')
 
-const chunked = lazy(() => z.object({ transfer: z.string(), size: z.number().int().nonnegative(), chunks: z.number().int().nonnegative() }))
+const chunked = schema(z => z.object({ transfer: z.string(), size: z.number().int().nonnegative(), chunks: z.number().int().nonnegative() }))
 
-export const transfersPull = request('transfers.pull', { input: () => chunked().extend({ from: z.string().optional() }), output: type<void>() })
+export const transfersPull = request('transfers.pull', { input: z => chunked(z).extend({ from: z.string().optional() }), output: type<void>() })
 
-const offered = lazy(() => chunked().extend({ folder: z.boolean() }))
+const offered = schema(z => chunked(z).extend({ folder: z.boolean() }))
 
 export type OfferedPath = z.infer<ReturnType<typeof offered>>
 
-const offerInput = lazy(() => z.object({ path: z.string(), files: z.array(z.string()).optional() }))
+const offerInput = schema(z => z.object({ path: z.string(), files: z.array(z.string()).optional() }))
 
 export type OfferInput = z.infer<ReturnType<typeof offerInput>>
 
-const saveInput = lazy(() => offered().extend({ from: z.string().optional(), path: z.string() }))
+const saveInput = schema(z => offered(z).extend({ from: z.string().optional(), path: z.string() }))
 
 export type SaveInput = z.infer<ReturnType<typeof saveInput>>
 
-const copyInput = lazy(() =>
+const copyInput = schema(z =>
   z.object({
     from: z.string().min(1),
     to: z.string().min(1),

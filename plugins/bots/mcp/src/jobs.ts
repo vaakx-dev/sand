@@ -10,10 +10,10 @@ const always: McpTool['always'] = ['bot']
 
 const job = z.string().describe('The job id, from bot_list')
 
-const createInput = newJob()
-const updateInput = jobPatch().extend({ job })
+const createInput = newJob(z)
+const updateInput = jobPatch(z).extend({ job })
 const deleteInput = z.object({ job })
-const reportInput = runReport()
+const reportInput = runReport(z)
 
 export const jobTools: McpTool[] = [
   {

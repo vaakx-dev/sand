@@ -13,7 +13,7 @@ import { serveSettings } from './serve'
 export default definePlugin({
   name: 'model',
   inject: { sandConfig },
-  config: z.object({ default: sessionSettings().optional(), subagent: sessionSettings().optional(), text: sessionSettings().optional() }),
+  config: z.object({ default: sessionSettings(z).optional(), subagent: sessionSettings(z).optional(), text: sessionSettings(z).optional() }),
   apply(ctx, config) {
     const current = () => ctx.get(llm)
     const picks = createPicks(ctx.sandConfig, config, current)

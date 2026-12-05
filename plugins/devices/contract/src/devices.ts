@@ -1,22 +1,21 @@
 import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
-import { z } from 'zod'
 import type { IdentityReply, Resume, TicketRefusal } from './http/identity'
 import type { DeviceRecord, PcIdentity } from './records'
 import { deviceRecordSchema, pcIconSchema } from './schemas'
 
-export const devicesList = request('devices.list', { input: () => z.object({}), output: type<DeviceRecord[]>() })
+export const devicesList = request('devices.list', { input: z => z.object({}), output: type<DeviceRecord[]>() })
 export const devicesRename = request('devices.rename', {
-  input: () => z.object({ device: z.string().min(1), name: z.string().trim().min(1) }),
+  input: z => z.object({ device: z.string().min(1), name: z.string().trim().min(1) }),
   output: type<DeviceRecord>(),
   callers: 'any',
 })
 export const devicesIcon = request('devices.icon', {
-  input: () => z.object({ device: z.string().min(1), icon: pcIconSchema() }),
+  input: z => z.object({ device: z.string().min(1), icon: pcIconSchema(z) }),
   output: type<DeviceRecord>(),
 })
-export const devicesRemove = request('devices.remove', { input: () => z.object({ device: z.string().min(1) }), output: type<void>() })
+export const devicesRemove = request('devices.remove', { input: z => z.object({ device: z.string().min(1) }), output: type<void>() })
 export const devicesSync = request('devices.sync', {
-  input: () => z.object({ records: z.array(deviceRecordSchema()) }),
+  input: z => z.object({ records: z.array(deviceRecordSchema(z)) }),
   output: type<DeviceRecord[]>(),
   callers: 'pc',
 })
@@ -28,7 +27,7 @@ export interface DeviceSeen {
   at: number
 }
 
-export const devicesSeen = request('devices.seen', { input: () => z.object({}), output: type<DeviceSeen[]>() })
+export const devicesSeen = request('devices.seen', { input: z => z.object({}), output: type<DeviceSeen[]>() })
 
 export const helloPc = helloField<PcIdentity>('pc')
 export const helloDevice = helloField<DeviceRecord>('device')

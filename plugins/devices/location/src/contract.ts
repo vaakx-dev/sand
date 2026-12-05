@@ -1,12 +1,11 @@
-import { request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
-import { z } from 'zod'
+import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
+import type { z } from 'zod'
 
 interface LocationAsk {
   id: string
 }
 
-const fixSchema = lazy(() =>
+const fixSchema = schema(z =>
   z.object({
     latitude: z.number().min(-90).max(90),
     longitude: z.number().min(-180).max(180),
@@ -20,10 +19,10 @@ const locationAsk = wireEvent<LocationAsk>('location.ask')
 
 const locationSettled = wireEvent<LocationAsk>('location.settled')
 
-const locationAnswer = request('location.answer', { input: () => z.object({ id: z.string().min(1), fix: fixSchema() }), output: type<void>() })
+const locationAnswer = request('location.answer', { input: z => z.object({ id: z.string().min(1), fix: fixSchema(z) }), output: type<void>() })
 
 const locationDeviceName = request('location.device.name', {
-  input: () => z.object({ device: z.string().min(1) }),
+  input: z => z.object({ device: z.string().min(1) }),
   output: type<string | undefined>(),
   callers: 'runtime',
 })

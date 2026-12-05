@@ -12,7 +12,7 @@ const always: McpTool['always'] = ['bot']
 const self = z.string().optional().describe('The bot (default: you, when you are a bot)')
 const id = z.string().describe('The routine id from routine_list')
 
-const createInput = newRoutine()
+const createInput = newRoutine(z)
 const listInput = z.object({ bot: self })
 const pauseInput = z.object({ id, paused: z.boolean().describe('true to pause, false to resume') })
 const retryInput = z.object({ id })

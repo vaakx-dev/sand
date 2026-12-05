@@ -8,7 +8,7 @@ const readInput = z.object({ bot: z.string().describe('The bot id') })
 
 const editInput = z.object({
   bot: z.string().optional().describe('The bot id (default: you, when you are a bot)'),
-  edits: z.array(planReplacement).min(1).optional().describe('Changes to the plan, applied in order; all apply or none do'),
+  edits: z.array(planReplacement(z)).min(1).optional().describe('Changes to the plan, applied in order; all apply or none do'),
   text: z
     .string()
     .optional()

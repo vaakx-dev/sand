@@ -1,7 +1,6 @@
 import type { RouteCaller } from '@sand/host-gateway/contract'
 import { type Caller, request, type, wireEvent, type WireEvent, type Request as WireRequest } from '@sand/host-hub/contract'
 import { type Dispose, event, service } from 'drydock'
-import { z } from 'zod'
 
 export { createHostChannel } from './link/channel'
 
@@ -119,9 +118,9 @@ export const runtimeRelease = event<(sessions: string[]) => void>('runtime.relea
 
 export const swapWaitMs = 180_000
 
-export const runtimesSafe = request('runtimes.safe', { input: () => z.object({ on: z.boolean() }), output: type<boolean>() })
-export const runtimesReload = request('runtimes.reload', { input: () => z.object({}), output: type<SwapResult>(), callers: 'runtime', waitMs: swapWaitMs })
-export const runtimesSwapped = request('runtimes.swapped', { input: () => z.object({}), output: type<SwapResult | undefined>(), callers: 'any' })
+export const runtimesSafe = request('runtimes.safe', { input: z => z.object({ on: z.boolean() }), output: type<boolean>() })
+export const runtimesReload = request('runtimes.reload', { input: z => z.object({}), output: type<SwapResult>(), callers: 'runtime', waitMs: swapWaitMs })
+export const runtimesSwapped = request('runtimes.swapped', { input: z => z.object({}), output: type<SwapResult | undefined>(), callers: 'any' })
 
 export const runtimeChanged = wireEvent<RuntimeChange>('runtime.changed')
 export const runtimeFailed = wireEvent<string>('runtime.failed')

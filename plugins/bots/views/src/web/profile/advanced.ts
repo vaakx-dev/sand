@@ -1,5 +1,6 @@
 import { botPatch, type BotPatch, type BotSummary, type ChosenComputer, type Computer } from '@sand/bots/contract'
 import { pcs } from '@sand/devices-contract'
+import { pageZod } from '@sand/host-hub/contract'
 import { dollars } from '@sand/util'
 import { div, dynamicChild, sig, span } from '@vaakx-dev/vrui'
 import type { Parts } from '../parts'
@@ -59,9 +60,10 @@ const spentLine = (bot: BotSummary | undefined) => {
 const limitRow = (parts: Parts, bot: Bot, save: (patch: BotPatch) => void) => {
   const { kit } = parts.ctx
   const draft = sig(shownLimit(bot()?.budget))
-  const commit = () => {
+  const commit = async () => {
     const budget = limitOf(draft.get())
-    if (budget !== (bot()?.budget ?? null) && botPatch().safeParse({ budget }).success) save({ budget })
+    const valid = botPatch(await pageZod()).safeParse({ budget }).success
+    if (budget !== (bot()?.budget ?? null) && valid) save({ budget })
     else draft.set(shownLimit(bot()?.budget))
   }
   return kit.settingsRow(
@@ -69,7 +71,7 @@ const limitRow = (parts: Parts, bot: Bot, save: (patch: BotPatch) => void) => {
     div(
       { class: 'flex items-center gap-1 text-sm text-neutral-400' },
       span({}, '$'),
-      kit.textInput({ bindValue: draft, inputMode: 'decimal', placeholder: 'No limit', 'aria-label': 'Monthly limit in dollars', class: 'w-24', onChange: commit }),
+      kit.textInput({ bindValue: draft, inputMode: 'decimal', placeholder: 'No limit', 'aria-label': 'Monthly limit in dollars', class: 'w-24', onChange: () => void commit() }),
     ),
   )
 }

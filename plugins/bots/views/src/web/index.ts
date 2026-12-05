@@ -22,22 +22,23 @@ import { toastsOf } from '@sand/toasts/contract'
 import { transcript } from '@sand/transcript/contract'
 import { joinDisposers } from '@sand/util'
 import { projects, projectsChange } from '@sand/web-client/contract'
+import { lazySheetSlot } from '@sand/ui-shell/contract'
 import { sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { changeNote } from './chat/change'
 import { botChats } from './chat/chats'
 import { inject } from './context'
-import { openNewBot } from './create/sheet'
 import { morningNote } from './jobs/morning'
 import { runNote } from './jobs/run'
 import { projectNames, type Parts } from './parts'
-import { openProfile } from './profile/sheet'
 import { registry } from './registry'
-import { botScreen } from './screen/bot'
+import { botScreens } from './screen/bot'
 import { botsGroups } from './sidebar'
 import { botStore } from './store'
 import { botSubject } from './subject'
 import { shownView, viewOf } from './view'
+
+const loadSheets = () => import('./sheets')
 
 export default definePlugin({
   name: 'bot-views',
@@ -48,6 +49,7 @@ export default definePlugin({
     const automationSources = registry<BotAutomationSource>()
     const known = pulse(ctx, [projectsChange], [projects])
     const chats = botChats(ctx)
+    const sheet = lazySheetSlot(ctx, loadSheets)
     const parts: Parts = {
       ctx,
       store: botStore(ctx),
@@ -69,8 +71,8 @@ export default definePlugin({
         parts.open(bot, 'jobs')
         document.querySelector(`[data-job="${CSS.escape(job)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       },
-      profile: bot => openProfile(parts, bot),
-      create: () => openNewBot(parts),
+      profile: bot => sheet.open(({ profileSheet }) => profileSheet(parts, bot)),
+      create: () => sheet.open(({ newBotSheet }) => newBotSheet(parts)),
     }
 
     ctx.provide(botViews, { open: (bot, tab) => parts.open(bot, viewOf(tab)) })
@@ -90,7 +92,8 @@ export default definePlugin({
         },
       }),
     )
-    ctx.effect(() => ctx.shell.route({ kind: botRoute, render: route => botScreen(parts, route) }))
+    const screens = botScreens(parts)
+    ctx.effect(() => ctx.shell.route({ kind: botRoute, render: screens.render, prefetch: screens.prefetch }))
     const subjectOf = botSubject(parts)
     ctx.effect(() =>
       ctx.shell.subject(({ kind, id, tab }) => {

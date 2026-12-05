@@ -4,7 +4,6 @@ import { copyFile, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { z } from 'zod'
 import { isAlive, running } from '../../src/control/info'
 import { openLink } from '../../src/control/link'
 import { type Build, repoRoot } from './builds'
@@ -24,7 +23,7 @@ export interface Install {
   current?: string
 }
 
-const wire = <O>(id: string) => request(id, { input: () => z.unknown(), output: type<O>(), callers: 'any' })
+const wire = <O>(id: string) => request(id, { input: z => z.unknown(), output: type<O>(), callers: 'any' })
 
 const freePort = () => {
   const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() })

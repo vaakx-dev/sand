@@ -1,7 +1,6 @@
-import { request, type, wireEvent } from '@sand/host-hub/contract'
+import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { type LastRun, type Missed, systemZone, type When } from '@sand/schedules/contract'
-import { lazy } from '@sand/util'
-import { z } from 'zod'
+import type { z } from 'zod'
 
 export interface Routine {
   id: string
@@ -20,13 +19,13 @@ export const routinesChangeWire = wireEvent<[bot: string, routines: Routine[]]>(
 
 const callers = 'any'
 
-const bot = lazy(() => z.string().optional().describe('The bot it belongs to (default: you, when you are a bot)'))
+const bot = schema(z => z.string().optional().describe('The bot it belongs to (default: you, when you are a bot)'))
 
-const routine = lazy(() => z.string().describe('The routine id from routine_list'))
+const routine = schema(z => z.string().describe('The routine id from routine_list'))
 
-export const newRoutine = lazy(() =>
+export const newRoutine = schema(z =>
   z.object({
-    bot: bot(),
+    bot: bot(z),
     name: z.string().trim().min(1).max(60).describe('A short name the user sees, like "Call Ana"'),
     instructions: z.string().trim().min(1).describe("What to do when it comes due, written to the bot's future self"),
     job: z.string().optional().describe('The job it runs, from bot_list; leave out for a reminder or routine that is not part of a job'),
@@ -40,8 +39,8 @@ export const newRoutine = lazy(() =>
 
 export type NewRoutine = z.output<ReturnType<typeof newRoutine>>
 
-export const routineList = request('routine.list', { input: () => z.object({ bot: bot() }), output: type<Routine[]>(), callers })
+export const routineList = request('routine.list', { input: z => z.object({ bot: bot(z) }), output: type<Routine[]>(), callers })
 export const routineCreate = request('routine.create', { input: newRoutine, output: type<Routine>(), callers })
-export const routinePause = request('routine.pause', { input: () => z.object({ routine: routine(), paused: z.boolean() }), output: type<Routine>(), callers })
-export const routineRetry = request('routine.retry', { input: () => z.object({ routine: routine() }), output: type<Routine>(), callers })
-export const routineDelete = request('routine.delete', { input: () => z.object({ routine: routine() }), output: type<boolean>(), callers })
+export const routinePause = request('routine.pause', { input: z => z.object({ routine: routine(z), paused: z.boolean() }), output: type<Routine>(), callers })
+export const routineRetry = request('routine.retry', { input: z => z.object({ routine: routine(z) }), output: type<Routine>(), callers })
+export const routineDelete = request('routine.delete', { input: z => z.object({ routine: routine(z) }), output: type<boolean>(), callers })

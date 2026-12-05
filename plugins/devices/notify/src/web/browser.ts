@@ -1,5 +1,6 @@
 import { pushTargetSchema, type Wire } from '@sand/devices-contract'
 import { decodeBase64url } from '@sand/devices-identity'
+import { pageZod } from '@sand/host-hub/contract'
 import { isRecord } from '@sand/util'
 import { listen } from '@vaakx-dev/vrui'
 import { type Notice, notifySubscribe, notifyUnsubscribe } from '../contract'
@@ -20,7 +21,7 @@ const target = async (key: string) => {
   const { pushManager } = await navigator.serviceWorker.ready
   await (await pushManager.getSubscription())?.unsubscribe()
   const subscription = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array(decodeBase64url(key)) })
-  return pushTargetSchema().parse(subscription.toJSON())
+  return pushTargetSchema(await pageZod()).parse(subscription.toJSON())
 }
 
 const forget = async () => {

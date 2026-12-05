@@ -1,7 +1,5 @@
-import { wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
+import { schema, wireEvent } from '@sand/host-hub/contract'
 import { event, service } from 'drydock'
-import { z } from 'zod'
 import type { Entry } from './entry'
 import type { Prompt } from './message'
 import { isContextRecord } from './prompt/context'
@@ -36,7 +34,7 @@ const isBlock = (block: unknown) =>
 
 const isPrompt = (value: unknown) => typeof value === 'string' || (Array.isArray(value) && value.every(isBlock))
 
-export const promptInput = lazy(() => z.custom<Prompt>(isPrompt, 'Expected a prompt'))
+export const promptInput = schema(z => z.custom<Prompt>(isPrompt, 'Expected a prompt'))
 
 export const sessions = service<Sessions>('sessions')
 

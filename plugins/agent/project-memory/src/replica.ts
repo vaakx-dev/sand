@@ -4,6 +4,7 @@ import { readState, writeAtomic } from '@sand/util/fs'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { z } from 'zod'
 import {
   type Exchanged,
   type FileRef,
@@ -48,7 +49,7 @@ const createReplica = ({ memory, root }: ReplicaOptions) => {
   const refOf = (project: string) => ({ space: projectMemorySpace, id: project })
 
   const saved = async (project: string): Promise<FileVersions> =>
-    (await readState(versionsPath(project), data => fileVersions().safeParse(data).data)) ?? {}
+    (await readState(versionsPath(project), data => fileVersions(z).safeParse(data).data)) ?? {}
 
   const save = async (project: string, versions: FileVersions) => {
     await mkdir(folder(project), { recursive: true })
@@ -89,7 +90,7 @@ const createReplica = ({ memory, root }: ReplicaOptions) => {
   const projects = async () => {
     if (!existsSync(root)) return []
     const entries = await readdir(root, { withFileTypes: true })
-    return entries.filter(entry => entry.isDirectory() && projectId().safeParse(entry.name).success).map(entry => entry.name)
+    return entries.filter(entry => entry.isDirectory() && projectId(z).safeParse(entry.name).success).map(entry => entry.name)
   }
 
   const snapshot = async () => new Map(await Promise.all((await projects()).map(async project => [project, await recorded(project)] as const)))

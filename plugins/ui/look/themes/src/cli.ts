@@ -1,6 +1,7 @@
 import { cliCommands } from '@sand/cli-commands/contract'
 import { daemon, type DaemonLink } from '@sand/host-daemon/contract'
 import { definePlugin } from 'drydock'
+import { z } from 'zod'
 import { themeAct, themeName, themeSchema, type ThemeState } from './contract'
 
 const usage = [
@@ -15,7 +16,7 @@ const described = ({ theme }: ThemeState) =>
 const themeFrom = async (path: string) => {
   const file = Bun.file(path)
   if (!(await file.exists())) throw new Error(`${path} is not a JSON file`)
-  return themeSchema().parse(await file.json())
+  return themeSchema(z).parse(await file.json())
 }
 
 type Action = (link: DaemonLink) => Promise<string>

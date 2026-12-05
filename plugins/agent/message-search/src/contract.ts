@@ -1,6 +1,5 @@
 import { request, type } from '@sand/host-hub/contract'
 import type { Range } from '@sand/util'
-import { z } from 'zod'
 
 export type ChatOwner = 'thread' | 'bot'
 
@@ -48,7 +47,7 @@ export const queryLimit = 200
 export const mostHits = 100
 
 export const messagesSearch = request('messages.search', {
-  input: () =>
+  input: z =>
     z.object({
       query: z.string().trim().min(1).max(queryLimit),
       owner: z.enum(['thread', 'bot']).optional(),

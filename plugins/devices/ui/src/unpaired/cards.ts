@@ -2,7 +2,6 @@ import type { JoinTicket, PagePairing } from '@sand/devices-contract'
 import { div, span, type Child } from '@vaakx-dev/vrui'
 import { command } from '../shared/parts'
 import { pinCode } from '../shared/pin'
-import { qrCode } from '../shared/qr'
 import { dateWords } from '../shared/time'
 import type { Ui } from '../ui'
 import { pasteLink } from './paste'
@@ -35,7 +34,7 @@ export const waitingCard = (parts: CardParts, ticket: JoinTicket) => {
         pinCode(ticket.code, 'sm'),
         waitingLine('Waiting for Allow…'),
       ),
-      approve ? div({ class: 'mx-auto flex w-48 flex-col items-center gap-2 text-center' }, qrCode(approve, 'md'), secondaryText('Scan with your phone to allow this browser')) : null,
+      approve ? div({ class: 'mx-auto flex w-48 flex-col items-center gap-2 text-center' }, parts.ui.qr(approve, 'md'), secondaryText('Scan with your phone to allow this browser')) : null,
     ),
     secondaryText(() => `At ${parts.pc()} you can also run `, command(`sand devices approve ${ticket.code}`)),
     pasteLink(parts.ui),

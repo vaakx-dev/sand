@@ -1,11 +1,10 @@
-import { sheetSlot, type SheetSpec } from '@sand/ui-shell/contract'
-import type { Kit, kit } from '@sand/ui-kit/contract'
-import type { Context } from 'drydock'
+import type { SheetSpec } from '@sand/ui-shell/contract'
+import type { Kit } from '@sand/ui-kit/contract'
 import type { LoginControl } from '../state'
 import { addFlow } from './add-flow'
 import type { Step } from './steps'
 
-const addSheet = (kit: Kit, control: LoginControl, done: () => void, first?: Step): SheetSpec => {
+export const addSheet = (kit: Kit, control: LoginControl, done: () => void, first?: Step): SheetSpec => {
   const add = addFlow(control, done)
 
   if (first) add.go(first)
@@ -19,10 +18,3 @@ const addSheet = (kit: Kit, control: LoginControl, done: () => void, first?: Ste
     onClose: add.cancel,
   }
 }
-
-export const addAccount = (ctx: Context<{ kit: typeof kit }>, control: LoginControl) => {
-  const sheet = sheetSlot(ctx)
-  return { open: (step?: Step) => sheet.open(() => addSheet(ctx.kit, control, sheet.close, step)) }
-}
-
-export type AddAccount = ReturnType<typeof addAccount>

@@ -3,11 +3,11 @@ import { terminalExit, terminalGrid, terminalOutput, terminalsChange } from '@sa
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Subject } from '@sand/ui-shell/contract'
 import { sand, type Theme, theme } from '@sand/ui-theme/contract'
-import xtermCss from '@xterm/xterm/css/xterm.css' with { type: 'text' }
 import { definePlugin } from 'drydock'
 import { terminalColors } from './colors'
 import { drawer, drawerHead } from './drawer'
 import { onPageShown } from './integrations/page'
+import type { CreateScreen } from './integrations/xterm'
 import { createShelf, type Shelf } from './shelf'
 
 const shelfKey = (session: string, device: string) => `${session}\u0000${device}`
@@ -22,18 +22,25 @@ export default definePlugin({
     const folders = new Map<string, string>()
     const tabs = () => [...shelves.values()].flatMap(shelf => shelf.tabs())
     const tabOf = (id: string) => tabs().find(tab => tab.id() === id)
+    let loading: Promise<CreateScreen> | undefined
+
+    const styledScreens = () => {
+      const xterm = import('./integrations/xterm')
+      ctx.kit.style(ctx, xterm.then(module => module.xtermCss))
+      return xterm.then(module => module.createScreen)
+    }
+    const screens = () => (loading ??= styledScreens())
 
     const shelfOf = ({ session, device, cwd }: Subject & { cwd: string }) => {
       const key = shelfKey(session, device)
       folders.set(key, cwd)
       const found = shelves.get(key)
       if (found) return found
-      const made = createShelf({ session, device, cwd: () => folders.get(key) ?? cwd }, ctx.wire, () => colorsOf(ctx.get(theme)))
+      const made = createShelf({ place: { session, device, cwd: () => folders.get(key) ?? cwd }, wire: ctx.wire, colors: () => colorsOf(ctx.get(theme)), screens })
       shelves.set(key, made)
       return made
     }
 
-    ctx.kit.style(ctx, xtermCss)
     ctx.effect(() => () => {
       for (const shelf of shelves.values()) shelf.dispose()
       shelves.clear()

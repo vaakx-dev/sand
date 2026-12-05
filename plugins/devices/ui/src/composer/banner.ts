@@ -1,3 +1,4 @@
+import { onIntent } from '@sand/reactive'
 import { dynamicChild } from '@vaakx-dev/vrui'
 import type { Ui } from '../ui'
 import type { ConnectionState, Trouble } from './state'
@@ -21,7 +22,7 @@ const downBlock = (ui: Ui, state: ConnectionState, stopped: boolean) => {
     detail: state.detail,
     actions: [
       secondaryAction({ size: 'sm', onClick: () => ui.ctx.pcs.retry(state.pc.get()) }, 'Retry now'),
-      quietButton({ size: 'sm', surface: 'raised', onClick: () => ui.open.why(state.pc.get()) }, 'Why?'),
+      quietButton({ size: 'sm', surface: 'raised', ...onIntent(ui.open.prefetch.why), onClick: () => ui.open.why(state.pc.get()) }, 'Why?'),
     ],
   })
 }

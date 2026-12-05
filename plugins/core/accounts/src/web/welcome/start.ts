@@ -2,11 +2,11 @@ import type { Kit } from '@sand/ui-kit/contract'
 import { derive, div, dynamicChild } from '@vaakx-dev/vrui'
 import { chooseStep } from '../add/choose'
 import type { LoginControl } from '../state'
-import type { WelcomeModel } from './model'
+import type { WelcomeFlow } from './flow'
 
 const signedInKey = (control: LoginControl) => derive(() => JSON.stringify(control.state.get()?.accounts.map(account => [account.id, account.signedIn]) ?? []))
 
-export const startView = (kit: Kit, model: WelcomeModel, control: LoginControl) => {
+export const startView = (kit: Kit, model: WelcomeFlow, control: LoginControl) => {
   const { quietButton, setupColumn, setupHeading, setupNote, setupScreen } = kit
   return setupScreen(
     setupHeading('Sign in to start'),
@@ -16,7 +16,7 @@ export const startView = (kit: Kit, model: WelcomeModel, control: LoginControl) 
   )
 }
 
-export const addView = (kit: Kit, model: WelcomeModel) => {
+export const addView = (kit: Kit, model: WelcomeFlow) => {
   const { quietButton, setupColumn, setupFooter, setupHeading, setupScreen } = kit
   return setupScreen(
     setupHeading(() => model.add.title.get()),

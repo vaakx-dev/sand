@@ -1,6 +1,5 @@
-import { request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
-import { z } from 'zod'
+import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
+import type { z } from 'zod'
 
 export interface BotWatch {
   id: string
@@ -25,14 +24,14 @@ export interface BotWatchKind {
 }
 
 const callers = 'any'
-const bot = lazy(() => z.string().optional())
+const bot = schema(z => z.string().optional())
 
 export const botWatchesChangeWire = wireEvent<[bot: string, watches: BotWatch[]]>('bot.watches.change')
 
-export const botWatchList = request('bot.watch.list', { input: () => z.object({ bot: bot() }), output: type<BotWatch[]>(), callers })
+export const botWatchList = request('bot.watch.list', { input: z => z.object({ bot: bot(z) }), output: type<BotWatch[]>(), callers })
 export const botWatchCreate = request('bot.watch.create', {
-  input: () => z.object({
-    bot: bot(),
+  input: z => z.object({
+    bot: bot(z),
     label: z.string().trim().min(1).max(60),
     instructions: z.string().trim().min(1),
     job: z.string().optional(),
@@ -42,5 +41,5 @@ export const botWatchCreate = request('bot.watch.create', {
   output: type<BotWatch>(),
   callers,
 })
-export const botWatchRemove = request('bot.watch.remove', { input: () => z.object({ watch: z.string() }), output: type<boolean>(), callers })
-export const botWatchKinds = request('bot.watch.kinds', { input: () => z.object({}), output: type<BotWatchKind[]>(), callers })
+export const botWatchRemove = request('bot.watch.remove', { input: z => z.object({ watch: z.string() }), output: type<boolean>(), callers })
+export const botWatchKinds = request('bot.watch.kinds', { input: z => z.object({}), output: type<BotWatchKind[]>(), callers })

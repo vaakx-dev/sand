@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { entry, type Entry } from './contract'
 
 export const createStore = async (file: string, changed: (entries: Entry[]) => void) => {
-  let entries = (await readState(file, data => z.array(entry).safeParse(data).data)) ?? []
+  let entries = (await readState(file, data => z.array(entry(z)).safeParse(data).data)) ?? []
   const queue = serial()
   const save = async (next: Entry[]) => {
     entries = next

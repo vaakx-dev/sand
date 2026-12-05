@@ -1,9 +1,7 @@
 import { efforts, type Effort, type EffortLevel, type ModelInfo, type SourceInfo, type Speed } from '@sand/accounts/contract'
 import type { Session } from '@sand/chats/contract'
-import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
+import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { event, service } from 'drydock'
-import { z } from 'zod'
 
 export interface SessionSettings {
   model?: string
@@ -87,23 +85,23 @@ export const helloSources = helloField<SourceInfo[]>('sources')
 export const helloPicks = helloField<ModelPicks>('picks')
 export const helloEfforts = helloField<EffortLevel[]>('efforts')
 
-const effort = lazy(() => z.enum(efforts))
-const speed = lazy(() => z.enum(['normal', 'fast']))
-export const sessionSettings = lazy(() => z.object({ model: z.string().optional(), effort: effort().optional(), speed: speed().optional() }))
+const effort = schema(z => z.enum(efforts))
+const speed = schema(z => z.enum(['normal', 'fast']))
+export const sessionSettings = schema(z => z.object({ model: z.string().optional(), effort: effort(z).optional(), speed: speed(z).optional() }))
 
 export const settingsGet = request('settings.get', {
-  input: () => z.object({ session: z.string().optional(), settings: sessionSettings().optional() }),
+  input: z => z.object({ session: z.string().optional(), settings: sessionSettings(z).optional() }),
   output: type<SettingsState>(),
   place: 'thread',
 })
 export const pickSet = request('pick.set', {
-  input: () => z.object({ use: z.enum(uses), model: z.string().min(1).nullish(), effort: z.string().min(1).nullish(), speed: speed().nullish() }),
+  input: z => z.object({ use: z.enum(uses), model: z.string().min(1).nullish(), effort: z.string().min(1).nullish(), speed: speed(z).nullish() }),
   output: type<ModelPicks>(),
   callers: 'any',
   place: 'thread',
 })
 export const modelsList = request('models.list', {
-  input: () => z.object({ thread: z.string().optional() }),
+  input: z => z.object({ thread: z.string().optional() }),
   output: type<ModelRow[]>(),
   callers: 'any',
   place: 'thread',

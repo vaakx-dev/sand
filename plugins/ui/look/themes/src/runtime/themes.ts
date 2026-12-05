@@ -11,7 +11,7 @@ const withoutPreset = (theme: Theme | null): Theme | null => {
   return theme.css ? { css: theme.css } : null
 }
 
-const storedTheme = () => themeSchema().nullable().transform(withoutPreset)
+const storedTheme = () => themeSchema(z).nullable().transform(withoutPreset)
 
 const saved = z.object({
   theme: storedTheme(),

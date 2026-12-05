@@ -2,7 +2,6 @@ import type { WireSession } from '@sand/chats/contract'
 import type { Conversation } from '@sand/engine/contract'
 import { request, type, wireEvent } from '@sand/host-hub/contract'
 import { event, service } from 'drydock'
-import { z } from 'zod'
 
 export interface HtmlRenderEntry {
   id: string
@@ -45,6 +44,6 @@ export const htmlPages = service<HtmlPages>('htmlPages')
 
 export const artifactSaved = event<(conversation: Conversation, artifact: Artifact) => void>('artifact.saved')
 
-export const htmlPage = request('html.page', { input: () => z.object({ session: z.string(), render: z.string() }), output: type<string>(), place: 'thread' })
+export const htmlPage = request('html.page', { input: z => z.object({ session: z.string(), render: z.string() }), output: type<string>(), place: 'thread' })
 
 export const artifactSavedWire = wireEvent<[session: WireSession, artifact: Artifact]>('artifact.saved')

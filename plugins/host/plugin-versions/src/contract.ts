@@ -1,6 +1,5 @@
 import { request, type, wireEvent } from '@sand/host-hub/contract'
 import { service } from 'drydock'
-import { z } from 'zod'
 
 export type VersionSource = 'start' | 'edit' | 'customise' | 'restore' | 'sync' | 'auto-restore'
 
@@ -32,9 +31,9 @@ export interface HostVersions {
 
 export const hostVersions = service<HostVersions>('hostVersions')
 
-export const versionsList = request('versions.list', { input: () => z.object({}), output: type<VersionTarget[]>() })
+export const versionsList = request('versions.list', { input: z => z.object({}), output: type<VersionTarget[]>() })
 export const versionsRestore = request('versions.restore', {
-  input: () => z.object({ target: z.string().min(1), version: z.string().min(1) }),
+  input: z => z.object({ target: z.string().min(1), version: z.string().min(1) }),
   output: type<VersionTarget>(),
 })
 

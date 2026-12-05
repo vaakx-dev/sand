@@ -1,7 +1,6 @@
-import { lazy } from '@sand/util'
+import { isRecord } from '@sand/util'
 import { a } from '@vaakx-dev/vrui'
 import { type Dispose, service } from 'drydock'
-import { z } from 'zod'
 
 type AppMessage =
   | { kind: 'routes'; routes: string[] }
@@ -28,9 +27,12 @@ type AppReply =
   | { kind: 'share-waiting' }
   | { kind: 'share'; text: string; files: AppFile[] }
 
-interface AndroidApp {
+interface AppStart {
   routes: string[]
   versionCode?: number
+}
+
+interface AndroidApp extends AppStart {
   send(message: AppMessage): void
   on(listener: (reply: AppReply) => void): Dispose
   onBack(close: () => boolean): Dispose
@@ -38,26 +40,45 @@ interface AndroidApp {
 
 const appProtocol = 2
 
-const appStartSchema = lazy(() =>
-  z.object({ routes: z.array(z.url({ protocol: /^https?$/ })).min(1), versionCode: z.number().int().positive().optional() }),
-)
+const webUrl = (value: unknown): value is string => typeof value === 'string' && /^https?:$/.test(URL.parse(value)?.protocol ?? '')
 
-const appReplySchema = lazy(() =>
-  z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('notices-allowed') }),
-    z.object({ kind: z.literal('notices-refused'), reason: z.string() }),
-    z.object({ kind: z.literal('network') }),
-    z.object({ kind: z.literal('install-progress'), fraction: z.number().min(0).max(1) }),
-    z.object({ kind: z.literal('install-failed'), reason: z.string() }),
-    z.object({ kind: z.literal('install-opened') }),
-    z.object({ kind: z.literal('share-waiting') }),
-    z.object({
-      kind: z.literal('share'),
-      text: z.string(),
-      files: z.array(z.object({ url: z.string().startsWith('/'), name: z.string().min(1), type: z.string().min(1) })),
-    }),
-  ]),
-)
+const appVersion = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined)
+
+const appStartOf = (value: unknown): AppStart | undefined => {
+  if (!isRecord(value) || !Array.isArray(value.routes)) return undefined
+  const routes = value.routes.filter(webUrl)
+  const versionCode = appVersion(value.versionCode)
+  if (!routes.length || routes.length !== value.routes.length) return undefined
+  if (value.versionCode !== undefined && versionCode === undefined) return undefined
+  return { routes, versionCode }
+}
+
+const filled = (value: unknown): value is string => typeof value === 'string' && value.length > 0
+
+const isAppFile = (value: unknown): value is AppFile =>
+  isRecord(value) && typeof value.url === 'string' && value.url.startsWith('/') && filled(value.name) && filled(value.type)
+
+const isFraction = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1
+
+const appReplyOf = (value: unknown): AppReply | undefined => {
+  if (!isRecord(value)) return undefined
+  switch (value.kind) {
+    case 'notices-allowed':
+    case 'network':
+    case 'install-opened':
+    case 'share-waiting':
+      return { kind: value.kind }
+    case 'notices-refused':
+    case 'install-failed':
+      return typeof value.reason === 'string' ? { kind: value.kind, reason: value.reason } : undefined
+    case 'install-progress':
+      return isFraction(value.fraction) ? { kind: value.kind, fraction: value.fraction } : undefined
+    case 'share':
+      return typeof value.text === 'string' && Array.isArray(value.files) && value.files.every(isAppFile) ? { kind: value.kind, text: value.text, files: value.files } : undefined
+    default:
+      return undefined
+  }
+}
 
 const androidApp = service<AndroidApp>('androidApp')
 
@@ -73,4 +94,4 @@ const saveInBrowser = (name: string, blob: Blob) => {
 
 const saveFile = async (app: AndroidApp | undefined, name: string, blob: Blob) => (app ? saveInApp(app, name, blob) : saveInBrowser(name, blob))
 
-export { androidApp, type AndroidApp, type AppFile, type AppMessage, appProtocol, type AppReply, appReplySchema, appStartSchema, saveFile }
+export { androidApp, type AndroidApp, type AppFile, type AppMessage, appProtocol, type AppReply, appReplyOf, appStartOf, saveFile }

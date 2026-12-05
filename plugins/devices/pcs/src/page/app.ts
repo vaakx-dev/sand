@@ -1,4 +1,4 @@
-import { type AndroidApp, appReplySchema, appStartSchema, type PcConnection, type WakeSource } from '@sand/devices-contract'
+import { type AndroidApp, appReplyOf, appStartOf, type PcConnection, type WakeSource } from '@sand/devices-contract'
 import { joinDisposers, lazy } from '@sand/util'
 import { listen } from '@vaakx-dev/vrui'
 
@@ -17,7 +17,7 @@ declare global {
 const replyOf = (data: unknown) => {
   if (typeof data !== 'string') return undefined
   try {
-    return appReplySchema().safeParse(JSON.parse(data)).data
+    return appReplyOf(JSON.parse(data))
   } catch {
     return undefined
   }
@@ -40,7 +40,7 @@ const appOver = (port: AppPort, start: Pick<AndroidApp, 'routes' | 'versionCode'
 })
 
 export const thisApp = lazy((): AndroidApp | undefined => {
-  const start = appStartSchema().safeParse(window.sandAppStart).data
+  const start = appStartOf(window.sandAppStart)
   return window.sandApp && start ? appOver(window.sandApp, start) : undefined
 })
 

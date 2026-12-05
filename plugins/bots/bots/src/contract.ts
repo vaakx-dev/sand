@@ -1,9 +1,8 @@
-import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
+import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import type { WaitReason } from '@sand/turns-contract/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
-import { lazy } from '@sand/util'
 import { type Dispose, event, service } from 'drydock'
-import { z } from 'zod'
+import type { z } from 'zod'
 
 export const botColors = ['gold', 'sky', 'orange', 'green', 'red', 'grey'] as const
 
@@ -147,23 +146,23 @@ export interface BotSummary extends Bot {
   morning?: Morning
 }
 
-const computer = lazy(() => z.union([z.enum(['own', 'this-pc']), z.templateLiteral(['pc:', z.string().min(1)])]))
+const computer = schema(z => z.union([z.enum(['own', 'this-pc']), z.templateLiteral(['pc:', z.string().min(1)])]))
 
-export const projectIds = lazy(() => z.array(z.string().min(1)).transform(ids => [...new Set(ids)]))
+export const projectIds = schema(z => z.array(z.string().min(1)).transform(ids => [...new Set(ids)]))
 
-const botFields = lazy(() => z.object({
+const botFields = schema(z => z.object({
   name: z.string().trim().min(1).max(60),
   initial: z.string().trim().min(1).max(2),
   color: z.enum(botColors),
-  computer: computer(),
-  projects: projectIds(),
+  computer: computer(z),
+  projects: projectIds(z),
   paused: z.boolean(),
   budget: z.number().positive().max(1_000_000).nullable(),
 }))
 
-export const newBot = lazy(() => botFields().partial().extend({ id: z.uuid().optional() }))
+export const newBot = schema(z => botFields(z).partial().extend({ id: z.uuid().optional() }))
 
-export const botPatch = lazy(() => botFields().partial())
+export const botPatch = schema(z => botFields(z).partial())
 
 export type NewBot = z.infer<ReturnType<typeof newBot>>
 
@@ -173,7 +172,7 @@ export const jobTextLimit = 2_000
 
 export const summaryLimit = 300
 
-const jobFields = lazy(() =>
+const jobFields = schema(z =>
   z.object({
     title: z.string().trim().min(1).max(60).describe('A short name the user sees, like "Morning CI triage"'),
     goal: z.string().trim().min(1).max(jobTextLimit).describe('What the job is for, in a sentence'),
@@ -181,11 +180,11 @@ const jobFields = lazy(() =>
   }),
 )
 
-export const newJob = lazy(() => jobFields().extend({ bot: z.string().optional().describe('The bot it belongs to (default: you, when you are a bot)') }))
+export const newJob = schema(z => jobFields(z).extend({ bot: z.string().optional().describe('The bot it belongs to (default: you, when you are a bot)') }))
 
-export const jobPatch = lazy(() => jobFields().partial().extend({ paused: z.boolean().optional().describe('Pause it, or resume it with false') }))
+export const jobPatch = schema(z => jobFields(z).partial().extend({ paused: z.boolean().optional().describe('Pause it, or resume it with false') }))
 
-const runFields = lazy(() =>
+const runFields = schema(z =>
   z.object({
     job: z.string().describe('The job id'),
     outcome: z.enum(runOutcomes).describe('done when you did work, nothing when there was nothing to do, needs when the user has to decide'),
@@ -194,8 +193,8 @@ const runFields = lazy(() =>
   }),
 )
 
-export const runReport = lazy(() =>
-  runFields()
+export const runReport = schema(z =>
+  runFields(z)
     .refine(({ outcome, summary }) => outcome === 'nothing' || Boolean(summary), { message: 'Say what you did in summary' })
     .refine(({ outcome, question }) => (outcome === 'needs') === Boolean(question), { message: 'Ask a question with outcome needs, and only then' }),
 )
@@ -306,23 +305,23 @@ export const botFolderRemoveWire = wireEvent<string>('bot.folder.remove')
 export const helloBots = helloField<BotSummary[]>('bots')
 export const helloBotFolders = helloField<BotFolder[]>('botFolders')
 
-const one = lazy(() => z.object({ bot: z.string() }))
+const one = schema(z => z.object({ bot: z.string() }))
 
-export const botList = request('bot.list', { input: () => z.object({}), output: type<BotSummary[]>(), callers: 'any' })
+export const botList = request('bot.list', { input: z => z.object({}), output: type<BotSummary[]>(), callers: 'any' })
 export const botCreate = request('bot.create', { input: newBot, output: type<BotSummary>(), callers: 'any' })
-export const botUpdate = request('bot.update', { input: () => z.object({ bot: z.string().optional(), patch: botPatch() }), output: type<BotSummary>(), callers: 'any' })
+export const botUpdate = request('bot.update', { input: z => z.object({ bot: z.string().optional(), patch: botPatch(z) }), output: type<BotSummary>(), callers: 'any' })
 export const botDelete = request('bot.delete', { input: one, output: type<boolean>(), callers: 'any' })
-export const botMove = request('bot.move', { input: () => one().extend({ folder: z.string().nullable() }), output: type<BotSummary>(), callers: 'any' })
+export const botMove = request('bot.move', { input: z => one(z).extend({ folder: z.string().nullable() }), output: type<BotSummary>(), callers: 'any' })
 
-const folderName = lazy(() => z.string().trim().min(1).max(60))
+const folderName = schema(z => z.string().trim().min(1).max(60))
 
-export const botFolderCreate = request('bot.folder.create', { input: () => z.object({ name: folderName() }), output: type<BotFolder>(), callers: 'any' })
-export const botFolderRename = request('bot.folder.rename', { input: () => z.object({ folder: z.string(), name: folderName() }), output: type<BotFolder>(), callers: 'any' })
-export const botFolderDelete = request('bot.folder.delete', { input: () => z.object({ folder: z.string() }), output: type<boolean>(), callers: 'any' })
+export const botFolderCreate = request('bot.folder.create', { input: z => z.object({ name: folderName(z) }), output: type<BotFolder>(), callers: 'any' })
+export const botFolderRename = request('bot.folder.rename', { input: z => z.object({ folder: z.string(), name: folderName(z) }), output: type<BotFolder>(), callers: 'any' })
+export const botFolderDelete = request('bot.folder.delete', { input: z => z.object({ folder: z.string() }), output: type<boolean>(), callers: 'any' })
 
-const oneJob = lazy(() => z.object({ job: z.string().describe('The job id') }))
+const oneJob = schema(z => z.object({ job: z.string().describe('The job id') }))
 
 export const jobCreate = request('job.create', { input: newJob, output: type<Job>(), callers: 'any' })
-export const jobUpdate = request('job.update', { input: () => oneJob().extend({ patch: jobPatch() }), output: type<Job>(), callers: 'any' })
+export const jobUpdate = request('job.update', { input: z => oneJob(z).extend({ patch: jobPatch(z) }), output: type<Job>(), callers: 'any' })
 export const jobDelete = request('job.delete', { input: oneJob, output: type<boolean>(), callers: 'any' })
 export const jobReport = request('job.report', { input: runReport, output: type<Job>(), callers: 'any' })

@@ -52,13 +52,13 @@ const listInput = z.object({
 const historyInput = z.object({
   thread: z.string().optional().describe('A thread id'),
   bot: z.string().optional().describe('A bot id'),
-  ...historyReading().shape,
-  ...historyItem().shape,
+  ...historyReading(z).shape,
+  ...historyItem(z).shape,
 })
 
 const startInput = z.object({
   prompt: z.string().min(1).describe('The first message: the task, with what the thread needs to know'),
-  files: filesInput(),
+  files: filesInput(z),
   pc: z.string().optional().describe('Another PC to start it on, by name; cwd is then on that PC'),
   cwd: z.string().optional().describe('Its working folder (default: yours)'),
   project: z.string().optional().describe('A project id to work in instead of a folder, from project_list'),
@@ -80,7 +80,7 @@ const startInput = z.object({
 const sendInput = z.object({
   thread,
   prompt,
-  files: filesInput(),
+  files: filesInput(z),
   clientRequestId,
 })
 

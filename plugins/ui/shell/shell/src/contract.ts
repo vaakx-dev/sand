@@ -1,7 +1,7 @@
 import type { Owner } from '@sand/engine/contract'
-import { running } from '@sand/reactive'
+import { lazyValues, running, type Lazy } from '@sand/reactive'
 import type { ProjectShown } from '@sand/web-client/contract'
-import { byId, collectScope, disposeAll, div, mount, type Child, type MaybeReactive } from '@vaakx-dev/vrui'
+import { byId, collectScope, disposeAll, div, effect, mount, sig, untrack, type Child, type MaybeReactive } from '@vaakx-dev/vrui'
 import { event, service, type Context, type Dispose } from 'drydock'
 
 export type ShellState = 'phone' | 'drawer' | 'wide'
@@ -298,4 +298,33 @@ export const sheetSlot = (ctx: Context) => {
     }
   })
   return { open, close, isOpen: () => Boolean(current ?? waiting) }
+}
+
+export const lazySheetSlot = <T>(ctx: Context, load: Lazy<T>) => {
+  const slot = sheetSlot(ctx)
+  const parts = lazyValues<T>(ctx)
+  const wanted = sig<((loaded: T) => SheetSpec) | undefined>(undefined)
+  const show = (build: (loaded: T) => SheetSpec, loaded: T | undefined) => {
+    wanted.set(undefined)
+    if (loaded !== undefined) slot.open(() => build(loaded))
+  }
+  ctx.effect(() =>
+    effect(() => {
+      const build = wanted.get()
+      if (build && parts.settled(load)) untrack(() => show(build, parts.value(load)))
+    }),
+  )
+  const prefetch = () => parts.prefetch(load)
+  return {
+    open(build: (loaded: T) => SheetSpec) {
+      prefetch()
+      wanted.set(build)
+    },
+    close() {
+      wanted.set(undefined)
+      slot.close()
+    },
+    isOpen: () => slot.isOpen() || wanted.get() !== undefined,
+    prefetch,
+  }
 }

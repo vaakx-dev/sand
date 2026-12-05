@@ -1,7 +1,7 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import { div, dynamicChild } from '@vaakx-dev/vrui'
 import type { RowActions } from './account-menu'
-import type { AddAccount } from './add/sheet'
+import type { AddAccount } from './add/account'
 import { localSection } from './local'
 import type { PlanSheets } from './plan'
 import { remoteSection } from './remote'

@@ -1,7 +1,5 @@
-import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
+import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { service, type Status } from 'drydock'
-import { z } from 'zod'
 
 export type ExtensionStatus = 'off' | Status
 
@@ -31,7 +29,7 @@ export interface WebExtensions {
 
 export const webExtensions = service<WebExtensions>('webExtensions')
 
-const browserState = lazy(() => z.object({
+const browserState = schema(z => z.object({
   id: z.string(),
   status: z.enum(['off', 'pending', 'starting', 'active', 'failed', 'disposed']),
   error: z.string().optional(),
@@ -39,7 +37,7 @@ const browserState = lazy(() => z.object({
   inject: z.array(z.string()),
 }))
 
-export const webExtensionsReport = request('web.extensions.report', { input: () => z.object({ states: z.array(browserState()) }), output: type<void>() })
+export const webExtensionsReport = request('web.extensions.report', { input: z => z.object({ states: z.array(browserState(z)) }), output: type<void>() })
 
 export const webBuild = wireEvent<string>('web.build')
 

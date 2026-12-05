@@ -1,11 +1,12 @@
-import { sheetSlot } from '@sand/ui-shell/contract'
+import { lazySheetSlot } from '@sand/ui-shell/contract'
 import { derive, effect, stored, untrack } from '@vaakx-dev/vrui'
 import type { Ui } from '../ui'
-import { joinOfferSheet } from './sheet'
+
+const loadSheet = () => import('./sheet')
 
 export const joinOffer = (ui: Ui) => {
   const dismissed = stored('sand.join-offer.dismissed', false)
-  const slot = sheetSlot(ui.ctx)
+  const slot = lazySheetSlot(ui.ctx, loadSheet)
   const { data } = ui
   const alone = derive(() => {
     if (dismissed.get() || !ui.several() || data.paired.get().phase !== 'paired' || !data.devices.records.loaded.get()) return false
@@ -28,7 +29,7 @@ export const joinOffer = (ui: Ui) => {
   effect(() => {
     const show = offered.get()
     untrack(() => {
-      if (show && !slot.isOpen()) slot.open(() => joinOfferSheet(ui, dismiss, slot.close))
+      if (show && !slot.isOpen()) slot.open(({ joinOfferSheet }) => joinOfferSheet(ui, dismiss, slot.close))
     })
   })
 }

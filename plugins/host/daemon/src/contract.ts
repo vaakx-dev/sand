@@ -2,7 +2,6 @@ import type { PcIdentity } from '@sand/devices-contract'
 import type { ServerInfo } from '@sand/host-gateway/contract'
 import { type Request, request, type, type WireEvent } from '@sand/host-hub/contract'
 import { type Dispose, event, service } from 'drydock'
-import { z } from 'zod'
 
 export interface HostOptions {
   home: string
@@ -49,7 +48,7 @@ export interface Daemon {
 
 export const daemon = service<Daemon>('daemon')
 
-export const daemonStop = request('daemon.stop', { input: () => z.object({}), output: type<void>() })
+export const daemonStop = request('daemon.stop', { input: z => z.object({}), output: type<void>() })
 export const hostOptions = service<HostOptions>('hostOptions')
 export const hostApp = service<HostApp>('hostApp')
 

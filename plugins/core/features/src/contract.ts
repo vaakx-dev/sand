@@ -1,8 +1,7 @@
 import type { Feature } from '@sand/config/contract'
-import { request, type } from '@sand/host-hub/contract'
+import { request, type, type Zod } from '@sand/host-hub/contract'
 import { swapWaitMs } from '@sand/host-runtimes/contract'
 import { service } from 'drydock'
-import { z } from 'zod'
 
 export type { Feature }
 
@@ -43,23 +42,23 @@ export interface FeatureState {
 
 export const featureState = service<FeatureState>('featureState')
 
-const addonIds = () => z.object({ ids: z.array(z.string().min(1)).min(1) })
+const addonIds = (z: Zod) => z.object({ ids: z.array(z.string().min(1)).min(1) })
 
-export const featuresList = request('features.list', { input: () => z.object({}), output: type<FeatureChoice>(), callers: 'any', waitMs: swapWaitMs })
+export const featuresList = request('features.list', { input: z => z.object({}), output: type<FeatureChoice>(), callers: 'any', waitMs: swapWaitMs })
 
-export const featuresSet = request('features.set', { input: () => z.object({ changes: z.record(z.string(), z.boolean()) }), output: type<FeatureChoice>(), callers: 'any', waitMs: swapWaitMs })
+export const featuresSet = request('features.set', { input: z => z.object({ changes: z.record(z.string(), z.boolean()) }), output: type<FeatureChoice>(), callers: 'any', waitMs: swapWaitMs })
 
-export const addonsReady = request('addons.ready', { input: () => z.object({}), output: type<Addon[]>(), callers: 'runtime' })
+export const addonsReady = request('addons.ready', { input: z => z.object({}), output: type<Addon[]>(), callers: 'runtime' })
 
 export const addonsPicture = request('addons.picture', {
-  input: () => z.object({ id: z.string().min(1), file: z.string().min(1) }),
+  input: z => z.object({ id: z.string().min(1), file: z.string().min(1) }),
   output: type<string>(),
   callers: 'any',
 })
 
-export const addonsSourceAdd = request('addons.source.add', { input: () => z.object({ source: z.string().min(1) }), output: type<FeatureChoice>(), callers: 'any', waitMs: swapWaitMs })
+export const addonsSourceAdd = request('addons.source.add', { input: z => z.object({ source: z.string().min(1) }), output: type<FeatureChoice>(), callers: 'any', waitMs: swapWaitMs })
 
-export const addonsSourceRemove = request('addons.source.remove', { input: () => z.object({ id: z.string().min(1) }), output: type<FeatureChoice>(), callers: 'any', waitMs: swapWaitMs })
+export const addonsSourceRemove = request('addons.source.remove', { input: z => z.object({ id: z.string().min(1) }), output: type<FeatureChoice>(), callers: 'any', waitMs: swapWaitMs })
 
 export const addonsInstall = request('addons.install', { input: addonIds, output: type<FeatureChoice>(), callers: 'any', waitMs: swapWaitMs })
 

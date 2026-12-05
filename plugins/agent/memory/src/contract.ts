@@ -1,8 +1,6 @@
 import type { Conversation } from '@sand/engine/contract'
-import { request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
+import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { event, service, type Dispose } from 'drydock'
-import { z } from 'zod'
 
 export interface Note {
   name: string
@@ -42,7 +40,7 @@ export interface Memory extends MemoryStore {
 export const memoryLimit = 25_000
 export const noteLimit = 6_000
 
-export const noteName = lazy(() => z
+export const noteName = schema(z => z
   .string()
   .max(80)
   .regex(/^[\p{L}\p{N}](?:[\p{L}\p{N} ._-]*[\p{L}\p{N}])?$/u, 'A note name is letters, numbers, spaces, dots, dashes and underscores'))
@@ -51,7 +49,7 @@ export const noteAbout = ({ text }: Note) => text.trim().split('\n', 1)[0]?.repl
 
 export const memory = service<Memory>('memory')
 
-const ref = lazy(() => z.object({ space: z.string(), id: z.string() }))
+const ref = schema(z => z.object({ space: z.string(), id: z.string() }))
 
 export const memoryChange = event<(ref: MemoryRef, text: string) => void>('memory.change')
 
@@ -60,8 +58,8 @@ export const memoryStore = event<(ref: MemoryRef) => void>('memory.store')
 export const memoryChangeWire = wireEvent<[ref: MemoryRef, files: MemoryFiles]>('memory.change')
 
 export const memoryRead = request('memory.read', { input: ref, output: type<MemoryFiles>() })
-export const memoryWrite = request('memory.write', { input: () => ref().extend({ text: z.string().max(memoryLimit) }), output: type<void>() })
+export const memoryWrite = request('memory.write', { input: z => ref(z).extend({ text: z.string().max(memoryLimit) }), output: type<void>() })
 export const memoryNoteWrite = request('memory.note.write', {
-  input: () => ref().extend({ name: noteName(), text: z.string().max(noteLimit) }),
+  input: z => ref(z).extend({ name: noteName(z), text: z.string().max(noteLimit) }),
   output: type<void>(),
 })

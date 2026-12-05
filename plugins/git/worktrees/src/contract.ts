@@ -1,8 +1,6 @@
 import type { Session, SessionInfo } from '@sand/chats/contract'
-import { request, type, wireEvent } from '@sand/host-hub/contract'
-import { lazy } from '@sand/util'
+import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { service } from 'drydock'
-import { z } from 'zod'
 
 export { unsaved } from './status/unsaved'
 
@@ -62,10 +60,10 @@ export interface WorktreeStatus {
   check: RemoveCheck
 }
 
-const cwd = lazy(() => z.string())
-const kind = lazy(() => z.enum(['checkout', 'worktree']))
+const cwd = schema(z => z.string())
+const kind = schema(z => z.enum(['checkout', 'worktree']))
 
-export const worktreesList = request('worktrees.list', { input: () => z.object({ cwd: cwd() }), output: type<Worktree[]>(), place: 'thread' })
+export const worktreesList = request('worktrees.list', { input: z => z.object({ cwd: cwd(z) }), output: type<Worktree[]>(), place: 'thread' })
 
 export interface WorktreeThreadInput {
   cwd: string
@@ -82,37 +80,37 @@ export interface Worktrees {
 export const worktrees = service<Worktrees>('worktrees')
 
 export const worktreesRemove = request('worktrees.remove', {
-  input: () => z.object({ path: z.string(), force: z.boolean().optional() }),
+  input: z => z.object({ path: z.string(), force: z.boolean().optional() }),
   output: type<RemoveResult>(),
   place: 'thread',
 })
 
 export const worktreesRestore = request('worktrees.restore', {
-  input: () => z.object({ path: z.string() }),
+  input: z => z.object({ path: z.string() }),
   output: type<Worktree>(),
   place: 'thread',
 })
 
 export const worktreesSetup = request('worktrees.setup', {
-  input: () => z.object({ path: z.string(), retry: z.boolean().optional(), skip: z.boolean().optional() }),
+  input: z => z.object({ path: z.string(), retry: z.boolean().optional(), skip: z.boolean().optional() }),
   output: type<WorktreeSetup | null>(),
   place: 'thread',
 })
 
 export const worktreesDefaults = request('worktrees.defaults', {
-  input: () => z.object({ cwd: cwd(), set: z.object({ kind: kind() }).optional() }),
+  input: z => z.object({ cwd: cwd(z), set: z.object({ kind: kind(z) }).optional() }),
   output: type<WorkspaceDefaults>(),
   place: 'thread',
 })
 
 export const worktreesGlobal = request('worktrees.global', {
-  input: () => z.object({ set: z.object({ kind: kind() }).optional() }),
+  input: z => z.object({ set: z.object({ kind: kind(z) }).optional() }),
   output: type<GlobalDefault>(),
 })
 
-export const worktreesStatus = request('worktrees.status', { input: () => z.object({}), output: type<WorktreeStatus[]>(), place: 'thread' })
+export const worktreesStatus = request('worktrees.status', { input: z => z.object({}), output: type<WorktreeStatus[]>(), place: 'thread' })
 
-export const worktreesSizes = request('worktrees.sizes', { input: () => z.object({}), output: type<Record<string, number>>(), place: 'thread' })
+export const worktreesSizes = request('worktrees.sizes', { input: z => z.object({}), output: type<Record<string, number>>(), place: 'thread' })
 
 export interface SetupLines {
   copy: string[]
@@ -130,7 +128,7 @@ export interface SetupProposal {
 }
 
 export const worktreesProposal = request('worktrees.proposal', {
-  input: () => z.object({ path: z.string(), answer: z.enum(setupAnswers).optional() }),
+  input: z => z.object({ path: z.string(), answer: z.enum(setupAnswers).optional() }),
   output: type<SetupLines | null>(),
   place: 'thread',
 })

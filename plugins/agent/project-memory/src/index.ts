@@ -3,6 +3,7 @@ import { memory } from '@sand/memory/contract'
 import { paths } from '@sand/paths/contract'
 import { definePlugin } from 'drydock'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { projectId, projectMemorySpace } from './contract'
 import { createReplica } from './replica'
 import { syncAcrossPcs } from './sync'
@@ -20,7 +21,7 @@ export default definePlugin({
         about: 'Shared by every thread in this project, on every PC.',
         of: conversation => ctx.sessions.open(conversation.id)?.project ?? undefined,
         folder(project) {
-          if (!projectId().safeParse(project).success) throw new Error(`No project ${project}`)
+          if (!projectId(z).safeParse(project).success) throw new Error(`No project ${project}`)
           return join(root, project)
         },
       }),

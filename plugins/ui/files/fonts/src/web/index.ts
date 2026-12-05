@@ -1,8 +1,6 @@
 import { fileViewer, formatAddons } from '@sand/file-viewer/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { definePlugin } from 'drydock'
-import { fontOf } from './font'
-import { specimen } from './specimen'
 
 export default definePlugin({
   name: 'file-fonts-web',
@@ -13,7 +11,7 @@ export default definePlugin({
       ctx.fileViewer.format({
         id: 'font',
         extensions: formatAddons['file-fonts'].extensions,
-        render: async file => specimen(ctx.kit, await fontOf(file)),
+        render: async file => (await import('./specimen')).fileSpecimen(ctx.kit, file),
       }),
     )
   },
