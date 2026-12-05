@@ -19,7 +19,7 @@ const titleOf = (subagent: Thread) => subagent.info.title || 'Subagent'
 
 const startOf = (subagent: Thread) => subagent.started ?? subagent.info.created
 
-const placeIn = (owner: Subject['owner'], row: Row) => (owner === 'bot' ? row.place : undefined)
+const placeIn = (owner: Subject['owner'], row: Row) => (owner !== 'thread' ? row.place : undefined)
 
 const fallbackRow = (subagent: Thread): Row => ({
   id: subagent.id,

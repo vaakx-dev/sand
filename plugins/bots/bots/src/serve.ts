@@ -1,10 +1,8 @@
 import { sessions } from '@sand/chats/contract'
-import { notify } from '@sand/devices-notify/contract'
-import type { Caller, InputOf } from '@sand/host-hub/contract'
+import type { Caller } from '@sand/host-hub/contract'
 import { server } from '@sand/server/contract'
 import { joinDisposers } from '@sand/util'
 import type { Context } from 'drydock'
-import { editProblem } from './access'
 import {
   botChange,
   botChangeWire,
@@ -19,8 +17,6 @@ import {
   botFolderRename,
   botList,
   botMove,
-  type BotPatch,
-  botRank,
   botRemove,
   botRemoveWire,
   type Bots,
@@ -32,8 +28,6 @@ import {
   jobDelete,
   jobReport,
   jobUpdate,
-  type NewBot,
-  type QuestionTo,
 } from './contract'
 
 export const serveBots = (ctx: Context, service: Bots) => {
@@ -49,66 +43,23 @@ export const serveBots = (ctx: Context, service: Bots) => {
     return id
   }
 
-  const refuse = (problem: string | undefined) => {
-    if (problem) throw new Error(problem)
-  }
-
-  const create = (spec: NewBot, { actor }: Caller) => {
-    const acting = service.acting(actor)
-    const parent = spec.parent === undefined && acting && botRank(acting) === 'project' ? acting.id : (spec.parent ?? null)
-    refuse(editProblem(acting, { parent, projects: spec.projects ?? [] }))
-    return service.create({ ...spec, parent })
-  }
-
-  const editingBot = (id: string, { actor }: Caller, { parent, projects }: BotPatch = {}) => {
-    const bot = service.get(id)
-    if (bot) refuse(editProblem(service.acting(actor), { id, parent: parent === undefined ? bot.parent : parent, projects: projects ?? bot.projects }, bot))
-    return id
-  }
-
-  const jobOwner = (job: string, { actor }: Caller) => {
-    const owner = service.jobs.get(job)?.bot
-    if (owner) service.guard(actor, owner)
-    return owner
-  }
-
-  const questionTo = (bot: string | undefined): QuestionTo => (bot && service.get(bot)?.parent ? 'lead' : 'user')
-
-  const report = async ({ job, ...run }: InputOf<typeof jobReport>, caller: Caller) => {
-    const owner = jobOwner(job, caller)
-    const to = questionTo(owner)
-    const reported = service.jobs.report(job, run, to)
-    if (owner && to === 'lead' && run.question) await ctx.get(notify)?.routeAttention({ owner: 'bot', id: owner }, { kind: 'needs', title: reported.title, text: run.question })
-    return reported
-  }
-
   return ctx.watch(server, found => {
     if (!found) return
     return joinDisposers(
       found.hello(helloBots, () => service.list()),
       found.hello(helloBotFolders, () => service.folders.list()),
       found.handle(botList, () => service.list()),
-      found.handle(botCreate, create),
-      found.handle(botUpdate, ({ bot, patch }, caller) => service.update(editingBot(botOf(bot, caller), caller, patch), patch, changerOf(caller))),
-      found.handle(botDelete, ({ bot }, caller) => service.remove(editingBot(bot, caller))),
-      found.handle(botMove, ({ bot, folder }, caller) => service.move(editingBot(bot, caller), folder)),
+      found.handle(botCreate, spec => service.create(spec)),
+      found.handle(botUpdate, ({ bot, patch }, caller) => service.update(botOf(bot, caller), patch, changerOf(caller))),
+      found.handle(botDelete, ({ bot }) => service.remove(bot)),
+      found.handle(botMove, ({ bot, folder }) => service.move(bot, folder)),
       found.handle(botFolderCreate, ({ name }) => service.folders.create(name)),
       found.handle(botFolderRename, ({ folder, name }) => service.folders.rename(folder, name)),
       found.handle(botFolderDelete, ({ folder }) => service.folders.remove(folder)),
-      found.handle(jobCreate, ({ bot, ...spec }, caller) => {
-        const owner = botOf(bot, caller)
-        service.guard(caller.actor, owner)
-        return service.jobs.create(owner, spec)
-      }),
-      found.handle(jobUpdate, ({ job, patch }, caller) => {
-        jobOwner(job, caller)
-        return service.jobs.update(job, patch)
-      }),
-      found.handle(jobDelete, ({ job }, caller) => {
-        jobOwner(job, caller)
-        return service.jobs.remove(job)
-      }),
-      found.handle(jobReport, report),
+      found.handle(jobCreate, ({ bot, ...spec }, caller) => service.jobs.create(botOf(bot, caller), spec)),
+      found.handle(jobUpdate, ({ job, patch }) => service.jobs.update(job, patch)),
+      found.handle(jobDelete, ({ job }) => service.jobs.remove(job)),
+      found.handle(jobReport, ({ job, ...run }) => service.jobs.report(job, run)),
       ctx.on(botChange, bot => found.broadcast(botChangeWire, bot)),
       ctx.on(botRemove, id => found.broadcast(botRemoveWire, id)),
       ctx.on(botFolderChange, folder => found.broadcast(botFolderChangeWire, folder)),

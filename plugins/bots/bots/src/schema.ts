@@ -63,11 +63,7 @@ export const schema = (root: string) => [
     'alter table bots add column budget real',
     'create index bot_entries_type on bot_entries (bot, type, at)',
   ],
-  [
-    "alter table bots add column projects text not null default '[]'",
-    'update bots set projects = json_array(project) where project is not null',
-    'alter table bots drop column project',
-  ],
+  ['alter table bots drop column project'],
   ['drop table bot_jobs'],
   [
     'alter table bots drop column job',
@@ -92,17 +88,11 @@ export const schema = (root: string) => [
     )`,
     'alter table bots add column folder_id text',
   ],
-  ['alter table bots add column parent text', "alter table bots add column domain text not null default ''"],
+  [],
   [
     'alter table bots add column turns_per_hour integer',
     'alter table bots add column turns_per_day integer',
     'alter table bots add column tokens_per_hour integer',
     'alter table bots add column tokens_per_day integer',
-    `create table bot_bills (
-      turn text primary key,
-      payer text not null,
-      session text not null,
-      at integer not null
-    )`,
   ],
 ]

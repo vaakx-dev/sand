@@ -1,0 +1,23 @@
+{
+  "name": "@sand/project-mcp",
+  "version": "0.0.0",
+  "description": "Role-scoped coordination tools for Project Leads and Team Leads",
+  "type": "module",
+  "sand": {
+    "feature": "threads",
+    "runtime": "./src/index.ts",
+    "label": "Project tools",
+    "summary": "Role-scoped coordination tools for Project Leads and Team Leads"
+  },
+  "dependencies": {
+    "@sand/chats": "workspace:*",
+    "@sand/engine": "workspace:*",
+    "@sand/project-asks": "workspace:*",
+    "@sand/projects": "workspace:*",
+    "@sand/tools": "workspace:*",
+    "@sand/turns-contract": "workspace:*",
+    "@sand/util": "workspace:*",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "zod": "^4.6.5"
+  }
+}

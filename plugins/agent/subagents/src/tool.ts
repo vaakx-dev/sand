@@ -13,7 +13,9 @@ import { agentTitle } from './title'
 
 const THREAD_HINT = { tools: ['thread_send', 'thread_stop', 'thread_wait'], purpose: 'to message, stop or wait for it' }
 
-const returnsAtOnce = (background: boolean | undefined, owner: Owner) => background === true || owner === 'bot'
+export const asyncByDefault = (owner: Owner) => owner === 'bot' || owner === 'project'
+
+const returnsAtOnce = (background: boolean | undefined, owner: Owner) => background === true || asyncByDefault(owner)
 
 const effortInput = (ctx: AgentsContext) => {
   const [first, ...rest] = ctx.get(llm)?.levels?.().map(level => level.id) ?? []

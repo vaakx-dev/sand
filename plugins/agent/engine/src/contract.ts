@@ -27,7 +27,7 @@ export class Interruption extends Error {
 
 export type TurnStatus = 'running' | 'waiting' | 'completed' | 'interrupted' | 'failed' | 'lost'
 
-export const turnOrigins = ['user', 'job', 'wake', 'review', 'agent', 'routine', 'print', 'cli', 'mcp', 'bot', 'resume'] as const
+export const turnOrigins = ['user', 'job', 'wake', 'review', 'agent', 'routine', 'print', 'cli', 'mcp', 'bot', 'project', 'resume'] as const
 
 export type TurnOrigin = (typeof turnOrigins)[number]
 
@@ -103,7 +103,7 @@ export interface PendingItem {
   at: number
 }
 
-const SENDER_ORIGINS = new Set<TurnOrigin>(['user', 'cli', 'mcp', 'agent', 'bot'])
+const SENDER_ORIGINS = new Set<TurnOrigin>(['user', 'cli', 'mcp', 'agent', 'bot', 'project'])
 
 export const stopsWaits = ({ kind, origin }: PendingItem) => kind === 'steer' && SENDER_ORIGINS.has(origin)
 

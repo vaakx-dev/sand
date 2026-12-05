@@ -23,12 +23,10 @@ const RECENT_LIMIT = 30
 
 const FACE_STATES: Partial<Record<BotStatus, FaceState>> = { working: 'running', waiting: 'waiting' }
 
-const projectNames = (ctx: ShareContext, projects: string[]) => projects.map(project => ctx.projects.shown({ project }).name).join(', ')
-
 const botPlace = (ctx: ShareContext, bot: BotSummary): Recent => ({
   id: `bot:${bot.id}`,
   label: botName(bot),
-  meta: ['Bot', projectNames(ctx, bot.projects)].filter(Boolean).join(' · '),
+  meta: 'Bot',
   at: bot.talked,
   lead: () => ctx.kit.botFace(bot.id, bot.color, 26, { state: FACE_STATES[bot.status] }),
   open() {

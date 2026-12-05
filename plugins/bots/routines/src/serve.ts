@@ -1,4 +1,4 @@
-import { bots, checkJob, seeProblem } from '@sand/bots/contract'
+import { bots, checkJob } from '@sand/bots/contract'
 import type { Caller } from '@sand/host-hub/contract'
 import type { Schedule } from '@sand/schedules/contract'
 import { scheduleChange, scheduleRemove } from '@sand/schedules/contract'
@@ -29,44 +29,18 @@ export const serveRoutines = (ctx: Context, server: Server, routines: Routines) 
     return id
   }
 
-  const guard = (bot: string, { actor }: Caller) => roster().guard(actor, bot)
-
-  const seeing = ({ actor }: Caller) => {
-    const found = roster()
-    const by = found.acting(actor)
-    return (bot: string) => {
-      const target = found.get(bot)
-      return target ? seeProblem(by, target) : undefined
-    }
-  }
-
-  const list = (bot: string | undefined, caller: Caller) => {
-    const problem = seeing(caller)
-    const subject = bot ?? callerBot(caller)
-    const refused = subject && problem(subject)
-    if (refused) throw new Error(refused)
-    return routines.list(subject).filter(routine => !problem(routine.bot))
-  }
-
-  const guarded = (routine: string, caller: Caller) => {
-    const bot = routines.list().find(found => found.id === routine)?.bot
-    if (bot) guard(bot, caller)
-    return routine
-  }
-
   const create = ({ bot, name, instructions, job, check, fresh, if_missed, ...timing }: NewRoutine, caller: Caller) => {
     const subject = botOf(bot, caller)
-    guard(subject, caller)
     checkJob(ctx.get(bots), job, subject)
     return routines.create(subject, { name, instructions, job, check, fresh, when: whenOf(timing), missed: if_missed })
   }
 
   return joinDisposers(
-    server.handle(routineList, ({ bot }, caller) => list(bot, caller)),
+    server.handle(routineList, ({ bot }, caller) => routines.list(bot ?? callerBot(caller))),
     server.handle(routineCreate, create),
-    server.handle(routinePause, ({ routine, paused }, caller) => routines.pause(guarded(routine, caller), paused)),
-    server.handle(routineRetry, ({ routine }, caller) => routines.retry(guarded(routine, caller))),
-    server.handle(routineDelete, ({ routine }, caller) => routines.remove(guarded(routine, caller))),
+    server.handle(routinePause, ({ routine, paused }) => routines.pause(routine, paused)),
+    server.handle(routineRetry, ({ routine }) => routines.retry(routine)),
+    server.handle(routineDelete, ({ routine }) => routines.remove(routine)),
     ctx.on(scheduleChange, announce),
     ctx.on(scheduleRemove, announce),
   )

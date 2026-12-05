@@ -3,6 +3,7 @@ import { sessions } from '@sand/chats/contract'
 import type { Actor } from '@sand/host-hub/contract'
 import { ledger } from '@sand/ledger/contract'
 import { mcpTools } from '@sand/mcp-server/contract'
+import { orchestrator } from '@sand/orchestrator/contract'
 import { server } from '@sand/server/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
@@ -28,15 +29,13 @@ export default definePlugin({
 
     const bot = (id: string) => ctx.get(bots)?.get(id)
 
-    const nameOf = ({ owner, id }: Actor) => (owner === 'thread' ? ctx.sessions.open(id)?.title : bot(id)?.name) ?? ''
+    const nameOf = ({ owner, id }: Actor) =>
+      (owner === 'bot' ? bot(id)?.name : ctx.get(orchestrator)?.label({ owner, id }) ?? ctx.sessions.open(id)?.title) ?? ''
 
     const authorOf = (actor: Actor | undefined): Author | null => (actor ? { ...actor, name: nameOf(actor) } : null)
 
-    const projectOf = (actor: Actor | undefined) => {
-      if (actor?.owner === 'thread') return ctx.sessions.open(actor.id)?.project ?? null
-      const projects = actor ? (bot(actor.id)?.projects ?? []) : []
-      return projects.length === 1 ? (projects[0] ?? null) : null
-    }
+    const projectOf = (actor: Actor | undefined) =>
+      actor && (actor.owner === 'thread' || actor.owner === 'project') ? (ctx.sessions.open(actor.id)?.project ?? null) : null
 
     ctx.watch(mcpTools, found => found && offerLogbookTools(found))
     ctx.watch(

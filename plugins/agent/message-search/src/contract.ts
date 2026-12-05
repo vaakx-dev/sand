@@ -1,7 +1,7 @@
 import { request, type } from '@sand/host-hub/contract'
 import type { Range } from '@sand/util'
 
-export type ChatOwner = 'thread' | 'bot'
+export type ChatOwner = 'thread' | 'bot' | 'project'
 
 export type Fit = 'phrase' | 'words' | 'prefixes'
 
@@ -50,7 +50,7 @@ export const messagesSearch = request('messages.search', {
   input: z =>
     z.object({
       query: z.string().trim().min(1).max(queryLimit),
-      owner: z.enum(['thread', 'bot']).optional(),
+      owner: z.enum(['thread', 'bot', 'project']).optional(),
       chat: z.string().min(1).optional(),
       before: z.number().optional(),
       limit: z.number().int().min(1).max(mostHits).optional(),

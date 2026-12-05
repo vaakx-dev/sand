@@ -5,7 +5,7 @@ import type { Resume } from './contract'
 
 const OWNER = 'usage-resume'
 
-const planned = z.object({ owner: z.enum(['thread', 'bot']), id: z.string(), turn: z.string(), resume: z.boolean() })
+const planned = z.object({ owner: z.enum(['thread', 'bot', 'project']), id: z.string(), turn: z.string(), resume: z.boolean() })
 
 type Planned = z.infer<typeof planned>
 

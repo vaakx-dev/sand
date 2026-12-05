@@ -25,9 +25,8 @@ test("a bot's answer to a mention follows its turn: waiting, working, then the r
   expect(answerOf(chat({}), [asked, answered], { turn: 't1', older: false })).toEqual({ kind: 'reply', text: 'Yes, all green.' })
 })
 
-test('a waiting bot needs the user in its chat, but a waiting Team Lead is with its Project Lead', () => {
+test('a waiting bot needs the user in its chat', () => {
   expect(answerOf(chat({ turn: true, waiting: { kind: 'question', call: 'c1', title: 'Which branch?' } }), [asked], { turn: 't1', older: false })).toEqual({ kind: 'note', text: 'Needs you in its chat' })
-  expect(answerOf(chat({ turn: true, waiting: { kind: 'question', call: 'c1', title: 'Which branch?' } }), [asked], { turn: 't1', older: false, lead: 'Atlas' })).toEqual({ kind: 'note', text: 'With Atlas' })
 })
 
 test('a later turn running does not hide the reply, and a stopped turn says so', () => {

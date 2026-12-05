@@ -1,5 +1,5 @@
 import { startSand, type Sand } from '@sand/harness'
-import { type Entry, memory as memoryService, memoryAct, memoryHealth, memoryList, memoryRead, memoryWrite } from '@sand/memory/contract'
+import { type Entry, memory as memoryService, memoryAct, memoryChangeWire, memoryHealth, memoryList, memoryPut, memoryRead, memoryWrite } from '@sand/memory/contract'
 import { modelSettings } from '@sand/model/contract'
 import type { Source } from '@sand/replay/contract'
 import { afterEach, expect, setSystemTime, test } from 'bun:test'
@@ -351,4 +351,63 @@ test('the memory tool refuses task steering in the topic too, but keeps a lastin
 
   expect(JSON.stringify(bodies()[1].messages.at(-1))).toContain('reads as steering for the current task')
   expect(await textsOf(tiles)).toEqual(["The dashboard's Today view lists overdue tile orders."])
+})
+
+test('memoryPut creates and edits active typed entries, broadcasts changes, and supports undo', async () => {
+  sand = await start()
+  const changes: { space: string; id: string; etag: string }[] = []
+  const seen = (count: number) =>
+    new Promise<void>(resolve => {
+      const stop = sand.hear(memoryChangeWire, ([ref, doc]) => {
+        changes.push({ ...ref, etag: doc.etag })
+        if (changes.length >= count) {
+          stop()
+          resolve()
+        }
+      })
+    })
+  const twoChanges = seen(2)
+
+  const created = await sand.ask(memoryPut, {
+    ref: tiles,
+    kind: 'rule',
+    topic: 'Deploys',
+    text: 'Staging goes first.',
+  })
+  expect(created.entry).toMatchObject({ kind: 'rule', topic: 'deploys', text: 'Staging goes first.', status: 'active', source: 'user' })
+  expect(created.entries).toHaveLength(1)
+  expect(created.health).toMatchObject({ active: 1, candidate: 0, stale: 0, conflicts: 0 })
+
+  const edited = await sand.ask(memoryPut, {
+    ref: tiles,
+    id: created.entry.id,
+    kind: 'decision',
+    topic: 'deploys',
+    text: 'Always deploy staging before production.',
+  })
+  expect(edited.entry.id).toBe(created.entry.id)
+  expect(edited.entry.created).toBe(created.entry.created)
+  expect(edited.entry).toMatchObject({ kind: 'decision', topic: 'deploys', text: 'Always deploy staging before production.', status: 'active' })
+  expect(edited.etag).not.toBe(created.etag)
+  await twoChanges
+  expect(changes).toEqual([
+    { ...tiles, etag: created.etag },
+    { ...tiles, etag: edited.etag },
+  ])
+
+  await expect(sand.ask(memoryPut, { ref: tiles, id: '00000000', kind: 'rule', topic: 'missing', text: 'Nope.' })).rejects.toThrow('No entry 00000000 in memory')
+
+  const undone = await sand.ask(memoryAct, { ...tiles, entry: created.entry.id, action: 'undo' })
+  expect(undone.entries.map(entry => [entry.kind, entry.text])).toEqual([['rule', 'Staging goes first.']])
+})
+
+test('manual user threads write directly as active to project memory even when a keeper is registered', async () => {
+  sand = await start([saving({ kind: 'rule', topic: 'deploys', text: 'Staging goes first.' }), [said('Saved.')]])
+  memory().keepers(ref => (ref.space === 'project' && ref.id === 'tiles' ? [{ space: 'lead', id: 'tiles-lead' }] : []))
+
+  await sand.turns.run(thread(), 'Remember how deploys go')
+
+  const entries = await listed()
+  expect(entries).toHaveLength(1)
+  expect(entries[0]).toMatchObject({ kind: 'rule', topic: 'deploys', text: 'Staging goes first.', status: 'active' })
 })

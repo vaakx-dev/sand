@@ -30,7 +30,7 @@ export default definePlugin({
   inject,
   apply(ctx) {
     ctx.ledger.migrate('turns-talked', talkedBackfill)
-    const runners: Record<Owner, Runner<Session>> = { thread: attach(ctx, 'thread'), bot: attach(ctx, 'bot') }
+    const runners: Record<Owner, Runner<Session>> = { thread: attach(ctx, 'thread'), bot: attach(ctx, 'bot'), project: attach(ctx, 'project') }
     const all = Object.values(runners)
     const runnerOf = (session: Session) => runners[session.owner]
     const engineTurn = (turn: string) => all.map(runner => runner.get(turn)).find(info => info !== undefined)

@@ -65,6 +65,17 @@ export interface MemoryEntries {
   etag: string
 }
 
+export interface EntryPut {
+  id?: string
+  kind: EntryKind
+  topic: string
+  text: string
+}
+
+export interface MemoryPutResult extends MemoryEntries {
+  entry: Entry
+}
+
 export const entryActions = ['keep', 'drop', 'recheck', 'undo'] as const
 
 export type EntryAction = (typeof entryActions)[number]
@@ -121,6 +132,7 @@ export interface Memory {
   list(ref: MemoryRef): Promise<MemoryEntries>
   health(refs: MemoryRef[]): Promise<RefHealth[]>
   act(ref: MemoryRef, entry: string, action: EntryAction): Promise<MemoryEntries>
+  put(ref: MemoryRef, entry: EntryPut): Promise<MemoryPutResult>
   tidy(): Promise<Tidied | undefined>
   forget(ref: MemoryRef): void
   versions(space: string): Promise<Versions>
@@ -174,4 +186,15 @@ export const memoryHealth = request('memory.health', { input: z => z.object({ re
 export const memoryAct = request('memory.act', {
   input: z => ref(z).extend({ entry: entryId(z), action: z.enum(entryActions) }),
   output: type<MemoryEntries>(),
+})
+export const memoryPut = request('memory.put', {
+  input: z =>
+    z.object({
+      ref: ref(z),
+      id: entryId(z).optional(),
+      kind: z.enum(entryKinds),
+      topic: z.string().trim().min(1).max(40),
+      text: z.string().trim().min(1).max(markdownLimit),
+    }),
+  output: type<MemoryPutResult>(),
 })

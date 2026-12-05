@@ -1,13 +1,13 @@
-import { botCreate, botList } from '@sand/bots/contract'
 import { type Message, textOf } from '@sand/chats/contract'
+import { notifySend, type Push } from '@sand/devices-notify/contract'
 import type { ConversationRef } from '@sand/engine/contract'
 import { startHost, startSand, type Sand, type TestHost } from '@sand/harness'
 import { until } from '@sand/harness/until'
 import { hub } from '@sand/host-hub/contract'
 import { orchestrator } from '@sand/orchestrator/contract'
+import { projectAgents } from '@sand/projects/contract'
 import type { Source } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
-import { notifySend, type Push } from '@sand/devices-notify/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -35,7 +35,7 @@ const start = async (replies: Source['replies']) => {
   hostHome = mkdtempSync(join(tmpdir(), 'sand-permissions-host-'))
   host = await startHost(hostHome, [], app => void app.get(hub)!.handle(notifySend, async push => void pushed.push(push)))
   sand = await startSand([{ id: 'fake', models: ['m'], replies, api: 'anthropic' }], {
-    plugins: ['agent/ask', 'agent/permissions', 'bots/bots', 'bots/turns', 'devices/notify'],
+    plugins: ['agent/ask', 'agent/permissions', 'projects/projects', 'projects/turns', 'devices/notify'],
     options: { model: { default: { model: 'fake/m' } } },
     host,
   })
@@ -50,12 +50,13 @@ const start = async (replies: Source['replies']) => {
       return `sent to ${to}`
     },
   })
-  const atlas = await sand.ask(botCreate, { name: 'Atlas', projects: ['veld'] })
-  const docs = await sand.ask(botCreate, { name: 'Docs', parent: atlas.id, domain: 'Guides' })
-  return { sand, pushed, ran, atlas: bot(atlas.id), docs: bot(docs.id) }
+  const agents = sand.app.get(projectAgents)!
+  const atlas = agents.update(agents.ensureLead('veld').id, { name: 'Atlas' })
+  const docs = agents.createTeam({ projectId: 'veld', name: 'Docs', domain: 'Guides' })
+  return { sand, pushed, ran, atlas: project(atlas.id), docs: project(docs.id) }
 }
 
-const bot = (id: string): ConversationRef => ({ owner: 'bot', id })
+const project = (id: string): ConversationRef => ({ owner: 'project', id })
 
 const service = () => sand!.app.get(permissions)!
 
@@ -67,7 +68,15 @@ const nextAsk = () =>
     })
   })
 
-const idle = (id: string, text: string) => until(async () => (await sand!.ask(botList, {})).some(listed => listed.id === id && listed.status === 'idle' && listed.last?.text === text))
+const lastAssistant = (id: string) => {
+  const entry = sand!.sessions
+    .require(id)
+    .path()
+    .findLast(item => item.type === 'message' && (item.data as Message).role === 'assistant')
+  return entry ? textOf((entry.data as Message).content) : undefined
+}
+
+const idle = (id: string, text: string) => until(() => sand!.app.get(projectAgents)!.summary(id)?.status === 'idle' && lastAssistant(id) === text)
 
 const tell = (id: string, prompt: string) => sand!.turns.send(sand!.sessions.require(id), { prompt, clientRequestId: prompt })
 
@@ -124,15 +133,16 @@ test("a Team Lead's question goes to its Project Lead, never the user, which all
     call('send_mail', { to: 'list' }),
     said('Mailed the list.'),
   ])
-  const harbor = bot((await sand.ask(botCreate, { name: 'Harbor', projects: ['orchard'] })).id)
-  const ops = bot((await sand.ask(botCreate, { name: 'Ops', parent: harbor.id })).id)
+  const agents = sand.app.get(projectAgents)!
+  const harbor = project(agents.update(agents.ensureLead('orchard').id, { name: 'Harbor' }).id)
+  const ops = project(agents.createTeam({ projectId: 'orchard', name: 'Ops' }).id)
   service().setMode(docs, 'ask')
 
   const first = nextAsk()
   await tell(docs.id, 'Mail the team')
   const team = await first
   await idle(atlas.id, 'Docs wants to mail the team.')
-  expect(notices(atlas.id)[0]).toContain(`Team Lead Docs (Guides): Allow send_mail? send_mail team\n\nAnswer it with permission_answer, question ${team.id}.`)
+  expect(notices(atlas.id)[0]).toContain(`Team Lead Docs: Allow send_mail? send_mail team\n\nAnswer it with permission_answer, question ${team.id}.`)
   expect(await asLead(atlas, { question: team.id, answer: 'allow' })).toBe('Allowed send_mail for Docs.')
   await idle(docs.id, 'Mailed the team.')
   expect(ran).toEqual(['team'])
@@ -162,5 +172,5 @@ test("a Team Lead's question goes to its Project Lead, never the user, which all
 
   expect(ran).toEqual(['team', 'press', 'list'])
   expect(service().decisions({ conversation: docs.id }).map(({ outcome, by }) => `${outcome} ${by}`)).toEqual(['allowed rule', 'denied lead', 'allowed lead'])
-  expect(pushed).toEqual([{ kind: 'needs', title: 'Atlas', text: 'Allow send_mail? send_mail press', bot: atlas.id }])
+  expect(pushed).toEqual([{ kind: 'needs', title: 'Atlas', text: 'Allow send_mail? send_mail press', project: atlas.id }])
 })

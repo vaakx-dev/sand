@@ -54,6 +54,7 @@
   "devDependencies": {
     "@sand/harness": "workspace:*",
     "@sand/model": "workspace:*",
+    "@sand/projects": "workspace:*",
     "@sand/replay": "workspace:*"
   }
 }

@@ -20,7 +20,7 @@ const changesListing = ({ title, pinned, archived }: Update) => [title, pinned, 
 export const updateThread = async (ctx: OrchestratorContext, update: Update) => {
   const { session, title, pinned, snoozed, archived, worktree, branch, ...asked } = update
   const thread = findThread(ctx, session)
-  if (thread.kind === 'bot' && changesListing(update)) throw failure('invalid_request', "A bot's chat has no title, pin or archive; rename the bot in its profile")
+  if (thread.owner !== 'thread' && changesListing(update)) throw failure('invalid_request', `A ${thread.owner}'s chat has no title, pin or archive; rename it in its profile`)
   const { id } = thread
   ctx.modelSettings.change(thread, matchSettings(ctx, asked))
   if (title !== undefined) ctx.sessions.rename(id, title)

@@ -43,16 +43,14 @@ const start = async (home?: string) => {
 test('a bot is created with defaults, listed, updated and deleted along with its folder', async () => {
   const { ask, home, sessions } = await start()
   const bot = await ask(botCreate, { name: 'calendar' })
-  expect(bot).toMatchObject({ name: 'calendar', initial: 'C', color: 'gold', computer: 'none', projects: [], status: 'idle' })
+  expect(bot).toMatchObject({ name: 'calendar', initial: 'C', color: 'gold', computer: 'none', status: 'idle' })
   expect(await ask(botList, {})).toEqual([bot])
 
-  const updated = await ask(botUpdate, { bot: bot.id, patch: { color: 'sky', computer: 'pc:laptop', projects: ['veld', 'orchard', 'veld'] } })
-  expect(updated).toMatchObject({ color: 'sky', computer: 'pc:laptop', projects: ['veld', 'orchard'] })
+  const updated = await ask(botUpdate, { bot: bot.id, patch: { color: 'sky', computer: 'pc:laptop' } })
+  expect(updated).toMatchObject({ color: 'sky', computer: 'pc:laptop' })
   expect(updated.updated).toBeGreaterThanOrEqual(bot.updated)
   await expect(ask(botUpdate, { bot: bot.id, patch: { computer: 'somewhere' as 'own' } })).rejects.toThrow('Invalid input')
   await expect(ask(botUpdate, { bot: bot.id, patch: { computer: 'none' as 'own' } })).rejects.toThrow('Invalid input')
-  await expect(ask(botUpdate, { bot: bot.id, patch: { projects: [''] } })).rejects.toThrow('Invalid input')
-  expect(await ask(botUpdate, { bot: bot.id, patch: { projects: [] } })).toMatchObject({ projects: [] })
 
   const folder = join(home, 'bots', bot.id)
   expect(existsSync(folder)).toBe(true)

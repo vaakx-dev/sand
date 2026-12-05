@@ -31,8 +31,8 @@ test('an outside agent starts a thread where it is once per request id, waits fo
   expect(listed).toContain(`": completed; in ${sand.home}; updated `)
   expect(await run('thread_list', { cwd: 'nowhere' })).toBe('No threads.')
   await expect(run('thread_send', { thread: 'missing', prompt: 'hello' })).rejects.toThrow('No thread missing')
-  await expect(run('history_read', {})).rejects.toThrow('Name the thread or bot')
-  await expect(run('history_read', { thread, bot: 'b' })).rejects.toThrow('Give either a thread or a bot')
+  await expect(run('history_read', {})).rejects.toThrow('Name the thread, bot or project')
+  await expect(run('history_read', { thread, bot: 'b' })).rejects.toThrow('Give only one of thread, bot or project')
 
   const later = '2030-01-02T03:04:05Z'
   expect(await run('thread_update', { thread, title: 'Ping', pinned: true })).toStartWith(`Updated thread ${thread} "Ping": completed, pinned; `)
@@ -42,5 +42,5 @@ test('an outside agent starts a thread where it is once per request id, waits fo
   await expect(run('thread_update', { thread, model: 'nope' })).rejects.toThrow('No model matches "nope"')
   await run('thread_update', { thread, model: 'm', fast: true })
   expect(sand.sessions.require(thread).latest('settings')?.data).toEqual({ model: 'fake/m', speed: 'fast' })
-  await expect(run('thread_list', { mine: true })).rejects.toThrow("Only sand's own threads and bots")
+  await expect(run('thread_list', { mine: true })).rejects.toThrow("Only sand's own threads, bots and projects")
 })

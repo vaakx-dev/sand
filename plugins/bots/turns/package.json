@@ -1,34 +1,31 @@
 {
   "name": "@sand/bot-turns",
   "version": "0.0.0",
-  "description": "A bot's extras on its chat's turns: its name, jobs, projects and team in its prompt, its turns held while it or its Project Lead is paused or at a spend or rate limit, and no new threads from Team Leads",
+  "description": "A bot's extras on its chat's turns: its name and jobs in its prompt, and its turns held while it is paused or at a spend or rate limit",
   "type": "module",
   "sand": {
     "feature": "bots",
     "runtime": "./src/index.ts",
     "label": "Bot turns",
-    "summary": "Lets your bots answer as themselves, with their jobs and projects"
+    "summary": "Lets your bots answer as themselves, with their jobs"
   },
   "dependencies": {
     "@sand/bots": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/engine": "workspace:*",
     "@sand/orchestrator": "workspace:*",
-    "@sand/project": "workspace:*",
     "@sand/prompt": "workspace:*",
     "@sand/provider-threads": "workspace:*",
-    "@sand/tools": "workspace:*",
     "@sand/turns-contract": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   },
   "devDependencies": {
     "@sand/accounts": "workspace:*",
-    "@sand/bot-memory": "workspace:*",
     "@sand/devices-notify": "workspace:*",
     "@sand/harness": "workspace:*",
     "@sand/ledger": "workspace:*",
-    "@sand/memory": "workspace:*",
     "@sand/replay": "workspace:*",
+    "@sand/tools": "workspace:*",
     "zod": "^4.6.5"
   }
 }

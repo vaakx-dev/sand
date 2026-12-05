@@ -39,10 +39,11 @@ afterAll(async () => {
   await sand?.stop()
 })
 
-test('a bot with no jobs or routines shows its chat with no Jobs tab', async () => {
+test('a bot with no jobs or routines shows its chat with a Memory tab and no Jobs tab', async () => {
   await openBot(page, sand.seeded.idle)
   await page.getByRole('textbox').first().waitFor()
-  expect(await tabs().count()).toBe(0)
+  await tabs().getByRole('radio', { name: 'Memory' }).waitFor()
+  expect(await tabs().getByRole('radio', { name: 'Jobs' }).count()).toBe(0)
 }, 30_000)
 
 test('a bot with a job opens on its jobs, with a tab to its chat', async () => {

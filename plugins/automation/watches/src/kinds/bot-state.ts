@@ -1,4 +1,4 @@
-import { botName, type Bots, type BotSummary, messageProblem } from '@sand/bots/contract'
+import { botName, type Bots, type BotSummary } from '@sand/bots/contract'
 import { dollars, joinDisposers, oneLine } from '@sand/util'
 import type { Dispose } from 'drydock'
 import { z } from 'zod'
@@ -76,7 +76,6 @@ const follow = (found: Bots, events: BotEvents, options: Input, context: KindCon
   const saved = snapshot.safeParse(context.state)
   let known = saved.success ? saved.data : undefined
   let name = options.bot
-  const outOfReach = () => messageProblem(found.get(context.subject), found.get(options.bot))
   const update = (bot: BotSummary) => {
     name = botName(bot)
     const now = snapshotOf(bot, options.spend_step)
@@ -84,8 +83,6 @@ const follow = (found: Bots, events: BotEvents, options: Input, context: KindCon
     const lines = known ? diff(bot, known, now, options) : []
     known = now
     context.save(now)
-    const problem = outOfReach()
-    if (problem) return context.fail(new Error(problem))
     for (const line of lines) context.emit({ at: Date.now(), from: name, summary: oneLine(line, 200) })
   }
   const gone = (id: string) => {
@@ -95,8 +92,6 @@ const follow = (found: Bots, events: BotEvents, options: Input, context: KindCon
   }
   const current = found.get(options.bot)
   if (!current) throw new Error(`No bot ${options.bot}`)
-  const problem = outOfReach()
-  if (problem) throw new Error(problem)
   update(current)
   return joinDisposers(
     events.change(bot => {

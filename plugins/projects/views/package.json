@@ -1,0 +1,37 @@
+{
+  "name": "@sand/project-views",
+  "version": "0.0.0",
+  "description": "Projects in the sidebar, each project's screen with its lead chat, team leads, memory, automation and threads, and team lead drill-in",
+  "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts"
+  },
+  "sand": {
+    "feature": "threads",
+    "web": "./src/web/index.ts",
+    "label": "Projects",
+    "summary": "Your projects: leads, team leads, memory, automation and threads"
+  },
+  "dependencies": {
+    "@sand/chat": "workspace:*",
+    "@sand/composer": "workspace:*",
+    "@sand/devices-contract": "workspace:*",
+    "@sand/engine": "workspace:*",
+    "@sand/features": "workspace:*",
+    "@sand/palette": "workspace:*",
+    "@sand/panel-memory": "workspace:*",
+    "@sand/project-routines": "workspace:*",
+    "@sand/project-watches": "workspace:*",
+    "@sand/projects": "workspace:*",
+    "@sand/reactive": "workspace:*",
+    "@sand/threads-home": "workspace:*",
+    "@sand/toasts": "workspace:*",
+    "@sand/transcript": "workspace:*",
+    "@sand/ui-kit": "workspace:*",
+    "@sand/ui-shell": "workspace:*",
+    "@sand/util": "workspace:*",
+    "@sand/web-client": "workspace:*",
+    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+  }
+}

@@ -14,14 +14,14 @@ const usage = [
 
 const isMode = (value: string | undefined): value is Mode => modes.some(mode => mode === value)
 
-const owners = ['thread', 'bot'] as const
+const owners = ['thread', 'bot', 'project'] as const
 
 const isOwner = (value: string | undefined): value is (typeof owners)[number] => owners.some(owner => owner === value)
 
 const stateLine = ({ mode, from, strict }: ModeState) =>
   [mode, from && `from ${from.owner} ${from.id}`, strict && mode !== 'off' && 'stricter: started by a bot'].filter(Boolean).join(', ')
 
-const modeAction = (owner: 'thread' | 'bot', id: string, mode: string | undefined): Action | undefined => {
+const modeAction = (owner: (typeof owners)[number], id: string, mode: string | undefined): Action | undefined => {
   if (mode !== undefined && !isMode(mode)) return undefined
   return async link => {
     const state = mode ? await link.call(permissionModeSet, { owner, id, mode }) : await link.call(permissionMode, { owner, id })

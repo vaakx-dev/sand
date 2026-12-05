@@ -63,7 +63,7 @@ export const wireEvent = <P>(id: string): WireEvent<P> => Object.freeze({ kind: 
 export const helloField = <T>(id: string): HelloField<T> => Object.freeze({ kind: 'helloField', id })
 
 export interface Actor {
-  owner: 'thread' | 'bot'
+  owner: 'thread' | 'bot' | 'project'
   id: string
 }
 

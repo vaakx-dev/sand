@@ -50,7 +50,8 @@ export default definePlugin({
     ctx.effect(() =>
       onNoticeOpen(target => {
         if ('thread' in target) ctx.get(shell)?.open({ kind: threadRouteKind, id: target.thread })
-        else ctx.get(botViews)?.open(target.bot)
+        else if ('bot' in target) ctx.get(botViews)?.open(target.bot)
+        else ctx.get(shell)?.open({ kind: 'project', id: target.project })
       }),
     )
   },

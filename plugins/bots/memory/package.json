@@ -1,7 +1,7 @@
 {
   "name": "@sand/bot-memory",
   "version": "0.0.0",
-  "description": "Each bot's own memory, which only it writes, and the memories it may read: a Team Lead its Project Lead's and its projects', a Project Lead its projects', and a project's threads its Project Lead's",
+  "description": "Each bot's own Markdown memory, daily episodic logs, and nightly dreaming consolidation",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"
@@ -10,18 +10,24 @@
     "feature": "bots",
     "runtime": "./src/index.ts",
     "label": "Bot memory",
-    "summary": "Gives each bot a memory of its own, which its Team Leads can read"
+    "summary": "Gives each bot curated long-term memory, daily episode logs, and nightly consolidation"
   },
   "dependencies": {
+    "@sand/ask": "workspace:*",
     "@sand/bots": "workspace:*",
-    "@sand/memory": "workspace:*",
-    "@sand/project-memory": "workspace:*",
+    "@sand/engine": "workspace:*",
+    "@sand/host-hub": "workspace:*",
+    "@sand/prompt": "workspace:*",
+    "@sand/provider-threads": "workspace:*",
+    "@sand/schedules": "workspace:*",
+    "@sand/server": "workspace:*",
+    "@sand/tools": "workspace:*",
     "@sand/util": "workspace:*",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@sand/harness": "workspace:*",
-    "@sand/model": "workspace:*",
     "@sand/replay": "workspace:*"
   }
 }

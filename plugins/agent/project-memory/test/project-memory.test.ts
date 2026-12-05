@@ -1,5 +1,5 @@
 import { pairPcs, startSand, type Sand } from '@sand/harness'
-import { type Entry, memoryChange, memoryList, memoryRead, memoryWrite } from '@sand/memory/contract'
+import { type Entry, memory as memoryService, memoryChange, memoryList, memoryRead, memoryWrite } from '@sand/memory/contract'
 import { modelSettings } from '@sand/model/contract'
 import type { Source } from '@sand/replay/contract'
 import { afterEach, expect, setSystemTime, test } from 'bun:test'
@@ -196,4 +196,14 @@ test('an entry tied to a project file follows that file in each PC’s own copy 
   const statusOn = async (on: Sand) => (await on.ask(memoryList, tiles)).entries.map(entry => [entry.trigger?.path, entry.status])
   expect(await statusOn(sand)).toEqual([['schema.sql', 'stale']])
   expect(await statusOn(box)).toEqual([['schema.sql', 'active']])
+})
+
+test('project lead sessions resolve to their project memory space', async () => {
+  sand = await start()
+  const lead = sand.sessions.project('tiles-lead', 'tiles', sand.home)
+  const subagent = sand.sessions.agent({ parent: lead.id, cwd: sand.home, title: 'Worker', project: 'tiles' })
+  const memory = sand.app.get(memoryService)!
+
+  expect(memory.of(lead)).toEqual(tiles)
+  expect(memory.of(subagent)).toEqual(tiles)
 })
