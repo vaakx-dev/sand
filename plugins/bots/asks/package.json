@@ -1,0 +1,34 @@
+{
+  "name": "@sand/bot-asks",
+  "version": "0.0.0",
+  "description": "Bots ask each other questions and get answers back, with each ask kept until answered, guarded against runaway chains and sent up when it gets stuck",
+  "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts"
+  },
+  "sand": {
+    "feature": "bots-mcp",
+    "runtime": "./src/index.ts",
+    "label": "Bot asks",
+    "summary": "Lets your bots ask each other questions and answer them"
+  },
+  "dependencies": {
+    "@sand/bots": "workspace:*",
+    "@sand/chats": "workspace:*",
+    "@sand/devices-notify": "workspace:*",
+    "@sand/host-hub": "workspace:*",
+    "@sand/ledger": "workspace:*",
+    "@sand/orchestrator": "workspace:*",
+    "@sand/server": "workspace:*",
+    "@sand/turns-contract": "workspace:*",
+    "@sand/util": "workspace:*",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@sand/engine": "workspace:*",
+    "@sand/harness": "workspace:*",
+    "@sand/replay": "workspace:*",
+    "@sand/tools": "workspace:*"
+  }
+}
