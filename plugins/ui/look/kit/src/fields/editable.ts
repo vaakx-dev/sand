@@ -13,6 +13,7 @@ export interface EditableProps {
   view(text: string): Child
   empty: Child
   save(text: string): Promise<unknown>
+  onEdit?(): void
   rows?: number
   maxLength: number
   placeholder: string
@@ -24,6 +25,7 @@ export const editable = (props: EditableProps) => {
   const saving = sig(false)
   const failure = sig('')
   const start = () => {
+    props.onEdit?.()
     draft.set(props.text() ?? '')
     failure.set('')
     editing.set(true)

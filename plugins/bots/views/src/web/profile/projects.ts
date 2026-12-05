@@ -12,7 +12,7 @@ export interface Fresh {
 export interface ChecklistProps {
   chosen(): string[]
   toggle(project: string): void
-  fresh: Fresh
+  fresh?: Fresh
   only?(group: ProjectGroup): boolean
 }
 
@@ -30,8 +30,23 @@ export const createProject = async (parts: Parts, name: string) => {
   return entry.project
 }
 
-export const projectChecklist = (parts: Parts, { chosen, toggle, fresh, only = () => true }: ChecklistProps) => {
+const freshRows = (parts: Parts, fresh: Fresh) => {
   const { checkRow, textInput } = parts.ctx.kit
+  return [
+    checkRow({ surface: 'raised', title: 'New project', meta: 'An empty folder in your projects folder', checked: () => fresh.open.get(), onToggle: () => fresh.open.update(open => !open) }),
+    show(
+      () => fresh.open.get(),
+      () =>
+        div(
+          { class: 'pt-1 pb-2 pl-10' },
+          textInput({ bindValue: fresh.name, placeholder: 'Project name', 'aria-label': 'New project name', maxLength: 80, onMount: node => node.focus() }),
+        ),
+    ),
+  ]
+}
+
+export const projectChecklist = (parts: Parts, { chosen, toggle, fresh, only = () => true }: ChecklistProps) => {
+  const { checkRow } = parts.ctx.kit
   const shown = derive(() => parts.projects.get().filter(group => only(group) && (!group.archived || chosen().includes(group.id))))
   return div(
     { class: 'flex flex-col' },
@@ -48,14 +63,6 @@ export const projectChecklist = (parts: Parts, { chosen, toggle, fresh, only = (
         }),
       div({ class: 'flex flex-col' }),
     ),
-    checkRow({ surface: 'raised', title: 'New project', meta: 'An empty folder in your projects folder', checked: () => fresh.open.get(), onToggle: () => fresh.open.update(open => !open) }),
-    show(
-      () => fresh.open.get(),
-      () =>
-        div(
-          { class: 'pt-1 pb-2 pl-10' },
-          textInput({ bindValue: fresh.name, placeholder: 'Project name', 'aria-label': 'New project name', maxLength: 80, onMount: node => node.focus() }),
-        ),
-    ),
+    ...(fresh ? freshRows(parts, fresh) : []),
   )
 }

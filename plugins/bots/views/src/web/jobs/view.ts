@@ -1,4 +1,4 @@
-import { botName, byStatus } from '@sand/bots/contract'
+import { botName, byStatus, type MorningLine } from '@sand/bots/contract'
 import { derive, div, dynamicChild, list, show } from '@vaakx-dev/vrui'
 import { automationRow } from './automation'
 import { automationsOf } from '../parts'
@@ -15,7 +15,7 @@ const jobsView = (jobs: JobsParts) => {
   const name = () => botName(found() ?? { name: '' })
   const sorted = derive(() => (found()?.jobs ?? []).toSorted(byStatus))
   const loose = derive(() => automationsOf(parts, bot).filter(item => !item.job))
-  const reveal = (job: string) => parts.showJob(bot, job)
+  const brief = { lead: name(), show: (line: MorningLine) => parts.showJob(line.from?.bot ?? bot, line.job) }
 
   return kit.pageBody(
     {},
@@ -23,7 +23,7 @@ const jobsView = (jobs: JobsParts) => {
       { class: 'flex min-w-0 flex-col gap-10' },
       dynamicChild(
         () => morningToday(found()?.morning),
-        morning => (morning ? morningSection(kit, morning, reveal) : null),
+        morning => (morning ? morningSection(kit, morning, brief) : null),
       ),
       kit.pageSection(
         { title: 'Jobs', action: kit.secondaryAction({ size: 'sm', onClick: () => openJob(parts, bot) }, 'New job') },

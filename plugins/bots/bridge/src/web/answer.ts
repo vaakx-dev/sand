@@ -31,12 +31,20 @@ const unstarted = (thread: Thread, older: boolean): Answer => {
   return older ? { kind: 'looking' } : note('No reply')
 }
 
-export const answerOf = (thread: Thread | undefined, path: Entry[], { turn, older }: { turn?: string; older: boolean }): Answer => {
+export interface AnswerPlace {
+  turn?: string
+  older: boolean
+  lead?: string
+}
+
+const waitingNote = (lead: string | undefined) => (lead ? `With ${lead}` : 'Needs you in its chat')
+
+export const answerOf = (thread: Thread | undefined, path: Entry[], { turn, older, lead }: AnswerPlace): Answer => {
   if (!turn) return note('Waiting its turn')
   if (!thread) return { kind: 'looking' }
   const own = path.filter(entry => entry.turn === turn)
   if (!own.length) return unstarted(thread, older)
-  if (ongoing(thread, path, turn)) return thread.waiting ? note('Needs you in its chat') : { kind: 'working' }
+  if (ongoing(thread, path, turn)) return thread.waiting ? note(waitingNote(lead)) : { kind: 'working' }
   const reply = own.map(spokenOf).findLast(Boolean)
   if (reply) return { kind: 'reply', text: reply }
   return note(endingOf(own) ?? 'No reply')

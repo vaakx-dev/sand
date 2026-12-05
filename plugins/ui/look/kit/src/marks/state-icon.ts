@@ -15,7 +15,7 @@ const glyphs: Record<Exclude<WorkState, 'running'>, IconName> = {
   idle: 'circle',
 }
 
-const statusStates: Record<Status, WorkState> = { waiting: 'waiting', ready: 'ready', merging: 'running', running: 'running', merged: 'done', done: 'done', failed: 'failed', stopped: 'idle' }
+const statusStates: Record<Status, WorkState> = { waiting: 'waiting', team: 'idle', ready: 'ready', merging: 'running', running: 'running', merged: 'done', done: 'done', failed: 'failed', stopped: 'idle' }
 
 const urgent = new Set<Status>(['waiting', 'ready', 'merging'])
 

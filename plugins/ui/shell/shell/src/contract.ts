@@ -12,7 +12,7 @@ export interface Route {
   tab?: string
 }
 
-export const statuses = ['waiting', 'ready', 'merging', 'running', 'merged', 'done', 'failed', 'stopped'] as const
+export const statuses = ['waiting', 'team', 'ready', 'merging', 'running', 'merged', 'done', 'failed', 'stopped'] as const
 
 export type Status = (typeof statuses)[number]
 

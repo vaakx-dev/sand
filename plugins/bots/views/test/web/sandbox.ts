@@ -80,5 +80,8 @@ export const startSandbox = async <T>(seed: Seed, features: string[] = []) => {
   return { url: printed(out, /open it paired: (\S+)/), seeded, stop }
 }
 
-export const openBot = (page: Page, id: string) =>
-  page.evaluate(bot => (window as unknown as { sand: { get(token: { id: string }): { open(route: object): void } } }).sand.get({ id: 'shell' }).open({ kind: 'bot', id: bot }), id)
+export const openBot = (page: Page, id: string, tab?: string) =>
+  page.evaluate(
+    route => (window as unknown as { sand: { get(token: { id: string }): { open(route: object): void } } }).sand.get({ id: 'shell' }).open({ kind: 'bot', ...route }),
+    { id, ...(tab && { tab }) },
+  )

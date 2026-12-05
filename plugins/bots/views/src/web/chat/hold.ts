@@ -1,7 +1,6 @@
 import type { BotHold, BotSummary } from '@sand/bots/contract'
 import type { Composer } from '@sand/composer/contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import { dollars } from '@sand/util'
 import { derive, effect, untrack } from '@vaakx-dev/vrui'
 
 export interface HoldParts {
@@ -16,10 +15,15 @@ interface Hold {
   run(parts: HoldParts): void
 }
 
+const DAY_MS = 86_400_000
+
+const whenText = (at: number) =>
+  at - Date.now() < DAY_MS ? new Date(at).toLocaleTimeString(undefined, { timeStyle: 'short' }) : new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
+
 const holds: Record<BotHold, Hold> = {
   paused: { text: () => 'Paused. Messages wait until you resume it.', action: 'Resume', run: parts => parts.resume() },
   limit: {
-    text: bot => `Reached its ${dollars(bot.budget ?? bot.spent)} monthly limit. Messages wait until next month or a higher limit.`,
+    text: ({ limit }) => (limit ? `${limit.reason}. Messages wait until ${whenText(limit.until)} or a higher limit.` : ''),
     action: 'Profile',
     run: parts => parts.profile(),
   },

@@ -15,6 +15,8 @@ import {
   type MorningEntry,
 } from '@sand/bots/contract'
 import { threadView } from '@sand/chat/contract'
+import { freshEntry } from '@sand/engine/contract'
+import { featureState } from '@sand/features/contract'
 import { wakeTimer } from '@sand/threads-home/contract'
 import { palette, visitsOf, type PaletteItem } from '@sand/palette/contract'
 import { owned, pulse } from '@sand/reactive'
@@ -29,6 +31,7 @@ import { changeNote } from './chat/change'
 import { botChats } from './chat/chats'
 import { inject } from './context'
 import { morningNote } from './jobs/morning'
+import { botMemories } from './memory/store'
 import { runNote } from './jobs/run'
 import { projectNames, type Parts } from './parts'
 import { registry } from './registry'
@@ -42,7 +45,8 @@ const loadSheets = () => import('./sheets')
 
 export default definePlugin({
   name: 'bot-views',
-  description: "Bots in the sidebar, loose or in folders that fold, each staying in place while it works and showing its status; Snoozed bots fold away; each bot's screen with its jobs and its chat; its profile and New bot",
+  description:
+    "Bots and Projects in the sidebar, loose or in folders that fold, each staying in place while it works and showing its status, a Project rolling up its Team Leads'; Snoozed bots fold away; each bot's screen with its jobs and its chat, a Project Lead's Team of Team Leads, and a Team Lead's memory, chat and watches; profiles, New bot and New Team Lead",
   inject,
   apply(ctx) {
     const sections = registry<BotProfileSection>()
@@ -53,6 +57,7 @@ export default definePlugin({
     const parts: Parts = {
       ctx,
       store: botStore(ctx),
+      memory: botMemories(ctx),
       toasts: toastsOf(ctx),
       projects: owned(ctx, () => known.read(() => [...ctx.projects.groups(), ...ctx.projects.archived()])),
       shown(project) {
@@ -60,8 +65,10 @@ export default definePlugin({
         return ctx.projects.shown({ project })
       },
       advanced: owned(ctx, () => pulse(ctx, [], [advanced]).read(() => ctx.get(advanced)?.on() ?? false)),
+      remembering: owned(ctx, () => pulse(ctx, [], [featureState]).read(() => ctx.get(featureState)?.on('memory') !== false)),
       threadView: owned(ctx, () => pulse(ctx, [], [threadView]).read(() => ctx.get(threadView))),
       chat: bot => chats.thread(bot),
+      team: lead => (parts.store.bots.get() ?? []).filter(bot => bot.parent === lead),
       sections,
       automationSources,
       open(bot, view) {
@@ -73,6 +80,7 @@ export default definePlugin({
       },
       profile: bot => sheet.open(({ profileSheet }) => profileSheet(parts, bot)),
       create: () => sheet.open(({ newBotSheet }) => newBotSheet(parts)),
+      createMember: lead => sheet.open(({ newMemberSheet }) => newMemberSheet(parts, lead)),
     }
 
     ctx.provide(botViews, { open: (bot, tab) => parts.open(bot, viewOf(tab)) })
@@ -98,8 +106,7 @@ export default definePlugin({
     ctx.effect(() =>
       ctx.shell.subject(({ kind, id, tab }) => {
         const bot = kind === botRoute && id ? parts.store.find(id) : undefined
-        if (!bot) return undefined
-        if (shownView(parts, bot.id, tab) === 'jobs') return undefined
+        if (!bot || shownView(parts, bot.id, tab) !== 'chat') return undefined
         return subjectOf(bot)
       }),
     )
@@ -117,7 +124,13 @@ export default definePlugin({
         joinDisposers(
           found.entry(changeEntry, entry => changeNote(ctx.kit, entry.data as ChangeEntry)),
           found.entry(runEntry, (entry, bot) => runNote(ctx.kit, entry, () => chats.path(bot))),
-          found.entry(morningEntry, (entry, bot) => morningNote(ctx.kit, (entry.data as MorningEntry).lines, job => parts.showJob(bot, job))),
+          found.entry(morningEntry, (entry, bot) =>
+            morningNote(ctx.kit, (entry.data as MorningEntry).lines, {
+              lead: botName(parts.store.find(bot) ?? { name: '' }),
+              show: line => parts.showJob(line.from?.bot ?? bot, line.job),
+            }),
+          ),
+          found.entry(freshEntry, () => ctx.kit.textRule('Earlier chat left out')),
         ),
     )
     ctx.watch(palette, found =>

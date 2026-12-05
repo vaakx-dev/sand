@@ -1,4 +1,4 @@
-import { botName, type BotAutomation, type Job, type JobAsk } from '@sand/bots/contract'
+import type { BotAutomation, Job, JobAsk } from '@sand/bots/contract'
 import type { ContextMenu, Kit } from '@sand/ui-kit/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import { div, dynamicChild, p, span } from '@vaakx-dev/vrui'
@@ -33,10 +33,10 @@ const brief = ({ goal, done }: Job) =>
 const cue = (kit: Kit, { icon, title, when, paused }: BotAutomation) =>
   span({ class: 'flex min-w-0 items-center gap-1.5' }, kit.icon(icon, 'sm'), `${title} · ${paused ? 'Paused' : when}`)
 
-const whenLine = (kit: Kit, cues: BotAutomation[], name: string) =>
+const whenLine = (kit: Kit, cues: BotAutomation[]) =>
   cues.length
     ? div({ class: 'flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500' }, ...cues.map(item => cue(kit, item)))
-    : p({ class: 'text-xs text-neutral-500' }, `Runs only when you ask. Ask ${name} to run it on a schedule or when something changes.`)
+    : p({ class: 'text-xs text-neutral-500' }, 'Runs when you ask')
 
 const runRow = ({ at, text, tone }: RunRow) =>
   div(
@@ -82,13 +82,12 @@ const jobCard = (jobs: JobsParts, menu: ContextMenu, job: Job) => {
   const { parts, bot } = jobs
   const { kit } = parts.ctx
   const cues = () => automationsOf(parts, bot).filter(item => item.job === job.id)
-  const name = botName(parts.store.find(bot) ?? { name: '' })
   return div(
     { class: 'flex min-w-0 flex-col gap-4 rounded-lg bg-neutral-800/60 px-4 pt-3 pb-4', 'data-job': job.id },
     head(kit, menu, jobs, job),
     job.ask ? askBlock(kit, jobs, job.ask) : null,
     brief(job),
-    dynamicChild(cues, found => whenLine(kit, found, name)),
+    dynamicChild(cues, found => whenLine(kit, found)),
     runsBlock(kit, job),
   )
 }
