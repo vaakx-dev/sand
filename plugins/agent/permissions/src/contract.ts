@@ -116,7 +116,7 @@ export const deadlineLimits = { min: 1, max: 24 * 60 } as const
 
 export const DEFAULT_DEADLINE_MINUTES = 30
 
-const ref = schema(z => z.object({ owner: z.enum(['thread', 'bot']), id: z.string().min(1) }))
+const ref = schema(z => z.object({ owner: z.enum(['thread', 'bot', 'project']), id: z.string().min(1) }))
 
 export const helloQuestions = helloField<Decision[]>('permissions.questions')
 

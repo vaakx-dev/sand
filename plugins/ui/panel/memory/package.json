@@ -1,23 +1,25 @@
 {
   "name": "@sand/panel-memory",
   "version": "0.0.0",
-  "description": "The side panel's Memory tab: a bot's own memory in its chat, or the project's shared memory in a thread's chat, live and editable as Markdown",
+  "description": "Unified typed memory UI for projects: shown in the right sidebar for project chats and leads, and provided as a service for the Project screen Memory tab",
   "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts"
+  },
   "sand": {
     "feature": "memory-tab",
     "web": "./src/index.ts",
     "label": "Memory tab",
-    "summary": "Shows a chat's memory in the side panel, where you can edit it"
+    "summary": "Shows a project's typed memory entries, where you can add, edit, confirm and undo them"
   },
   "dependencies": {
-    "@sand/bot-memory": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/features": "workspace:*",
-    "@sand/markdown": "workspace:*",
     "@sand/memory": "workspace:*",
     "@sand/panel": "workspace:*",
     "@sand/project-memory": "workspace:*",
     "@sand/reactive": "workspace:*",
+    "@sand/toasts": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/web-client": "workspace:*",

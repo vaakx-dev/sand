@@ -23,9 +23,8 @@ export default definePlugin({
     const lastSaid = (bot: string) => ctx.get(bots)?.get(bot)?.last?.text ?? ''
     const job = (id: string) => ctx.get(bots)?.jobs.get(id)
     const bot = (id: string) => ctx.get(bots)?.get(id)
-    const teamResult = (id: string, moment: Moment) => moment.kind === 'routine' && Boolean(bot(id)?.parent)
     const tell = (id: string, moment: Moment) => {
-      if (!teamResult(id, moment)) void ctx.get(notify)?.routeAttention({ owner: 'bot', id }, moment).catch(error => ctx.report(error))
+      void ctx.get(notify)?.routeAttention({ owner: 'bot', id }, moment).catch(error => ctx.report(error))
     }
     const check = (id: string, command: string, signal: AbortSignal) =>
       runCheck({ runner: ctx.get(shellRunner), vetted: vetCommand(ctx.get(permissions), { owner: 'bot', id }, command) }, command, signal)

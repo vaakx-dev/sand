@@ -1,4 +1,3 @@
-import { bots } from '@sand/bots/contract'
 import { sessions } from '@sand/chats/contract'
 import { notify } from '@sand/devices-notify/contract'
 import { type ConversationRef, engine } from '@sand/engine/contract'
@@ -30,12 +29,12 @@ export default definePlugin({
   inject: { ledger, tools, engine },
   apply(ctx) {
     const stores = openStores(ctx.ledger)
-    const scopes = createScopes(stores, { orchestrator: () => ctx.get(orchestrator), bots: () => ctx.get(bots) })
+    const scopes = createScopes(stores, { orchestrator: () => ctx.get(orchestrator) })
     const questions = createQuestions()
     ctx.effect(() => questions.stop)
     ctx.on(runtimeDrain, questions.move)
 
-    const title = ({ owner, id }: ConversationRef) => (owner === 'thread' ? ctx.get(sessions)?.open(id)?.title : ctx.get(bots)?.get(id)?.name) || id
+    const title = (conversation: ConversationRef) => ctx.get(orchestrator)?.label(conversation) || ctx.get(sessions)?.open(conversation.id)?.title || conversation.id
     const questionsChanged = () => ctx.get(server)?.broadcast(questionsWire, service.questions())
     const notifyAsked = (decision: Decision) =>
       void ctx
@@ -81,7 +80,7 @@ export default definePlugin({
     )
     ctx.effect(() => ctx.tools.group(toolGroup))
     ctx.effect(() => ctx.tools.register(modeTool(() => service)))
-    ctx.effect(() => ctx.tools.register(leadTool({ stores, scopes, service, bots: () => ctx.get(bots) })))
+    ctx.effect(() => ctx.tools.register(leadTool({ stores, scopes, service, orchestrator: () => ctx.get(orchestrator) })))
     ctx.effect(() => {
       const prune = () => stores.decisions.prune(Date.now() - KEEP_FOR_MS)
       prune()

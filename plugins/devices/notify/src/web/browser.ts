@@ -47,13 +47,14 @@ export const showNotice = async (notice: Notice) => {
   await registration.showNotification(notice.title, { body: notice.body, tag: notice.tag, icon, data: notice })
 }
 
-export type Target = { thread: string } | { bot: string }
+export type Target = { thread: string } | { bot: string } | { project: string }
 
 const targetOf = (data: unknown): Target | undefined => {
   if (!isRecord(data) || !isRecord(data.notice)) return undefined
-  const { thread, bot } = data.notice
+  const { thread, bot, project } = data.notice
   if (typeof thread === 'string') return { thread }
-  return typeof bot === 'string' ? { bot } : undefined
+  if (typeof bot === 'string') return { bot }
+  return typeof project === 'string' ? { project } : undefined
 }
 
 export const onNoticeOpen = (open: (target: Target) => void) =>

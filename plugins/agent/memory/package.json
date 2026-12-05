@@ -1,7 +1,7 @@
 {
   "name": "@sand/memory",
   "version": "0.0.0",
-  "description": "Memory that lasts across conversations: typed entries in sand.db that load into each conversation within a budget, fade or go stale unless confirmed, and that the user edits as Markdown; the memory tool and a prompt section, for whatever memory space a conversation belongs to",
+  "description": "Memory that lasts across conversations: typed entries in sand.db that load into each conversation within a budget, fade or go stale unless confirmed, and that the user can add, edit, confirm and undo; the memory tool and a prompt section, for whatever memory space a conversation belongs to",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"
@@ -11,7 +11,7 @@
     "runtime": "./src/index.ts",
     "print": "./src/index.ts",
     "label": "Memory",
-    "summary": "Lets threads and bots keep lasting knowledge as entries you can read, edit, confirm and undo"
+    "summary": "Lets projects and threads keep lasting knowledge as entries you can read, edit, confirm and undo"
   },
   "dependencies": {
     "@sand/chats": "workspace:*",

@@ -54,7 +54,7 @@ export const jobTools: McpTool[] = [
     access: 'operate',
     group: group.name,
     always,
-    run: async (input, { call }) => reportText(await call(jobReport, input), input),
+    run: async (input, { call }) => reportText(await call(jobReport, input)),
   } satisfies McpTool<typeof reportInput>,
 ]
 

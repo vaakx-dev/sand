@@ -1,9 +1,9 @@
-import { botCreate } from '@sand/bots/contract'
 import { type Message, textOf } from '@sand/chats/contract'
 import { notifySend, type Push } from '@sand/devices-notify/contract'
 import { startHost, type TestHost } from '@sand/harness'
 import { until } from '@sand/harness/until'
 import { hub } from '@sand/host-hub/contract'
+import { projectAgents } from '@sand/projects/contract'
 import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -42,22 +42,27 @@ test("a Team Lead uses the logins shared with its Project Lead, and its login, t
   const pushed: Push[] = []
   hostHome = mkdtempSync(join(tmpdir(), 'sand-logins-host-'))
   host = await startHost(hostHome, [], app => void app.get(hub)!.handle(notifySend, async push => void pushed.push(push)))
-  sand = await start([[said('Noted.')], [said('Noted again.')], [said('Noted once more.')]], { plugins: [...plugins, 'devices/notify'], host })
+  sand = await start([[said('Noted.')], [said('Noted again.')], [said('Noted once more.')]], {
+    plugins: [...plugins, 'projects/projects', 'projects/turns', 'devices/notify'],
+    host,
+  })
   const fills = browser(sand)
-  const atlas = await sand.ask(botCreate, { name: 'Atlas', projects: ['veld'] })
-  const docs = await sand.ask(botCreate, { name: 'Docs', parent: atlas.id, domain: 'Guides' })
+  const agents = sand.app.get(projectAgents)!
+  const atlas = agents.update(agents.ensureLead('veld').id, { name: 'Atlas' })
+  const docs = agents.createTeam({ projectId: 'veld', name: 'Docs', domain: 'Guides' })
+  const worker = sand.sessions.agent({ parent: docs.id, cwd: sand.home, title: 'Sign in' })
   const wiki = await sand.ask(loginAdd, { kind: 'website', name: 'Harbor wiki', site: 'wiki.example.com', username: 'docs-team', password: 'tide-pool-42' })
   await sand.ask(loginChange, { id: wiki.id, bots: [atlas.id] })
   const mail = await sand.ask(loginAdd, { kind: 'website', name: 'Orchard mail', site: 'mail.example.com', username: 'orchard', password: 'apple-core-7' })
 
-  expect(await run(docs.id, 'login_fill', { login: wiki.id })).toBe('Filled username and password.')
+  expect(await run(worker.id, 'login_fill', { login: wiki.id })).toBe('Filled username and password.')
   expect(fills).toEqual([{ site: 'wiki.example.com', username: 'docs-team', password: 'tide-pool-42' }])
-  expect(await run(docs.id, 'login_fill', { login: mail.id })).toContain("the login Orchard mail isn't shared with this bot")
+  expect(await run(worker.id, 'login_fill', { login: mail.id })).toContain("the login Orchard mail isn't shared with this thread")
 
-  const code = run(docs.id, 'login_code', { login: wiki.id, prompt: 'Enter the code we texted to ••• 1234' })
-  const codeAsk = await waitingIn(docs.id)
+  const code = run(worker.id, 'login_code', { login: wiki.id, prompt: 'Enter the code we texted to ••• 1234' })
+  const codeAsk = await waitingIn(worker.id)
   await until(() => notices(atlas.id).length === 2)
-  await sand.ask(codeAnswer, { session: docs.id, id: codeAsk.id, code: '482913' })
+  await sand.ask(codeAnswer, { session: worker.id, id: codeAsk.id, code: '482913' })
   expect(await code).toBe('Filled code.')
 
   const secret = run(docs.id, 'request_secret', { title: 'Deploy token', reason: 'To publish the guides', once: false })
@@ -67,9 +72,9 @@ test("a Team Lead uses the logins shared with its Project Lead, and its login, t
   expect(await secret).toContain('The user declined')
 
   const [unshared, twoStep, token] = notices(atlas.id)
-  expect(unshared).toContain("Team Lead Docs (Guides): Wants the login Orchard mail, which isn't shared with it")
-  expect(twoStep).toContain('Team Lead Docs (Guides): Sign in to Harbor wiki: Enter the code we texted to ••• 1234')
-  expect(token).toContain('Team Lead Docs (Guides): Deploy token: To publish the guides')
+  expect(unshared).toContain("Team Lead Docs: Wants the login Orchard mail, which isn't shared with it")
+  expect(twoStep).toContain('Team Lead Docs: Sign in to Harbor wiki: Enter the code we texted to ••• 1234')
+  expect(token).toContain('Team Lead Docs: Deploy token: To publish the guides')
   expect(notices(docs.id)).toEqual([])
   expect(pushed).toEqual([])
 })

@@ -25,8 +25,8 @@ export default definePlugin({
     }
 
     const chats: Chats = {
-      tracks: owner => owner === 'thread' || ctx.get(bots) !== undefined,
-      title: (owner, id) => (owner === 'thread' ? ctx.sessions.open(id)?.title : botTitle(id)),
+      tracks: owner => owner !== 'bot' || ctx.get(bots) !== undefined,
+      title: (owner, id) => (owner === 'bot' ? botTitle(id) : ctx.sessions.open(id)?.title),
     }
 
     ctx.effect(() => () => keeper.stop())

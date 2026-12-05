@@ -12,15 +12,12 @@ const working = (bot: BotSummary) => !bot.paused
 
 export default definePlugin({
   name: 'bot-morning',
-  description:
-    "Every morning at 8:00, posts a short summary of each bot's jobs in its chat: what needs the user, what ran and what is paused. Team Leads post none; their jobs join their Project Lead's, named",
+  description: "Every morning at 8:00, posts a short summary of each bot's jobs in its chat: what needs the user, what ran and what is paused",
   inject: { bots, sessions, schedules },
   apply(ctx) {
     const post = async (due: number) => {
-      const roster = ctx.bots.list().filter(working)
-      const teamOf = (lead: BotSummary) => roster.filter(bot => bot.parent === lead.id)
-      for (const bot of roster.filter(bot => bot.parent === null)) {
-        const morning = morningOf(bot, teamOf(bot), due)
+      for (const bot of ctx.bots.list().filter(working)) {
+        const morning = morningOf(bot, due)
         if (morning.lines.length) ctx.sessions.require(bot.id).append(morningEntry, morning)
       }
     }

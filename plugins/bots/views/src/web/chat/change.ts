@@ -24,10 +24,8 @@ const settingPhrases = ({ before, after }: Pick<ChangeEntry, 'before' | 'after'>
     after.initial !== undefined && `changed its initial to ${after.initial}`,
     after.color !== undefined && 'changed its colour',
     after.computer !== undefined && 'changed its computer',
-    after.projects !== undefined && 'changed its projects',
     after.paused !== undefined && (after.paused ? 'paused it' : 'resumed it'),
     after.budget !== undefined && `changed its limit from ${limitOf(before.budget)} to ${limitOf(after.budget)}`,
-    after.domain !== undefined && 'changed its domain',
     (after.model !== undefined || after.effort !== undefined || after.speed !== undefined) && 'changed its model',
   ].filter(phrase => phrase !== false)
 

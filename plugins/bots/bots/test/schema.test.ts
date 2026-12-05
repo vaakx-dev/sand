@@ -23,31 +23,12 @@ const said = (role: Message['role'], text: string): Message => ({ role, content:
 
 const BEFORE_CHATS = 7
 
-test("a bot's one project becomes its list of projects", () => {
-  const book = createLedger(new Database(':memory:', { strict: true }))
-  book.migrate('bots', schema('bots').slice(0, 4))
-  const insert = book.db.query(
-    `insert into bots (id, name, initial, color, job, models, computer, project, created, updated)
-     values ($id, 'Bot', 'B', 'gold', '', '{"main":{},"quick":{}}', 'none', $project, 1, 1)`,
-  )
-  insert.run({ id: 'with', project: 'veld' })
-  insert.run({ id: 'without', project: null })
-
-  book.migrate('bots', schema('bots').slice(0, BEFORE_CHATS))
-
-  const rows = book.db.query<{ id: string; projects: string }, []>('select id, projects from bots order by created, id').all()
-  expect(rows.map(({ id, projects }) => ({ id, projects: JSON.parse(projects) }))).toEqual([
-    { id: 'with', projects: ['veld'] },
-    { id: 'without', projects: [] },
-  ])
-})
-
 const writeOldBots = (path: string, root: string) => {
   const db = new Database(path, { create: true, strict: true })
   createLedger(db).migrate('bots', schema(root).slice(0, BEFORE_CHATS))
   const bot = db.query(
-    `insert into bots (id, name, initial, color, models, computer, projects, paused, budget, created, updated)
-     values ($id, $name, 'B', 'gold', $models, 'none', '[]', 0, null, 1, 1)`,
+    `insert into bots (id, name, initial, color, models, computer, paused, budget, created, updated)
+     values ($id, $name, 'B', 'gold', $models, 'none', 0, null, 1, 1)`,
   )
   bot.run({ id: 'clerk', name: 'Clerk', models: JSON.stringify({ main: { model: 'fake/m', effort: 'high' }, quick: {} }) })
   bot.run({ id: 'quiet', name: 'Quiet', models: JSON.stringify({ main: {}, quick: {} }) })

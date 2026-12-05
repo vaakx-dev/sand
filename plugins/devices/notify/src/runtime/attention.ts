@@ -1,55 +1,60 @@
-import { botName, type Bots, type BotSummary } from '@sand/bots/contract'
 import { notificationText, type Sessions, threadLinkNote } from '@sand/chats/contract'
 import type { ConversationRef } from '@sand/engine/contract'
 import type { HostChannel } from '@sand/host-runtimes/contract'
+import type { Orchestrator } from '@sand/orchestrator/contract'
 import type { Turns } from '@sand/turns-contract/contract'
 import { uuid } from '@sand/util'
 import { type Moment, moments, type Notify, notifySend, type Push } from '../contract'
 
 export interface AttentionDeps {
   host: HostChannel
-  bots(): Bots | undefined
+  orchestrator(): Orchestrator | undefined
   sessions(): Sessions | undefined
   turns(): Turns | undefined
 }
 
 interface Team {
-  member: BotSummary
-  lead: string
+  member: ConversationRef
+  name: string
+  lead: ConversationRef
   source: ConversationRef
 }
 
 const GUIDE = 'Team Leads never reach the user. Handle this within your own permissions, or tell the user, naming the Team Lead and what it needs.'
 
-const linkOf = ({ owner, id }: ConversationRef) => (owner === 'thread' ? { thread: id } : { bot: id })
+const linkOf = ({ owner, id }: ConversationRef): Pick<Push, 'thread' | 'bot' | 'project'> =>
+  owner === 'thread' ? { thread: id } : owner === 'bot' ? { bot: id } : { project: id }
 
 const pushOf = ({ kind, title, text }: Moment, source: ConversationRef | undefined): Push => ({ kind, title, text, ...(source && linkOf(source)) })
 
-const charterOf = ({ domain }: BotSummary) => (domain ? ` (${domain})` : '')
-
-const escalation = ({ member, source }: Team, moment: Moment) =>
+const escalation = ({ member, name, source }: Team, moment: Moment) =>
   notificationText({
-    from: 'bot',
+    from: member.owner,
     id: member.id,
     kind: 'team lead',
-    label: `${botName(member)}: ${moment.title}`,
+    label: `${name}: ${moment.title}`,
     status: moments[moment.kind].label,
     at: Date.now(),
-    result: [`Team Lead ${botName(member)}${charterOf(member)}: ${moment.text}`, moment.leadNote, GUIDE].filter(Boolean).join('\n\n'),
+    result: [`Team Lead ${name}: ${moment.text}`, moment.leadNote, GUIDE].filter(Boolean).join('\n\n'),
     ...(source.owner === 'thread' && { link: threadLinkNote(source.id, moment.title) }),
   })
 
-export const createAttention = ({ host, bots, sessions, turns }: AttentionDeps): Notify => {
+export const createAttention = ({ host, orchestrator, sessions, turns }: AttentionDeps): Notify => {
   const teamOf = (source: ConversationRef): Team | undefined => {
-    const member = bots()?.acting(source)
-    return member?.parent ? { member, lead: member.parent, source } : undefined
+    const found = orchestrator()
+    if (!found) return undefined
+    const member = found.actingOf(source) ?? source
+    const lead = found.parentOf(member)
+    if (!lead) return undefined
+    const name = found.label(member) || sessions()?.open(member.id)?.title || member.id
+    return { member, name, lead, source }
   }
 
   const escalate = async (team: Team, moment: Moment) => {
-    const chat = sessions()?.open(team.lead)
+    const chat = sessions()?.open(team.lead.id)
     const found = turns()
-    if (!chat || !found) throw new Error(`Couldn't tell the Project Lead of ${botName(team.member)} about “${moment.title}”`)
-    await found.send(chat, { prompt: escalation(team, moment), origin: 'agent', priority: 'lead', label: `${botName(team.member)}: ${moment.title}`, clientRequestId: `attention:${uuid()}` })
+    if (!chat || !found) throw new Error(`Couldn't tell the Project Lead of ${team.name} about “${moment.title}”`)
+    await found.send(chat, { prompt: escalation(team, moment), origin: 'agent', priority: 'lead', label: `${team.name}: ${moment.title}`, clientRequestId: `attention:${uuid()}` })
   }
 
   return {

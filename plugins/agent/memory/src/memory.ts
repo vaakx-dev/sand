@@ -4,6 +4,7 @@ import { keyedSerial } from '@sand/util'
 import {
   type Entry,
   type EntryAction,
+  type EntryPut,
   type Keepers,
   type Layer,
   type Layers,
@@ -16,7 +17,7 @@ import {
   type Tidied,
 } from './contract'
 import { documentText, revise } from './document'
-import { live, settled, versionOf } from './entry'
+import { conflictOf, live, randomId, settled, topicOf, touched, versionOf } from './entry'
 import { legacyEntries, setAsideLegacy } from './legacy'
 import { ordered } from './markdown'
 import { acted, current, hashesOf, locator, purgeBefore, tidy, triggerAt } from './lifecycle'
@@ -171,7 +172,43 @@ const createMemory = ({ store, changed }: MemoryOptions) => {
 
   const roleOf = (reader: MemoryRef, ref: MemoryRef): ShelfRole => (keeps(reader, ref) ? 'keep' : 'read')
 
+  const putEntry = (ref: MemoryRef, draft: EntryPut): Entry => {
+    const now = Date.now()
+    const entries = store.entries(ref)
+    const topic = topicOf(draft.topic)
+    const text = draft.text.trim()
+    let next: Entry
+    if (draft.id) {
+      const before = entries.find(entry => entry.id === draft.id && live(entry))
+      if (!before) throw new Error(`No entry ${draft.id} in memory`)
+      next = touched({ ...before, kind: draft.kind, topic, text, source: 'user', verifiedAt: now, status: 'active', conflicts: null }, now)
+    } else {
+      next = {
+        id: randomId(),
+        kind: draft.kind,
+        topic,
+        text,
+        source: 'user',
+        created: now,
+        updated: now,
+        verifiedAt: now,
+        ttlDays: null,
+        supersedes: null,
+        conflicts: null,
+        status: 'active',
+        trigger: null,
+        tasks: [],
+      }
+    }
+    const others = entries.filter(entry => live(entry) && entry.id !== next.id)
+    const conflicts = conflictOf(next, others)?.id ?? null
+    const saved = conflicts ? { ...next, conflicts } : next
+    commit(ref, [saved], 'user')
+    return saved
+  }
+
   const authorityOf = (conversation: Conversation, ref: MemoryRef): Authority => {
+    if (conversation.owner === 'thread') return 'own'
     const keepers = keepersOf(ref)
     const keeping = keepers.some(keeper => spaces.get(keeper.space)?.of(conversation) === keeper.id)
     return keepers.length && !keeping ? 'reviewed' : 'own'
@@ -205,6 +242,11 @@ const createMemory = ({ store, changed }: MemoryOptions) => {
       guarded(ref, async () => {
         await act(ref, entry, action, 'user')
         return listing(ref)
+      }),
+    put: (ref, entry) =>
+      guarded(ref, async () => {
+        const saved = putEntry(ref, entry)
+        return { entry: saved, ...(await listing(ref)) }
       }),
     tidy: tidyAll,
     forget(ref) {

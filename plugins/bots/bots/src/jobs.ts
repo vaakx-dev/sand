@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import type { Entry } from '@sand/chats/contract'
 import { uuid } from '@sand/util'
-import { type Job, type JobRun, type Jobs, type NewJob, type QuestionTo, runEntry, type RunEntry } from './contract'
+import { type Job, type JobRun, type Jobs, type NewJob, runEntry, type RunEntry } from './contract'
 
 type Row = {
   id: string
@@ -37,7 +37,7 @@ const runOf = ({ id, at, data }: Entry): JobRun => {
 
 const askOf = (latest: Entry | undefined) => {
   const run = latest?.data as RunEntry | undefined
-  return run?.outcome === 'needs' && run.question && run.to !== 'lead' ? { question: run.question, entry: latest!.id } : undefined
+  return run?.outcome === 'needs' && run.question ? { question: run.question, entry: latest!.id } : undefined
 }
 
 const runsOf = (record: Record, runs: Entry[]) => runs.filter(entry => (entry.data as RunEntry).job === record.id).slice(0, RECENT_RUNS)
@@ -107,9 +107,9 @@ export const createJobs = (db: Database, hooks: JobHooks) => {
       hooks.removed(found)
       return true
     },
-    report(id, { outcome, summary = '', question }, to: QuestionTo) {
+    report(id, { outcome, summary = '', question }) {
       const { bot, title } = record(id)
-      const asked = question && { question, ...(to === 'lead' && { to }) }
+      const asked = question && { question }
       hooks.append(bot, runEntry, { job: id, title, outcome, summary, ...asked } satisfies RunEntry)
       return service.get(id)!
     },

@@ -50,6 +50,7 @@ export const createOwners = (ctx: OrchestratorContext) => {
       if (!session) throw failure('not_found', `No ${conversation.owner} ${conversation.id}`)
       return session
     },
+    label: ({ owner, id }: ConversationRef) => kinds.get(owner)?.label(id),
     home: (from: ConversationRef | undefined) => from && kinds.get(from.owner)?.project?.(from.id),
   }
 }

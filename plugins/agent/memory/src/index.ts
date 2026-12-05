@@ -9,7 +9,7 @@ import { server } from '@sand/server/contract'
 import { tools } from '@sand/tools/contract'
 import { clip, joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { memory, memoryAct, memoryChange, memoryChangeWire, memoryHealth, memoryList, memoryRead, memoryWrite, type Tidied } from './contract'
+import { memory, memoryAct, memoryChange, memoryChangeWire, memoryHealth, memoryList, memoryPut, memoryRead, memoryWrite, type Tidied } from './contract'
 import { createMemory } from './memory'
 import { memorySectionLength } from './prompt'
 import { openStore } from './store'
@@ -31,7 +31,7 @@ const logTidied = (tidied: Tidied | undefined) => {
 export default definePlugin({
   name: 'memory',
   description:
-    "Memory that lasts across conversations, kept as typed entries (rules, decisions, pointers, observations) in sand.db: they load into each conversation within a fixed budget, stale or unconfirmed ones fade, contradictions are caught on write, and a weekly tidy keeps it current. Other plugins say whose memory a conversation uses and which memories it may read; the user edits it as Markdown",
+    'Memory that lasts across conversations, kept as typed entries (rules, decisions, pointers, observations) in sand.db: they load into each conversation within a fixed budget, stale or unconfirmed ones fade, contradictions are caught on write, and a weekly tidy keeps it current. Other plugins say whose memory a conversation uses and which memories it may read; the user can add, edit, confirm and undo entries',
   inject: { tools, sessions, ledger },
   apply(ctx) {
     const engine = createMemory({ store: openStore(ctx.ledger), changed: (ref, change) => ctx.emit(memoryChange, ref, change) })
@@ -81,6 +81,7 @@ export default definePlugin({
         found.handle(memoryWrite, ({ text, etag, ...ref }) => engine.memory.write(ref, { text, etag })),
         found.handle(memoryList, ref => engine.memory.list(ref)),
         found.handle(memoryAct, ({ entry, action, ...ref }) => engine.memory.act(ref, entry, action)),
+        found.handle(memoryPut, ({ ref, ...entry }) => engine.memory.put(ref, entry)),
         found.handle(memoryHealth, ({ refs }) => engine.memory.health(refs)),
         ctx.on(memoryChange, ref =>
           void engine.doc(ref).then(

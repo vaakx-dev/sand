@@ -1,4 +1,4 @@
-import { checkJob, messageProblem, seeProblem } from '@sand/bots/contract'
+import { checkJob } from '@sand/bots/contract'
 import type { Actor } from '@sand/host-hub/contract'
 import { failure } from '@sand/orchestrator/contract'
 import type { Server } from '@sand/server/contract'
@@ -20,27 +20,8 @@ export const serveWatches = (ctx: BotWatchesContext, server: Server) => {
     return ctx.watches.list(owner, bot).map(watch => botWatchOf(watch, kinds))
   }
 
-  const seeing = (actor: Actor | undefined) => {
-    const by = ctx.bots.acting(actor)
-    return (bot: string) => {
-      const target = ctx.bots.get(bot)
-      return target ? seeProblem(by, target) : undefined
-    }
-  }
-
-  const listedFor = (bot: string | undefined, actor: Actor | undefined) => {
-    const problem = seeing(actor)
-    const subject = bot ?? callerBot(actor)
-    const refused = subject && problem(subject)
-    if (refused) throw failure('denied', refused)
-    return listed(subject).filter(watch => !problem(watch.bot))
-  }
-
   const checkBotState = (kind: string, input: Record<string, unknown>, subject: string) => {
-    if (kind !== 'bot-state') return
-    if (input.bot === subject) throw failure('invalid_request', SELF_WATCH)
-    const problem = typeof input.bot === 'string' && messageProblem(ctx.bots.get(subject), ctx.bots.get(input.bot))
-    if (problem) throw failure('denied', problem)
+    if (kind === 'bot-state' && input.bot === subject) throw failure('invalid_request', SELF_WATCH)
   }
 
   const announce = (watch: Watch) => {
@@ -54,10 +35,9 @@ export const serveWatches = (ctx: BotWatchesContext, server: Server) => {
     return id
   }
 
-  const remove = (id: string, actor: Actor | undefined) => {
+  const remove = (id: string) => {
     const watch = ctx.watches.get(id)
     if (watch?.owner !== owner) throw failure('not_found', `No watch ${id}`)
-    ctx.bots.guard(actor, watch.subject)
     return ctx.watches.remove(id)
   }
 
@@ -65,10 +45,9 @@ export const serveWatches = (ctx: BotWatchesContext, server: Server) => {
     ctx.watches.kinds().map(({ name, label, description, input }) => ({ kind: name, label, description, input: z.toJSONSchema(input, { io: 'input' }) }))
 
   return joinDisposers(
-    server.handle(botWatchList, ({ bot }, { actor }) => listedFor(bot, actor)),
+    server.handle(botWatchList, ({ bot }, { actor }) => listed(bot ?? callerBot(actor))),
     server.handle(botWatchCreate, async ({ bot, label, instructions, job, kind, input, fresh, ...options }, { actor }) => {
       const subject = botOf(bot, actor)
-      ctx.bots.guard(actor, subject)
       checkJob(ctx.bots, job, subject)
       checkBotState(kind, input, subject)
       checkLoop(ctx.watches, { subject, kind, input })
@@ -76,7 +55,7 @@ export const serveWatches = (ctx: BotWatchesContext, server: Server) => {
       const watch = await ctx.watches.create({ owner, subject, kind, input, label, data, filter: filterOf(options), pace: paceOf(kind, options) })
       return botWatchOf(watch, ctx.watches.kinds())
     }),
-    server.handle(botWatchRemove, ({ watch }, { actor }) => remove(watch, actor)),
+    server.handle(botWatchRemove, ({ watch }) => remove(watch)),
     server.handle(botWatchKinds, kindsOf),
     ctx.on(watchChange, announce),
     ctx.on(watchRemove, announce),

@@ -1,31 +1,25 @@
-import { botMemorySpace } from '@sand/bot-memory/contract'
+import { botMemory, botMemoryDream, botMemoryRead, botMemoryWrite } from '@sand/bot-memory/contract'
 import { botCreate, botDelete, botList } from '@sand/bots/contract'
 import { startSand, type Sand } from '@sand/harness'
-import { type Entry, memory as memoryService, memoryRead, type MemoryRef, memoryWrite } from '@sand/memory/contract'
-import { modelSettings } from '@sand/model/contract'
 import type { Source } from '@sand/replay/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 let sand: Sand
-
-const memory = () => sand.app.get(memoryService)!
-
-const mine = (bot: string) => ({ space: botMemorySpace, id: bot })
-
-const tiles = { space: 'project', id: 'tiles' }
 
 afterEach(() => sand.stop())
 
 const said = (text: string) => ({ type: 'text', text }) as const
 
-const start = (replies: Source['replies']) =>
+const call = (name: string, input: Record<string, unknown>) => [{ type: 'call' as const, name, input }]
+
+const start = (replies: Source['replies'], extraPlugins: string[] = []) =>
   startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies }], {
-    plugins: ['agent/memory', 'agent/project-memory', 'bots/bots', 'bots/memory', 'bots/turns'],
-    projects: [{ project: 'tiles', path: resolve('work', 'tiles') }],
+    plugins: ['bots/bots', 'bots/memory', 'bots/turns', ...extraPlugins],
   })
+
+const service = () => sand.app.get(botMemory)!
 
 const talk = async (bot: string, prompt: string) => {
   const before = sand.requests('fake').length
@@ -40,101 +34,126 @@ const talk = async (bot: string, prompt: string) => {
 
 const bodies = () => sand.requests('fake').map(body => JSON.parse(body))
 
-const call = (input: Record<string, unknown>) => [{ type: 'call' as const, name: 'memory', input }]
-
-const projectThread = () => {
-  const thread = sand.sessions.thread(sand.home, { project: 'tiles' })
-  sand.app.get(modelSettings)!.change(thread, { model: 'fake/m' })
-  return thread
-}
-
-const write = async (ref: MemoryRef, text: string) => sand.ask(memoryWrite, { ...ref, text, etag: (await sand.ask(memoryRead, ref)).etag })
-
-const rule = (id: string, topic: string, text: string): Entry => ({
-  id,
-  kind: 'rule',
-  topic,
-  text,
-  source: 'user',
-  created: Date.now(),
-  updated: Date.now(),
-  verifiedAt: Date.now(),
-  ttlDays: null,
-  supersedes: null,
-  conflicts: null,
-  status: 'active',
-  trigger: null,
-  tasks: [],
-})
-
-test("a bot's memory is its own Markdown to read and edit, starts from the files it kept before and keeps them aside, and goes when the bot does", async () => {
+test('MEMORY.md supports read, write, etag conflict checks, and bot removal', async () => {
   sand = await start([])
-  const bot = await sand.ask(botCreate, { name: 'Calendar' })
-  const folder = join(sand.home, 'bots', bot.id)
-  await mkdir(folder, { recursive: true })
-  await writeFile(join(folder, 'memory.md'), '## People\n\n- Ana likes early meetings.')
+  const bot = await sand.ask(botCreate, { name: 'Planner' })
 
-  const before = await sand.ask(memoryRead, mine(bot.id))
-  const after = await write(mine(bot.id), `${before.text}\n- gym: Gym on Mondays.`)
+  const initial = await sand.ask(botMemoryRead, { bot: bot.id })
+  expect(initial.content).toBe('')
+  expect(initial.episodes).toEqual([])
+  expect(initial.lastDream).toBeUndefined()
 
-  expect(before.text).toMatch(/^## Rules\n\n- people: Ana likes early meetings\. \^[0-9a-z]{8}$/)
-  expect(after.text).toContain('- gym: Gym on Mondays. ^')
-  expect(existsSync(join(folder, 'memory.md'))).toBe(false)
-  expect(await Bun.file(join(folder, 'migrated', 'memory.md')).text()).toBe('## People\n\n- Ana likes early meetings.')
-  await expect(sand.ask(memoryRead, mine('nobody'))).rejects.toThrow('No bot nobody')
-  expect(Object.keys(await memory().versions(botMemorySpace))).toEqual([bot.id])
+  const first = await sand.ask(botMemoryWrite, { bot: bot.id, content: '# Core\n\n- Prefers morning standups.\n', etag: initial.etag })
+  expect(first.etag).not.toBe(initial.etag)
+
+  await expect(
+    sand.ask(botMemoryWrite, { bot: bot.id, content: 'stale overwrite', etag: initial.etag }),
+  ).rejects.toThrow('Memory changed while you were editing')
+
+  const afterConflict = await sand.ask(botMemoryRead, { bot: bot.id })
+  expect(afterConflict.content).toBe('# Core\n\n- Prefers morning standups.\n')
+  expect(afterConflict.etag).toBe(first.etag)
+
+  const forced = await sand.ask(botMemoryWrite, { bot: bot.id, content: '# Core\n\n- Prefers afternoon reviews.\n' })
+  expect((await sand.ask(botMemoryRead, { bot: bot.id })).etag).toBe(forced.etag)
+
+  await expect(sand.ask(botMemoryRead, { bot: 'missing-bot' })).rejects.toThrow('No bot missing-bot')
+
   await sand.ask(botDelete, { bot: bot.id })
-  expect(Object.keys(await memory().versions(botMemorySpace))).toEqual([])
+  await expect(sand.ask(botMemoryRead, { bot: bot.id })).rejects.toThrow(`No bot ${bot.id}`)
 })
 
-test("a Team Lead reads its Project Lead's memory and its project's but writes only its own, never sees a sibling's, and the project's threads read the lead's", async () => {
-  const dropLeads = call({ command: 'drop', id: 'leadrule' })
-  sand = await start([dropLeads, [said('Done.')], [said('Hi.')]])
-  const lead = await sand.ask(botCreate, { name: 'Atlas', projects: ['tiles'] })
-  const team = await sand.ask(botCreate, { name: 'Grout', parent: lead.id, projects: ['tiles'] })
-  const sibling = await sand.ask(botCreate, { name: 'Kiln', parent: lead.id, projects: ['tiles'] })
-  await memory().merge(mine(lead.id), [rule('leadrule', 'orders', 'Every tile order needs a sample first.')])
-  await write(mine(sibling.id), '- firing: The kiln runs overnight only.')
-  await write(tiles, '- deploys: Staging goes first.')
-  await write(mine(team.id), '- grout: Grey grout in wet rooms.')
+test('daily episodes append in order, list newest-first, and inject only the recent tail into the bot prompt', async () => {
+  sand = await start([[said('Ready.')]])
+  const bot = await sand.ask(botCreate, { name: 'Courier' })
+  await sand.ask(botMemoryWrite, { bot: bot.id, content: '# Core\n\n- Always verify shipping labels.' })
 
-  await talk(team.id, 'Forget the sample rule')
-  await sand.turns.run(projectThread(), 'Hello')
+  await service().appendEpisode(bot.id, 'Checked old warehouse inventory.', new Date(2026, 11, 1, 9, 15))
+  await service().appendEpisode(bot.id, 'Updated carrier rates.', new Date(2026, 11, 4, 14, 30))
+  await service().appendEpisode(bot.id, 'Dispatched parcel batch A.', new Date(2026, 11, 5, 8, 5))
+  await service().appendEpisode(bot.id, 'Confirmed batch A arrival.', new Date(2026, 11, 5, 16, 45))
 
-  const [first, afterDrop, inThread] = bodies()
-  const system = first.system[0].text
-  expect(system).toContain('- grout: Grey grout in wet rooms.')
-  expect(system).toContain('Read-only, from Atlas, your Project Lead:\nRules:\n- orders: Every tile order needs a sample first. ^leadrule')
-  expect(system).toContain('Read-only, from the shared memory of project tiles:\nRules:\n- deploys: Staging goes first.')
-  expect(system).not.toContain('kiln runs overnight')
-  expect(JSON.stringify(afterDrop.messages.at(-1))).toContain('No entry leadrule in this memory')
-  expect((await memory().list(mine(lead.id))).entries.map(entry => [entry.id, entry.status])).toEqual([['leadrule', 'active']])
-  expect(inThread.system.map((part: { text: string }) => part.text).join('\n')).toContain("Read-only, from Atlas, this project's lead:\nRules:\n- orders: Every tile order needs a sample first.")
+  const doc = await sand.ask(botMemoryRead, { bot: bot.id })
+  expect(doc.episodes.map(episode => episode.date)).toEqual(['2026-12-05', '2026-12-04', '2026-12-01'])
+  expect(doc.episodes[0]?.text).toBe('- 08:05 Dispatched parcel batch A.\n- 16:45 Confirmed batch A arrival.\n')
+
+  await talk(bot.id, 'Status check')
+  const system = bodies()[0].system[0].text
+  expect(system).toContain('Always verify shipping labels.')
+  expect(system).toContain('#### 2026-12-05')
+  expect(system).toContain('Dispatched parcel batch A.')
+  expect(system).toContain('#### 2026-12-04')
+  expect(system).toContain('Updated carrier rates.')
+  expect(system).not.toContain('Checked old warehouse inventory.')
 })
 
-test("in a project with a Project Lead, what its threads save there waits as a candidate, and the lead keeps it into the project's memory", async () => {
-  const fromThread = [
-    call({ command: 'save', kind: 'rule', topic: 'grout', text: 'Grey grout in wet rooms.' }),
-    call({ command: 'save', id: 'stagerul', kind: 'rule', topic: 'deploys', text: 'Staging and canary go first.' }),
-    call({ command: 'drop', id: 'stagerul' }),
-    [said('Done.')],
-  ]
-  sand = await start([...fromThread, call({ command: 'keep', id: 'canaryfx' }), [said('Kept.')]])
-  const lead = await sand.ask(botCreate, { name: 'Atlas', projects: ['tiles'] })
-  const proposal: Entry = { ...rule('canaryfx', 'deploys', 'Canary hosts go first.'), source: 'agent', status: 'candidate', supersedes: 'stagerul' }
-  await memory().merge(tiles, [rule('stagerul', 'deploys', 'Staging goes first.'), proposal])
-
-  await sand.turns.run(projectThread(), 'Remember the grout and deploy rules')
-  await talk(lead.id, 'Look over the project memory')
-
-  const leadSystem = bodies()[4].system[0].text
-  expect(JSON.stringify(bodies()[3].messages.at(-1))).toContain('you can drop only candidates here')
-  expect(leadSystem).toContain('You look after the shared memory of project tiles:\nRules:')
-  expect(leadSystem).toContain('- deploys: Canary hosts go first. _(candidate)_ ^canaryfx')
-  expect(leadSystem).toContain('3 candidates in the shared memory of project tiles wait for you to keep or drop.')
-  expect((await memory().list(tiles)).entries.map(entry => [entry.text, entry.status])).toEqual([
-    ['Canary hosts go first.', 'active'],
-    ['Grey grout in wet rooms.', 'candidate'],
-    ['Staging and canary go first.', 'candidate'],
+test('bot memory tools are strictly scoped to the calling bot and hidden from normal threads', async () => {
+  sand = await start([
+    call('bot_memory_write', { content: '# Notes\n\n- Alpha owns triage.' }),
+    call('bot_memory_log', { entry: 'Cleared five tickets.' }),
+    call('bot_memory_read', { days: 2 }),
+    [said('All saved.')],
+    [said('Thread reply.')],
   ])
+  const alpha = await sand.ask(botCreate, { name: 'Alpha' })
+  const beta = await sand.ask(botCreate, { name: 'Beta' })
+  await sand.ask(botMemoryWrite, { bot: beta.id, content: '# Notes\n\n- Beta secret protocol.' })
+
+  await talk(alpha.id, 'Save triage note and read memory')
+
+  const alphaDoc = await sand.ask(botMemoryRead, { bot: alpha.id })
+  const betaDoc = await sand.ask(botMemoryRead, { bot: beta.id })
+  expect(alphaDoc.content).toBe('# Notes\n\n- Alpha owns triage.')
+  expect(alphaDoc.episodes).toHaveLength(1)
+  expect(alphaDoc.episodes[0]?.text).toContain('Cleared five tickets.')
+  expect(betaDoc.content).toBe('# Notes\n\n- Beta secret protocol.')
+  expect(betaDoc.episodes).toEqual([])
+
+  const readResult = JSON.stringify(bodies()[3].messages.at(-1))
+  expect(readResult).toContain('Alpha owns triage.')
+  expect(readResult).toContain('Cleared five tickets.')
+  expect(readResult).not.toContain('Beta secret protocol.')
+
+  const thread = sand.sessions.thread(sand.home)
+  await sand.turns.run(thread, 'Hello from thread')
+  const threadTools: string[] = (bodies().at(-1).tools ?? []).map((tool: { name: string }) => tool.name)
+  expect(threadTools).not.toContain('bot_memory_read')
+  expect(threadTools).not.toContain('bot_memory_write')
+  expect(threadTools).not.toContain('bot_memory_log')
+})
+
+test('dreaming distills episodes into MEMORY.md, archives processed files losslessly, and records lastDream', async () => {
+  sand = await start([])
+  const bot = await sand.ask(botCreate, { name: 'Archivist' })
+  await sand.ask(botMemoryWrite, { bot: bot.id, content: '# Facts\n\n- Uses metric units.\n' })
+
+  await service().appendEpisode(bot.id, 'Uses metric units.', new Date(2026, 11, 3, 10, 0))
+  await service().appendEpisode(bot.id, 'Weekly sync moved to Thursdays.', new Date(2026, 11, 3, 15, 20))
+  await service().appendEpisode(bot.id, 'Reports go to the ops channel.', new Date(2026, 11, 4, 11, 5))
+
+  const before = Date.now()
+  const dreamed = await sand.ask(botMemoryDream, { bot: bot.id })
+  expect(dreamed).toEqual({ archived: 2 })
+
+  const doc = await sand.ask(botMemoryRead, { bot: bot.id })
+  expect(doc.episodes).toEqual([])
+  expect(doc.lastDream).toBeGreaterThanOrEqual(before)
+  expect(doc.content).toContain('- Uses metric units.')
+  expect(doc.content.match(/Uses metric units\./g)).toHaveLength(1)
+  expect(doc.content).toContain('- Weekly sync moved to Thursdays.')
+  expect(doc.content).toContain('- Reports go to the ops channel.')
+
+  const memoryDir = join(sand.home, 'bots', bot.id, 'memory')
+  expect(existsSync(join(memoryDir, 'episodes', '2026-12-03.md'))).toBe(false)
+  expect(existsSync(join(memoryDir, 'episodes', '2026-12-04.md'))).toBe(false)
+  expect(await Bun.file(join(memoryDir, 'archive', '2026-12-03.md')).text()).toContain('Weekly sync moved to Thursdays.')
+  expect(await Bun.file(join(memoryDir, 'archive', '2026-12-04.md')).text()).toContain('Reports go to the ops channel.')
+
+  expect(await sand.ask(botMemoryDream, { bot: bot.id })).toEqual({ archived: 0 })
+
+  await service().appendEpisode(bot.id, 'Added evening backup check.', new Date(2026, 11, 4, 21, 0))
+  expect(await sand.ask(botMemoryDream, { bot: bot.id })).toEqual({ archived: 1 })
+  const mergedArchive = await Bun.file(join(memoryDir, 'archive', '2026-12-04.md')).text()
+  expect(mergedArchive).toContain('Reports go to the ops channel.')
+  expect(mergedArchive).toContain('Added evening backup check.')
 })

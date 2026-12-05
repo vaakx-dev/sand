@@ -1,6 +1,6 @@
 import type { BotSummary } from '@sand/bots/contract'
 import { expect, test } from 'bun:test'
-import { botStatus, faceStateOf, memberLine, statusLine, teamStatus, workingSince } from '../src/web/work'
+import { botStatus, faceStateOf, statusLine, workingSince } from '../src/web/work'
 
 const bot = (extra: Partial<BotSummary> = {}): BotSummary => ({
   id: 'harbor',
@@ -8,12 +8,9 @@ const bot = (extra: Partial<BotSummary> = {}): BotSummary => ({
   initial: 'H',
   color: 'sky',
   computer: 'this-pc',
-  projects: [],
   paused: false,
   budget: null,
   folderId: null,
-  parent: null,
-  domain: '',
   turnsPerHour: null,
   turnsPerDay: null,
   tokensPerHour: null,
@@ -52,35 +49,14 @@ test("a bot's line counts the jobs it runs itself, even while it replies, leaves
   expect(workingSince(bot())).toBeUndefined()
 })
 
-test('a Team Lead that waits is with its Project Lead, never needing the user, and its Project rolls up the lead needing the user, then the team waiting on the lead, then working, then held', () => {
-  const lead = bot({ id: 'atlas', name: 'Atlas', projects: ['harbor'] })
-  const asking = bot({ id: 'tide', parent: 'atlas', status: 'waiting' })
-  const job = { id: 'j', bot: 'tide', title: 'Tide tables', goal: 'g', done: 'd', paused: false, status: 'needs' as const, runs: [], created: 1, updated: 1 }
-  const withJob = bot({ id: 'tide', parent: 'atlas', jobs: [job] })
-  const busy = bot({ id: 'mast', parent: 'atlas', background: [100] })
-  const paused = bot({ id: 'keel', parent: 'atlas', paused: true, hold: 'paused' })
-  const noChat = () => undefined
-
-  for (const member of [asking, withJob]) {
-    expect(botStatus(member)).toBeUndefined()
-    expect(faceStateOf(member)).toBeUndefined()
-    expect(memberLine(member, lead)).toBe('With Atlas')
-  }
-  expect(botStatus(bot({ parent: 'atlas' }), { childWaiting: true })).toBeUndefined()
-  expect(memberLine(busy, lead)).toBe('1 job working')
-
-  expect(teamStatus(bot({ ...lead, status: 'waiting' }), [busy, paused, asking], noChat)).toBe('waiting')
-  expect(teamStatus(lead, [busy, paused, asking], noChat)).toBe('team')
-  expect(teamStatus(lead, [busy, paused], noChat)).toBe('running')
-  expect(teamStatus(lead, [paused], noChat)).toBe('stopped')
-  expect(teamStatus(lead, [bot({ parent: 'atlas' })], noChat)).toBeUndefined()
-  expect(teamStatus(lead, [bot({ id: 'tide', parent: 'atlas' })], id => (id === 'tide' ? { childWaiting: true } : undefined))).toBe('team')
-})
-
-test('a bot shows waiting when its chat or a descendant subagent needs the user', () => {
+test('a bot shows waiting when its chat, a job, or a descendant subagent needs the user', () => {
   const idle = bot({ subagents: [100] })
   expect(botStatus(idle, { childWaiting: true })).toBe('waiting')
   expect(faceStateOf(idle, { childWaiting: true })).toBe('waiting')
   expect(botStatus(idle, { childWaiting: false })).toBe('running')
   expect(faceStateOf(idle, { childWaiting: false })).toBe('running')
+
+  const job = { id: 'j', bot: 'harbor', title: 'Tide tables', goal: 'g', done: 'd', paused: false, status: 'needs' as const, runs: [], created: 1, updated: 1 }
+  expect(botStatus(bot({ jobs: [job] }))).toBe('waiting')
+  expect(statusLine(bot({ jobs: [job] }))).toBe('Tide tables needs you')
 })

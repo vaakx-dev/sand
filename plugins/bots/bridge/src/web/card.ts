@@ -1,4 +1,4 @@
-import { botName, type BotViews } from '@sand/bots/contract'
+import type { BotViews } from '@sand/bots/contract'
 import { markdown } from '@sand/markdown/contract'
 import { joinDisposers } from '@sand/util'
 import { threadChange } from '@sand/web-client/contract'
@@ -27,12 +27,6 @@ const bodyOf = (ctx: BridgeWeb, answer: Answer): HTMLElement => {
   }
 }
 
-const leadOf = (roster: Roster, bot: string) => {
-  const parent = roster.find(bot)?.parent
-  const lead = parent ? roster.find(parent) : undefined
-  return lead && botName(lead)
-}
-
 const byline = (ctx: BridgeWeb, roster: Roster, screens: Sig<BotViews | undefined>, bot: string) => {
   const look = 'flex min-w-0 items-center gap-2 text-xs'
   const who = () => [botFace(ctx, roster, bot, 16), span({ class: 'truncate' }, () => roster.find(bot)?.name || 'Bot')]
@@ -45,8 +39,7 @@ export const replyCard = (ctx: BridgeWeb, roster: Roster, screens: Sig<BotViews 
   const version = sig(0)
   const answer = derive(() => {
     version.get()
-    const lead = leadOf(roster, bot)
-    return answerOf(ctx.threads.get(bot), ctx.threads.path(bot), { ...(turn && { turn }), ...(lead && { lead }), older: ctx.threads.older(bot) })
+    return answerOf(ctx.threads.get(bot), ctx.threads.path(bot), { ...(turn && { turn }), older: ctx.threads.older(bot) })
   })
   const shown = derive(() => JSON.stringify(answer.get()))
   const looking = derive(() => answer.get().kind === 'looking')

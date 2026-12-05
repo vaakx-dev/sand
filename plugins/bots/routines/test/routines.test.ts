@@ -84,7 +84,7 @@ test('a bot sets a reminder, and when it is due the bot gets a routine turn in i
   expect(sand.app.get(engine)!.turn('bot', fired.turn!)?.origin).toBe('routine')
 })
 
-test('routines can be paused, resumed and deleted by their bot or the user, not by another bot, and go when their bot does', async () => {
+test('routines can be paused, resumed and deleted, and go when their bot does', async () => {
   setSystemTime(at('2026-11-04T08:00:00Z'))
   const { ask } = await start([])
   const bot = await ask(botCreate, { name: 'Briefer' })
@@ -99,7 +99,6 @@ test('routines can be paused, resumed and deleted by their bot or the user, not 
   const listed = await text('routine_list', {})
   expect(listed).toMatch(/^Now: [^\n]+ \([^\n]+\)\.\n/)
   expect(listed).toEndWith(`\n- ${routine!.id} "Brief" for bot ${bot.id}: repeats on cron 0 9 * * 1-5 (UTC); next Wed, 4 Nov 2026, 09:00\n  Instructions: Brief me`)
-  expect(await text('routine_pause', { id: routine!.id, paused: true }, other.id)).toBe('Only Briefer or its Project Lead can change its jobs, routines and watches')
 
   expect(await ask(routinePause, { routine: routine!.id, paused: true })).toMatchObject({ paused: true })
   setSystemTime(at('2026-11-05T12:00:00Z'))

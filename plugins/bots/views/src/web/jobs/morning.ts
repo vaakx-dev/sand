@@ -1,4 +1,4 @@
-import type { JobStatus, Morning, MorningLine } from '@sand/bots/contract'
+import type { Morning, MorningLine } from '@sand/bots/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { div, span } from '@vaakx-dev/vrui'
 import { momentOf } from './runs'
@@ -9,16 +9,12 @@ interface Brief {
   show(line: MorningLine): void
 }
 
-const titleOf = ({ title, from }: MorningLine) => (from ? `${from.name} · ${title}` : title)
+const asksUser = ({ status }: MorningLine) => status === 'needs'
 
-const asksUser = ({ status, from }: MorningLine) => status === 'needs' && !from
-
-const lineText = (line: MorningLine, lead: string) => {
-  const { status, text } = line
-  const title = titleOf(line)
+const lineText = ({ title, status, text }: MorningLine) => {
   switch (status) {
     case 'needs':
-      return asksUser(line) ? `${title} needs you: ${text}` : `${title} is with ${lead}: ${text}`
+      return `${title} needs you: ${text}`
     case 'paused':
       return `${title} is paused.`
     case 'on':
@@ -26,11 +22,10 @@ const lineText = (line: MorningLine, lead: string) => {
   }
 }
 
-const noteText = (line: MorningLine, lead: string) => {
-  const { status, text } = line
+const noteText = ({ status, text }: MorningLine) => {
   switch (status) {
     case 'needs':
-      return asksUser(line) ? `Needs you: ${text}` : `With ${lead}: ${text}`
+      return `Needs you: ${text}`
     case 'paused':
       return 'Paused'
     case 'on':
@@ -47,7 +42,7 @@ const summaryLine = (kit: Kit, line: MorningLine, brief: Brief) =>
   kit.rowButton(
     { class: lineLook, onClick: () => brief.show(line) },
     leadMark(kit, line),
-    span({ class: 'flex min-w-0 flex-1 flex-col' }, prose(asksUser(line) ? 'text-neutral-100' : 'text-neutral-200', lineText(line, brief.lead))),
+    span({ class: 'flex min-w-0 flex-1 flex-col' }, prose(asksUser(line) ? 'text-neutral-100' : 'text-neutral-200', lineText(line))),
   )
 
 const morningToday = (morning: Morning | undefined) => (morning && new Date(morning.at).toDateString() === new Date().toDateString() ? morning : undefined)
@@ -58,16 +53,14 @@ const morningSection = (kit: Kit, morning: Morning, brief: Brief) =>
     div({ class: '-mx-2 flex flex-col' }, ...morning.lines.map(line => summaryLine(kit, line, brief))),
   )
 
-const markStatus = (line: MorningLine): JobStatus => (line.status === 'needs' && !asksUser(line) ? 'on' : line.status)
-
 const noteLine = (kit: Kit, line: MorningLine, brief: Brief) =>
   kit.rowButton(
     { class: lineLook, onClick: () => brief.show(line) },
-    span({ class: 'mt-1 inline-flex shrink-0' }, statusMark(kit, markStatus(line))),
+    span({ class: 'mt-1 inline-flex shrink-0' }, statusMark(kit, line.status)),
     span(
       { class: 'flex min-w-0 flex-1 flex-col' },
-      span({ class: ['text-sm font-medium', line.status === 'paused' ? 'text-neutral-400' : 'text-neutral-100'] }, titleOf(line)),
-      prose('text-neutral-400', noteText(line, brief.lead)),
+      span({ class: ['text-sm font-medium', line.status === 'paused' ? 'text-neutral-400' : 'text-neutral-100'] }, line.title),
+      prose('text-neutral-400', noteText(line)),
     ),
     span({ class: 'mt-1 inline-flex shrink-0 text-neutral-500' }, kit.icon('right', 'sm')),
   )

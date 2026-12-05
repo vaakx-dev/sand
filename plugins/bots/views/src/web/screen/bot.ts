@@ -17,7 +17,6 @@ const fill = 'flex min-h-0 min-w-0 flex-1 flex-col'
 
 const PAGES: Record<PageView, () => Promise<Page>> = {
   jobs: () => import('../jobs/view').then(({ jobsView }) => jobsView),
-  team: () => import('../team/view').then(({ teamView }) => teamView),
   memory: () => import('../memory/view').then(({ memoryView }) => memoryView),
   watches: () => import('../watches/view').then(({ watchesView }) => watchesView),
 }
@@ -92,10 +91,6 @@ const botScreen = (parts: Parts, pages: LazyValues<Page>, route: () => Route): S
 
   return {
     head: () => headerOf(parts, id, view),
-    back: () => {
-      const parent = parts.store.find(id)?.parent
-      return parent ? { kind: botRoute, id: parent, tab: 'team' } : undefined
-    },
     ready: () => {
       const load = page()
       return !load || pages.settled(load)

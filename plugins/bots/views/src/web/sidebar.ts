@@ -1,9 +1,15 @@
-import { botName, botRank, botRoute, type BotFolder, type BotRank, type BotSummary } from '@sand/bots/contract'
+import { botName, botRoute, type BotFolder, type BotSummary } from '@sand/bots/contract'
 import { snoozeAction, snoozedUntil } from '@sand/threads-home/contract'
-import type { MenuAction, MenuAsk, MenuChoice, ShellGroup, ShellRow, Status } from '@sand/ui-shell/contract'
+import type { MenuAction, MenuAsk, MenuChoice, ShellGroup, ShellRow } from '@sand/ui-shell/contract'
 import { deleteAction, pauseAction, profileAction } from './actions'
 import type { Parts } from './parts'
-import { botStatus, faceStateOf, statusLine, teamSince, teamStatus } from './work'
+import { botStatus, faceStateOf, statusLine, workingSince } from './work'
+
+interface Placed {
+  bot: BotSummary
+  row: ShellRow
+  snoozed?: number
+}
 
 const EMPTY_FOLDER = 'Long-press a bot to move it here.'
 
@@ -77,15 +83,11 @@ const addMenu = (parts: Parts): MenuAction[] => [
   { id: 'folder', label: 'New folder', icon: 'folder-plus', ask: newFolderAsk(parts), run: () => {} },
 ]
 
-const statusOf = (parts: Parts, bot: BotSummary, team: BotSummary[]): Status | undefined =>
-  botRank(bot) === 'project' ? teamStatus(bot, team, parts.chat) : botStatus(bot, parts.chat(bot.id))
-
 const rowOf = (parts: Parts, bot: BotSummary): ShellRow => {
   const chat = parts.chat(bot.id)
-  const team = parts.team(bot.id)
-  const at = teamSince(bot, team) ?? bot.last?.at
+  const at = workingSince(bot) ?? bot.last?.at
   const detail = statusLine(bot)
-  const status = statusOf(parts, bot, team)
+  const status = botStatus(bot, chat)
   return {
     id: bot.id,
     label: botName(bot),
@@ -101,12 +103,6 @@ const rowOf = (parts: Parts, bot: BotSummary): ShellRow => {
   }
 }
 
-interface Placed {
-  bot: BotSummary
-  row: ShellRow
-  snoozed?: number
-}
-
 const placedOf = (parts: Parts, bot: BotSummary): Placed => {
   const chat = parts.chat(bot.id)
   const row = rowOf(parts, bot)
@@ -115,8 +111,6 @@ const placedOf = (parts: Parts, bot: BotSummary): Placed => {
 }
 
 const rowsIn = (placed: Placed[], folder: string | null) => placed.filter(({ bot }) => bot.folderId === folder).map(({ row }) => row)
-
-const looseOf = (placed: Placed[], rank: BotRank) => rowsIn(placed.filter(({ bot }) => botRank(bot) === rank), null)
 
 const folderGroup = (parts: Parts, folder: BotFolder, placed: Placed[]): ShellGroup => ({
   id: `folder:${folder.id}`,
@@ -128,22 +122,22 @@ const folderGroup = (parts: Parts, folder: BotFolder, placed: Placed[]): ShellGr
   empty: EMPTY_FOLDER,
 })
 
-export const botsGroups = (parts: Parts): ShellGroup[] => {
+const botsGroups = (parts: Parts): ShellGroup[] => {
   const bots = parts.store.bots.get()
-  const placed = (bots ?? []).filter(bot => botRank(bot) !== 'team').map(bot => placedOf(parts, bot))
+  const placed = (bots ?? []).map(bot => placedOf(parts, bot))
   const shown = placed.filter(entry => !entry.snoozed)
   const snoozed = placed.filter(entry => entry.snoozed).map(({ row }) => row)
-  const projects = looseOf(shown, 'project')
   return [
     {
       id: 'bots',
       label: 'Bots',
-      rows: looseOf(shown, 'bot'),
+      rows: rowsIn(shown, null),
       action: { label: 'New bot or folder', icon: 'plus', menu: () => addMenu(parts) },
       ...(bots && !bots.length && { empty: 'No bots yet.' }),
     },
-    ...(projects.length ? [{ id: 'projects', label: 'Projects', rows: projects }] : []),
     ...(parts.store.folders.list.get() ?? []).map(folder => folderGroup(parts, folder, shown)),
     ...(snoozed.length ? [{ id: 'snoozed', label: 'Snoozed', fold: 'closed' as const, rows: snoozed }] : []),
   ]
 }
+
+export { botsGroups }

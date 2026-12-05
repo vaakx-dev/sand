@@ -64,9 +64,18 @@ export interface Tool<S extends ZodType = ZodType> {
   run(input: output<S>, context: ToolContext): ToolOutput | Promise<ToolOutput>
 }
 
+export interface ToolMeta {
+  name: string
+  group?: string
+  needs?: readonly Need[]
+  effect?: Effect
+}
+
 export type Gate = (act: Act, tool: Tool, context: ToolContext) => Promise<string | undefined>
 
-export type Allow = (tool: string, conversation: Conversation, act?: Act) => boolean
+export type Allow = (tool: ToolMeta, conversation: Conversation, act?: Act) => boolean
+
+export type DefaultLoad = (tool: ToolMeta, conversation: Conversation) => ToolLoad | undefined
 
 export const findName = 'find_tools'
 
@@ -111,6 +120,7 @@ export interface Tools {
   offer(owner: Owner, offer: Offer): Dispose
   gate(gate: Gate): Dispose
   restrict(allow: Allow): Dispose
+  defaults(resolver: DefaultLoad): Dispose
   groups(): GroupState[]
   choose(group: string, load: ToolLoad): Promise<void>
   specs(messages: Message[], conversation: Conversation): ToolSpec[]

@@ -3,7 +3,7 @@ import type { Tool } from '@sand/tools/contract'
 import { turnPending } from '@sand/turns-contract/contract'
 import { z } from 'zod'
 import type { AgentsContext } from './context'
-import { answered } from './tool'
+import { answered, asyncByDefault } from './tool'
 
 const askInput = z.object({
   question: z.string().min(1).describe('One clear question, with the options you see and what you would pick'),
@@ -64,7 +64,7 @@ export const answerTool = (ctx: AgentsContext): Tool<typeof answerInput> => ({
     const parent = ctx.sessions.require(conversation.id)
     const by = { owner: parent.owner, id: parent.id }
     await ctx.orchestrator.reply(thread, { prompt: answer, origin: 'agent', clientRequestId: `${parent.id}:${call.id}`, from: by })
-    if (background || parent.owner === 'bot') return `Sent. Subagent ${thread} keeps working and its reply arrives as a <task-notification>.`
+    if (background || asyncByDefault(parent.owner)) return `Sent. Subagent ${thread} keeps working and its reply arrives as a <task-notification>.`
     return answered(await ctx.orchestrator.answer(thread, by, signal))
   },
 })

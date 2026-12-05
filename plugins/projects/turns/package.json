@@ -1,0 +1,21 @@
+{
+  "name": "@sand/project-turns",
+  "version": "0.0.0",
+  "description": "Project Lead and Team Lead turn prompts, hold enforcement, and tool scope",
+  "type": "module",
+  "sand": {
+    "feature": "projects",
+    "runtime": "./src/index.ts",
+    "label": "Project turns",
+    "summary": "Prompts, holds, and tool scope for Project Leads and Team Leads"
+  },
+  "dependencies": {
+    "@sand/chats": "workspace:*",
+    "@sand/engine": "workspace:*",
+    "@sand/orchestrator": "workspace:*",
+    "@sand/projects": "workspace:*",
+    "@sand/prompt": "workspace:*",
+    "@sand/provider-threads": "workspace:*",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+  }
+}

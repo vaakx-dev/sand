@@ -19,7 +19,7 @@ const refOf = (project: string): MemoryRef => ({ space: projectMemorySpace, id: 
 export default definePlugin({
   name: 'project-memory',
   description:
-    "Gives each project one memory that its threads share and write, threads started by bots and threads on any of your PCs included, kept the same on every PC entry by entry; the project's bots read it",
+    'Gives each project one memory that its threads and leads share and write across all your PCs, kept the same on every PC entry by entry',
   inject: { sessions, paths, memory },
   apply(ctx) {
     const legacyRoot = join(ctx.paths.home, 'project-memory')

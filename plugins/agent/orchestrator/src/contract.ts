@@ -12,7 +12,7 @@ export const pendingActions = ['withdraw', 'hold', 'release'] as const
 
 export type PendingAction = (typeof pendingActions)[number]
 
-const actorOrigins: Record<Actor['owner'], TurnOrigin> = { thread: 'agent', bot: 'bot' }
+const actorOrigins: Record<Actor['owner'], TurnOrigin> = { thread: 'agent', bot: 'bot', project: 'project' }
 
 export const originOf = (actor: Actor | undefined, outside: TurnOrigin) => (actor ? actorOrigins[actor.owner] : outside)
 
@@ -112,7 +112,7 @@ const outcomes: Partial<Record<TurnStatus, string>> = { completed: 'done', inter
 export const reportOf = ({ thread, label, status, at, result }: Report) =>
   notificationText({ from: 'thread', id: thread, kind: 'thread', label, status: outcomes[status] ?? 'failed', at, result, link: threadLinkNote(thread, label) })
 
-const OWNER_NAMES: Record<Owner, string> = { thread: 'Thread', bot: 'Bot' }
+const OWNER_NAMES: Record<Owner, string> = { thread: 'Thread', bot: 'Bot', project: 'Project' }
 
 const STATUS_TEXT: Record<ThreadStatus, string> = {
   running: 'is still running',
@@ -179,6 +179,12 @@ export interface OwnerKind {
   project?(id: string): string | undefined
 }
 
+export interface Hierarchy {
+  parentOf?(ref: ConversationRef): ConversationRef | undefined
+  hasChildren?(ref: ConversationRef): boolean
+  actingOf?(ref: ConversationRef): ConversationRef | undefined
+}
+
 export interface Working {
   subagents: number[]
   background: number[]
@@ -197,7 +203,12 @@ export interface Orchestrator {
   elsewhere(starter: string): RemoteThread[]
   started(owner: Owner): Record<string, string>
   sign(prompt: Prompt, from: ConversationRef | undefined): Prompt
+  label(conversation: ConversationRef): string | undefined
   owner(owner: Owner, kind: OwnerKind): Dispose
+  hierarchy(provider: Hierarchy): Dispose
+  parentOf(conversation: ConversationRef): ConversationRef | undefined
+  hasChildren(conversation: ConversationRef): boolean
+  actingOf(conversation: ConversationRef): ConversationRef | undefined
   working(starter: string): Working
 }
 
@@ -264,9 +275,9 @@ const place = 'thread'
 const callers = 'any'
 const session = schema(z => z.object({ session: z.string() }))
 const prompt = schema(z => promptInput(z).refine(given => given.length > 0, 'Write a message'))
-const origin = schema(z => z.enum(['user', ...outsideOrigins, 'agent', 'bot']))
+const origin = schema(z => z.enum(['user', ...outsideOrigins, 'agent', 'bot', 'project']))
 const clientRequestId = schema(z => z.string().min(1))
-const conversationRef = schema(z => z.object({ owner: z.enum(['thread', 'bot']), id: z.string().min(1) }))
+const conversationRef = schema(z => z.object({ owner: z.enum(['thread', 'bot', 'project']), id: z.string().min(1) }))
 const agentMeta = schema(z =>
   z.object({ name: z.string().optional(), depth: z.number().int().min(0), tools: z.array(z.string()).optional(), role: z.enum(roles).optional() }),
 )
@@ -333,7 +344,7 @@ export const threadWait = request('thread.wait', {
   callers,
   place,
 })
-const conversation = schema(z => z.object({ session: z.string().optional(), bot: z.string().optional() }))
+const conversation = schema(z => z.object({ session: z.string().optional(), bot: z.string().optional(), project: z.string().optional() }))
 
 export const historyRead = request('history.read', { input: z => historyReading(z).extend(conversation(z).shape), output: type<HistoryRead>(), callers, place })
 export const itemRead = request('history.item', {
@@ -349,6 +360,7 @@ export const threadList = request('thread.list', {
     mine: z.boolean().optional(),
     bot: z.string().optional(),
     thread: z.string().optional(),
+    starter: conversationRef(z).optional(),
     subagents: z.boolean().optional(),
     limit: z.number().int().min(1).max(readLimit).optional(),
   }),

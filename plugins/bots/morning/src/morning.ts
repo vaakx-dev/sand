@@ -1,9 +1,4 @@
-import { botName, type BotSummary, byStatus, type Job, type MorningEntry, type MorningFrom, type MorningLine } from '@sand/bots/contract'
-
-interface Owned {
-  job: Job
-  from?: MorningFrom
-}
+import { type BotSummary, byStatus, type Job, type MorningEntry, type MorningLine } from '@sand/bots/contract'
 
 const DAY_MS = 86_400_000
 
@@ -25,17 +20,13 @@ const textOf = (job: Job, since: number) => {
   }
 }
 
-const lineOf = ({ job, from }: Owned, since: number): MorningLine => ({
+const lineOf = (job: Job, since: number): MorningLine => ({
   job: job.id,
   title: job.title,
   status: job.status,
   text: textOf(job, since),
-  ...(from && { from }),
 })
 
-const teamJobs = (member: BotSummary): Owned[] => member.jobs.map(job => ({ job, from: { bot: member.id, name: botName(member) } }))
-
-export const morningOf = (bot: BotSummary, team: BotSummary[], at: number): MorningEntry => {
-  const owned = [...bot.jobs.map(job => ({ job })), ...team.flatMap(teamJobs)]
-  return { lines: owned.toSorted((first, second) => byStatus(first.job, second.job)).map(each => lineOf(each, at - DAY_MS)) }
-}
+export const morningOf = (bot: BotSummary, at: number): MorningEntry => ({
+  lines: bot.jobs.toSorted(byStatus).map(job => lineOf(job, at - DAY_MS)),
+})

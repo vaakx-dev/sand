@@ -1,60 +1,78 @@
-import { type Bot, botName, botRank, botRemove, bots } from '@sand/bots/contract'
-import { type Layer, memory, type MemoryRef, type MemorySpace } from '@sand/memory/contract'
-import { projectMemorySpace } from '@sand/project-memory/contract'
+import { ask } from '@sand/ask/contract'
+import { botRemove, bots } from '@sand/bots/contract'
+import { promptSections } from '@sand/prompt/contract'
+import { stepPrepare } from '@sand/provider-threads/contract'
+import { schedules, systemZone } from '@sand/schedules/contract'
+import { server } from '@sand/server/contract'
+import { tools } from '@sand/tools/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { botMemorySpace } from './contract'
+import { botMemory, botMemoryChangeWire, botMemoryDream, botMemoryRead, botMemoryWrite } from './contract'
+import { createDistiller } from './dream'
+import { createBrief } from './prompt'
+import { createBotMemoryStore } from './store'
+import { registerBotMemoryTools } from './tools'
 
-const botRef = (bot: string): MemoryRef => ({ space: botMemorySpace, id: bot })
-
-const projectRef = (project: string): MemoryRef => ({ space: projectMemorySpace, id: project })
+const DREAM_SCHEDULE = { owner: 'bot-memory-dream', subject: 'nightly', cron: '0 3 * * *' }
 
 export default definePlugin({
   name: 'bot-memory',
-  description:
-    "Gives each bot a memory of its own that only it writes. A Team Lead also reads its Project Lead's memory and its projects' shared memory; a Project Lead looks after its projects' shared memory, confirming what threads save there, and threads in a project read its Project Lead's memory. Sibling Team Leads never see each other's",
-  inject: { bots },
+  description: "Each bot's own curated MEMORY.md, daily append-only episodic logs, scoped tools, prompt injection, and nightly dreaming consolidation",
+  inject: { bots, tools },
   apply(ctx) {
-    const space: MemorySpace = {
-      name: botMemorySpace,
-      title: 'Your memory',
-      about: 'Yours alone, across all your conversations.',
-      of: conversation => (conversation.owner === 'bot' ? conversation.id : undefined),
-      legacy(bot) {
-        if (!ctx.bots.get(bot)) throw new Error(`No bot ${bot}`)
-        return ctx.bots.folder(bot)
-      },
-    }
+    let broadcast: ((bot: string) => void) | undefined
 
-    const leadOf = (bot: Bot): Layer[] => {
-      const lead = bot.parent === null ? undefined : ctx.bots.get(bot.parent)
-      return lead ? [{ ref: botRef(lead.id), title: `${botName(lead)}, your Project Lead` }] : []
-    }
+    const store = createBotMemoryStore({
+      bots: ctx.bots,
+      distill: createDistiller(() => ctx.get(ask)),
+      onChange: bot => broadcast?.(bot),
+      onError: error => ctx.report(error),
+    })
 
-    const projectsOf = (bot: Bot): Layer[] => bot.projects.map(project => ({ ref: projectRef(project), title: `the shared memory of project ${project}` }))
+    const brief = createBrief(store)
 
-    const readByBot = (id: string): Layer[] => {
-      const bot = ctx.bots.get(id)
-      return bot ? [...leadOf(bot), ...projectsOf(bot)] : []
-    }
+    ctx.provide(botMemory, store)
 
-    const leadsOf = (project: string) => ctx.bots.list().filter(bot => botRank(bot) === 'project' && bot.projects.includes(project))
+    ctx.on(promptSections, async (sections, conversation) => {
+      const section = await brief.section(conversation)
+      return section ? [...sections, section] : sections
+    })
 
-    const readByProject = (project: string): Layer[] =>
-      leadsOf(project).map(lead => ({ ref: botRef(lead.id), title: `${botName(lead)}, this project's lead` }))
+    ctx.on(stepPrepare, async (_request, conversation) => (await brief.stale(conversation)) || undefined)
 
-    const keepers = (ref: MemoryRef) => (ref.space === projectMemorySpace ? leadsOf(ref.id).map(lead => botRef(lead.id)) : [])
+    ctx.on(botRemove, brief.forget)
 
-    const readable = (ref: MemoryRef) => {
-      if (ref.space === botMemorySpace) return readByBot(ref.id)
-      if (ref.space === projectMemorySpace) return readByProject(ref.id)
-      return []
-    }
+    ctx.effect(() => registerBotMemoryTools(ctx.tools, store))
 
-    ctx.watch(memory, found =>
-      found
-        ? joinDisposers(found.space(space), found.layer(readable), found.keepers(keepers), ctx.on(botRemove, bot => found.forget(botRef(bot))))
-        : undefined,
-    )
+    ctx.watch(schedules, found => {
+      if (!found) return
+      if (!found.list(DREAM_SCHEDULE.owner, DREAM_SCHEDULE.subject).length) {
+        found.create({
+          owner: DREAM_SCHEDULE.owner,
+          subject: DREAM_SCHEDULE.subject,
+          when: { kind: 'cron', cron: DREAM_SCHEDULE.cron, zone: systemZone() },
+          missed: 'run',
+        })
+      }
+      return found.handle(DREAM_SCHEDULE.owner, async (_schedule, _fire, signal) => {
+        await store.dreamAll(signal)
+      })
+    })
+
+    ctx.watch(server, found => {
+      if (!found) {
+        broadcast = undefined
+        return
+      }
+      broadcast = bot => found.broadcast(botMemoryChangeWire, { bot })
+      return joinDisposers(
+        () => {
+          broadcast = undefined
+        },
+        found.handle(botMemoryRead, ({ bot }) => store.read(bot)),
+        found.handle(botMemoryWrite, ({ bot, content, etag }) => store.write(bot, content, etag)),
+        found.handle(botMemoryDream, ({ bot }) => store.dream(bot)),
+      )
+    })
   },
 })

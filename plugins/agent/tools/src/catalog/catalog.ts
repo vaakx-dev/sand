@@ -1,7 +1,21 @@
 import type { ToolSpec } from '@sand/accounts/contract'
 import type { Message, ToolCallBlock } from '@sand/chats/contract'
 import type { Conversation, Owner } from '@sand/engine/contract'
-import { findName, type Act, type Allow, type Gate, type GroupState, type Offer, type Secrets, type Tool, type ToolGroup, type ToolLoad, type Tools } from '../contract'
+import {
+  findName,
+  type Act,
+  type Allow,
+  type DefaultLoad,
+  type Gate,
+  type GroupState,
+  type Offer,
+  type Secrets,
+  type Tool,
+  type ToolGroup,
+  type ToolLoad,
+  type ToolMeta,
+  type Tools,
+} from '../contract'
 import { actOf, run } from '../run'
 import type { Choices } from './choices'
 import { findTool } from './find'
@@ -13,11 +27,16 @@ import { spec } from './spec'
 
 const byName = (a: Tool, b: Tool) => a.name.localeCompare(b.name)
 
+const UNGROUPED: ToolGroup = { name: 'other', label: 'Other', summary: 'other tools', load: 'on-demand' }
+
+const metaOf = ({ name, group, needs, effect }: Tool): ToolMeta => ({ name, group, needs, effect })
+
 export const createCatalog = (choices: Choices, changed: () => void) => {
   const registered = new Map<Tool, string>()
   const groups = new Map<string, ToolGroup>()
   const offers = new Map<Owner, Offer>()
   const allows = new Set<Allow>()
+  const defaultLoads = new Set<DefaultLoad>()
   const loadedIn = new Map<string, ReadonlySet<string>>()
   const hintedIn = new Map<string, ReadonlySet<string>>()
   let gated: Gate | undefined
@@ -29,6 +48,11 @@ export const createCatalog = (choices: Choices, changed: () => void) => {
   const tools = () => [...registered.keys()]
 
   const loadOf = (tool: Tool, conversation: Conversation): ToolLoad => {
+    const meta = metaOf(tool)
+    for (const resolve of defaultLoads) {
+      const load = resolve(meta, conversation)
+      if (load !== undefined) return load
+    }
     if (tool.always?.includes(conversation.owner)) return 'always'
     const group = groupOf(tool)
     return group ? chosen(group) : 'always'
@@ -53,15 +77,15 @@ export const createCatalog = (choices: Choices, changed: () => void) => {
     return new Map([...closedTools, ...closedGroups])
   }
 
-  const grouped = (listedTools: Tool[]) =>
+  const grouped = (listedTools: Tool[], fallback?: ToolGroup) =>
     listedTools.flatMap(tool => {
-      const group = groupOf(tool)
+      const group = groupOf(tool) ?? fallback
       return group ? [{ tool, group }] : []
     })
 
   const find = (scoped: Tool[], conversation: Conversation) =>
     findTool({
-      candidates: grouped(listed(scoped, 'on-demand', conversation)),
+      candidates: grouped(listed(scoped, 'on-demand', conversation), UNGROUPED),
       present: grouped(listed(scoped, 'always', conversation)),
       loaded: loadedIn.get(conversation.id) ?? new Set(),
       blocked: blockedIn(scoped),
@@ -90,9 +114,16 @@ export const createCatalog = (choices: Choices, changed: () => void) => {
 
   const fixedAct = (tool: Tool): Act | undefined => (tool.act ? undefined : { effect: tool.effect ?? 'run' })
 
-  const allowed = (conversation: Conversation) => (tool: Tool) => [...allows].every(allow => allow(tool.name, conversation, fixedAct(tool)))
+  const allowed = (conversation: Conversation) => (tool: Tool) => {
+    const meta = metaOf(tool)
+    const act = fixedAct(tool)
+    return [...allows].every(allow => allow(meta, conversation, act))
+  }
 
-  const allowedAct = (tool: Tool, conversation: Conversation) => (act: Act) => [...allows].every(allow => allow(tool.name, conversation, act))
+  const allowedAct = (tool: Tool, conversation: Conversation) => {
+    const meta = metaOf(tool)
+    return (act: Act) => [...allows].every(allow => allow(meta, conversation, act))
+  }
 
   const usable = (conversation: Conversation) =>
     inScope(
@@ -121,7 +152,7 @@ export const createCatalog = (choices: Choices, changed: () => void) => {
   const unloaded = (names: string[], conversation: Conversation) => {
     const loaded = loadedIn.get(conversation.id) ?? new Set()
     const hinted = hintedIn.get(conversation.id) ?? new Set()
-    return grouped(listed(usable(conversation), 'on-demand', conversation)).filter(
+    return grouped(listed(usable(conversation), 'on-demand', conversation), UNGROUPED).filter(
       ({ tool, group }) => names.includes(tool.name) && !loaded.has(tool.name) && !hinted.has(group.name),
     )
   }
@@ -168,6 +199,10 @@ export const createCatalog = (choices: Choices, changed: () => void) => {
     restrict(allow) {
       changes(() => allows.add(allow))
       return () => changes(() => allows.delete(allow))
+    },
+    defaults(resolver) {
+      changes(() => defaultLoads.add(resolver))
+      return () => changes(() => defaultLoads.delete(resolver))
     },
     groups: states,
     async choose(name, load) {

@@ -6,7 +6,7 @@ import { momentKindSchema, type Routed } from '../contract'
 
 const savedSchema = z.array(
   z.object({
-    source: z.object({ owner: z.enum(['thread', 'bot']), id: z.string().min(1) }),
+    source: z.object({ owner: z.enum(['thread', 'bot', 'project']), id: z.string().min(1) }),
     moment: z.object({ kind: momentKindSchema(z), title: z.string(), text: z.string(), leadNote: z.string().optional() }),
   }),
 )

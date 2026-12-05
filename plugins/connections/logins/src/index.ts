@@ -1,4 +1,3 @@
-import { bots } from '@sand/bots/contract'
 import { sessions } from '@sand/chats/contract'
 import { computers } from '@sand/computers/contract'
 import { notify } from '@sand/devices-notify/contract'
@@ -42,7 +41,7 @@ export default definePlugin({
     await rm(join(ctx.paths.home, 'secrets'), { recursive: true, force: true }).catch(error => ctx.report(error))
     const vault = await openVault<Data>(ctx.paths.home, 'logins', keychain && Bun.env.SAND_KEYCHAIN !== 'off' ? Bun.secrets : undefined)
     const threads = () => ctx.get(sessions)
-    const title = ({ owner, id }: ConversationRef) => (owner === 'thread' ? threads()?.open(id)?.title : ctx.get(bots)?.get(id)?.name) || id
+    const title = (conversation: ConversationRef) => ctx.get(orchestrator)?.label(conversation) || threads()?.open(conversation.id)?.title || conversation.id
     const needs = (conversation: ConversationRef, text: string) =>
       void ctx
         .get(notify)
@@ -50,7 +49,7 @@ export default definePlugin({
         .catch(error => ctx.report(error))
     const runtime = createLogins(vault, await vault.read(), {
       commands: { bitwarden: bw, 'bitwarden-secrets': bws, '1password': op },
-      responsible: responsibleFor({ sessions: threads, orchestrator: () => ctx.get(orchestrator), bots: () => ctx.get(bots) }),
+      responsible: responsibleFor({ sessions: threads, orchestrator: () => ctx.get(orchestrator) }),
       title,
       needs,
       changed: () => ctx.get(server)?.broadcast(loginsWire, runtime.state()),

@@ -1,0 +1,14 @@
+{
+  "name": "@sand/metering",
+  "version": "0.0.0",
+  "description": "Budget limits, rolling turn and token caps, turn billing and hierarchical spend rollups",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@sand/accounts": "workspace:*",
+    "@sand/usage": "workspace:*",
+    "@sand/util": "workspace:*"
+  }
+}

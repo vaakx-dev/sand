@@ -7,12 +7,9 @@ type Row = {
   initial: string
   color: string
   computer: string
-  projects: string
   paused: number
   budget: number | null
   folder_id: string | null
-  parent: string | null
-  domain: string
   turns_per_hour: number | null
   turns_per_day: number | null
   tokens_per_hour: number | null
@@ -20,6 +17,8 @@ type Row = {
   created: number
   updated: number
 }
+
+const COLUMNS = 'id, name, initial, color, computer, paused, budget, folder_id, turns_per_hour, turns_per_day, tokens_per_hour, tokens_per_day, created, updated'
 
 const toBot = ({ folder_id, turns_per_hour, turns_per_day, tokens_per_hour, tokens_per_day, ...row }: Row): Bot => ({
   ...row,
@@ -30,7 +29,6 @@ const toBot = ({ folder_id, turns_per_hour, turns_per_day, tokens_per_hour, toke
   tokensPerDay: tokens_per_day,
   color: row.color as BotColor,
   computer: row.computer as Computer,
-  projects: JSON.parse(row.projects),
   paused: row.paused === 1,
 })
 
@@ -41,21 +39,19 @@ const toRow = ({ folderId, turnsPerHour, turnsPerDay, tokensPerHour, tokensPerDa
   turns_per_day: turnsPerDay,
   tokens_per_hour: tokensPerHour,
   tokens_per_day: tokensPerDay,
-  projects: JSON.stringify(bot.projects),
   paused: Number(bot.paused),
 })
 
 export const createRecords = (db: Database) => {
-  const all = db.query<Row, []>('select * from bots order by created')
-  const one = db.query<Row, { id: string }>('select * from bots where id = $id')
+  const all = db.query<Row, []>(`select ${COLUMNS} from bots order by created`)
+  const one = db.query<Row, { id: string }>(`select ${COLUMNS} from bots where id = $id`)
   const save = db.query<unknown, Row>(
-    `insert into bots (id, name, initial, color, computer, projects, paused, budget, folder_id, parent, domain,
-       turns_per_hour, turns_per_day, tokens_per_hour, tokens_per_day, created, updated)
-     values ($id, $name, $initial, $color, $computer, $projects, $paused, $budget, $folder_id, $parent, $domain,
+    `insert into bots (${COLUMNS})
+     values ($id, $name, $initial, $color, $computer, $paused, $budget, $folder_id,
        $turns_per_hour, $turns_per_day, $tokens_per_hour, $tokens_per_day, $created, $updated)
      on conflict (id) do update set name = excluded.name, initial = excluded.initial, color = excluded.color, computer = excluded.computer,
-       projects = excluded.projects, paused = excluded.paused, budget = excluded.budget, folder_id = excluded.folder_id,
-       parent = excluded.parent, domain = excluded.domain, turns_per_hour = excluded.turns_per_hour, turns_per_day = excluded.turns_per_day,
+       paused = excluded.paused, budget = excluded.budget, folder_id = excluded.folder_id,
+       turns_per_hour = excluded.turns_per_hour, turns_per_day = excluded.turns_per_day,
        tokens_per_hour = excluded.tokens_per_hour, tokens_per_day = excluded.tokens_per_day, updated = excluded.updated`,
   )
   const remove = db.query<unknown, { id: string }>('delete from bots where id = $id')

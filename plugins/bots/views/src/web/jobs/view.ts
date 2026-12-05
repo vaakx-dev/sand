@@ -15,7 +15,7 @@ const jobsView = (jobs: JobsParts) => {
   const name = () => botName(found() ?? { name: '' })
   const sorted = derive(() => (found()?.jobs ?? []).toSorted(byStatus))
   const loose = derive(() => automationsOf(parts, bot).filter(item => !item.job))
-  const brief = { lead: name(), show: (line: MorningLine) => parts.showJob(line.from?.bot ?? bot, line.job) }
+  const brief = { lead: name(), show: (line: MorningLine) => parts.showJob(bot, line.job) }
 
   return kit.pageBody(
     {},

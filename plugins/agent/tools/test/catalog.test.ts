@@ -104,17 +104,93 @@ test('a tool can stay loaded for some owners while others find it in its group',
 test('a restriction keeps a tool from being listed or run', async () => {
   const catalog = createCatalog(memoryChoices(), () => {})
   for (const name of ['look', 'other']) catalog.register(named(name))
-  catalog.restrict(tool => tool === 'look')
+  catalog.restrict(tool => tool.name === 'look')
   expect(catalog.specs([], conversation).map(spec => spec.name)).toEqual(['look'])
   expect(await catalog.run(call('other'), context)).toMatchObject({ isError: true, content: [{ text: 'Unknown tool: other' }] })
   expect(await catalog.run(call('look'), context)).toMatchObject({ content: [{ text: 'look' }] })
+})
+
+test('a restriction can block by group and effect across specs, names, tool search and run', async () => {
+  const catalog = createCatalog(memoryChoices(), () => {})
+  catalog.group({ name: 'computer', label: 'Computer', summary: 'browser and desktop', load: 'on-demand' })
+  catalog.group({ name: 'notes', label: 'Notes', summary: 'note tools', load: 'on-demand' })
+  catalog.register({ ...named('computer_click'), group: 'computer', effect: 'read' })
+  catalog.register({ ...named('note_read'), group: 'notes', effect: 'read' })
+  catalog.register({ ...named('read'), effect: 'read' })
+  catalog.register({ ...named('edit'), effect: 'write' })
+  catalog.register({ ...named('shell'), effect: 'run' })
+  catalog.restrict(tool => tool.group !== 'computer' && tool.effect !== 'write' && tool.effect !== 'run')
+
+  const find = (query: string) => ({ type: 'tool_call' as const, id: query, name: findName, input: { query } })
+  const texts = async (query: string) => (await catalog.run(find(query), context)).content.flatMap(item => (item.type === 'text' ? [item.text] : []))
+
+  expect(catalog.specs([], conversation).map(spec => spec.name)).toEqual(['read', findName, 'note_read'])
+  expect(catalog.names(conversation).sort()).toEqual([findName, 'note_read', 'read'])
+  expect(catalog.specs([], conversation).find(spec => spec.name === findName)?.description).not.toContain('computer')
+  expect(await texts('computer')).toEqual(["The computer group isn't available in this chat."])
+  expect(await texts('computer_click')).toEqual(["computer_click isn't available in this chat."])
+  expect(await texts('edit')).toEqual(["edit isn't available in this chat."])
+  expect(await texts('shell')).toEqual(["shell isn't available in this chat."])
+  expect(await catalog.run(call('computer_click'), context)).toMatchObject({ isError: true, content: [{ text: 'Unknown tool: computer_click' }] })
+  expect(await catalog.run(call('edit'), context)).toMatchObject({ isError: true, content: [{ text: 'Unknown tool: edit' }] })
+  expect(await catalog.run(call('shell'), context)).toMatchObject({ isError: true, content: [{ text: 'Unknown tool: shell' }] })
+  expect(await catalog.run(call('read'), context)).toMatchObject({ content: [{ text: 'read' }] })
+})
+
+test('default load resolvers promote or demote tools per conversation, overriding tool.always and group defaults', async () => {
+  const catalog = createCatalog(memoryChoices(), () => {})
+  catalog.group({ name: 'notes', label: 'Notes', summary: 'note tools', load: 'on-demand' })
+  catalog.register({ ...named('note_read'), group: 'notes' })
+  catalog.register({ ...named('note_edit'), group: 'notes', always: ['bot'] })
+  catalog.register(named('shell'))
+  const bot: Conversation = { ...conversation, id: 'b', owner: 'bot' }
+  const botContext = { ...context, conversation: bot }
+
+  const disposeFirst = catalog.defaults((tool, chat) => {
+    if (chat.owner !== 'bot') return undefined
+    if (tool.name === 'note_read') return 'always'
+    if (tool.name === 'note_edit') return 'on-demand'
+    if (tool.name === 'shell') return 'off'
+    return undefined
+  })
+  const disposeSecond = catalog.defaults((tool, chat) => (chat.owner === 'bot' && tool.name === 'note_read' ? 'off' : undefined))
+
+  const botSpecs = catalog.specs([], bot)
+  expect(botSpecs.map(spec => ({ name: spec.name, deferred: spec.deferred !== undefined }))).toEqual([
+    { name: 'note_read', deferred: false },
+    { name: findName, deferred: false },
+    { name: 'note_edit', deferred: true },
+  ])
+  expect(catalog.names(bot).sort()).toEqual([findName, 'note_edit', 'note_read'])
+  expect(await catalog.run(call('shell'), botContext)).toMatchObject({ isError: true, content: [{ text: 'Unknown tool: shell' }] })
+
+  const threadSpecs = catalog.specs([], conversation)
+  expect(threadSpecs.map(spec => ({ name: spec.name, deferred: spec.deferred !== undefined }))).toEqual([
+    { name: 'shell', deferred: false },
+    { name: findName, deferred: false },
+    { name: 'note_edit', deferred: true },
+    { name: 'note_read', deferred: true },
+  ])
+
+  disposeFirst()
+  expect(catalog.specs([], bot).map(spec => ({ name: spec.name, deferred: spec.deferred !== undefined }))).toEqual([
+    { name: 'note_edit', deferred: false },
+    { name: 'shell', deferred: false },
+  ])
+  disposeSecond()
+  expect(catalog.specs([], bot).map(spec => ({ name: spec.name, deferred: spec.deferred !== undefined }))).toEqual([
+    { name: 'note_edit', deferred: false },
+    { name: 'shell', deferred: false },
+    { name: findName, deferred: false },
+    { name: 'note_read', deferred: true },
+  ])
 })
 
 test('the tool search offers only what the chat may use, says when a named tool is not, and tells loaded tools apart', async () => {
   const catalog = createCatalog(memoryChoices(), () => {})
   catalog.group({ name: 'notes', label: 'Notes', summary: 'note tools', load: 'on-demand' })
   for (const name of ['note_read', 'note_write']) catalog.register({ ...named(name), group: 'notes' })
-  catalog.restrict(tool => tool !== 'note_write')
+  catalog.restrict(tool => tool.name !== 'note_write')
   const find = (query: string) => ({ type: 'tool_call' as const, id: query, name: findName, input: { query } })
   const texts = async (query: string) => (await catalog.run(find(query), context)).content.flatMap(item => (item.type === 'text' ? [item.text] : []))
   const loadedBefore = { role: 'user' as const, content: [{ type: 'tool_result' as const, callId: 'x', content: [{ type: 'tool_reference' as const, name: 'note_read' }] }] }

@@ -7,6 +7,7 @@ import { createAsk } from './ask'
 import { type Orchestrator, orchestrator, threadForward } from './contract'
 import { findThread } from './find'
 import { reportFinished } from './finished'
+import { createHierarchy } from './hierarchy'
 import { createOwners } from './owners'
 import { createPcs } from './pcs'
 import { openReceipts } from './receipts'
@@ -35,6 +36,7 @@ export default definePlugin({
     const waits = createWaits()
     const answered = new Set<string>()
     const owners = createOwners(ctx)
+    const hierarchy = createHierarchy(ctx.sessions, starters)
     const pcs = createPcs(ctx)
     const start = createStart(ctx, openReceipts(ctx.ledger), starters, owners, pcs)
     const outbox = openOutbox(ctx.ledger)
@@ -65,7 +67,12 @@ export default definePlugin({
       elsewhere: starters.elsewhere,
       started: starters.owned,
       sign: owners.sign,
+      label: owners.label,
       owner: owners.register,
+      hierarchy: hierarchy.register,
+      parentOf: hierarchy.parentOf,
+      hasChildren: hierarchy.hasChildren,
+      actingOf: hierarchy.actingOf,
       working,
     }
     ctx.provide(orchestrator, threads)

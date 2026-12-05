@@ -33,7 +33,7 @@ type Bindings = Record<string, string | number>
 const SLOTS_PER_MS = 1024
 const CHUNK = 2000
 
-const SOURCE_ROWS = `select e.rowid as source, case c.kind when 'bot' then 'bot' else 'thread' end as owner, e.id as entry, e.session as chat, e.at as at, e.data as data
+const SOURCE_ROWS = `select e.rowid as source, case c.kind when 'bot' then 'bot' when 'project' then 'project' else 'thread' end as owner, e.id as entry, e.session as chat, e.at as at, e.data as data
   from entries e join chats c on c.id = e.session
   where e.rowid > $after and e.rowid <= $upto and e.type = 'message' and c.kind != 'agent' order by e.rowid`
 

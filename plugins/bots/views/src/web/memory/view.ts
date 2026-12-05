@@ -1,99 +1,135 @@
-import type { Entry, EntryAction, EntryKind } from '@sand/memory/contract'
-import type { Tone } from '@sand/ui-kit/contract'
-import { derive, div, dynamicChild, list, p, show, span } from '@vaakx-dev/vrui'
+import { botMemoryChangeWire, botMemoryDream, botMemoryRead, botMemoryWrite } from '@sand/bot-memory/contract'
+import { wireHello } from '@sand/devices-contract'
+import { joinDisposers, plural } from '@sand/util'
+import { derive, div, dynamicChild, list, show, sig } from '@vaakx-dev/vrui'
 import type { JobsParts } from '../jobs/parts'
+import { momentOf } from '../jobs/runs'
 import type { Parts } from '../parts'
 
-type Quick = Exclude<EntryAction, 'undo'>
-
-interface Flag {
-  label: string
-  tone: Tone
-  actions: Quick[]
+interface Episode {
+  date: string
+  text: string
 }
 
-const KINDS: Record<EntryKind, string> = { rule: 'Rule', decision: 'Decision', pointer: 'Pointer', observation: 'Note' }
-
-const QUICK: Record<Quick, { label: string; icon: string; done: string }> = {
-  keep: { label: 'Keep', icon: 'check', done: 'Kept' },
-  recheck: { label: 'Recheck', icon: 'reload', done: 'Rechecked' },
-  drop: { label: 'Drop', icon: 'trash', done: 'Dropped' },
+interface BotMemory {
+  content: string
+  etag: string
+  episodes: Episode[]
+  lastDream?: number
 }
 
-const KEPT: Quick[] = ['recheck', 'drop']
+const MEMORY_LIMIT = 64_000
+const MEMORY_NOTE = 'What this bot remembers across conversations.'
+const MEMORY_PLACEHOLDER = 'Notes, preferences, and facts this bot should keep in mind.'
 
-const flagOf = ({ conflicts, status }: Entry): Flag | undefined => {
-  if (conflicts) return { label: 'Conflicts', tone: 'warning', actions: ['keep', 'drop'] }
-  if (status === 'stale') return { label: 'Stale', tone: 'warning', actions: ['recheck', 'drop'] }
-  return status === 'candidate' ? { label: 'New', tone: 'accent', actions: ['keep', 'drop'] } : undefined
+const dreamNote = (lastDream: number | undefined) => (lastDream ? `Last consolidated ${momentOf(lastDream)}` : 'Not consolidated yet.')
+
+const documentView = (text: string) => div({ class: 'whitespace-pre-wrap wrap-anywhere leading-relaxed' }, text)
+
+const episodeCard = (kit: Parts['ctx']['kit'], episode: Episode) =>
+  div(
+    { class: 'flex min-w-0 flex-col gap-1.5 rounded-lg border border-neutral-800 p-3 text-sm text-neutral-100' },
+    kit.monoMeta(episode.date),
+    documentView(episode.text.trim()),
+  )
+
+const memoryEditor = (parts: Parts, memory: () => BotMemory | undefined, write: (content: string, etag: string) => Promise<unknown>) => {
+  let base = ''
+  return parts.ctx.kit.editable({
+    title: 'MEMORY.md',
+    note: MEMORY_NOTE,
+    text: () => memory()?.content ?? '',
+    view: documentView,
+    empty: 'Nothing saved in MEMORY.md yet.',
+    onEdit: () => {
+      base = memory()?.etag ?? ''
+    },
+    save: content => write(content, base),
+    rows: 14,
+    maxLength: MEMORY_LIMIT,
+    placeholder: MEMORY_PLACEHOLDER,
+  })
 }
 
-const act = (parts: Parts, bot: string, entry: Entry, action: Quick) =>
-  parts.toasts
-    .attempt(`Couldn’t ${QUICK[action].label.toLowerCase()} “${entry.topic}”`, () => parts.memory.act(bot, entry.id, action))
-    .then(
-      done =>
-        done &&
-        parts.toasts.show({
-          id: `memory:${entry.id}`,
-          tone: 'neutral',
-          title: `${QUICK[action].done} “${entry.topic}”`,
-          actions: [{ label: 'Undo', run: () => void parts.toasts.attempt('Couldn’t undo', () => parts.memory.act(bot, entry.id, 'undo')) }],
-        }),
-    )
-
-const quickButton = (parts: Parts, bot: string, entry: Entry, action: Quick) => {
-  const { label, icon } = QUICK[action]
-  return parts.ctx.kit.iconButton({ size: 'sm', title: label, 'aria-label': `${label} ${entry.topic}`, onClick: () => void act(parts, bot, entry, action) }, parts.ctx.kit.icon(icon, 'sm'))
-}
-
-const entryRow = (parts: Parts, bot: string, entry: Entry) => {
+const episodesSection = (parts: Parts, memory: () => BotMemory | undefined, dreaming: () => boolean, consolidate: () => void) => {
   const { kit } = parts.ctx
-  const flag = flagOf(entry)
-  return div(
-    { class: 'flex min-w-0 items-start gap-3 py-2', 'data-entry': entry.id },
-    div(
-      { class: 'flex min-w-0 flex-1 flex-col gap-px' },
-      p({ class: 'line-clamp-3 text-sm leading-relaxed wrap-anywhere text-neutral-100' }, entry.text),
-      div({ class: 'flex min-w-0 items-center gap-2' }, kit.metaLine(`${KINDS[entry.kind]} · ${entry.topic}`), flag ? kit.badge(flag.tone, flag.label) : null),
+  const episodes = () => memory()?.episodes ?? []
+  const action = show(
+    () => episodes().length > 0,
+    () => kit.quietButton({ size: 'sm', disabled: dreaming, onClick: consolidate }, () => (dreaming() ? 'Consolidating…' : 'Consolidate now')),
+  )
+  return kit.pageSection(
+    { title: 'Recent episodes', note: () => dreamNote(memory()?.lastDream), action },
+    show(
+      () => !episodes().length,
+      () => kit.emptyState({ text: 'No recent episodes.' }),
     ),
-    span({ class: '-mr-2 flex shrink-0 items-center' }, ...(flag?.actions ?? KEPT).map(action => quickButton(parts, bot, entry, action))),
+    list(
+      derive(episodes),
+      episode => episode.date,
+      episode => dynamicChild(episode, current => episodeCard(kit, current)),
+      div({ class: 'flex min-w-0 flex-col gap-3' }),
+    ),
   )
 }
-
-const entryList = (parts: Parts, bot: string, entries: () => Entry[]) =>
-  list(
-    derive(entries),
-    entry => entry.id,
-    entry => dynamicChild(entry, value => entryRow(parts, bot, value)),
-    div({ class: 'flex min-w-0 flex-col gap-1' }),
-  )
 
 const memoryView = ({ parts, bot }: Pick<JobsParts, 'parts' | 'bot'>) => {
-  const { kit } = parts.ctx
-  const listed = () => parts.memory.entries(bot)
-  const all = () => listed()?.entries ?? []
-  const flagged = () => all().filter(entry => flagOf(entry))
-  const kept = () => all().filter(entry => !flagOf(entry))
+  const { ctx } = parts
+  const { kit, wire } = ctx
+  const memory = sig<BotMemory | undefined>(undefined)
+  const dreaming = sig(false)
+
+  const load = () => {
+    if (!wire.ready()) return
+    void wire.call(botMemoryRead, { bot }).then(
+      found => memory.set(found),
+      error => ctx.report(error),
+    )
+  }
+
+  const write = async (content: string, etag: string) => {
+    const saved = await wire.call(botMemoryWrite, { bot, content, ...(etag && { etag }) })
+    memory.update(current => (current ? { ...current, content, etag: saved.etag } : current))
+  }
+
+  const consolidate = async () => {
+    dreaming.set(true)
+    try {
+      const result = await parts.toasts.attempt('Couldn’t consolidate memory', () => wire.call(botMemoryDream, { bot }))
+      if (!result) return
+      load()
+      if (result.archived > 0) parts.toasts.show({ tone: 'neutral', title: `Consolidated ${plural(result.archived, 'episode')}` })
+    } finally {
+      dreaming.set(false)
+    }
+  }
+
+  const bind = () => {
+    load()
+    return joinDisposers(
+      ctx.on(wireHello, load),
+      wire.on(botMemoryChangeWire, changed => {
+        if (changed.bot === bot) load()
+      }),
+    )
+  }
+
   return kit.pageBody(
     {},
     div(
-      { class: 'flex min-w-0 flex-col gap-10' },
+      { class: 'flex min-w-0 flex-col gap-10', onMount: bind },
       show(
-        () => !listed(),
+        () => memory.get() === undefined,
         () => kit.loadingState(),
       ),
       show(
-        () => listed() !== undefined && !all().length,
-        () => kit.emptyState({ text: 'Nothing saved yet.' }),
-      ),
-      show(
-        () => flagged().length > 0,
-        () => kit.pageSection({ title: 'To check' }, entryList(parts, bot, flagged)),
-      ),
-      show(
-        () => kept().length > 0,
-        () => kit.pageSection({ title: 'In use' }, entryList(parts, bot, kept)),
+        () => memory.get() !== undefined,
+        () =>
+          div(
+            { class: 'flex min-w-0 flex-col gap-10' },
+            memoryEditor(parts, () => memory.get(), write),
+            episodesSection(parts, () => memory.get(), () => dreaming.get(), () => void consolidate()),
+          ),
       ),
     ),
   )

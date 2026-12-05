@@ -1,11 +1,8 @@
-import { botMemorySpace } from '@sand/bot-memory/contract'
 import { botCreate, botDelete, botList, type BotStatus, type BotSummary, jobCreate } from '@sand/bots/contract'
-import { startSand, type Sand, type SandOptions } from '@sand/harness'
+import { startSand, type Sand } from '@sand/harness'
 import { until } from '@sand/harness/until'
-import { memoryRead, memoryWrite } from '@sand/memory/contract'
 import type { Source } from '@sand/replay/contract'
 import { afterEach, expect, test } from 'bun:test'
-import { resolve } from 'node:path'
 
 let sand: Sand
 
@@ -13,8 +10,8 @@ afterEach(() => sand.stop())
 
 const said = (text: string) => ({ type: 'text', text }) as const
 
-const start = async (replies: Source['replies'], projects: SandOptions['projects'] = []) => {
-  sand = await startSand([{ id: 'fake', models: ['m'], replies, api: 'anthropic' }], { plugins: ['agent/memory', 'bots/bots', 'bots/memory', 'bots/turns'], projects })
+const start = async (replies: Source['replies']) => {
+  sand = await startSand([{ id: 'fake', models: ['m'], replies, api: 'anthropic' }], { plugins: ['bots/bots', 'bots/turns'] })
   return sand
 }
 
@@ -25,12 +22,10 @@ const reached = (bot: string, done: (found: BotSummary) => boolean) =>
 
 const statusIs = (status: BotStatus) => (found: BotSummary) => found.status === status
 
-test('a message to a bot runs a turn in its chat with its name, jobs, projects and memory', async () => {
-  const { ask, requests } = await start([[said('Noted.')]], [{ project: '0b6c2e1a', name: 'tiles', path: resolve('work', 'tiles') }])
-  const bot = await ask(botCreate, { name: 'Calendar', projects: ['family', '0b6c2e1a'] })
+test('a message to a bot runs a turn in its chat with its name and jobs', async () => {
+  const { ask, requests } = await start([[said('Noted.')]])
+  const bot = await ask(botCreate, { name: 'Calendar' })
   await ask(jobCreate, { bot: bot.id, title: 'Diary', goal: 'Keep my calendar.', done: 'No two events clash.' })
-  const memory = { space: botMemorySpace, id: bot.id }
-  await ask(memoryWrite, { ...memory, text: 'Gym on Mondays.', etag: (await ask(memoryRead, memory)).etag })
 
   await send(bot.id, 'Lunch with Ana is every Friday')
   expect(await reached(bot.id, found => found.status === 'idle' && found.last?.role === 'assistant')).toMatchObject({ last: { text: 'Noted.' } })
@@ -42,10 +37,6 @@ test('a message to a bot runs a turn in its chat with its name, jobs, projects a
   expect(system).toContain('## How you work')
   expect(system).toContain('Keep my calendar.')
   expect(system).toContain('No two events clash.')
-  expect(system).toContain('- general: Gym on Mondays. ^')
-  expect(system).toContain('## Your projects')
-  expect(system).toContain('- family: no folder on this PC')
-  expect(system).toContain(`- tiles (id 0b6c2e1a): ${resolve('work', 'tiles')}`)
   expect(first.messages).toEqual([{ role: 'user', content: [expect.objectContaining(said('Lunch with Ana is every Friday'))] }])
   expect(sand.sessions.require(bot.id).messages().map(message => message.role)).toEqual(['user', 'assistant'])
 })

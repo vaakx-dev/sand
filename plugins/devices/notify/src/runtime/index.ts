@@ -1,6 +1,6 @@
-import { bots } from '@sand/bots/contract'
 import { sessions } from '@sand/chats/contract'
 import { hostChannel } from '@sand/host-runtimes/contract'
+import { orchestrator } from '@sand/orchestrator/contract'
 import { turnEnd, turns } from '@sand/turns-contract/contract'
 import { definePlugin } from 'drydock'
 import { notify, notifyRoute } from '../contract'
@@ -14,7 +14,7 @@ export default definePlugin({
   inject: { hostChannel },
   apply(ctx) {
     const report = (error: unknown) => ctx.report(error)
-    const attention = createAttention({ host: ctx.hostChannel, bots: () => ctx.get(bots), sessions: () => ctx.get(sessions), turns: () => ctx.get(turns) })
+    const attention = createAttention({ host: ctx.hostChannel, orchestrator: () => ctx.get(orchestrator), sessions: () => ctx.get(sessions), turns: () => ctx.get(turns) })
 
     ctx.on(turnEnd, (session, result) => {
       const moment = turnMoment(session, result)

@@ -25,6 +25,7 @@
     "@sand/host-gateway": "workspace:*",
     "@sand/host-hub": "workspace:*",
     "@sand/host-runtimes": "workspace:*",
+    "@sand/orchestrator": "workspace:*",
     "@sand/settings": "workspace:*",
     "@sand/toasts": "workspace:*",
     "@sand/turns-contract": "workspace:*",
@@ -36,6 +37,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@sand/harness": "workspace:*"
+    "@sand/harness": "workspace:*",
+    "@sand/projects": "workspace:*"
   }
 }

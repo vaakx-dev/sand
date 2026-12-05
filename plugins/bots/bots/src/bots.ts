@@ -1,8 +1,8 @@
 import type { LLM } from '@sand/accounts/contract'
 import { type Entry, type Session, sessionEntry, type Sessions } from '@sand/chats/contract'
 import { notify } from '@sand/devices-notify/contract'
-import type { Actor } from '@sand/host-hub/contract'
 import type { Ledger } from '@sand/ledger/contract'
+import { createSpend, type Spend } from '@sand/metering'
 import type { Asked, ModelSettings } from '@sand/model/contract'
 import { type Orchestrator, workingChange } from '@sand/orchestrator/contract'
 import { turnChange, type TurnInfo, type Turns, type TurnStatus } from '@sand/turns-contract/contract'
@@ -10,7 +10,6 @@ import { uuid } from '@sand/util'
 import type { Context } from 'drydock'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { runProblem } from './access'
 import { morningIn, recentMessages, runsIn } from './chat'
 import {
   type Bot,
@@ -42,8 +41,6 @@ import { createFolders } from './folders'
 import { applyJobRun, createJobs } from './jobs'
 import { lastLine, lineOf, withGist } from './last'
 import { createRecords } from './records'
-import { createSpend, type Spend } from './spend'
-import { teamProblem } from './team'
 
 export interface BotsOptions {
   ledger: Ledger
@@ -105,7 +102,14 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
   const { db, tx } = ledger
   const records = createRecords(db)
   const summaries = new Map<string, BotSummary>()
-  const spend = createSpend({ db, llm, sessions, turns, caps, starterOf, modelOf: bot => models.select(chatOf(bot))?.model })
+  const spend = createSpend<Bot>({
+    llm,
+    sessions,
+    caps,
+    ownerOf: place => (place.kind === 'bot' ? place.id : undefined),
+    parentSessionOf: place => place.parent ?? starterOf(place.id)?.id,
+    modelOf: bot => models.select(chatOf(bot))?.model,
+  })
   let loaded = false
   let recheck: Timer | undefined
 
@@ -121,7 +125,7 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
     return { model, effort, speed }
   }
 
-  const buildSummary = (bot: Bot, roster: ReadonlyMap<string, Bot>): BotSummary => {
+  const buildSummary = (bot: Bot): BotSummary => {
     const chat = chatOf(bot.id)
     const last = lastLine(recentMessages(chat), chat.latest(gistEntry))
     const morning = morningIn(chat)
@@ -132,7 +136,7 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
       ...working(bot.id),
       talked: chat.talked,
       ...statusOf(chat),
-      ...spend.of(bot, roster),
+      ...spend.of(bot),
       ...(last && { last }),
       jobs: jobs.list(bot.id, runsIn(sessions, chat)),
       ...(morning && { morning }),
@@ -152,13 +156,12 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
     recheck = setTimeout(renew, Math.min(Math.max(nextCheck() - Date.now(), 0), LONGEST_TIMER_MS))
   }
 
-  const rootOf = ({ id, parent }: Bot) => parent ?? id
-
-  const remeter = (ids: Iterable<string | null>) => {
-    const roots = new Set([...ids].flatMap(id => (id === null ? [] : [summaries.get(id)?.parent ?? id])))
-    const changed = [...summaries.values()]
-      .filter(bot => roots.has(rootOf(bot)))
-      .map(before => ({ before, after: withSpend(before, spend.of(before, summaries)) }))
+  const remeter = (ids: Iterable<string>) => {
+    const changed = [...new Set(ids)]
+      .flatMap(id => {
+        const before = summaries.get(id)
+        return before ? [{ before, after: withSpend(before, spend.of(before)) }] : []
+      })
       .filter(({ before, after }) => spendKey(before) !== spendKey(after))
     for (const { after } of changed) publish(after)
     schedule()
@@ -174,9 +177,8 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
     if (loaded) return
     loaded = true
     const bots = records.list()
-    const roster = new Map(bots.map(bot => [bot.id, bot]))
     spend.load()
-    for (const bot of bots) summaries.set(bot.id, buildSummary(bot, roster))
+    for (const bot of bots) summaries.set(bot.id, buildSummary(bot))
     schedule()
   }
 
@@ -252,32 +254,10 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
     return { ...cached, computer: HOME_COMPUTER, updated }
   }
 
-  const childrenOf = (id: string) => [...summaries.values()].filter(bot => bot.parent === id)
-
-  const checkTeam = (bot: Bot) => {
-    const problem = teamProblem(bot, [...summaries.values()])
-    if (problem) throw new Error(problem)
-  }
-
-  const inherited = (parent: string | null | undefined) => (parent ? (summaries.get(parent)?.projects ?? []) : [])
-
-  const behind = (id: string): BotSummary | undefined => {
-    const bot = summaries.get(id)
-    if (bot) return bot
-    const parent = sessions.open(id)?.parent
-    return parent ? behind(parent) : undefined
-  }
-
-  const acting = (actor: Actor | undefined) => {
-    ensureLoaded()
-    return actor && behind(actor.id)
-  }
-
   const remove = async (id: string): Promise<boolean> => {
     ensureLoaded()
     const bot = records.get(id)
     if (!bot) return false
-    for (const child of childrenOf(id)) await remove(child.id)
     const chat = chatOf(id)
     await stopped(chat)
     await sessions.remove(chat.id)
@@ -289,7 +269,6 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
     spend.forget(id)
     rmSync(folderOf(id), { recursive: true, force: true })
     ctx.emit(botRemove, id)
-    remeter([bot.parent])
     return true
   }
 
@@ -310,12 +289,6 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
     return bot.id === session ? bot.hold !== undefined : stopsWork(bot)
   }
 
-  const billTurn = (turn: string, payer: string) => {
-    ensureLoaded()
-    known(payer)
-    remeter(spend.bill(turn, payer))
-  }
-
   ctx.on(sessionEntry, (session, entry) => {
     if (entry.type === 'usage') charge(entry)
     if (session.owner === 'bot') botEntry(session, entry)
@@ -333,14 +306,7 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
       ensureLoaded()
       return summaries.get(id)
     },
-    acting,
     held,
-    billTurn,
-    guard(actor, bot) {
-      const by = acting(actor)
-      const problem = by && runProblem(by, known(bot))
-      if (problem) throw new Error(problem)
-    },
     create(spec: NewBot) {
       ensureLoaded()
       const now = Date.now()
@@ -352,12 +318,9 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
         initial: initialOf(spec.name),
         color: freshColor([...summaries.values()]),
         computer: 'none',
-        projects: inherited(spec.parent),
         paused: false,
         budget: null,
         folderId: null,
-        parent: null,
-        domain: '',
         turnsPerHour: null,
         turnsPerDay: null,
         tokensPerHour: null,
@@ -366,29 +329,27 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
         created: now,
         updated: now,
       }
-      checkTeam(bot)
       mkdirSync(folderOf(bot.id), { recursive: true })
       tx(() => {
         records.save(bot)
         sessions.bot(bot.id, folderOf(bot.id))
       })
       models.change(chatOf(bot.id), settings)
-      return publish(buildSummary(bot, summaries))
+      return publish(buildSummary(bot))
     },
     update(id, patch, by) {
       ensureLoaded()
       const bot = known(id)
-      const before = summaries.get(id) ?? buildSummary(bot, summaries)
+      const before = summaries.get(id) ?? buildSummary(bot)
       const settings = models.match(settingsAsked(patch), before.model ?? undefined)
       const next: Bot = { ...bot, ...withoutSettings(patch), updated: Date.now() }
-      checkTeam(next)
       records.save(next)
       const chat = chatOf(id)
       models.change(chat, settings)
-      const after = publish(withSpend({ ...before, ...next, ...settingsOf(chat) }, spend.of(next, summaries)))
+      const after = publish(withSpend({ ...before, ...next, ...settingsOf(chat) }, spend.of(next)))
       const keys = changedKeys(before, after, patch)
       if (keys.length) append(id, changeEntry, { by, before: pick(before, keys), after: pick(patch, keys) } satisfies ChangeEntry)
-      remeter([before.parent, id])
+      schedule()
       return after
     },
     move(id, folder) {
@@ -397,7 +358,7 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
       const next: Bot = { ...bot, folderId: folder === null ? null : folders.known(folder) }
       records.save(next)
       const current = summaries.get(id)
-      return publish(current ? { ...current, folderId: next.folderId } : buildSummary(next, summaries))
+      return publish(current ? { ...current, folderId: next.folderId } : buildSummary(next))
     },
     remove,
     folder: folderOf,

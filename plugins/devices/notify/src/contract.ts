@@ -25,6 +25,7 @@ export interface Moment {
 export interface Push extends Omit<Moment, 'leadNote'> {
   thread?: string
   bot?: string
+  project?: string
 }
 
 export interface Notice {
@@ -34,6 +35,7 @@ export interface Notice {
   pc: string
   thread?: string
   bot?: string
+  project?: string
 }
 
 export interface Routed {
@@ -53,6 +55,7 @@ const pushSchema = schema(z => z.object({
   kind: momentKindSchema(z),
   thread: z.string().min(1).optional(),
   bot: z.string().min(1).optional(),
+  project: z.string().min(1).optional(),
   title: z.string(),
   text: z.string(),
 }))
@@ -64,6 +67,7 @@ export const noticeSchema = schema(z => z.object({
   pc: z.string().min(1),
   thread: z.string().min(1).optional(),
   bot: z.string().min(1).optional(),
+  project: z.string().min(1).optional(),
 }))
 
 export const notifySend = request('notify.send', { input: pushSchema, output: type<void>(), callers: 'runtime' })

@@ -57,6 +57,7 @@ export default definePlugin({
       pc: thisPc.id,
       ...(push.thread && { thread: push.thread }),
       ...(push.bot && { bot: push.bot }),
+      ...(push.project && { project: push.project }),
     })
 
     const send = async (push: Push) => {

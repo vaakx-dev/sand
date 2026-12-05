@@ -111,9 +111,10 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
     return rows.filter((_, index) => !refused[index])
   }
 
-  const starterAsked = ({ mine, bot, thread }: InputOf<typeof threadList>, actor: Actor | undefined): Actor | undefined => {
-    if (mine && !actor) throw failure('invalid_request', "Only sand's own threads and bots start subagents")
+  const starterAsked = ({ mine, bot, thread, starter }: InputOf<typeof threadList>, actor: Actor | undefined): Actor | undefined => {
+    if (mine && !actor) throw failure('invalid_request', "Only sand's own threads, bots and projects start subagents")
     if (mine) return actor
+    if (starter) return starter
     if (bot) return { owner: 'bot', id: bot }
     if (thread) return { owner: 'thread', id: thread }
     return undefined
@@ -124,31 +125,35 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
     return new Set(Object.keys(started).filter(subagent => started[subagent] === id))
   }
 
-  const askedOf = ({ owner, id }: Actor) => (owner === 'bot' ? { bot: id } : { thread: id })
+  const askedOf = (starter: Actor) => (starter.owner === 'bot' ? { bot: starter.id } : starter.owner === 'thread' ? { thread: starter.id } : { starter })
 
   const list = async (input: InputOf<typeof threadList>, caller: Caller) => {
-    const { mine, bot, thread, ...filter } = input
+    const { mine, bot, thread, starter: _, ...filter } = input
     const starter = starterAsked(input, caller.actor)
     const here = listThreads(ctx, starter ? { ...filter, subagents: true, ids: startedBy(starter) } : filter)
     if (forwarded(caller)) return here
     return reachable(await pcs.besides(here, starter ? { ...filter, ...askedOf(starter) } : filter), caller.actor)
   }
 
-  const conversationOf = (session: string | undefined, bot: string | undefined, actor: Actor | undefined): ConversationRef => {
-    if (session !== undefined && bot !== undefined) throw failure('invalid_request', 'Give either a thread or a bot')
-    if (session !== undefined) return { owner: 'thread', id: session }
-    if (bot !== undefined) return { owner: 'bot', id: bot }
-    if (!actor) throw failure('invalid_request', 'Name the thread or bot')
+  const conversationOf = (session: string | undefined, bot: string | undefined, project: string | undefined, actor: Actor | undefined): ConversationRef => {
+    const given: ConversationRef[] = [
+      ...(session !== undefined ? [{ owner: 'thread' as const, id: session }] : []),
+      ...(bot !== undefined ? [{ owner: 'bot' as const, id: bot }] : []),
+      ...(project !== undefined ? [{ owner: 'project' as const, id: project }] : []),
+    ]
+    if (given.length > 1) throw failure('invalid_request', 'Give only one of thread, bot or project')
+    if (given[0]) return given[0]
+    if (!actor) throw failure('invalid_request', 'Name the thread, bot or project')
     return { owner: actor.owner, id: actor.id }
   }
 
-  const onOwner = <I extends { session?: string; bot?: string }, O>(
+  const onOwner = <I extends { session?: string; bot?: string; project?: string }, O>(
     found: Server,
     request: Request<I, O>,
     here: (input: I, caller: Caller) => O | Promise<O>,
   ) =>
     found.handle(request, async (input, caller) => {
-      if (!forwarded(caller)) await checkReach(ctx, caller.actor, input.session ?? input.bot)
+      if (!forwarded(caller)) await checkReach(ctx, caller.actor, input.session ?? input.bot ?? input.project)
       const pc = forwarded(caller) || !input.session ? undefined : await pcs.ownerOf(input.session)
       return pc ? pcs.call(pc, request, input) : here(input, caller)
     })
@@ -163,8 +168,8 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
       found.handle(threadWait, wait),
       found.handle(threadReports, ({ delivered }, { device }) => outbox.take(device, delivered)),
       found.handle(threadRemove, ({ session }, { device }) => remove(session, device)),
-      onOwner(found, historyRead, ({ session, bot, ...reading }, { actor }) => threads.read(conversationOf(session, bot, actor), reading, actor)),
-      onOwner(found, itemRead, ({ session, bot, item, offset }, { actor }) => threads.item(conversationOf(session, bot, actor), item, offset)),
+      onOwner(found, historyRead, ({ session, bot, project, ...reading }, { actor }) => threads.read(conversationOf(session, bot, project, actor), reading, actor)),
+      onOwner(found, itemRead, ({ session, bot, project, item, offset }, { actor }) => threads.item(conversationOf(session, bot, project, actor), item, offset)),
       onOwner(found, threadPending, ({ session: id, pending, action }) => changePending(ctx, thread(id), pending, action)),
       onOwner(found, threadStop, ({ session: id }) => stopTurn(ctx, thread(id))),
       onOwner(found, threadUpdate, input => updateThread(ctx, input)),

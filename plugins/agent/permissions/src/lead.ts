@@ -1,5 +1,5 @@
-import type { Bots } from '@sand/bots/contract'
 import type { ConversationRef } from '@sand/engine/contract'
+import type { Orchestrator } from '@sand/orchestrator/contract'
 import type { Tool } from '@sand/tools/contract'
 import { z } from 'zod'
 import type { Decision } from './contract'
@@ -13,7 +13,7 @@ export interface LeadDeps {
   stores: Stores
   scopes: Scopes
   service: Service
-  bots(): Bots | undefined
+  orchestrator(): Orchestrator | undefined
 }
 
 const input = z.object({
@@ -27,8 +27,8 @@ const same = (a: ConversationRef, b: ConversationRef) => a.owner === b.owner && 
 
 const askerOf = ({ owner, conversation }: Decision): ConversationRef => ({ owner, id: conversation })
 
-export const leadTool = ({ stores, scopes, service, bots }: LeadDeps): Tool<typeof input> => {
-  const leads = (conversation: ConversationRef) => conversation.owner === 'bot' && Boolean(bots()?.list().some(bot => bot.parent === conversation.id))
+export const leadTool = ({ stores, scopes, service, orchestrator }: LeadDeps): Tool<typeof input> => {
+  const leads = (conversation: ConversationRef) => orchestrator()?.hasChildren(conversation) ?? false
 
   const waiting = (id: string, lead: ConversationRef) => {
     const decision = stores.decisions.get(id)
@@ -47,7 +47,7 @@ export const leadTool = ({ stores, scopes, service, bots }: LeadDeps): Tool<type
   return {
     name: 'permission_answer',
     group: toolGroup.name,
-    always: ['bot'],
+    always: ['bot', 'project'],
     description: "Answer a Team Lead's permission question. You can allow only what you could run yourself without asking.",
     input,
     act: ({ answer }) => ({ effect: 'read', summary: answer === 'allow' ? "Allow a Team Lead's call" : "Deny a Team Lead's call" }),

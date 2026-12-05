@@ -1,6 +1,6 @@
 import type { ToolSpec } from '@sand/accounts/contract'
 import type { Conversation } from '@sand/engine/contract'
-import type { Act, Effect } from '@sand/tools/contract'
+import type { Act, Effect, ToolMeta } from '@sand/tools/contract'
 import { stepTools } from '@sand/turns-contract/contract'
 import { describeAgents } from './catalog'
 import type { AgentsContext } from './context'
@@ -16,11 +16,11 @@ const FINDER_EFFECTS: ReadonlySet<Effect> = new Set(['read', 'run'])
 const loaded = ({ deferred: _, ...tool }: ToolSpec): ToolSpec => tool
 
 export const restrictContext = (ctx: AgentsContext, resolve: Resolve, meta: Meta, maxDepth: number) => {
-  const allows = (tool: string, conversation: Conversation, act?: Act) => {
+  const allows = (tool: ToolMeta, conversation: Conversation, act?: Act) => {
     const info = meta(conversation)
-    if (!info || unrestricted.has(tool)) return true
-    const permitted = !info.tools || info.tools.includes(tool)
-    const reachable = !(info.depth >= maxDepth && recursive.has(tool))
+    if (!info || unrestricted.has(tool.name)) return true
+    const permitted = !info.tools || info.tools.includes(tool.name)
+    const reachable = !(info.depth >= maxDepth && recursive.has(tool.name))
     const looking = info.role !== 'finder' || !act || FINDER_EFFECTS.has(act.effect)
     return permitted && reachable && looking
   }
