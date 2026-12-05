@@ -4,7 +4,7 @@
   "description": "Role-scoped coordination tools for Project Leads and Team Leads",
   "type": "module",
   "sand": {
-    "feature": "projects",
+    "feature": "threads",
     "runtime": "./src/index.ts",
     "label": "Project tools",
     "summary": "Role-scoped coordination tools for Project Leads and Team Leads"

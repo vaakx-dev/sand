@@ -4,7 +4,7 @@
   "description": "Project Lead and Team Lead turn prompts, hold enforcement, and tool scope",
   "type": "module",
   "sand": {
-    "feature": "projects",
+    "feature": "threads",
     "runtime": "./src/index.ts",
     "label": "Project turns",
     "summary": "Prompts, holds, and tool scope for Project Leads and Team Leads"

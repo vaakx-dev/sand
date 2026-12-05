@@ -7,7 +7,7 @@
     "./contract": "./src/contract.ts"
   },
   "sand": {
-    "feature": "projects",
+    "feature": "threads",
     "web": "./src/web/index.ts",
     "label": "Projects",
     "summary": "Your projects: leads, team leads, memory, automation and threads"

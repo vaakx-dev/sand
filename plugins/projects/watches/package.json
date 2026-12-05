@@ -7,7 +7,7 @@
     "./contract": "./src/contract.ts"
   },
   "sand": {
-    "feature": "projects",
+    "feature": "threads",
     "runtime": "./src/index.ts",
     "label": "Project watches",
     "summary": "Lets Project Leads and Team Leads watch pages, folders, webhooks, and repos"
