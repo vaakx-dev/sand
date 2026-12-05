@@ -1,14 +1,14 @@
 import { lazy } from '@sand/util'
-import type { z } from 'zod'
+import type { members } from './zod-members'
 
-type Zod = typeof z
+type Zod = typeof members
 
 const withoutEval = (zod: Zod) => {
   zod.config({ jitless: true })
   return zod
 }
 
-const zod = lazy(() => import('zod').then(module => module.z))
+const zod = lazy(() => import('./zod-members').then(module => module.members))
 
 const pageZod = lazy(() => zod().then(withoutEval))
 
