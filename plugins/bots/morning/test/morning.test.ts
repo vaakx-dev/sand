@@ -47,3 +47,28 @@ test('each morning a bot with jobs sums them up in its chat, what needs the user
   expect(sand.sessions.entriesIn(ferry.id, morningEntry)).toHaveLength(1)
   expect(junoNow!.morning).toBeUndefined()
 })
+
+test("a Team Lead posts no morning of its own: its jobs join its Project Lead's, named, and a paused Team Lead's stay out", async () => {
+  setSystemTime(at('2026-11-17T07:59:00'))
+  sand = await startSand([], { plugins: ['automation/schedules', 'bots/bots', 'bots/morning'] })
+  const { ask } = sand
+  const atlas = await ask(botCreate, { name: 'Atlas', projects: ['veld'] })
+  const docs = await ask(botCreate, { name: 'Docs', parent: atlas.id })
+  const tests = await ask(botCreate, { name: 'Tests', parent: atlas.id, paused: true })
+  const job = (bot: string, title: string) => ask(jobCreate, { bot, title, goal: `${title} goal.`, done: `${title} done.` })
+  const release = await job(atlas.id, 'Release plan')
+  const guides = await job(docs.id, 'Setup guide')
+  await job(tests.id, 'Flaky tests')
+  await ask(jobReport, { job: release.id, outcome: 'done', summary: 'Drafted the 2.0 plan' })
+  await ask(jobReport, { job: guides.id, outcome: 'needs', summary: 'Two installers', question: 'Document both installers?' })
+
+  setSystemTime(at('2026-11-17T08:00:00'))
+  await until(async () => (await ask(botList, {})).some(bot => bot.morning))
+
+  expect(sand.app.get(bots)!.get(atlas.id)!.morning!.lines).toEqual([
+    { job: release.id, title: 'Release plan', status: 'on', text: 'Drafted the 2.0 plan' },
+    { job: guides.id, title: 'Setup guide', status: 'on', text: 'Two installers', from: { bot: docs.id, name: 'Docs' } },
+  ])
+  expect(sand.sessions.entriesIn(docs.id, morningEntry)).toEqual([])
+  expect(sand.sessions.entriesIn(tests.id, morningEntry)).toEqual([])
+})

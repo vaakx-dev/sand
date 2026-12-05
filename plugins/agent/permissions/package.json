@@ -42,6 +42,7 @@
     "@sand/reactive": "workspace:*",
     "@sand/server": "workspace:*",
     "@sand/settings": "workspace:*",
+    "@sand/shell": "workspace:*",
     "@sand/tools": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",

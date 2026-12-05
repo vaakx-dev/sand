@@ -47,7 +47,7 @@ export default definePlugin({
     const needsYou = (pc: string, error: string) =>
       void ctx
         .get(notify)
-        ?.send({ kind: 'needs', title: registry.get(pc)?.name ?? store.get(pc)?.name ?? 'SSH machine', text: `Needs your password or host key to connect: ${error}` })
+        ?.routeAttention(undefined, { kind: 'needs', title: registry.get(pc)?.name ?? store.get(pc)?.name ?? 'SSH machine', text: `Needs your password or host key to connect: ${error}` })
         .catch(failure => ctx.report(failure))
     const fleet = createFleet({ ssh, store, secrets, localPort, routes: () => ctx.get(peerRoutes), changed, needsYou })
     ctx.effect(() => fleet.stop)

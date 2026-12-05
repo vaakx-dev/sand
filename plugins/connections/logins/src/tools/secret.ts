@@ -55,6 +55,7 @@ export const secretTool = (deps: ToolDeps): Tool<typeof input> => ({
     const asked: SecretRequest = { id, title, reason, ...(placeholder && { placeholder }), ...(site && { site }), ...(once && { once }) }
     conversation.append(secretEntry, asked)
     const done = context.wait({ kind: 'secret', call: context.call.id, title })
+    deps.needs(conversation, `${title}: ${reason}`)
     const outcome = await deps.secrets.wait({ session: conversation.id, kind: 'secret', ...asked }, answerTimeout, signal).finally(done)
     if (outcome.status !== 'answered') {
       conversation.append(answerEntry, { id, status: outcome.status } satisfies AskAnswer)

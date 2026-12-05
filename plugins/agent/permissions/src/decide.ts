@@ -17,6 +17,8 @@ export type Ruling =
   | { verdict: 'deny'; rule: string }
   | { verdict: 'ask'; once: boolean }
 
+type Ruled = Pick<Asked, 'chain' | 'tool'>
+
 const within = (cwd: string, path: string) => {
   const rest = relative(cwd, resolve(cwd, path))
   return rest !== '..' && !rest.startsWith('../') && !rest.startsWith('..\\') && !isAbsolute(rest)
@@ -32,10 +34,10 @@ const free = (asked: Asked) => {
   return uses === 'agents'
 }
 
-const matches = (rule: Rule, { chain, tool }: Asked) =>
+const matches = (rule: Rule, { chain, tool }: Ruled) =>
   rule.tool === tool && chain.some(({ owner, id }) => rule.owner === owner && rule.conversation === id)
 
-const ruleFor = (rules: Rule[], asked: Asked) => {
+export const ruleFor = (rules: Rule[], asked: Ruled) => {
   const found = rules.filter(rule => matches(rule, asked))
   return found.find(rule => rule.verdict === 'deny') ?? found[0]
 }

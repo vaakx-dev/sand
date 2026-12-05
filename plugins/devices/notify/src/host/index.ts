@@ -1,7 +1,9 @@
 import { type DeviceRecord, peers as peersService, registry as registryService, thisPc as thisPcService } from '@sand/devices-contract'
+import type { ConversationRef } from '@sand/engine/contract'
 import { hostOptions } from '@sand/host-daemon/contract'
 import { hostHttp } from '@sand/host-gateway/contract'
 import { hub as hubService } from '@sand/host-hub/contract'
+import { hostRuntimes, runtimes } from '@sand/host-runtimes/contract'
 import { uuid } from '@sand/util'
 import { hashSecret, randomSecret } from '@sand/util/fs'
 import { bearerToken, textReply } from '@sand/util/host'
@@ -19,16 +21,20 @@ import {
   notifyMoment,
   notifyMomentsOff,
   notifyNotice,
+  notifyRoute,
   notifySend,
   notifySubscribe,
   notifyUnsubscribe,
+  type Push,
+  type Routed,
 } from '../contract'
 import { createDeliveries } from './deliveries'
 import { Inbox } from './inbox'
 import { loadMoments } from './moments'
+import { loadRouting } from './routing'
 import { loadVapid } from './vapid'
 
-const bodyOf = ({ kind, text }: Moment) => (text ? `${moments[kind].label}: ${text}` : moments[kind].label)
+const bodyOf = ({ kind, text }: Push) => (text ? `${moments[kind].label}: ${text}` : moments[kind].label)
 
 const unknownApp = () => textReply('this app is not listening for notifications; turn them on in Settings › Notifications', 401, { 'www-authenticate': 'Bearer' })
 
@@ -44,21 +50,30 @@ export default definePlugin({
     const inbox = await Inbox.load(ctx.hostOptions.home)
     const deliveries = createDeliveries({ registry, thisPc, peers: () => ctx.get(peersService), vapid, inbox, report: error => ctx.report(error) })
 
-    const noticeOf = (moment: Moment): Notice => ({
-      title: moment.title,
-      body: bodyOf(moment),
+    const noticeOf = (push: Push): Notice => ({
+      title: push.title,
+      body: bodyOf(push),
       tag: uuid(),
       pc: thisPc.id,
-      ...(moment.thread && { thread: moment.thread }),
-      ...(moment.bot && { bot: moment.bot }),
+      ...(push.thread && { thread: push.thread }),
+      ...(push.bot && { bot: push.bot }),
     })
 
-    const send = async (moment: Moment) => {
-      if (!chosen.wanted(moment.kind)) return
-      const notice = noticeOf(moment)
+    const send = async (push: Push) => {
+      if (!chosen.wanted(push.kind)) return
+      const notice = noticeOf(push)
       hub.broadcast(notifyNotice, notice, 'user')
       await deliveries.fanOut(notice)
     }
+
+    const toRuntime = (routed: Routed) => {
+      const live = ctx.get(runtimes)
+      const current = live?.current()
+      return Boolean(current && live?.tell(current.id, notifyRoute, routed))
+    }
+    const routing = await loadRouting(ctx.hostOptions.home, toRuntime)
+
+    const routeAttention = (source: ConversationRef | undefined, moment: Moment) => (source ? routing.route({ source, moment }) : send(moment))
 
     const appToken = (record: DeviceRecord | undefined) => (record?.push?.kind === 'app' && record.push.pc === thisPc.id && !record.removed ? record.push.token : undefined)
 
@@ -70,6 +85,7 @@ export default definePlugin({
       return device && { device: device.id, token: hash, seen: request.headers.get('last-event-id') ?? undefined }
     }
 
+    ctx.on(hostRuntimes, () => void routing.flush().catch(error => ctx.report(error)))
     ctx.effect(() => hub.greet(helloPushKey, () => vapid.publicKey))
     ctx.effect(() => hub.greet(helloMomentsOff, chosen.off))
     ctx.effect(() => hub.handle(notifySend, send))
@@ -108,6 +124,6 @@ export default definePlugin({
     )
     ctx.effect(() => registry.onChange(() => void inbox.keep(device => appToken(registry.get(device))).catch(error => ctx.report(error))))
     ctx.effect(() => () => inbox.close())
-    ctx.provide(notify, { send })
+    ctx.provide(notify, { routeAttention })
   },
 })

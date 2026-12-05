@@ -34,6 +34,7 @@ const deciders: Record<NonNullable<Decision['by']>, string> = {
   owner: 'by you',
   auto: 'by auto',
   grant: 'by your late answer',
+  lead: 'by its Project Lead',
 }
 
 const decisionDetail = ({ outcome, by, title }: Decision) => `${outcomes[outcome]}${by ? ` ${deciders[by]}` : ''} · ${title}`

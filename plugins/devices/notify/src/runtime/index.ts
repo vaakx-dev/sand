@@ -1,20 +1,26 @@
+import { bots } from '@sand/bots/contract'
+import { sessions } from '@sand/chats/contract'
 import { hostChannel } from '@sand/host-runtimes/contract'
-import { turnEnd } from '@sand/turns-contract/contract'
+import { turnEnd, turns } from '@sand/turns-contract/contract'
 import { definePlugin } from 'drydock'
-import { type Notify, notify, notifySend } from '../contract'
+import { notify, notifyRoute } from '../contract'
+import { createAttention } from './attention'
 import { turnMoment } from './turns'
 
 export default definePlugin({
   name: 'devices-notify',
-  description: "Hands this runtime's moments, such as a finished turn or a failed one, to the host to notify your devices",
+  description:
+    "Routes this runtime's moments, such as a finished turn or a failed one: to the host to notify your devices, or, from a Team Lead or its workers, to its Project Lead instead",
   inject: { hostChannel },
   apply(ctx) {
-    const service: Notify = { send: moment => ctx.hostChannel.call(notifySend, moment) }
+    const report = (error: unknown) => ctx.report(error)
+    const attention = createAttention({ host: ctx.hostChannel, bots: () => ctx.get(bots), sessions: () => ctx.get(sessions), turns: () => ctx.get(turns) })
 
     ctx.on(turnEnd, (session, result) => {
       const moment = turnMoment(session, result)
-      if (moment) service.send(moment).catch(error => ctx.report(error))
+      if (moment) attention.routeAttention({ owner: session.owner, id: session.id }, moment).catch(report)
     })
-    ctx.provide(notify, service)
+    ctx.effect(() => ctx.hostChannel.on(notifyRoute, ({ source, moment }) => void attention.routeAttention(source, moment).catch(report)))
+    ctx.provide(notify, attention)
   },
 })

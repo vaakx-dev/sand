@@ -10,7 +10,6 @@ export const turnMoment = (session: Session, result: TurnResult): Moment | undef
   if (result.stopReason === 'interrupted') return undefined
   return {
     kind: result.error ? 'failed' : 'finished',
-    thread: session.id,
     title: session.title,
     text: oneLine(result.error ?? result.text, mostChars),
   }

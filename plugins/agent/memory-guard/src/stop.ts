@@ -23,13 +23,12 @@ const kill = (pid: number) => {
 
 const nameOf = (ctx: Context, session: Session) => (session.kind === 'bot' ? ctx.get(bots)?.get(session.id)?.name : session.title)
 
-const linkOf = (session: Session) => (session.kind === 'bot' ? { bot: session.id } : { thread: session.id })
-
 const tell = (ctx: Context, chat: ChatMemory, { freeBytes }: Memory) => {
   const session = ctx.get(sessions)?.open(chat.conversation)
   const name = (session && nameOf(ctx, session)) || UNKNOWN_CHAT
   const text = `${name} used ${bytes(chat.bytes)} while ${bytes(freeBytes)} was free.`
-  ctx.get(notify)?.send({ kind: 'failed', ...(session && linkOf(session)), title: `Stopped · ${OUT_OF_MEMORY}`, text }).catch(error => ctx.report(error))
+  const source = session && { owner: session.owner, id: session.id }
+  ctx.get(notify)?.routeAttention(source, { kind: 'failed', title: `Stopped · ${OUT_OF_MEMORY}`, text }).catch(error => ctx.report(error))
 }
 
 export const stopChat = (ctx: Context, engine: Engine, chat: ChatMemory, memory: Memory) => {

@@ -43,10 +43,16 @@ export default definePlugin({
     const vault = await openVault<Data>(ctx.paths.home, 'logins', keychain && Bun.env.SAND_KEYCHAIN !== 'off' ? Bun.secrets : undefined)
     const threads = () => ctx.get(sessions)
     const title = ({ owner, id }: ConversationRef) => (owner === 'thread' ? threads()?.open(id)?.title : ctx.get(bots)?.get(id)?.name) || id
+    const needs = (conversation: ConversationRef, text: string) =>
+      void ctx
+        .get(notify)
+        ?.routeAttention(conversation, { kind: 'needs', title: title(conversation), text: oneLine(text, noticeChars) })
+        .catch(error => ctx.report(error))
     const runtime = createLogins(vault, await vault.read(), {
       commands: { bitwarden: bw, 'bitwarden-secrets': bws, '1password': op },
-      responsible: responsibleFor(threads, () => ctx.get(orchestrator)),
+      responsible: responsibleFor({ sessions: threads, orchestrator: () => ctx.get(orchestrator), bots: () => ctx.get(bots) }),
       title,
+      needs,
       changed: () => ctx.get(server)?.broadcast(loginsWire, runtime.state()),
     })
     const asks = { secrets: createWaits<SecretAnswer>(), codes: createWaits<CodeAnswer>() }
@@ -63,16 +69,7 @@ export default definePlugin({
       sessions: threads,
       computers: () => ctx.get(computers),
       ...asks,
-      needs: (conversation, text) =>
-        void ctx
-          .get(notify)
-          ?.send({
-            kind: 'needs',
-            ...(conversation.owner === 'thread' ? { thread: conversation.id } : { bot: conversation.id }),
-            title: title(conversation),
-            text: oneLine(text, noticeChars),
-          })
-          .catch(error => ctx.report(error)),
+      needs,
     }
     ctx.effect(() => ctx.tools.group({ name: loginsToolGroup, label: 'Saved logins', summary: "use the user's saved website logins and keys without seeing them", load: 'always' }))
     ctx.effect(() => ctx.tools.group({ name: signInGroup, label: 'Browser sign-in', summary: "sign in to websites in the browser with the user's saved logins and two-step codes, without seeing them", load: 'on-demand' }))
