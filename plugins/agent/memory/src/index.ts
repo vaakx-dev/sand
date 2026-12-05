@@ -1,75 +1,90 @@
-import { sessions } from '@sand/chats/contract'
-import { systemParts } from '@sand/compaction/contract'
+import { sessionRemove, sessions } from '@sand/chats/contract'
+import { compactionFocus, systemParts } from '@sand/compaction/contract'
 import type { Conversation } from '@sand/engine/contract'
+import { ledger } from '@sand/ledger/contract'
 import { promptSections } from '@sand/prompt/contract'
+import { stepPrepare } from '@sand/provider-threads/contract'
+import { schedules, systemZone } from '@sand/schedules/contract'
 import { server } from '@sand/server/contract'
 import { tools } from '@sand/tools/contract'
-import { joinDisposers } from '@sand/util'
+import { clip, joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { memory, memoryChange, memoryChangeWire, memoryNoteWrite, memoryRead, type MemoryFiles, type MemoryRef, type MemorySpace, memoryStore, memoryWrite } from './contract'
-import { createStore } from './files'
-import { memorySection, memorySectionLength } from './prompt'
+import { memory, memoryAct, memoryChange, memoryChangeWire, memoryHealth, memoryList, memoryRead, memoryWrite, type Tidied } from './contract'
+import { createMemory } from './memory'
+import { memorySectionLength } from './prompt'
+import { openStore } from './store'
 import { memoryTool } from './tool'
+
+const TIDY = { owner: 'memory', subject: 'tidy', cron: '0 4 * * 1' }
+const FOCUS_TEXT_LIMIT = 160
+
+const supersededFocus = (pairs: { old: { text: string }; now: { text: string } }[]) =>
+  `These decisions were replaced; leave them out of the summary:\n${pairs.map(({ old, now }) => `- ${clip(old.text, FOCUS_TEXT_LIMIT)} (now: ${clip(now.text, FOCUS_TEXT_LIMIT)})`).join('\n')}`
+
+const tidiedLine = ({ refs, faded, staled, flagged, purged, consolidate }: Tidied) =>
+  `memory tidy: ${refs} memories checked, ${faded} faded, ${staled} stale, ${flagged} conflicts, ${purged} retired entries deleted, ${consolidate.length} over budget`
+
+const logTidied = (tidied: Tidied | undefined) => {
+  if (tidied) console.info(tidiedLine(tidied))
+}
 
 export default definePlugin({
   name: 'memory',
   description:
-    'Memory that lasts across conversations, in Markdown files the user can read and edit: a memory that loads into every conversation and notes listed there by their first line. Other plugins say whose memory a conversation uses, like a bot its own or a thread its project\'s; the agent writes it with the memory tool when the user asks, and subagents never do',
-  inject: { tools, sessions },
+    "Memory that lasts across conversations, kept as typed entries (rules, decisions, pointers, observations) in sand.db: they load into each conversation within a fixed budget, stale or unconfirmed ones fade, contradictions are caught on write, and a weekly tidy keeps it current. Other plugins say whose memory a conversation uses and which memories it may read; the user edits it as Markdown",
+  inject: { tools, sessions, ledger },
   apply(ctx) {
-    const spaces = new Map<string, MemorySpace>()
-    const spaceOf = (name: string) => {
-      const found = spaces.get(name)
-      if (!found) throw new Error(`No memory space ${name}`)
-      return found
-    }
-    const store = createStore({
-      folder: ({ space, id }) => spaceOf(space).folder(id),
-      changed: (ref, text) => ctx.emit(memoryChange, ref, text),
-      stored: ref => ctx.emit(memoryStore, ref),
-    })
-    const placed = (conversation: Conversation) =>
-      [...spaces.values()].flatMap(space => {
-        const id = space.of(conversation)
-        return id === undefined ? [] : [{ space, ref: { space: space.name, id } satisfies MemoryRef }]
-      })[0]
-    const of = (conversation: Conversation) => placed(conversation)?.ref
+    const engine = createMemory({ store: openStore(ctx.ledger), changed: (ref, change) => ctx.emit(memoryChange, ref, change) })
     const subagent = (conversation: Conversation) => ctx.sessions.open(conversation.id)?.kind === 'agent'
-    const filesOf = async (ref: MemoryRef): Promise<MemoryFiles> => {
-      const [text, notes] = await Promise.all([store.read(ref), store.notes(ref)])
-      return { text, notes }
-    }
+    const writer = (conversation: Conversation) => (subagent(conversation) ? undefined : engine.memory.of(conversation))
 
-    ctx.provide(memory, {
-      ...store,
-      of,
-      space(space) {
-        if (spaces.has(space.name)) throw new Error(`The memory space ${space.name} is already taken`)
-        spaces.set(space.name, space)
-        return () => void spaces.delete(space.name)
-      },
-    })
+    ctx.provide(memory, engine.memory)
     ctx.on(promptSections, async (sections, conversation) => {
-      const found = placed(conversation)
-      return found ? [...sections, await memorySection(store, found.space, found.ref)] : sections
+      const section = await engine.brief(conversation)
+      return section ? [...sections, section] : sections
+    })
+    ctx.on(stepPrepare, async (_request, conversation) => engine.changedElsewhere(conversation) || undefined)
+    ctx.on(sessionRemove, engine.forgetBrief)
+    ctx.on(compactionFocus, async (focus, conversation) => {
+      const pairs = engine.superseded(conversation)
+      return pairs.length ? [...focus, supersededFocus(pairs)] : focus
     })
     ctx.watch(systemParts, found =>
       found?.add({
         name: 'Memory',
         tone: 'orange',
-        chars: system => [...spaces.values()].reduce((sum, space) => sum + memorySectionLength(system, space), 0),
+        chars: system => engine.spaces().reduce((sum, space) => sum + memorySectionLength(system, space), 0),
       }),
     )
-    ctx.effect(() => ctx.tools.register(memoryTool(store, conversation => (subagent(conversation) ? undefined : of(conversation)))))
+    ctx.effect(() =>
+      ctx.tools.register(
+        memoryTool({
+          active: conversation => writer(conversation) !== undefined,
+          open(context) {
+            const ref = writer(context.conversation)
+            if (!ref) throw new Error('This conversation has no memory it can write')
+            return engine.remembering(context.conversation, ref, context)
+          },
+        }),
+      ),
+    )
+    ctx.watch(schedules, found => {
+      if (!found) return
+      if (!found.list(TIDY.owner, TIDY.subject).length)
+        found.create({ owner: TIDY.owner, subject: TIDY.subject, when: { kind: 'cron', cron: TIDY.cron, zone: systemZone() }, missed: 'run' })
+      return found.handle(TIDY.owner, async () => logTidied(await engine.memory.tidy()))
+    })
     ctx.watch(server, found => {
       if (!found) return
       return joinDisposers(
-        found.handle(memoryRead, filesOf),
-        found.handle(memoryWrite, ({ text, ...ref }) => store.write(ref, text)),
-        found.handle(memoryNoteWrite, ({ name, text, ...ref }) => store.writeNote(ref, { name, text })),
-        ctx.on(memoryStore, ref =>
-          void filesOf(ref).then(
-            files => found.broadcast(memoryChangeWire, [ref, files]),
+        found.handle(memoryRead, ref => engine.memory.read(ref)),
+        found.handle(memoryWrite, ({ text, etag, ...ref }) => engine.memory.write(ref, { text, etag })),
+        found.handle(memoryList, ref => engine.memory.list(ref)),
+        found.handle(memoryAct, ({ entry, action, ...ref }) => engine.memory.act(ref, entry, action)),
+        found.handle(memoryHealth, ({ refs }) => engine.memory.health(refs)),
+        ctx.on(memoryChange, ref =>
+          void engine.doc(ref).then(
+            doc => found.broadcast(memoryChangeWire, [ref, doc]),
             error => ctx.report(error),
           ),
         ),

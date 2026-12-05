@@ -1,5 +1,5 @@
 import { isPcUnavailable, peers, type Peers } from '@sand/devices-contract'
-import { memoryStore } from '@sand/memory/contract'
+import { memoryChange } from '@sand/memory/contract'
 import { server } from '@sand/server/contract'
 import { joinDisposers } from '@sand/util'
 import type { Context } from 'drydock'
@@ -23,13 +23,13 @@ const syncAcrossPcs = (ctx: Context, replica: Replica) => {
 
   const push = async (revisions: Revision[]) => {
     const linked = ctx.get(peers)
-    if (!linked || !revisions.length) return
+    if (!linked) return
     const outcomes = await linked.callEach(projectMemoryPut, { revisions })
     for (const outcome of outcomes) if (!outcome.ok) reportFailure(outcome.error)
   }
 
-  ctx.on(memoryStore, ({ space, id }) => {
-    if (space === projectMemorySpace) void replica.edits(id, Date.now()).then(push, error => ctx.report(error))
+  ctx.on(memoryChange, ({ space, id }, { entries, origin }) => {
+    if (space === projectMemorySpace && origin !== 'sync') void push(entries.map(entry => ({ project: id, entry }))).catch(error => ctx.report(error))
   })
   ctx.watch(server, found =>
     found
