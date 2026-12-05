@@ -66,4 +66,24 @@ const formatBudget = (spent: number, budget?: number): string | undefined => {
   return spent > 0 ? `${formatMoney(spent)} spent` : undefined
 }
 
-export { agentShellStatus, agentStatusLabel, agentWorkState, formatBudget, rollupProject, type ProjectRollup }
+const teamSummary = (teams: ProjectAgentSummary[]): string => {
+  if (!teams.length) return 'None'
+  let working = 0
+  let waiting = 0
+  let paused = 0
+  let idle = 0
+  for (const lead of teams) {
+    if (lead.status === 'working') working++
+    else if (lead.status === 'waiting' || lead.status === 'limited') waiting++
+    else if (lead.status === 'paused') paused++
+    else idle++
+  }
+  const parts: string[] = []
+  if (working) parts.push(`${working} working`)
+  if (waiting) parts.push(`${waiting} waiting`)
+  if (idle) parts.push(`${idle} idle`)
+  if (paused) parts.push(`${paused} paused`)
+  return parts.join(' · ')
+}
+
+export { agentShellStatus, agentStatusLabel, agentWorkState, formatBudget, rollupProject, teamSummary, type ProjectRollup }

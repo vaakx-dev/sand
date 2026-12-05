@@ -7,6 +7,7 @@ export interface PanelTab {
   icon: string
   order: number
   shows(subject: Subject): boolean
+  head?(subject: () => Subject): HTMLElement | undefined
   render(subject: () => Subject): HTMLElement
 }
 
