@@ -1,9 +1,11 @@
+import { type Bots, bots, type BotSummary } from '@sand/bots/contract'
+import { type Permissions, permissions, type Vetted } from '@sand/permissions/contract'
 import { until } from '@sand/harness/until'
 import { createLedger, ledger } from '@sand/ledger/contract'
 import { type ShellRunner, shellRunner } from '@sand/shell/contract'
-import { type Change, type Kind, type KindContext, type Watches, watches } from '@sand/watches/contract'
+import { type Change, type Handled, type Kind, type KindContext, type NewWatch, type Watches, watches } from '@sand/watches/contract'
 import { Database } from 'bun:sqlite'
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, setSystemTime, test } from 'bun:test'
 import { createApp, type Context } from 'drydock'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,6 +20,7 @@ let app: Context | undefined
 let dir: string | undefined
 
 afterEach(async () => {
+  setSystemTime()
   await app?.dispose()
   app = undefined
   db.close()
@@ -60,16 +63,17 @@ const fakeKind = (service: Watches) => {
   return { live, emit, unregister }
 }
 
-const handled = (service: Watches, run: (changes: Change[]) => Promise<void> | void = () => {}) => {
+const handled = (service: Watches, run: (changes: Change[]) => Promise<Handled | void> | Handled | void = () => {}) => {
   const batches: string[][] = []
   service.handle('test', async (_, changes) => {
     batches.push(changes.map(change => change.summary))
-    await run(changes)
+    return (await run(changes)) ?? 'done'
   })
   return batches
 }
 
-const create = (service: Watches) => service.create({ owner: 'test', subject: 'a', kind: 'fake', input: { name: 'x' }, label: 'Fake x' })
+const create = (service: Watches, options: Pick<NewWatch, 'filter' | 'pace'> = {}) =>
+  service.create({ owner: 'test', subject: 'a', kind: 'fake', input: { name: 'x' }, label: 'Fake x', ...options })
 
 test('a burst of changes reaches the owner as one batch, and later ones as the next', async () => {
   const service = await start()
@@ -155,6 +159,72 @@ test('a batch the owner fails on is kept and tried again with what came since', 
   expect(batches).toEqual([['a'], ['a', 'b']])
 })
 
+test('a batch the owner keeps goes out again with the next change, with no error', async () => {
+  const service = await start()
+  const { emit } = fakeKind(service)
+  const batches = handled(service, () => (batches.length === 1 ? 'kept' : 'done'))
+  const watch = await create(service)
+
+  emit(watch.id, 'a')
+  await until(() => batches.length === 1)
+  await pastDebounce()
+  expect(batches).toEqual([['a']])
+  expect(service.get(watch.id)?.error).toBeUndefined()
+
+  emit(watch.id, 'b')
+  await until(() => batches.length === 2)
+  expect(batches).toEqual([['a'], ['a', 'b']])
+})
+
+test('a filter lets through only the changes it includes and does not exclude', async () => {
+  const service = await start()
+  const { emit } = fakeKind(service)
+  const batches = handled(service)
+  const watch = await create(service, { filter: { include: '^release', exclude: 'beta' } })
+
+  emit(watch.id, 'Release 2.0', 'commit pushed', 'Release 2.1-BETA', 'release 2.1')
+  await until(() => batches.length === 1)
+  await pastDebounce()
+  expect(batches).toEqual([['Release 2.0', 'release 2.1']])
+  await expect(create(service, { filter: { include: '(' } })).rejects.toThrow('Not a valid regex')
+  await expect(create(service, { filter: { exclude: '^(\\w+\\s?)+$' } })).rejects.toThrow('Nested repeats')
+  await expect(create(service, { filter: { include: '((ab)*c)+' } })).rejects.toThrow('Nested repeats')
+  await expect(create(service, { filter: { include: 'a'.repeat(201) } })).rejects.toThrow('under 200 characters')
+  await expect(create(service, { filter: { include: '^(fix|feat)+: [a-z+*]+ (v\\d+)?' } })).resolves.toBeDefined()
+})
+
+test('a paced watch holds its next wake back until the cooldown and hourly cap allow it, across a restart', async () => {
+  setSystemTime(Date.parse('2026-11-04T09:00:00Z'))
+  const before = await start()
+  const first = fakeKind(before)
+  const early = handled(before)
+  const watch = await create(before, { pace: { cooldownMinutes: 10, wakesPerHour: 2 } })
+
+  first.emit(watch.id, 'a')
+  await until(() => early.length === 1)
+  first.emit(watch.id, 'b')
+  await pastDebounce()
+  await pastDebounce()
+  expect(early).toEqual([['a']])
+
+  setSystemTime(Date.parse('2026-11-04T09:10:01Z'))
+  const cooled = await start()
+  const second = fakeKind(cooled)
+  const later = handled(cooled)
+  await until(() => later.length === 1)
+  second.emit(watch.id, 'c')
+  await pastDebounce()
+  await pastDebounce()
+  expect(later).toEqual([['b']])
+
+  setSystemTime(Date.parse('2026-11-04T10:00:01Z'))
+  const capped = await start()
+  fakeKind(capped)
+  const last = handled(capped)
+  await until(() => last.length === 1)
+  expect(last).toEqual([['c']])
+})
+
 test('removing a watch stops it and forgets its pending changes, and unknown kinds are refused', async () => {
   const service = await start()
   const { live, emit } = fakeKind(service)
@@ -236,4 +306,34 @@ test('a command watch stays quiet on its first run and passes the new output onc
   expect(changes[0]?.from).toBe(command)
   expect(changes[0]?.detail).toContain('- one\n+ two')
   expect(changes[0]?.detail).toContain('Output now:\ntwo\nsame')
+})
+
+test("a bot's command watch runs only while its permissions let its shell calls through unattended", async () => {
+  const shell = bunShell()
+  const service = await start(shell.runner)
+  let verdict: Vetted = 'ask'
+  app!.provide(bots, { get: id => (id === 'bot-1' ? ({ id } as BotSummary) : undefined) } as Pick<Bots, 'get'> as Bots)
+  app!.provide(permissions, { vet: () => verdict } as Pick<Permissions, 'vet'> as Permissions)
+  await app!.settled()
+
+  const asked = await service.create({ owner: 'test', subject: 'bot-1', kind: 'command', input: { command: 'process.stdout.write("up")' }, label: 'Uptime' })
+  await until(() => service.get(asked.id)?.error?.includes("need an OK, so the command can't run unattended") === true)
+  verdict = 'deny'
+  const denied = await service.create({ owner: 'test', subject: 'bot-1', kind: 'command', input: { command: 'process.stdout.write("up")' }, label: 'Uptime' })
+  await until(() => service.get(denied.id)?.error?.includes('A saved rule denies') === true)
+  expect(shell.runs()).toBe(0)
+
+  verdict = 'allow'
+  await service.create({ owner: 'test', subject: 'bot-1', kind: 'command', input: { command: 'process.stdout.write("up")' }, label: 'Uptime' })
+  await until(() => shell.runs() === 1)
+})
+
+test('the plugin offers the calendar, JSON API and feed kinds, and the bot-state kind once bots are there', async () => {
+  const service = await start()
+  const names = () => service.kinds().map(kind => kind.name)
+  expect(names()).toEqual(expect.arrayContaining(['page', 'calendar', 'json-api', 'rss']))
+  expect(names()).not.toContain('bot-state')
+  app!.provide(bots, { get: () => undefined } as Pick<Bots, 'get'> as Bots)
+  await app!.settled()
+  expect(names()).toContain('bot-state')
 })

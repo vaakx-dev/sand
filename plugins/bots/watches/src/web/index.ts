@@ -2,8 +2,16 @@ import { botAutomations, type BotAutomation } from '@sand/bots/contract'
 import { wire } from '@sand/devices-contract'
 import { transcript } from '@sand/transcript/contract'
 import { definePlugin } from 'drydock'
+import type { Pace } from '@sand/watches/contract'
 import { botWatchRemove, type BotWatch } from '../contract'
 import { createWatches } from './store'
+
+const paceText = ({ cooldownMinutes, wakesPerHour }: Pace) => [cooldownMinutes && `at most every ${cooldownMinutes} min`, wakesPerHour && `at most ${wakesPerHour} an hour`]
+
+const whenOf = ({ pace }: BotWatch) => ['On changes', ...(pace ? paceText(pace) : [])].filter(Boolean).join(', ')
+
+const detailOf = ({ kindLabel, target, filter, fresh }: BotWatch) =>
+  [`${kindLabel}: ${target}`, filter?.include && `matching ${filter.include}`, filter?.exclude && `not ${filter.exclude}`, fresh && 'Starts fresh'].filter(Boolean).join(' · ')
 
 export default definePlugin({
   name: 'bot-watches-web',
@@ -15,8 +23,8 @@ export default definePlugin({
       id: watch.id,
       icon: 'eye',
       title: watch.label,
-      when: 'On changes',
-      detail: `${watch.kindLabel}: ${watch.target}`,
+      when: whenOf(watch),
+      detail: detailOf(watch),
       ...(watch.job && { job: watch.job }),
       error: watch.error,
       actions: () => [

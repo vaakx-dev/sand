@@ -90,6 +90,7 @@ const infoOf = (row: Row): TurnInfo => {
     ...(row.detail && { detail: row.detail }),
     started: row.started,
     ...(row.ended !== null && { ended: row.ended }),
+    ...(row.pending && { pending: row.pending }),
   }
 }
 

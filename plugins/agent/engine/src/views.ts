@@ -1,10 +1,18 @@
 import type { Message } from '@sand/chats/contract'
-import type { EntryView, EntryViews } from './contract'
+import { type EntryView, type EntryViews, freshEntry } from './contract'
+
+const FRESH_NOTE = 'Earlier messages in this chat are left out from here on. What you saved to memory still holds.'
 
 const messageView: EntryView = { type: 'message', message: entry => entry.data as Message }
 
+const freshView: EntryView = {
+  type: freshEntry,
+  message: () => ({ role: 'user', content: [{ type: 'text', text: FRESH_NOTE }] }),
+  resets: () => ({ keep: null }),
+}
+
 export const createViews = (): EntryViews => {
-  const views = new Map<string, EntryView>([[messageView.type, messageView]])
+  const views = new Map<string, EntryView>([messageView, freshView].map(view => [view.type, view]))
   return {
     register(view) {
       views.set(view.type, view)

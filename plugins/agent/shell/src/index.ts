@@ -6,7 +6,7 @@ import { joinDisposers, oneLine } from '@sand/util'
 import { definePlugin } from 'drydock'
 import { z } from 'zod'
 import { createCommands, hostKeeping, localKeeping } from './commands'
-import { shellRunner } from './contract'
+import { SHELL_TOOL, shellRunner } from './contract'
 import { detect, sidePowerShell } from './detect'
 import { shellRunnerOf } from './runner'
 import { shellTool } from './tool'
@@ -41,7 +41,7 @@ export default definePlugin({
     const shells = [
       {
         spec: {
-          name: 'shell',
+          name: SHELL_TOOL,
           description: `Run a shell command in the working directory, each call in a fresh process. ${FILE_TOOLS_FIRST}`,
           environment: `Shell: ${shell.name}`,
         },

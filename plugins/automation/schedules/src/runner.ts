@@ -11,6 +11,7 @@ interface Result {
   outcome: Outcome
   state: unknown
   error?: string
+  reason?: string
   retry?: Retry
   retryAt?: number
 }
@@ -50,19 +51,19 @@ export const createRunner = (book: Book, { handlers }: Registry) => {
     const due = dueOf(schedule)
     const retryAt = retryAtOf(schedule, now)
     try {
-      await handler(schedule, { key: keyOf(schedule), due, late: now - due > GRACE, final: retryAt === undefined }, stopped.signal)
-      return { outcome: 'ran', state }
+      const skip = await handler(schedule, { key: keyOf(schedule), due, late: now - due > GRACE, final: retryAt === undefined }, stopped.signal)
+      return skip ? { outcome: 'skipped', state, reason: skip.skipped } : { outcome: 'ran', state }
     } catch (error) {
       return { outcome: 'failed', state, error: errorMessage(error), retry: { due, attempt: attemptOf(schedule) + 1 }, retryAt }
     }
   }
 
-  const settle = (id: string, { outcome, state, error, retry, retryAt }: Result) => {
+  const settle = (id: string, { outcome, state, error, reason, retry, retryAt }: Result) => {
     const found = book.get(id)
     if (!found) return
     const { schedule } = found
     const now = Date.now()
-    const last = { at: now, outcome, ...(error && { error }) }
+    const last = { at: now, outcome, ...(error && { error }), ...(reason && { reason }) }
     const { when } = schedule
     if (retry && (retryAt !== undefined || when.kind === 'once')) return void book.put({ schedule: { ...schedule, next: retryAt, retry, last }, state })
     if (when.kind === 'once') return void book.drop(id)

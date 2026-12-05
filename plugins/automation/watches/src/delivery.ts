@@ -1,6 +1,7 @@
 import { errorMessage } from '@sand/util'
 import type { Book } from './book'
-import type { Handler } from './contract'
+import type { Handled, Handler } from './contract'
+import { nextWakeAt, woke } from './pace'
 import { batchOf, empty, joined } from './queue'
 import type { Stored } from './store'
 
@@ -8,6 +9,8 @@ export interface Timings {
   debounce_ms: number
   retry_ms: number
 }
+
+type Attempt = { kind: 'handled'; handled: Handled } | { kind: 'failed'; error: string }
 
 export const createDelivery = (book: Book, handlers: Map<string, Handler>, { debounce_ms, retry_ms }: Timings, drained: (id: string) => void) => {
   const timers = new Map<string, Timer>()
@@ -25,26 +28,33 @@ export const createDelivery = (book: Book, handlers: Map<string, Handler>, { deb
     )
   }
 
-  const attempt = async ({ watch, queue }: Stored, handler: Handler) => {
+  const attempt = async ({ watch, queue }: Stored, handler: Handler): Promise<Attempt> => {
     try {
-      await handler(watch, batchOf(queue, watch.target), stopped.signal)
-      return undefined
+      return { kind: 'handled', handled: await handler(watch, batchOf(queue, watch.target), stopped.signal) }
     } catch (error) {
-      return errorMessage(error)
+      return { kind: 'failed', error: errorMessage(error) }
     }
   }
 
-  const settle = (id: string, error: string | undefined) => {
+  const soon = (id: string) => {
+    const stored = book.get(id)
+    const paced = stored ? nextWakeAt(stored.watch.pace, stored.wakes) - Date.now() : 0
+    later(id, Math.max(debounce_ms, paced))
+  }
+
+  const settle = (id: string, done: Attempt) => {
     const found = book.get(id)
     if (!found) return
-    const { watch, queue, sending = empty, ...rest } = found
-    if (error) {
-      book.put({ ...rest, watch: { ...watch, error }, queue: joined(sending, queue) })
+    const { watch, queue, sending = empty, wakes, ...rest } = found
+    if (done.kind === 'failed') {
+      book.put({ ...rest, wakes, watch: { ...watch, error: done.error }, queue: joined(sending, queue) })
       return later(id, retry_ms)
     }
-    book.put({ ...rest, watch: watch.error ? { ...watch, error: undefined } : watch, queue })
-    if (queue.changes.length) later(id, debounce_ms)
-    else drained(id)
+    const cleared = watch.error ? { ...watch, error: undefined } : watch
+    const waiting = done.handled === 'kept' ? joined(sending, queue) : queue
+    book.put({ ...rest, watch: cleared, queue: waiting, wakes: woke(watch.pace, wakes, Date.now()) })
+    if (queue.changes.length) soon(id)
+    else if (done.handled === 'done') drained(id)
   }
 
   const send = async (id: string) => {
@@ -53,12 +63,10 @@ export const createDelivery = (book: Book, handlers: Map<string, Handler>, { deb
     if (!stored?.queue.changes.length || !handler) return
     running.add(id)
     book.put({ ...stored, queue: empty, sending: stored.queue })
-    const error = await attempt(stored, handler)
+    const done = await attempt(stored, handler)
     running.delete(id)
-    if (!stopped.signal.aborted) settle(id, error)
+    if (!stopped.signal.aborted) settle(id, done)
   }
-
-  const soon = (id: string) => later(id, debounce_ms)
 
   return {
     soon,

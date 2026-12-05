@@ -1,19 +1,13 @@
 import type { RouteHandler } from '@sand/server/contract'
 import { debouncedWatch, type WatchOptions } from '@sand/util/fs'
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { appendFileSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Change, KindContext, Started } from '../src/contract'
 import { fileKind } from '../src/kinds/file'
 import { folderKind } from '../src/kinds/folder'
 import { webhookKind } from '../src/kinds/webhook'
-
-const cleanups: (() => unknown)[] = []
-
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup()
-})
+import { cleanups, watching } from './watching'
 
 const watcher = { debounced: (dir: string, options: WatchOptions, onChange: () => void) => debouncedWatch(dir, options, onChange, 50) }
 
@@ -21,33 +15,6 @@ const tempFolder = () => {
   const dir = mkdtempSync(join(tmpdir(), 'sand-watches-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
   return dir
-}
-
-const watching = (state?: unknown) => {
-  const changes: Change[] = []
-  const errors: unknown[] = []
-  const context: KindContext = {
-    id: 'watch',
-    state,
-    save: next => void (context.state = next),
-    emit: change => void changes.push(change),
-    fail: error => void errors.push(error),
-    finish: () => {},
-    signal: new AbortController().signal,
-  }
-  const started = (running: Started | void) => {
-    if (running?.stop) cleanups.push(running.stop)
-    return running
-  }
-  const until = async (done: () => boolean) => {
-    const deadline = Date.now() + 5_000
-    while (!done()) {
-      if (errors.length) throw errors[0]
-      if (Date.now() > deadline) throw new Error(`timed out with ${JSON.stringify(changes)}`)
-      await Bun.sleep(20)
-    }
-  }
-  return { context, changes, started, until }
 }
 
 test('a log file reports only new complete lines that match, and starts over when truncated', async () => {

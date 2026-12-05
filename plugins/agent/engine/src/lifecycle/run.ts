@@ -20,6 +20,7 @@ const statuses: Partial<Record<TurnResult['stopReason'], TurnStatus>> = {
   reloaded: 'interrupted',
   refusal: 'failed',
   max_tokens: 'failed',
+  max_steps: 'failed',
 }
 
 const unfinished: Partial<Record<TurnResult['stopReason'], string>> = {
@@ -74,14 +75,19 @@ export interface Driven {
   failure?: { error: unknown }
 }
 
-export const createDriver = <C extends Conversation>(ctx: EngineContext, owned: Owned<C>, ended: (conversation: C) => void) => {
+interface DriverOptions<C extends Conversation> {
+  maxSteps: number
+  ended(conversation: C): void
+}
+
+export const createDriver = <C extends Conversation>(ctx: EngineContext, owned: Owned<C>, { maxSteps, ended }: DriverOptions<C>) => {
   const { conversations, stores, leases, announce } = owned
 
   const react = async ({ run, hooks }: Opened<C>, begun: Begun<C>, leaving: () => boolean): Promise<Outcome> => {
     try {
       if ('entry' in begun) await conversations.ready?.(begun.entry, run.conversation, run.signal)
       run.signal.throwIfAborted()
-      return await runReact({ signal: run.signal, hooks, leaving }, 'calls' in begun ? begun : undefined)
+      return await runReact({ signal: run.signal, hooks, maxSteps, steps: () => run.steps, leaving }, 'calls' in begun ? begun : undefined)
     } catch (error) {
       return run.signal.aborted ? interrupted(run.signal) : failed(error)
     }

@@ -1,4 +1,5 @@
 import type { Conversation, Conversations, TurnInfo } from './contract'
+import type { Holds } from './lifecycle/hold'
 import type { Leases } from './lifecycle/lease'
 import type { Stores } from './store'
 
@@ -17,6 +18,7 @@ export interface Owned<C extends Conversation> {
   conversations: Conversations<C>
   stores: Stores
   leases: Leases
+  holds: Holds
   announce: Announce<C>
 }
 

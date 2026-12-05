@@ -61,7 +61,12 @@ const trim = (seen: Segment[], path: Path, lookup: Lookup) => {
   return kept
 }
 
-const ownReset = (thread: string, path: Path, from: number) => path.entries.findLastIndex((entry, at) => at >= from && resetOf(path, entry)?.thread === thread)
+const resetsThread = (thread: string, path: Path, entry: Entry) => {
+  const reset = resetOf(path, entry)
+  return reset !== undefined && (reset.thread ?? thread) === thread
+}
+
+const ownReset = (thread: string, path: Path, from: number) => path.entries.findLastIndex((entry, at) => at >= from && resetsThread(thread, path, entry))
 
 export const compactedSince = (thread: string, seen: Segment[], path: Path) => {
   const head = headOf(seen)

@@ -3,6 +3,7 @@ import type { Context, Dispose } from 'drydock'
 import type { Book } from './book'
 import { type Handler, type Kind, type KindContext, kindsChange, type Started, type Watch, type Watches } from './contract'
 import { createDelivery, type Timings } from './delivery'
+import { checkFilter, matcherOf } from './filter'
 import { empty, joined } from './queue'
 import type { Stored } from './store'
 
@@ -23,19 +24,21 @@ export const createWatches = (ctx: Context, book: Book, timings: Timings): Watch
   const finished = new Set<string>()
   const delivery = createDelivery(book, handlers, timings, id => retire(id))
 
-  const contextOf = (id: string, signal: AbortSignal): KindContext => {
+  const contextOf = ({ id, subject, filter }: Watch, signal: AbortSignal): KindContext => {
+    const matches = matcherOf(filter)
     const update = (change: (stored: Stored) => Stored) => {
       if (!signal.aborted) book.update(id, change)
     }
     return {
       id,
+      subject,
       signal,
       get state() {
         return book.get(id)?.state
       },
       save: state => update(stored => ({ ...stored, state })),
       emit(change) {
-        if (signal.aborted) return
+        if (signal.aborted || !matches(change)) return
         update(stored => ({ ...stored, watch: { ...stored.watch, changed: change.at, error: undefined }, queue: joined(stored.queue, { changes: [change], dropped: 0 }) }))
         delivery.soon(id)
       },
@@ -64,7 +67,7 @@ export const createWatches = (ctx: Context, book: Book, timings: Timings): Watch
     instances.set(watch.id, instance)
     const { signal } = instance.controller
     try {
-      const result = await kind.start(kind.input.parse(watch.input), contextOf(watch.id, signal))
+      const result = await kind.start(kind.input.parse(watch.input), contextOf(watch, signal))
       const started: Started = result ? result : {}
       if (signal.aborted) return void started.stop?.()
       instance.stop = started.stop
@@ -116,12 +119,13 @@ export const createWatches = (ctx: Context, book: Book, timings: Timings): Watch
         if (handlers.get(owner) === handler) handlers.delete(owner)
       }
     },
-    async create({ owner, subject, kind: name, input, label, data = null }) {
+    async create({ owner, subject, kind: name, input, label, data = null, filter, pace }) {
       const kind = kinds.get(name)
       if (!kind) throw new Error(`No watch kind named ${name}; the kinds are ${[...kinds.keys()].join(', ') || 'none'}`)
+      checkFilter(filter)
       const parsed = kind.input.parse(input)
-      const watch: Watch = { id: uuid(), owner, subject, kind: name, input: parsed, label, data, target: kind.describe(parsed), created: Date.now() }
-      book.put({ watch, state: undefined, queue: empty })
+      const watch: Watch = { id: uuid(), owner, subject, kind: name, input: parsed, label, data, ...(filter && { filter }), ...(pace && { pace }), target: kind.describe(parsed), created: Date.now() }
+      book.put({ watch, state: undefined, queue: empty, wakes: [] })
       try {
         await launch(watch)
       } catch (error) {

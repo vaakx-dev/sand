@@ -1,3 +1,4 @@
+import type { Vetted } from '@sand/permissions/contract'
 import type { ShellRunner } from '@sand/shell/contract'
 import { head, oneLine } from '@sand/util'
 import { expandHome } from '@sand/util/fs'
@@ -27,7 +28,13 @@ const lineDiff = (before: string, after: string) => {
   return [...removed, ...added].slice(0, diffLines).join('\n')
 }
 
-export const command = (runner: ShellRunner): Kind<typeof input> => ({
+const REFUSALS: Record<Vetted, string | undefined> = {
+  allow: undefined,
+  deny: "A saved rule denies its bot's shell calls, so the command can't run",
+  ask: "Its bot's shell calls need an OK, so the command can't run unattended. Allow its shell calls always, or turn its permissions off",
+}
+
+export const command = (runner: ShellRunner, vet: (subject: string, command: string) => Vetted): Kind<typeof input> => ({
   name: 'command',
   label: 'Command',
   description: `Runs a shell command (${runner.name}) now and then, and notices when its output or exit code changes`,
@@ -35,6 +42,8 @@ export const command = (runner: ShellRunner): Kind<typeof input> => ({
   describe: ({ command }) => command,
   start({ command, cwd, every_minutes }, context) {
     poll(every_minutes, context, async () => {
+      const refusal = REFUSALS[vet(context.subject, command)]
+      if (refusal) throw new Error(refusal)
       const outcome = await runner.run(command, { cwd: cwd ? expandHome(cwd) : homedir(), signal: context.signal, timeoutMs })
       if (outcome.timedOut) throw new Error(`${oneLine(command, 80)} ran longer than ${timeoutMs / 1000} s`)
       const output = [outcome.stdout, outcome.stderr].filter(Boolean).join('\n').replaceAll('\r\n', '\n').trimEnd()

@@ -51,6 +51,7 @@ const watching = (github: GitHub, repo: { polls: number }, state?: unknown, inpu
   const stopped = new AbortController()
   const context: KindContext = {
     id: 'watch',
+    subject: 'owner',
     state,
     save: next => void (context.state = next),
     emit: change => void changes.push(change),

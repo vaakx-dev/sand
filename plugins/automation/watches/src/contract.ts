@@ -1,5 +1,6 @@
+import { errorMessage } from '@sand/util'
 import { event, service, type Dispose } from 'drydock'
-import type { output, ZodObject } from 'zod'
+import type { output, z, ZodObject } from 'zod'
 
 export interface Change {
   at: number
@@ -11,6 +12,7 @@ export interface Change {
 
 export interface KindContext {
   id: string
+  subject: string
   state: unknown
   save(state: unknown): void
   emit(change: Change): void
@@ -33,6 +35,16 @@ export interface Kind<S extends ZodObject = ZodObject> {
   start(input: output<S>, context: KindContext): Started | void | Promise<Started | void>
 }
 
+export interface Filter {
+  include?: string
+  exclude?: string
+}
+
+export interface Pace {
+  cooldownMinutes?: number
+  wakesPerHour?: number
+}
+
 export interface Watch {
   id: string
   owner: string
@@ -41,6 +53,8 @@ export interface Watch {
   input: Record<string, unknown>
   label: string
   data: unknown
+  filter?: Filter
+  pace?: Pace
   target: string
   info?: Record<string, string>
   created: number
@@ -55,9 +69,13 @@ export interface NewWatch {
   input: Record<string, unknown>
   label: string
   data?: unknown
+  filter?: Filter
+  pace?: Pace
 }
 
-export type Handler = (watch: Watch, changes: Change[], signal: AbortSignal) => Promise<void>
+export type Handled = 'done' | 'kept'
+
+export type Handler = (watch: Watch, changes: Change[], signal: AbortSignal) => Promise<Handled>
 
 export interface Watches {
   kind<S extends ZodObject>(kind: Kind<S>): Dispose
@@ -67,6 +85,57 @@ export interface Watches {
   remove(id: string): boolean
   get(id: string): Watch | undefined
   list(owner: string, subject?: string): Watch[]
+}
+
+const PATTERN_MOST = 200
+
+const TOKEN = /\\.|\[(?:\\.|[^\]\\])*\]|\{\d+(?:,\d*)?\}|[^\\[{()*+]+|./gs
+
+const REPEAT = /^(?:[*+]|\{\d)/
+
+const repeats = (token: string | undefined) => token !== undefined && REPEAT.test(token)
+
+const nestedRepeat = (source: string) => {
+  const tokens = source.match(TOKEN) ?? []
+  const groups = [false]
+  for (const [index, token] of tokens.entries()) {
+    switch (token) {
+      case '(':
+        groups.push(false)
+        break
+      case ')': {
+        const inner = groups.pop() ?? false
+        if (inner && repeats(tokens[index + 1])) return true
+        groups[groups.length - 1] ||= inner
+        break
+      }
+      default:
+        if (repeats(token)) groups[groups.length - 1] = true
+    }
+  }
+  return false
+}
+
+const compileProblem = (source: string) => {
+  try {
+    new RegExp(source)
+    return undefined
+  } catch (error) {
+    return `Not a valid regex: ${errorMessage(error)}`
+  }
+}
+
+export const patternProblem = (source: string) => {
+  if (source.length > PATTERN_MOST) return `Keep a regex under ${PATTERN_MOST} characters`
+  const broken = compileProblem(source)
+  if (broken) return broken
+  if (nestedRepeat(source)) return 'Nested repeats like (a+)+ can hang the watcher; use a simpler regex'
+  return undefined
+}
+
+export const checkPattern = (source: string, context: z.core.$RefinementCtx<string>) => {
+  const problem = patternProblem(source)
+  if (problem) context.addIssue({ code: 'custom', message: problem })
 }
 
 export const watches = service<Watches>('watches')
