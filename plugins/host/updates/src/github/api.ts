@@ -1,13 +1,13 @@
-import { githubGet } from './request'
+import { EtagCache, type CachedResponse } from './request'
 
-export interface ApiAsset {
+interface ApiAsset {
   name: string
   browser_download_url: string
   size: number
   digest?: string | null
 }
 
-export interface ApiRelease {
+interface ApiRelease {
   tag_name: string
   name: string | null
   draft: boolean
@@ -16,11 +16,29 @@ export interface ApiRelease {
   assets: ApiAsset[]
 }
 
-export const repo = 'vaakx-dev/sand'
+const REPO = 'vaakx-dev/sand'
+const API_TIMEOUT = 20_000
+const API_HEADERS = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' }
 
-const apiTimeout = 20_000
+function apiUrl(path: string) {
+  return `https://api.github.com/repos/${REPO}${path}`
+}
 
-const headers = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' }
+function readJson<T>(response: Response): Promise<T> {
+  return response.json()
+}
 
-export const repoApi = <T>(path: string) =>
-  githubGet<T>(`https://api.github.com/repos/${repo}${path}`, apiTimeout, response => response.json(), headers)
+class RepoApi {
+  private readonly tagReleases = new EtagCache<ApiRelease>()
+  private readonly releaseLists = new EtagCache<ApiRelease[]>()
+
+  tag(channel: string): Promise<CachedResponse<ApiRelease>> {
+    return this.tagReleases.get(apiUrl(`/releases/tags/${channel}`), API_TIMEOUT, readJson, API_HEADERS)
+  }
+
+  releases(): Promise<CachedResponse<ApiRelease[]>> {
+    return this.releaseLists.get(apiUrl('/releases?per_page=50'), API_TIMEOUT, readJson, API_HEADERS)
+  }
+}
+
+export { REPO, RepoApi, type ApiAsset, type ApiRelease }

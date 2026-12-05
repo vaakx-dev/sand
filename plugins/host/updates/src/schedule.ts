@@ -1,28 +1,23 @@
-import type { UpdateChannel } from './contract'
+const FIRST_CHECK = 20_000
+const CLEANUP_AFTER = 60_000
+const MINUTE = 60_000
+const CHECK_EVERY = 30 * MINUTE
 
-const firstCheck = 20_000
-const cleanupAfter = 60_000
-const minute = 60_000
-
-const checkEvery: Record<UpdateChannel, number> = {
-  dev: 60 * minute,
-  nightly: 60 * minute,
-  release: 6 * 60 * minute,
-}
-
-export const scheduleChecks = (check: () => void, channel: () => UpdateChannel, cleanup?: () => void) => {
+function scheduleChecks(check: () => void, cleanup?: () => void) {
   let last = 0
   const due = () => {
-    if (Date.now() - last < checkEvery[channel()]) return
+    if (Date.now() - last < CHECK_EVERY) return
     last = Date.now()
     check()
   }
-  const first = setTimeout(due, firstCheck)
-  const ticks = setInterval(due, minute)
-  const later = cleanup ? setTimeout(cleanup, cleanupAfter) : undefined
+  const first = setTimeout(due, FIRST_CHECK)
+  const ticks = setInterval(due, MINUTE)
+  const later = cleanup ? setTimeout(cleanup, CLEANUP_AFTER) : undefined
   return () => {
     clearTimeout(first)
     clearInterval(ticks)
     clearTimeout(later)
   }
 }
+
+export { scheduleChecks }

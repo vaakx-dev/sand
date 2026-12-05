@@ -14,7 +14,7 @@ import { definePlugin } from 'drydock'
 import { announcer } from './announce'
 import { buildAddons, updatesChange } from './contract'
 import { downloadRelease } from './github/download'
-import { findRelease } from './github/release'
+import { ReleaseFinder } from './github/release'
 import { hostCodeChanged } from './host-code'
 import { homeNotices, setAsideIds } from './notices'
 import { checkLoads } from './install/check'
@@ -38,6 +38,7 @@ export default definePlugin({
     }
     void ensureRipgrep(hostApp.root()).catch(error => console.warn(`sand could not get its ripgrep: ${errorMessage(error)}`))
     const store = await loadUpdateStore(home)
+    const releases = new ReleaseFinder()
     const updater = createUpdater(
       {
         home,
@@ -45,7 +46,7 @@ export default definePlugin({
         app: hostApp,
         runtimes,
         current: () => buildInfo(hostApp.root()),
-        find: findRelease,
+        find: channel => releases.find(channel),
         download: downloadRelease,
         prepare: (bytes, force) => prepareBuild(home, bytes, force),
         checkLoads,
