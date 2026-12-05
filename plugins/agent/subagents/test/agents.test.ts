@@ -402,33 +402,76 @@ test("a subagent's prompt opens with its own intro in place of the thread's and 
 
 const probeCalls = (): Reply => [
   { type: 'call', name: 'probe_read', input: {} },
+  { type: 'call', name: 'probe_run', input: {} },
+  { type: 'call', name: 'probe_mixed', input: { changes: false } },
+  { type: 'call', name: 'probe_mixed', input: { changes: true } },
   { type: 'call', name: 'probe_write', input: {} },
 ]
 
-const probesFor = async (input: Record<string, unknown>, options: Options = {}) => {
-  const touched: string[] = []
-  await start([delegate(input), said('Started.'), said('Noted.')], [probeCalls(), said('Done.')], [], [], options)
-  await Bun.write(join(sand.home, 'agents', 'reader.md'), '---\ndescription: Reads.\ntools: probe_read\n---\nRead it.')
+const registerProbes = (touched: string[]) => {
   const register = sand.app.get(tools)!.register
   register({ name: 'probe_read', description: 'reads', input: z.object({}), effect: 'read', run: () => (touched.push('read'), 'read done') })
+  register({ name: 'probe_run', description: 'runs', input: z.object({}), effect: 'run', run: () => (touched.push('run'), 'run done') })
+  register({
+    name: 'probe_mixed',
+    description: 'reads or writes',
+    input: z.object({ changes: z.boolean() }),
+    act: ({ changes }) => ({ effect: changes ? 'write' : 'read' }),
+    run: ({ changes }) => (touched.push(changes ? 'mixed write' : 'mixed read'), 'mixed done'),
+  })
   register({ name: 'probe_write', description: 'writes', input: z.object({}), effect: 'write', run: () => (touched.push('write'), 'write done') })
-  const parent = sand.chat('parent/m')
+}
+
+const BOT_PLUGINS = ['bots/bots', 'bots/turns']
+
+const botChat = async () => {
+  const chat = sand.sessions.require((await sand.ask(botCreate, { name: 'Scout' })).id)
+  sand.app.get(modelSettings)!.change(chat, { model: 'parent/m' })
+  return chat
+}
+
+const probesFor = async (input: Record<string, unknown>, { options = {}, by = 'thread' }: { options?: Options; by?: 'thread' | 'bot' } = {}) => {
+  const touched: string[] = []
+  await start([delegate(input), said('Started.'), said('Noted.')], [probeCalls(), said('Done.')], [], by === 'bot' ? BOT_PLUGINS : [], options)
+  await Bun.write(join(sand.home, 'agents', 'reader.md'), '---\ndescription: Reads.\ntools: probe_read\n---\nRead it.')
+  registerProbes(touched)
+  const parent = by === 'bot' ? await botChat() : sand.chat('parent/m')
   await sand.turns.run(parent, 'Look it up')
   const child = sand.sessions.require((await childOf(parent)).id)
-  await until(() => results(child).length === 2)
+  await until(() => results(child).length === 5)
   const [body] = bodies('child')
   return { child, touched, results: results(child), offered: body!.tools.map(tool => tool.name), system: body!.system[0]!.text }
 }
 
-test('a finder can use every tool a builder can, and is told to only look and change nothing', async () => {
-  const { child, touched, results, offered, system } = await probesFor({ does: 'find' })
-  expect(child.latest('agent')?.data).toEqual({ depth: 1, role: 'finder' })
-  expect(sand.app.get(modelSettings)?.effective(child).model).toBe('child/m')
-  expect(offered).toEqual(expect.arrayContaining(['probe_read', 'probe_write', 'agent']))
-  expect(results).toEqual(['read done', 'write done'])
-  expect(touched).toEqual(['read', 'write'])
-  expect(system).toContain('change nothing')
-  expect(system).toContain('say so rather than guessing')
+const refused = (tool: string, effect: string) => `${tool} isn't available to this agent for this call: the call would ${effect}, which this agent may not do.`
+
+for (const by of ['thread', 'bot'] as const)
+  test(`a finder a ${by} starts can read and run commands but no call of it can write`, async () => {
+    const { child, touched, results, offered, system } = await probesFor({ does: 'find' }, { by })
+    expect(child.latest('agent')?.data).toEqual({ depth: 1, role: 'finder' })
+    expect(offered).toEqual(expect.arrayContaining(['probe_read', 'probe_run', 'probe_mixed', 'agent']))
+    expect(offered).not.toContain('probe_write')
+    expect(results).toEqual(['read done', 'run done', 'mixed done', refused('probe_mixed', 'write'), 'Unknown tool: probe_write'])
+    expect(touched).toEqual(['read', 'run', 'mixed read'])
+    expect(system).toContain('say so rather than guessing')
+  })
+
+test('a builder can use tools that change things', async () => {
+  const { child, touched } = await probesFor({ does: 'build' }, { by: 'bot' })
+  expect(child.latest('agent')?.data).toEqual({ depth: 1, role: 'builder' })
+  expect(touched).toEqual(['read', 'run', 'mixed read', 'mixed write', 'write'])
+})
+
+test("a finder's own subagents are finders even when asked to build, and it can't message a thread that may change things", async () => {
+  await start([delegate({ does: 'find' }), said('Started.'), said('Noted.')], [delegate({ does: 'build' }), said('Done.'), said('Done.'), said('Done.')])
+  const parent = sand.chat('parent/m')
+  await sand.turns.run(parent, 'Look it up')
+  const child = await childOf(parent)
+  const grandchild = await until(() => sand.sessions.children(child.id)[0])
+
+  expect(sand.sessions.require(grandchild.id).latest('agent')?.data).toEqual({ depth: 2, role: 'finder' })
+  const asChild = sand.askAs({ device: 'sand', kind: 'agent', actor: { owner: 'thread', id: child.id } })
+  await expect(asChild(threadSend, { session: parent.id, prompt: 'Change it', origin: 'mcp', clientRequestId: 'up' })).rejects.toThrow('denied')
 })
 
 test('a named agent is offered only the tools it lists', async () => {
@@ -436,12 +479,12 @@ test('a named agent is offered only the tools it lists', async () => {
   expect(offered).toContain('probe_read')
   expect(offered).not.toContain('probe_write')
   expect(offered).not.toContain('agent')
-  expect(results).toEqual(['read done', 'Unknown tool: probe_write'])
+  expect(results).toEqual(['read done', 'Unknown tool: probe_run', 'Unknown tool: probe_mixed', 'Unknown tool: probe_mixed', 'Unknown tool: probe_write'])
   expect(touched).toEqual(['read'])
 })
 
 test('a subagent at the depth limit cannot start another, whatever it does', async () => {
-  const { offered } = await probesFor({ does: 'find' }, { subagents: { max_depth: 1 } })
+  const { offered } = await probesFor({ does: 'build' }, { options: { subagents: { max_depth: 1 } } })
   expect(offered).toContain('probe_write')
   expect(offered).not.toContain('agent')
 })

@@ -1,7 +1,7 @@
 import type { ToolSpec } from '@sand/accounts/contract'
 import type { Message, ToolCallBlock } from '@sand/chats/contract'
 import type { Conversation, Owner } from '@sand/engine/contract'
-import { findName, type Allow, type Gate, type GroupState, type Offer, type Secrets, type Tool, type ToolGroup, type ToolLoad, type Tools } from '../contract'
+import { findName, type Act, type Allow, type Gate, type GroupState, type Offer, type Secrets, type Tool, type ToolGroup, type ToolLoad, type Tools } from '../contract'
 import { actOf, run } from '../run'
 import type { Choices } from './choices'
 import { findTool } from './find'
@@ -34,14 +34,16 @@ export const createCatalog = (choices: Choices, changed: () => void) => {
     return group ? chosen(group) : 'always'
   }
 
-  const states = (): GroupState[] =>
-    [...groups.values()]
+  const states = (): GroupState[] => {
+    const members = Map.groupBy(tools(), tool => tool.group)
+    return [...groups.values()]
       .sort((a, b) => a.label.localeCompare(b.label))
       .map(group => ({
         ...group,
         chosen: chosen(group),
-        tools: [...new Set(tools().filter(tool => tool.group === group.name).map(tool => tool.name))].sort(),
+        tools: [...new Set((members.get(group.name) ?? []).map(tool => tool.name))].sort(),
       }))
+  }
 
   const blockedIn = (scoped: Tool[]) => {
     const usableNames = new Set(scoped.map(tool => tool.name))
@@ -86,7 +88,11 @@ export const createCatalog = (choices: Choices, changed: () => void) => {
 
   const offered = (conversation: Conversation) => offers.get(conversation.owner)?.(conversation) ?? []
 
-  const allowed = (conversation: Conversation) => (tool: Tool) => [...allows].every(allow => allow(tool.name, conversation))
+  const fixedAct = (tool: Tool): Act | undefined => (tool.act ? undefined : { effect: tool.effect ?? 'run' })
+
+  const allowed = (conversation: Conversation) => (tool: Tool) => [...allows].every(allow => allow(tool.name, conversation, fixedAct(tool)))
+
+  const allowedAct = (tool: Tool, conversation: Conversation) => (act: Act) => [...allows].every(allow => allow(tool.name, conversation, act))
 
   const usable = (conversation: Conversation) =>
     inScope(
@@ -178,6 +184,7 @@ export const createCatalog = (choices: Choices, changed: () => void) => {
       const tool = resolve(call.name, context.conversation)
       return run(tool, call, context, {
         gate: tool?.relay ? undefined : gated,
+        allowed: tool ? allowedAct(tool, context.conversation) : () => true,
         hint: hintFor(context.conversation),
       })
     },
