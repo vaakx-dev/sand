@@ -1,7 +1,7 @@
 {
   "name": "@sand/project-views",
   "version": "0.0.0",
-  "description": "Projects in the sidebar, each project's screen with its lead chat, team leads, memory, automation and threads, and team lead drill-in",
+  "description": "Projects in the sidebar, clean project chat screen, and Team Leads right panel",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"
@@ -10,21 +10,19 @@
     "feature": "threads",
     "web": "./src/web/index.ts",
     "label": "Projects",
-    "summary": "Your projects: leads, team leads, memory, automation and threads"
+    "summary": "Your projects: lead chat, team leads, and rolled-up sidebar status"
   },
   "dependencies": {
     "@sand/chat": "workspace:*",
     "@sand/composer": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/engine": "workspace:*",
-    "@sand/features": "workspace:*",
+    "@sand/inspector": "workspace:*",
     "@sand/palette": "workspace:*",
+    "@sand/panel": "workspace:*",
     "@sand/panel-memory": "workspace:*",
-    "@sand/project-routines": "workspace:*",
-    "@sand/project-watches": "workspace:*",
     "@sand/projects": "workspace:*",
     "@sand/reactive": "workspace:*",
-    "@sand/threads-home": "workspace:*",
     "@sand/toasts": "workspace:*",
     "@sand/transcript": "workspace:*",
     "@sand/ui-kit": "workspace:*",

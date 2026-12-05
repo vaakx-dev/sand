@@ -1,29 +1,30 @@
 import { threadView } from '@sand/chat/contract'
 import { freshEntry } from '@sand/engine/contract'
-import { featureState } from '@sand/features/contract'
+import { inspector } from '@sand/inspector/contract'
 import { palette, visitsOf, type PaletteItem } from '@sand/palette/contract'
+import { panel } from '@sand/panel/contract'
 import { projectMemoryPanel } from '@sand/panel-memory/contract'
 import { owned, pulse } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
 import { transcript } from '@sand/transcript/contract'
-import { lazySheetSlot } from '@sand/ui-shell/contract'
+import { lazySheetSlot, type Subject } from '@sand/ui-shell/contract'
 import { projects, projectsChange, threadChange, threadsChange } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'
-import { projectRoute, teamRoute } from '../contract'
+import { projectRoute } from '../contract'
 import { inject } from './context'
 import type { Parts } from './parts'
-import { projectScreens, shownView } from './screen/project'
-import { teamScreens } from './screen/team'
+import { projectScreens } from './screen/project'
 import { projectsGroups } from './sidebar'
+import { teamSummary } from './status'
 import { projectStore } from './store'
 import { projectSubject } from './subject'
+import { teamPanel } from './team/panel'
 
 const loadSheets = () => import('./sheets')
 
 export default definePlugin({
   name: 'project-views',
-  description:
-    'Projects in the sidebar with rolled-up status, Project screen (Chat, Team, Memory, Automation, Threads), and Team Lead drill-in',
+  description: 'Projects in the sidebar with rolled-up status, clean Project chat screen, and Team Leads right panel',
   inject,
   apply(ctx) {
     const events = pulse(ctx, [projectsChange, threadsChange], [projects])
@@ -34,25 +35,20 @@ export default definePlugin({
       ctx,
       store,
       toasts: toastsOf(ctx),
-      remembering: owned(ctx, () => pulse(ctx, [], [featureState]).read(() => ctx.get(featureState)?.on('memory') !== false)),
       memory: owned(ctx, () => pulse(ctx, [], [projectMemoryPanel]).read(() => ctx.get(projectMemoryPanel))),
       threadView: owned(ctx, () => pulse(ctx, [], [threadView]).read(() => ctx.get(threadView))),
       tick: () => {
         events.version.get()
       },
-      openProject(projectId, tab) {
-        ctx.shell.open({ kind: projectRoute, id: projectId, ...(tab && { tab }) })
-      },
-      openTeam(agentId) {
-        ctx.shell.open({ kind: teamRoute, id: agentId })
+      openProject(projectId) {
+        ctx.shell.open({ kind: projectRoute, id: projectId })
       },
       openTeamSheet(projectId, agent) {
         sheet.open(({ teamSheet }) => teamSheet(parts, projectId, agent))
       },
-      openJobSheet(agentId, job) {
-        sheet.open(({ jobSheet }) => jobSheet(parts, agentId, job))
-      },
     }
+
+    const projectIdOf = (subject: Subject) => store.find(subject.session)?.projectId
 
     ctx.effect(() =>
       ctx.shell.section({
@@ -66,24 +62,51 @@ export default definePlugin({
     )
 
     const projectsUi = projectScreens(parts)
-    const teamsUi = teamScreens(parts)
     ctx.effect(() => ctx.shell.route({ kind: projectRoute, render: projectsUi.render, prefetch: projectsUi.prefetch }))
-    ctx.effect(() => ctx.shell.route({ kind: teamRoute, render: teamsUi.render }))
 
     const subjectOf = projectSubject(parts)
     ctx.effect(() =>
-      ctx.shell.subject(({ kind, id, tab }) => {
-        if (!id) return undefined
-        if (kind === projectRoute) {
-          const lead = store.lead(id)
-          if (!lead || shownView(parts, tab) !== 'chat') return undefined
-          return subjectOf(lead)
-        }
-        if (kind === teamRoute) {
-          const agent = store.find(id)
-          return agent && (tab ?? 'chat') === 'chat' ? subjectOf(agent) : undefined
-        }
-        return undefined
+      ctx.shell.subject(({ kind, id }) => {
+        if (kind !== projectRoute || !id) return undefined
+        const lead = store.lead(id)
+        return lead ? subjectOf(lead) : undefined
+      }),
+    )
+
+    const team = teamPanel(parts, projectIdOf)
+    ctx.watch(panel, found =>
+      found?.tab({
+        id: 'team',
+        label: 'Team',
+        icon: 'users',
+        order: 8,
+        shows: subject => subject.owner === 'project' && projectIdOf(subject) !== undefined,
+        head: team.head,
+        render: team.render,
+      }),
+    )
+
+    ctx.watch(inspector, found =>
+      found?.row({
+        id: 'project-team',
+        group: 'team',
+        order: 50,
+        shows: subject => subject.owner === 'project' && projectIdOf(subject) !== undefined,
+        render: subject =>
+          ctx.kit.cardItem(
+            {
+              lead: ctx.kit.icon('users', 'sm'),
+              end: () => {
+                const projectId = projectIdOf(subject())
+                return projectId ? teamSummary(store.teams(projectId)) : ''
+              },
+              onClick: () => {
+                team.clearSelection()
+                ctx.get(panel)?.show('team')
+              },
+            },
+            'Team Leads',
+          ),
       }),
     )
 
@@ -91,11 +114,8 @@ export default definePlugin({
       found?.place(thread => {
         const agent = store.find(thread)
         if (!agent) return undefined
-        if (agent.role === 'lead') {
-          const name = ctx.projects.get(agent.projectId)?.name ?? agent.name
-          return { route: { kind: projectRoute, id: agent.projectId, tab: 'chat' }, title: name }
-        }
-        return { route: { kind: teamRoute, id: agent.id }, title: agent.name }
+        const name = ctx.projects.get(agent.projectId)?.name ?? agent.name
+        return { route: { kind: projectRoute, id: agent.projectId }, title: name }
       }),
     )
 

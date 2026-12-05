@@ -36,9 +36,13 @@ export default definePlugin({
     const tabBar = (subject: () => Subject) => {
       const active = derive(() => activeOf(subject()))
       const shown = derive(() => shownTabs(subject()))
-      return dynamicChild(
-        derive(() => shown.get().length === 1),
-        single => (single ? ctx.kit.sheetTitle(() => shown.get()[0]?.label ?? '') : tabStrip(shown, active)),
+      const custom = derive(() => active.get()?.head?.(subject))
+      return dynamicChild(custom, found =>
+        found ??
+        dynamicChild(
+          derive(() => shown.get().length === 1),
+          single => (single ? ctx.kit.sheetTitle(() => shown.get()[0]?.label ?? '') : tabStrip(shown, active)),
+        ),
       )
     }
 
