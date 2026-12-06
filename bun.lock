@@ -1194,7 +1194,6 @@
         "@sand/harness": "workspace:*",
         "@sand/model": "workspace:*",
         "@sand/replay": "workspace:*",
-        "@sand/tools": "workspace:*",
       },
     },
     "plugins/bots/gist": {
@@ -3382,7 +3381,6 @@
         "@sand/agents": "workspace:*",
         "@sand/devices-contract": "workspace:*",
         "@sand/panel": "workspace:*",
-        "@sand/panel-memory": "workspace:*",
         "@sand/toasts": "workspace:*",
         "@sand/ui-kit": "workspace:*",
         "@sand/ui-shell": "workspace:*",
