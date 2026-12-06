@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import { AGENT, asidePrompt, asideSetup } from '../src/aside'
 import { ASIDE_REPLY, type Call, fakeAgy } from './fake-agy'
 
 let folder: string
@@ -46,4 +47,30 @@ test('an aside asks a separate tool-less agy agent about the recent chat and lea
   expect(aside!.find(call => call.method === 'session/new')!.params.mcpServers).toEqual([])
   expect(aside!.filter(call => call.method === 'session/set_config_option').map(call => call.params.value)).toEqual(['gemini-test', 'low'])
   expect(aside!.at(-1)!.method).toBe('session/close')
+})
+
+test('asidePrompt includes compact tool-call summaries for tool-heavy turns', () => {
+  const prompt = asidePrompt({
+    question: 'What next?',
+    messages: [
+      { role: 'user', content: [{ type: 'text', text: 'Fix the failing test' }] },
+      {
+        role: 'assistant',
+        content: [
+          { type: 'tool_call', id: 'c1', name: 'read', input: { path: 'src/auth.ts' } },
+          { type: 'tool_call', id: 'c2', name: 'shell', input: { command: 'bun test' } },
+        ],
+      },
+    ],
+  })
+  expect(prompt).toContain('User: Fix the failing test')
+  expect(prompt).toContain('Assistant: [tools: read(src/auth.ts), shell(bun test)]')
+  expect(prompt).toContain('What next?')
+})
+
+test('concurrent asideSetup calls write sand-aside.md safely', async () => {
+  const setup = { model: 'gemini-test', system: '', tools: [], cwd: folder, persist: false }
+  await Promise.all(Array.from({ length: 8 }, () => asideSetup(setup, folder)))
+  const content = await Bun.file(join(folder, '.agents', 'agents', `${AGENT}.md`)).text()
+  expect(content).toContain(`name: ${AGENT}`)
 })

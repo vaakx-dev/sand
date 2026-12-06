@@ -253,10 +253,7 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
     }
   }
 
-  const aside = async (ask: AppAsk, signal?: AbortSignal) => {
-    const asking = await asideSetup(setup, needs.asides)
-    return forkedAside(output => openSession(asking, output, { ...needs, agent: AGENT }), asidePrompt(ask), signal)
-  }
+  const aside = (ask: AppAsk, signal?: AbortSignal) => askAside(setup, ask, needs, signal)
 
   return turns.session({
     id: sessionId,
@@ -268,4 +265,9 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
   })
 }
 
-export { openSession }
+async function askAside(setup: AppSetup, ask: AppAsk, needs: SessionNeeds, signal?: AbortSignal) {
+  const asking = await asideSetup(setup, needs.asides)
+  return forkedAside(output => openSession(asking, output, { ...needs, agent: AGENT }), asidePrompt(ask), signal)
+}
+
+export { askAside, openSession }

@@ -9,6 +9,8 @@ import { type Guess, guessChange, guessRead } from './contract'
 
 const GUESS_TIMEOUT_MS = 60_000
 
+const CONTINUE_GUESS = 'Continue'
+
 export default definePlugin({
   name: 'guesses',
   description: "Guesses the next message as each turn of a thread or bot chat ends, with the chat's own model and prompt cache, for the composer to offer",
@@ -40,19 +42,28 @@ export default definePlugin({
     const start = (conversation: Conversation, turn: TurnInfo) => {
       const asked = new AbortController()
       asking.set(conversation.id, asked)
-      const signal = AbortSignal.any([asked.signal, unloaded.signal, AbortSignal.timeout(GUESS_TIMEOUT_MS)])
+      const timedOut = AbortSignal.timeout(GUESS_TIMEOUT_MS)
+      const signal = AbortSignal.any([asked.signal, unloaded.signal, timedOut])
       guess(conversation, turn, signal)
         .catch(error => {
-          if (!signal.aborted) ctx.report(new Error(`Couldn't guess the next message in ${conversation.id}: ${errorMessage(error)}`))
+          if (asked.signal.aborted || unloaded.signal.aborted) return
+          if (timedOut.aborted) {
+            ctx.report(new Error(`Timed out guessing the next message in ${conversation.id} after ${GUESS_TIMEOUT_MS}ms`))
+            return
+          }
+          ctx.report(new Error(`Couldn't guess the next message in ${conversation.id}: ${errorMessage(error)}`))
         })
         .finally(() => {
           if (asking.get(conversation.id) === asked) asking.delete(conversation.id)
         })
     }
 
+    const userFacing = (conversation: Conversation) => conversation.role !== 'internal' && conversation.role !== 'sub'
+
     ctx.on(turnOpen, conversation => forget(conversation.id))
     ctx.on(turnClose, (conversation, result, turn) => {
       if (result.stopReason === 'end_turn') start(conversation, turn)
+      else if (result.stopReason === 'max_tokens' && userFacing(conversation)) publish(conversation.id, { turn: turn.id, text: CONTINUE_GUESS })
     })
     ctx.watch(server, found => found?.handle(guessRead, ({ session }) => guesses.get(session) ?? null))
   },

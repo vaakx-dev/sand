@@ -104,7 +104,7 @@ export const claudeBody = (request: LLMRequest, settings: ClaudeSettings, search
     stream: true,
     system: [{ type: 'text', text: request.system, cache_control: { type: 'ephemeral' } }],
     messages,
-    ...(tools.length && { tools }),
+    ...(tools.length && { tools, ...(request.aside && { tool_choice: { type: 'none' } }) }),
     ...(effort === 'none' ? { thinking: { type: 'disabled' } } : effort && { output_config: { effort } }),
     ...(fast && request.speed === 'fast' && { speed: 'fast' }),
   }

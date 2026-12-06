@@ -13,7 +13,7 @@ const functions = (request: LLMRequest, names: ToolNames) =>
 export const compatBody = (target: CompatTarget, request: LLMRequest, names: ToolNames, media: Media) => ({
   model: target.model,
   messages: chatMessages(request.system, request.messages, { media, images: !!target.images }, names.safe),
-  ...(loadedTools(request.tools).length && { tools: functions(request, names) }),
+  ...(loadedTools(request.tools).length && { tools: functions(request, names), ...(request.aside && { tool_choice: 'none' }) }),
   ...(request.effort && target.efforts.includes(request.effort) && { reasoning: { effort: request.effort } }),
   stream: true,
   stream_options: { include_usage: true },

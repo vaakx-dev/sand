@@ -78,3 +78,27 @@ test('an app plan evicts idle sessions after its configured idleForMs and resume
   shortBridge.close()
   longBridge.close()
 })
+
+test('plan.aside runs even when the live session entry was evicted', async () => {
+  const { plan } = fakePlan(20)
+  const seen: string[] = []
+  plan.aside = async (_setup, ask) => {
+    seen.push(ask.question)
+    return { text: 'Run the tests', usage: { input: 10, output: 3 } }
+  }
+  const bridge = createBridge(plan, tmpdir(), () => undefined)
+  const thread: ThreadRef = { id: 't-evict', generation: 1, fresh: true, seenHead: null, cwd: tmpdir() }
+  const first: LLMRequest & { model: string } = { model: 'm', system: '', messages: [asked('hi')], delta: [asked('hi')], tools: [], thread }
+
+  await drain(bridge.stream(first))
+  await Bun.sleep(60)
+
+  let reply = ''
+  for await (const event of bridge.stream({ ...first, messages: [asked('hi'), asked('What next?')], aside: true })) {
+    if (event.type === 'done') reply = event.message.content[0]?.type === 'text' ? event.message.content[0].text : ''
+  }
+
+  expect(seen).toEqual(['What next?'])
+  expect(reply).toBe('Run the tests')
+  bridge.close()
+})

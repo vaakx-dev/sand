@@ -12,7 +12,7 @@ import { conversationFile } from './conversation'
 import { agyHistory } from './history'
 import { readLimits } from './limits'
 import { type AcpPool, createAcpPool } from './pool'
-import { openSession } from './session'
+import { askAside, openSession } from './session'
 
 const CAPS: ProviderCapabilities = {
   native: true,
@@ -43,6 +43,7 @@ function antigravity(media: Media, asides: string, pool: AcpPool): Provider {
         history: agyHistory(folder),
         blank: (session, values) => blankConversation(conversationFile(folder, session), values),
         open: (setup, output, resume) => openSession(setup, output, { media, folder, asides, report, connect: startAcp, pool }, resume),
+        aside: (setup, ask, signal) => askAside(setup, ask, { media, folder, asides, report, connect: startAcp, pool }, signal),
       }
     },
   }

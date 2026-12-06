@@ -238,11 +238,21 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
     }
   }
 
-  async function* aside(request: Request, thread: ThreadRef, caller: string, signal?: AbortSignal): AsyncIterable<LLMEvent> {
+  const asideRunner = (request: Request, thread: ThreadRef, caller: string, signal?: AbortSignal) => {
     const entry = live.get(keyOf(caller, thread))
-    if (!entry?.done || !entry.session.aside) throw new Error(`${plan.app} can't answer beside this thread now`)
+    if (entry && !entry.done) return undefined
+    const sessionAside = entry?.session.aside
+    if (sessionAside) return (ask: AppAsk) => sessionAside(ask, signal)
+    const planAside = plan.aside
+    if (planAside) return async (ask: AppAsk) => planAside(await setupOf(request, thread), ask, signal)
+    return undefined
+  }
+
+  async function* aside(request: Request, thread: ThreadRef, caller: string, signal?: AbortSignal): AsyncIterable<LLMEvent> {
+    const run = asideRunner(request, thread, caller, signal)
+    if (!run) throw new Error(`${plan.app} can't answer beside this thread now`)
     yield { type: 'start', model: request.model }
-    const { text, usage } = await entry.session.aside(askOf(request), signal)
+    const { text, usage } = await run(askOf(request))
     yield { type: 'done', message: { role: 'assistant', content: text ? [{ type: 'text', text }] : [] }, stopReason: 'end_turn', usage: { ...noUsage, ...usage } }
   }
 
