@@ -14,6 +14,8 @@ const input = z.object({
     .array(z.string())
     .optional()
     .describe(`Only these GitHub event types, like PushEvent, PullRequestEvent, IssuesEvent or ${runType} for failed CI runs`),
+  branch: z.string().min(1).optional().describe('Only failed workflow runs on this branch'),
+  workflow: z.string().min(1).optional().describe('Only failed workflow runs matching this workflow name or file path'),
 })
 
 const seen = z.object({ event: z.string().optional(), runs: z.array(z.string()) })
@@ -58,6 +60,7 @@ interface Run {
   run_attempt?: number
   run_number: number
   name?: string | null
+  path?: string | null
   display_title?: string
   head_branch?: string | null
   conclusion?: string | null
@@ -65,6 +68,11 @@ interface Run {
   html_url: string
   updated_at: string
   actor?: { login?: string }
+}
+
+interface RunFilter {
+  branch?: string
+  workflow?: string
 }
 
 const normal = (type: string) => type.toLowerCase().replace(/[^a-z]/g, '').replace(/event$/, '')
@@ -143,19 +151,62 @@ const pause = (ms: number, signal: AbortSignal) =>
     signal.addEventListener('abort', done, { once: true })
   })
 
-const follow = (gh: GitHub, repo: string, types: Set<string> | undefined, context: KindContext, signal: AbortSignal, pollMs: number) => {
+function matchesWorkflow(run: Run, workflow: string) {
+  const wanted = workflow.trim().toLowerCase()
+  const name = run.name?.trim().toLowerCase()
+  const path = run.path?.trim().toLowerCase()
+  const file = path?.split('/').at(-1)
+  const stem = file?.replace(/\.ya?ml$/, '')
+  return name === wanted || path === wanted || file === wanted || stem === wanted
+}
+
+function matchesRun(run: Run, filter: RunFilter) {
+  if (!failed.has(run.conclusion ?? '')) return false
+  if (filter.branch && run.head_branch !== filter.branch) return false
+  if (filter.workflow && !matchesWorkflow(run, filter.workflow)) return false
+  return true
+}
+
+function runsPath(repo: string, branch?: string) {
+  const params = new URLSearchParams({ status: 'completed', per_page: '50' })
+  if (branch) params.set('branch', branch)
+  return `/repos/${repo}/actions/runs?${params}`
+}
+
+function describeWatch({ repo, events, branch: targetBranch, workflow }: z.output<typeof input>) {
+  const details = [
+    ...(events?.length ? events : []),
+    ...(targetBranch ? [`branch ${targetBranch}`] : []),
+    ...(workflow ? [`workflow ${workflow}`] : []),
+  ]
+  return `${repo}${details.length ? ` (${details.join(', ')})` : ''} on GitHub`
+}
+
+const follow = (
+  gh: GitHub,
+  repo: string,
+  types: Set<string> | undefined,
+  filter: RunFilter,
+  context: KindContext,
+  signal: AbortSignal,
+  pollMs: number,
+) => {
+  const runKeyType = normal(runType)
   const wanted = (type: string) => !types || types.has(normal(type))
+  const needsEvents = !types || [...types].some(type => type !== runKeyType)
   const parsed = seen.safeParse(context.state)
   let known: Seen | undefined = parsed.success ? parsed.data : undefined
 
+  const repoEvents = async () => (needsEvents ? gh.rest<Event[]>('GET', `/repos/${repo}/events?per_page=100`) : [])
+
   const failedRuns = async () => {
     if (!wanted(runType)) return []
-    const { workflow_runs: runs } = await gh.rest<{ workflow_runs: Run[] }>('GET', `/repos/${repo}/actions/runs?status=completed&per_page=50`)
-    return runs.filter(run => failed.has(run.conclusion ?? ''))
+    const { workflow_runs: runs } = await gh.rest<{ workflow_runs: Run[] }>('GET', runsPath(repo, filter.branch))
+    return runs.filter(run => matchesRun(run, filter))
   }
 
   const poll = async () => {
-    const [events, runs] = await Promise.all([gh.rest<Event[]>('GET', `/repos/${repo}/events?per_page=100`), failedRuns()])
+    const [events, runs] = await Promise.all([repoEvents(), failedRuns()])
     const newest = events[0]?.id ?? known?.event
     const next: Seen = { event: newest, runs: runs.map(runKey) }
     if (known) {
@@ -183,11 +234,15 @@ export const githubKind = (gh: GitHub, pollMs = defaultPollMs): Kind<typeof inpu
   label: 'GitHub repository',
   description: `New activity on a GitHub repository, such as pushes, pull requests, issues and comments, plus failed CI runs (${runType}). Checks once a minute; the first check only notes where things stand.`,
   input,
-  describe: ({ repo, events }) => `${repo}${events?.length ? ` (${events.join(', ')})` : ''} on GitHub`,
-  start({ repo, events }, context) {
+  describe: describeWatch,
+  start({ repo, events, branch: targetBranch, workflow }, context) {
     const stopped = new AbortController()
     const types = events?.length ? new Set(events.map(normal)) : undefined
-    follow(gh, repo, types, context, AbortSignal.any([context.signal, stopped.signal]), pollMs)
+    const filter: RunFilter = {
+      ...(targetBranch ? { branch: targetBranch } : {}),
+      ...(workflow ? { workflow } : {}),
+    }
+    follow(gh, repo, types, filter, context, AbortSignal.any([context.signal, stopped.signal]), pollMs)
     return { stop: () => stopped.abort() }
   },
 })
