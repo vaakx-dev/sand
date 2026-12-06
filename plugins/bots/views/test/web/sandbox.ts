@@ -62,10 +62,16 @@ const seededData = async <T>(box: string): Promise<T> => {
 
 const featuresOn = (features: string[]) => features.map(feature => `${feature} = true\n`).join('')
 
-export const startSandbox = async <T>(seed: Seed, features: string[] = []) => {
+interface SandboxOptions {
+  features?: string[]
+  replies?: string
+}
+
+export const startSandbox = async <T>(seed: Seed, options: string[] | SandboxOptions = {}) => {
+  const { features = [], replies = '[]' } = Array.isArray(options) ? { features: options } : options
   const home = mkdtempSync(join(tmpdir(), 'sand-bots-'))
   await writeSeed(home, seed)
-  await Bun.write(join(home, 'sandbox.toml'), `[features]\n${featuresOn(features)}\n[[plugins.replay.sources]]\nid = "replay"\nmodels = ["script"]\nreplies = []\n`)
+  await Bun.write(join(home, 'sandbox.toml'), `[features]\n${featuresOn(features)}\n[[plugins.replay.sources]]\nid = "replay"\nmodels = ["script"]\nreplies = ${replies}\n`)
   const out = await sand(home, 'sandbox')
   rmSync(home, { recursive: true, force: true })
   const box = printed(out, /throwaway sand \(pid \d+\) in (.+)$/m).replace(/^~(?=[\\/])/, homedir())

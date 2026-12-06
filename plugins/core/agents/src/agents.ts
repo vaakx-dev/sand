@@ -247,6 +247,36 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     return enriched
   }
 
+  function adoptThread(id: string): void {
+    if (roster.has(id)) return
+    const session = sessions.open(id)
+    if (!session || (session.kind !== 'thread' && session.kind !== 'quick')) return
+    const agent: Agent = {
+      id: session.id,
+      role: 'thread',
+      name: session.title,
+      initial: initialOf(session.title),
+      color: freshColor([...roster.values()]),
+      computer: 'none',
+      folders: [],
+      ...(session.cwd && { cwd: session.cwd }),
+      paused: false,
+      budget: null,
+      turnsPerHour: null,
+      turnsPerDay: null,
+      tokensPerHour: null,
+      tokensPerDay: null,
+      model: null,
+      effort: null,
+      speed: null,
+      created: session.created,
+      updated: session.talked || session.created,
+    }
+    records.save(agent)
+    roster.set(agent.id, agent)
+    publish(buildBaseSummary(agent))
+  }
+
   function refreshParent(parentId: string | undefined): void {
     if (!parentId) return
     const current = summaries.get(parentId)
@@ -434,6 +464,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     create(input: AgentCreateInput) {
       ensureLoaded()
       if (input.id && roster.has(input.id)) throw new Error(`Agent ${input.id} already exists`)
+      if (input.parent) adoptThread(input.parent)
       validateCreateRole(input.role, input.parent, roster)
 
       const now = Date.now()

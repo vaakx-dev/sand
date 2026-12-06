@@ -103,6 +103,7 @@ const popover = (model: Model, anchor: () => HTMLElement) =>
     return div(
       {
         'aria-label': spec.label,
+        'data-part': 'aside',
         class: [model.kit.layer.sticky, model.kit.floatingEdge, 'absolute top-full right-0 mt-1 flex flex-col overflow-auto rounded-2xl bg-neutral-800 p-1.5'],
         style: () => ({ width: '18rem', maxHeight: `${Math.max(model.height.get() - 64, 160)}px` }),
       },

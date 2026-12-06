@@ -180,6 +180,7 @@ describe.each(phones)('on a $name', size => {
     await tap(page, 'Fixture details')
     const card = page.locator('div[aria-label="Fixture details"]')
     await card.waitFor()
+    expect(await page.getByText('Details content').filter({ visible: true }).isVisible()).toBe(true)
     await tap(page, 'Close Fixture details')
     expect(await until(() => card.count(), count => count === 0)).toBe(0)
     expect(await screen(page)).toBe('fixture/plain')
@@ -204,7 +205,7 @@ describe.each(phones)('on a $name', size => {
     await openPlain()
     await scrollChat(page, 'end')
     await swipe(phone, [size.width - 4, mid()], [30, mid()])
-    expect(await cover(page, 'Fixture details')).toBe(false)
+    expect(await cover(page, 'Fixture panel')).toBe(false)
   })
 
   test('a sideways swipe over a wide table scrolls the table first', async () => {
@@ -217,7 +218,7 @@ describe.each(phones)('on a $name', size => {
     const scrolled = () => table.evaluate(node => node.parentElement!.scrollLeft)
     await swipe(phone, [size.width - 60, y], [60, y])
     expect(await scrolled()).toBeGreaterThan(0)
-    expect(await cover(page, 'Fixture details')).toBe(false)
+    expect(await cover(page, 'Fixture panel')).toBe(false)
     const before = await scrolled()
     await swipe(phone, [60, y], [size.width - 60, y])
     expect(await scrolled()).toBeLessThan(before)
@@ -233,7 +234,7 @@ describe.each(phones)('on a $name', size => {
     await swipe(phone, [box.x + 10, box.y + box.height / 2], [size.width - 30, box.y + box.height / 2])
     expect(await drawer(page)).toBe(false)
     await swipe(phone, [box.x + box.width - 10, box.y + box.height / 2], [30, box.y + box.height / 2])
-    expect(await cover(page, 'Fixture details')).toBe(false)
+    expect(await cover(page, 'Fixture panel')).toBe(false)
   })
 
   test('selected text holds only the swipes that start on it', async () => {
@@ -255,19 +256,19 @@ describe.each(phones)('on a $name', size => {
     await page.evaluate(() => getSelection()?.removeAllRanges())
   })
 
-  test('the header button covers the chat with the details, and back or Close shows the same chat', async () => {
+  test('the header button covers the chat with the side panel, and back or Close shows the same chat', async () => {
     const { page } = phone
     await openPlain()
-    await tap(page, 'Fixture details')
-    expect(await cover(page, 'Fixture details', true)).toBe(true)
-    expect(await page.getByText('Details content').filter({ visible: true }).isVisible()).toBe(true)
+    await tap(page, 'Fixture panel')
+    expect(await cover(page, 'Fixture panel', true)).toBe(true)
+    expect(await page.getByText('Panel content').filter({ visible: true }).isVisible()).toBe(true)
     await page.goBack()
-    expect(await cover(page, 'Fixture details', false)).toBe(false)
+    expect(await cover(page, 'Fixture panel', false)).toBe(false)
     expect(await screen(page)).toBe('fixture/plain')
-    await tap(page, 'Fixture details')
-    expect(await cover(page, 'Fixture details', true)).toBe(true)
-    await tap(page, 'Close Fixture details')
-    expect(await cover(page, 'Fixture details', false)).toBe(false)
+    await tap(page, 'Fixture panel')
+    expect(await cover(page, 'Fixture panel', true)).toBe(true)
+    await tap(page, 'Close Fixture panel')
+    expect(await cover(page, 'Fixture panel', false)).toBe(false)
     expect(await screen(page)).toBe('fixture/plain')
   })
 

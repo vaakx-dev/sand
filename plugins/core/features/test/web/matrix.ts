@@ -41,9 +41,9 @@ const alone = (id: string, pages: string[] = []): Combo => ({
 })
 
 const combos: Combo[] = [
-  { name: 'a new install', pages: ['Models', 'Projects', 'Devices', 'Notifications', 'Updates'], absent: ['Connections'] },
+  { name: 'a new install', pages: ['Models', 'Saved Folders', 'Devices', 'Notifications', 'Updates'], absent: ['Connections'] },
   { name: 'kernel only', off: topLevel, pages: kernelPages, exact: true },
-  alone('threads', ['Models', 'Projects']),
+  alone('threads', ['Models', 'Saved Folders']),
   { name: 'bots on threads', off: topLevel.filter(id => id !== 'bots' && id !== 'threads'), pages: [...kernelPages, 'Models'] },
   alone('connections', ['Connections']),
   alone('computers', ['Models']),
