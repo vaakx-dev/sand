@@ -22,7 +22,7 @@
     "apps/*"
   ],
   "scripts": {
-    "check": "tsc && bun --bun vrui-check && bun scripts/deps.ts && bun scripts/comments.ts && bun run test",
+    "check": "tsrs --noEmit && bun --bun vrui-check && bun scripts/deps.ts && bun scripts/comments.ts && bun run test",
     "postinstall": "bun scripts/ripgrep.ts",
     "sand": "bun apps/sand/src/main.ts",
     "bench:computer": "bun plugins/computer/tools/bench/main.ts",
@@ -37,7 +37,7 @@
     "@sand/boot": "workspace:*",
     "@types/bun": "^1.4.2",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-    "typescript": "^7.0.2"
+    "tsrs": "^7.1.0-rc.1"
   },
   "overrides": {
     "htmlparser2": "^12.0.0"
