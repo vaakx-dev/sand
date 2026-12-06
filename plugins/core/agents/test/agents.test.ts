@@ -409,3 +409,37 @@ test('rolls active and waiting descendants into parent child summaries and emits
     ),
   ).toBe(true)
 })
+
+test('promotes unadopted quick and plain thread sessions to bot and project via agentUpdate', async () => {
+  const { ask, sessions } = await start()
+
+  const quickBot = sessions.quick()
+  sessions.rename(quickBot.id, 'Quick helper')
+  const promotedQuickBot = await ask(agentUpdate, { agentId: quickBot.id, patch: { role: 'bot' } })
+  expect(promotedQuickBot).toMatchObject({ id: quickBot.id, role: 'bot', name: 'Quick helper', cwd: quickBot.cwd })
+  expect(sessions.open(quickBot.id)?.kind).toBe('agent')
+  expect((await ask(agentGet, { agentId: quickBot.id }))?.role).toBe('bot')
+
+  const quickProject = sessions.quick()
+  sessions.rename(quickProject.id, 'Quick workspace')
+  const promotedQuickProject = await ask(agentUpdate, { agentId: quickProject.id, patch: { role: 'project' } })
+  expect(promotedQuickProject).toMatchObject({ id: quickProject.id, role: 'project', name: 'Quick workspace', cwd: quickProject.cwd })
+  expect(sessions.open(quickProject.id)?.kind).toBe('agent')
+
+  const plainBot = sessions.thread(tmpdir())
+  sessions.rename(plainBot.id, 'Plain bot')
+  const promotedPlainBot = await ask(agentUpdate, { agentId: plainBot.id, patch: { role: 'bot' } })
+  expect(promotedPlainBot).toMatchObject({ id: plainBot.id, role: 'bot', name: 'Plain bot', cwd: plainBot.cwd })
+  expect(sessions.open(plainBot.id)?.kind).toBe('agent')
+
+  const plainProject = sessions.thread(tmpdir())
+  sessions.rename(plainProject.id, 'Plain project')
+  const promotedPlainProject = await ask(agentUpdate, { agentId: plainProject.id, patch: { role: 'project' } })
+  expect(promotedPlainProject).toMatchObject({ id: plainProject.id, role: 'project', name: 'Plain project', cwd: plainProject.cwd })
+  expect(sessions.open(plainProject.id)?.kind).toBe('agent')
+
+  const rejected = sessions.quick()
+  await expect(ask(agentUpdate, { agentId: rejected.id, patch: { role: 'internal' } })).rejects.toThrow('requires a parent')
+  expect(await ask(agentGet, { agentId: rejected.id })).toBeUndefined()
+  expect(sessions.open(rejected.id)?.kind).toBe('quick')
+})

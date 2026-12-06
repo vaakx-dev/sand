@@ -347,11 +347,8 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     return enriched
   }
 
-  function adoptThread(id: string): void {
-    if (roster.has(id)) return
-    const session = sessions.open(id)
-    if (!session || (session.kind !== 'thread' && session.kind !== 'quick')) return
-    const agent: Agent = {
+  function threadAgentFrom(session: Session): Agent {
+    return {
       id: session.id,
       role: 'thread',
       name: session.title,
@@ -372,6 +369,18 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       created: session.created,
       updated: session.talked || session.created,
     }
+  }
+
+  function adoptableThread(id: string): Agent | undefined {
+    const session = sessions.open(id)
+    if (!session || (session.kind !== 'thread' && session.kind !== 'quick')) return undefined
+    return threadAgentFrom(session)
+  }
+
+  function adoptThread(id: string): void {
+    if (roster.has(id)) return
+    const agent = adoptableThread(id)
+    if (!agent) return
     records.save(agent)
     roster.set(agent.id, agent)
     publish(buildBaseSummary(agent))
@@ -624,7 +633,9 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     },
 
     update(agentId: string, patch: AgentUpdatePatch) {
-      const existing = requireRecord(agentId)
+      ensureLoaded()
+      const existing = roster.get(agentId) ?? adoptableThread(agentId)
+      if (!existing) throw new Error(`No agent ${agentId}`)
       const before = summaries.get(agentId) ?? buildBaseSummary(existing)
       const transition = patch.role !== undefined && patch.role !== existing.role
         ? validateRoleTransition(existing, patch.role, roster)
