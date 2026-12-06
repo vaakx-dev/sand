@@ -75,6 +75,7 @@ export type Bridge = ReturnType<typeof createBridge>
 
 export const createBridge = (plan: AppPlan, home: string, track: Track) => {
   const live = new Map<string, Live>()
+  const closing = new Map<string, Promise<void>>()
   const effortFixed = !plan.caps.reconfigure.includes('effort')
   const toolsFixed = plan.toolLoading === 'fixed'
   const idleMs = plan.idleForMs ?? idleFor
@@ -95,10 +96,23 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
     entry.untrack = track({ conversation, pid, label: plan.app, kind: 'app' })
   }
 
+  const shut = (session: AppSession) => {
+    const closed = session.close()
+    const { id } = session
+    if (!id) return closed
+    const settled: Promise<void> = closed
+      .catch(() => {})
+      .finally(() => {
+        if (closing.get(id) === settled) closing.delete(id)
+      })
+    closing.set(id, settled)
+    return closed
+  }
+
   const drop = (key: string, entry: Live) => {
     forget(key, entry)
     entry.signals.close()
-    return entry.session.close()
+    return shut(entry.session)
   }
 
   const blankCopy = async (key: string, entry: Live, values: string[]) => {
@@ -148,6 +162,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
 
   const open = async (key: string, thread: string, setup: AppSetup, tools: string, resume?: string): Promise<Live> => {
     let entry: Live | undefined
+    if (resume) await closing.get(resume)
     const signals = createSignals(() => entry && forget(key, entry))
     const session = await plan.open(setup, signals.output, resume).catch((error: unknown) => {
       signals.close()
