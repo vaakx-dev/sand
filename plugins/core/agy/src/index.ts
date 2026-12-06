@@ -11,6 +11,7 @@ import { blankConversation } from './blank'
 import { conversationFile } from './conversation'
 import { agyHistory } from './history'
 import { readLimits } from './limits'
+import { type AcpPool, createAcpPool } from './pool'
 import { openSession } from './session'
 
 const CAPS: ProviderCapabilities = {
@@ -18,11 +19,11 @@ const CAPS: ProviderCapabilities = {
   resume: true,
   inject: false,
   reconfigure: ['effort'],
-  processScope: 'thread',
+  processScope: 'shared',
   cacheTtlMs: 60 * 60_000,
 }
 
-function antigravity(media: Media, asides: string): Provider {
+function antigravity(media: Media, asides: string, pool: AcpPool): Provider {
   return {
     id: 'agy',
     label: 'Antigravity',
@@ -41,7 +42,7 @@ function antigravity(media: Media, asides: string): Provider {
         usage: () => readLimits(folder),
         history: agyHistory(folder),
         blank: (session, values) => blankConversation(conversationFile(folder, session), values),
-        open: (setup, output, resume) => openSession(setup, output, { media, folder, asides, report, connect: startAcp }, resume),
+        open: (setup, output, resume) => openSession(setup, output, { media, folder, asides, report, connect: startAcp, pool }, resume),
       }
     },
   }
@@ -53,6 +54,8 @@ export default definePlugin({
   inject: { cli, media },
   apply(ctx) {
     const asides = join(ctx.cli.home, 'apps', 'agy')
-    ctx.watch(llmPlans, plans => plans?.register(appPlan(antigravity(ctx.media, asides), plans)))
+    const pool = createAcpPool(startAcp)
+    ctx.effect(() => () => void pool.close())
+    ctx.watch(llmPlans, plans => plans?.register(appPlan(antigravity(ctx.media, asides, pool), plans)))
   },
 })
