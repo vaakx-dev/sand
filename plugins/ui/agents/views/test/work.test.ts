@@ -1,6 +1,6 @@
 import type { AgentChildSummary, AgentSummary } from '@sand/agents/contract'
 import { expect, test } from 'bun:test'
-import { botStatus, faceStateOf, statusLine, workingSince } from '../src/web/work'
+import { botStatus, faceStateOf, statusLine, working, workingSince } from '../src/web/work'
 
 function child(extra: Partial<AgentChildSummary> = {}): AgentChildSummary {
   return {
@@ -85,5 +85,63 @@ test('an agent shows waiting when itself, its chat, or an active child needs the
   })
   expect(botStatus(asking)).toBe('waiting')
   expect(statusLine(asking)).toBe('Tide tables needs you')
+})
+
+test('a top-level agent reflects active and waiting descendants at any depth and prefers busySince', () => {
+  const withGrandchildren = agent({
+    status: 'idle',
+    activeDescendants: 2,
+    busySince: 120,
+    activeChildren: [
+      child({
+        id: 'js-engine',
+        role: 'internal',
+        name: 'JS Engine',
+        status: 'idle',
+        updated: 400,
+        activeDescendants: 2,
+        activeDescendantList: [
+          { id: 'js-vm', name: 'js-vm', role: 'sub', parent: 'js-engine', status: 'working' },
+          { id: 'js-unicode', name: 'js-unicode', role: 'sub', parent: 'js-engine', status: 'working' },
+        ],
+      }),
+    ],
+  })
+
+  expect(working(withGrandchildren)).toBe(true)
+  expect(botStatus(withGrandchildren)).toBe('running')
+  expect(faceStateOf(withGrandchildren)).toBe('running')
+  expect(workingSince(withGrandchildren)).toBe(120)
+  expect(statusLine(withGrandchildren)).toBe('2 agents working')
+
+  const waitingGrandchild = agent({
+    status: 'idle',
+    activeDescendants: 2,
+    waitingDescendants: 1,
+    busySince: 120,
+    activeChildren: [
+      child({
+        id: 'js-engine',
+        role: 'internal',
+        name: 'JS Engine',
+        status: 'idle',
+        activeDescendants: 2,
+        waitingDescendants: 1,
+        activeDescendantList: [
+          { id: 'js-vm', name: 'js-vm', role: 'sub', parent: 'js-engine', status: 'working' },
+          { id: 'js-unicode', name: 'js-unicode', role: 'sub', parent: 'js-engine', status: 'waiting', waiting: 'permission' },
+        ],
+      }),
+    ],
+  })
+
+  expect(botStatus(waitingGrandchild)).toBe('waiting')
+  expect(faceStateOf(waitingGrandchild)).toBe('waiting')
+  expect(statusLine(waitingGrandchild)).toBe('js-unicode needs you')
+
+  const summaryOnly = agent({ status: 'idle', activeDescendants: 1, waitingDescendants: 1, busySince: 250 })
+  expect(botStatus(summaryOnly)).toBe('waiting')
+  expect(workingSince(summaryOnly)).toBe(250)
+  expect(statusLine(summaryOnly)).toBe('1 agent needs you')
 })
 

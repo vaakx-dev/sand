@@ -93,6 +93,9 @@ interface AgentSummary extends Agent {
   activeChildren: AgentChildSummary[]
   recentChildren: AgentChildSummary[]
   childCount: number
+  activeDescendants?: number
+  waitingDescendants?: number
+  busySince?: number
 }
 
 interface AgentDetails {
