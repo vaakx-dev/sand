@@ -17,11 +17,22 @@ function agentName(agent: { name?: string; role?: AgentRole }) {
 }
 
 function workingChildren(agent: AgentSummary) {
-  return agent.activeChildren.filter(child => child.status === 'working')
+  return agent.activeChildren.filter(child => child.status === 'working' || (child.activeDescendants ?? 0) > 0)
 }
 
 function waitingChild(agent: AgentSummary) {
-  return agent.activeChildren.find(child => child.status === 'waiting')
+  return agent.activeChildren.find(child => child.status === 'waiting' || (child.waitingDescendants ?? 0) > 0)
+}
+
+function waitingName(agent: AgentSummary) {
+  const direct = agent.activeChildren.find(child => child.status === 'waiting')
+  if (direct) return direct.name
+  for (const child of agent.activeChildren) {
+    const nested = child.activeDescendantList?.find(item => item.status === 'waiting' || item.waiting !== undefined)
+    if (nested) return nested.name
+    if ((child.waitingDescendants ?? 0) > 0) return child.name
+  }
+  return undefined
 }
 
 function replyStart(agent: AgentSummary) {
@@ -33,16 +44,22 @@ function childStarts(agent: AgentSummary) {
 }
 
 function working(agent: AgentSummary) {
-  return agent.status === 'working' || workingChildren(agent).length > 0
+  return agent.status === 'working' || (agent.activeDescendants ?? 0) > 0 || workingChildren(agent).length > 0
 }
 
 function workingSince(agent: AgentSummary) {
+  if (agent.busySince !== undefined) return agent.busySince
   const starts = [...replyStart(agent), ...childStarts(agent)]
   return starts.length ? Math.min(...starts) : undefined
 }
 
 function waiting(agent: AgentSummary, chat?: AgentChat) {
-  return agent.status === 'waiting' || Boolean(chat?.waiting || chat?.childWaiting) || Boolean(waitingChild(agent))
+  return (
+    agent.status === 'waiting' ||
+    (agent.waitingDescendants ?? 0) > 0 ||
+    Boolean(chat?.waiting || chat?.childWaiting) ||
+    Boolean(waitingChild(agent))
+  )
 }
 
 function botStatus(agent: AgentSummary, chat?: AgentChat): Status | undefined {
@@ -60,10 +77,12 @@ function lastText(agent: AgentSummary) {
 }
 
 function statusLine(agent: AgentSummary) {
-  const asking = waitingChild(agent)
-  if (asking) return `${asking.name} needs you`
-  const busy = workingChildren(agent).length
-  if (busy) return `${plural(busy, 'agent')} working`
+  const asking = waitingName(agent)
+  if (asking) return `${asking} needs you`
+  const waitingCount = agent.waitingDescendants ?? 0
+  if (waitingCount > 0) return `${plural(waitingCount, 'agent')} ${waitingCount === 1 ? 'needs' : 'need'} you`
+  const busy = agent.activeDescendants ?? workingChildren(agent).length
+  if (busy > 0) return `${plural(busy, 'agent')} working`
   if (agent.status === 'working') return 'Working'
   if (agent.status === 'failed') return 'Failed'
   return lastText(agent)

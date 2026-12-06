@@ -173,6 +173,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   const records = createRecords(db)
   const roster = new Map<string, Agent>()
   const summaries = new Map<string, AgentSummary>()
+  const startedTimes = new Map<string, number>()
   const finishedTimes = new Map<string, number>()
   const pendingDirs = new Map<string, Promise<void>>()
   const hops = new HopGuard()
@@ -241,6 +242,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   function buildBaseSummary(agent: Agent): AgentSummary {
     const chat = chatOf(agent.id)
     const latestTurn = latestTurnOf(chat)
+    if (latestTurn && isActiveStatus(TURN_STATUS_MAP[latestTurn.status])) startedTimes.set(agent.id, latestTurn.started)
     if (latestTurn?.ended !== undefined) finishedTimes.set(agent.id, latestTurn.ended)
     const recent = chat.page(null, { entries: RECENT_ENTRY_LIMIT }).entries
     const last = lastLine(recent)
@@ -296,9 +298,45 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     return found
   }
 
+  function busyStartOf(id: string): number | undefined {
+    const started = startedTimes.get(id)
+    if (started !== undefined) return started
+    const summary = summaries.get(id)
+    return summary ? summary.updated || summary.created : undefined
+  }
+
+  function busySinceOf(summary: AgentSummary, activeList: ActiveDescendantSummary[]): number | undefined {
+    const starts: number[] = []
+    if (isActiveStatus(summary.status)) {
+      const own = busyStartOf(summary.id) ?? (summary.updated || summary.created)
+      if (own !== undefined) starts.push(own)
+    }
+    for (const item of activeList) {
+      const childStart = busyStartOf(item.id)
+      if (childStart !== undefined) starts.push(childStart)
+    }
+    return starts.length ? Math.min(...starts) : undefined
+  }
+
   function withChildren(summary: AgentSummary): AgentSummary {
+    const {
+      activeDescendants: _activeDescendants,
+      waitingDescendants: _waitingDescendants,
+      busySince: _busySince,
+      ...rest
+    } = summary
     const partitioned = partitionChildren(directChildSummaries(summary.id))
-    return { ...summary, ...partitioned }
+    const activeList = activeDescendantsOf(summary.id)
+    const activeDescendants = activeList.length
+    const waitingDescendants = activeList.filter(item => item.status === 'waiting').length
+    const busySince = busySinceOf(summary, activeList)
+    return {
+      ...rest,
+      ...partitioned,
+      ...(activeDescendants > 0 && { activeDescendants }),
+      ...(waitingDescendants > 0 && { waitingDescendants }),
+      ...(busySince !== undefined && { busySince }),
+    }
   }
 
   function publish(summary: AgentSummary): AgentSummary {
@@ -456,6 +494,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     roster.delete(id)
     summaries.delete(id)
     cachedList = undefined
+    startedTimes.delete(id)
     finishedTimes.delete(id)
     hops.clear(id)
     spend.forget(id)
@@ -498,6 +537,8 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     ensureLoaded()
     const cached = summaries.get(info.session)
     if (!cached) return
+    if (isActiveStatus(TURN_STATUS_MAP[info.status])) startedTimes.set(info.session, info.started)
+    else startedTimes.delete(info.session)
     if (info.ended !== undefined) {
       finishedTimes.set(info.session, info.ended)
       hops.clear(info.session)

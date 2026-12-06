@@ -326,17 +326,21 @@ test('rolls active and waiting descendants into parent child summaries and emits
   const broadcasts: AgentSummary[] = []
   hear(agentChangeWire, summary => broadcasts.push(summary))
 
-  app.emit(turnChange, fakeTurn(jsVm.id, { status: 'running', ended: undefined }))
+  app.emit(turnChange, fakeTurn(jsVm.id, { status: 'running', started: 10_000, ended: undefined }))
   app.emit(
     turnChange,
     fakeTurn(jsUnicode.id, {
       status: 'waiting',
+      started: 12_000,
       ended: undefined,
       waiting: { kind: 'permission', call: 'c1', title: 'Allow write' },
     }),
   )
 
   const projectActive = await ask(agentGet, { agentId: project.id })
+  expect(projectActive?.activeDescendants).toBe(2)
+  expect(projectActive?.waitingDescendants).toBe(1)
+  expect(projectActive?.busySince).toBe(10_000)
   expect(projectActive?.activeChildren.map(child => child.id)).toEqual([jsEngine.id])
   const engineChild = projectActive?.activeChildren[0]
   expect(engineChild?.status).toBe('idle')
@@ -362,18 +366,46 @@ test('rolls active and waiting descendants into parent child summaries and emits
   const listedChildren = await ask(agentChildren, { agentId: project.id })
   expect(listedChildren.find(child => child.id === jsEngine.id)?.activeDescendants).toBe(2)
 
-  expect(broadcasts.some(item => item.id === jsEngine.id)).toBe(true)
-  expect(broadcasts.some(item => item.id === project.id && item.activeChildren[0]?.activeDescendants === 2)).toBe(true)
+  expect(broadcasts.some(item => item.id === jsEngine.id && item.busySince === 10_000)).toBe(true)
+  expect(
+    broadcasts.some(
+      item =>
+        item.id === project.id &&
+        item.activeDescendants === 2 &&
+        item.waitingDescendants === 1 &&
+        item.busySince === 10_000 &&
+        item.activeChildren[0]?.activeDescendants === 2,
+    ),
+  ).toBe(true)
 
   broadcasts.length = 0
   app.emit(turnChange, fakeTurn(jsVm.id, { status: 'completed', ended: Date.now() }))
+
+  const projectOneLeft = await ask(agentGet, { agentId: project.id })
+  expect(projectOneLeft?.activeDescendants).toBe(1)
+  expect(projectOneLeft?.waitingDescendants).toBe(1)
+  expect(projectOneLeft?.busySince).toBe(12_000)
+  expect(broadcasts.some(item => item.id === project.id && item.activeDescendants === 1 && item.busySince === 12_000)).toBe(true)
+
+  broadcasts.length = 0
   app.emit(turnChange, fakeTurn(jsUnicode.id, { status: 'completed', ended: Date.now() }))
 
   const projectIdle = await ask(agentGet, { agentId: project.id })
   expect(projectIdle?.activeChildren).toEqual([])
+  expect(projectIdle?.activeDescendants).toBeUndefined()
+  expect(projectIdle?.waitingDescendants).toBeUndefined()
+  expect(projectIdle?.busySince).toBeUndefined()
   const recentEngine = projectIdle?.recentChildren.find(child => child.id === jsEngine.id)
   expect(recentEngine?.activeDescendants).toBeUndefined()
   expect(recentEngine?.waitingDescendants).toBeUndefined()
   expect(recentEngine?.activeDescendantList).toBeUndefined()
-  expect(broadcasts.some(item => item.id === project.id && item.activeChildren.length === 0)).toBe(true)
+  expect(
+    broadcasts.some(
+      item =>
+        item.id === project.id &&
+        item.activeChildren.length === 0 &&
+        item.activeDescendants === undefined &&
+        item.busySince === undefined,
+    ),
+  ).toBe(true)
 })
