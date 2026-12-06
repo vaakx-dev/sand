@@ -33,7 +33,16 @@ export const threadRoutes = (ctx: ChatContext, shell: Shell, { screens, view, ch
     head: () => draftHead(ctx, changes),
     main: () => screens.draft(untrack(route)),
   })
-  const routes = [shell.route({ kind: threadRoute, render: threadScreen }), shell.route({ kind: draftRoute, lands: true, render: draftScreen })]
+  const routes = [
+    shell.route({
+      kind: threadRoute,
+      render: threadScreen,
+      prefetch: route => {
+        if (route.id) void ctx.threads.load(route.id)
+      },
+    }),
+    shell.route({ kind: draftRoute, lands: true, render: draftScreen }),
+  ]
   return () => {
     for (const off of routes) void off()
   }

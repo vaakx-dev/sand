@@ -19,6 +19,7 @@ const prefetch = (model: Model, item: NavItem) => (item.to ? model.prefetch(item
 
 const navActions = (model: Model, item: Sig<NavItem>) => ({
   onClick: () => activate(model, item.get()),
+  onPointerDown: () => prefetch(model, item.get()),
   ...onIntent(() => prefetch(model, item.get())),
 })
 
@@ -197,7 +198,19 @@ const offscreenRow = { contentVisibility: 'auto', containIntrinsicBlockSize: 'au
 const rowView = (model: Model, menu: ContextMenu, row: () => ShellRow, look: RowLook) => {
   const { workRow, rowBody } = model.kit
   const current = () => model.isCurrent(row().to)
-  return workRow({ current, large: look.phone, ...itemMenu(menu, row, () => model.open(row().to)) }, rowBody(row, { large: look.phone }))
+  const target = itemMenu(menu, row, () => model.open(row().to))
+  return workRow(
+    {
+      current,
+      large: look.phone,
+      ...target,
+      onPointerDown: event => {
+        model.prefetch(row().to)
+        target.onPointerDown?.(event)
+      },
+    },
+    rowBody(row, { large: look.phone }),
+  )
 }
 
 const listedRow = (model: Model, menu: ContextMenu, row: () => ShellRow, look: RowLook) => div({ style: offscreenRow }, rowView(model, menu, row, look))

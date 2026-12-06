@@ -1,7 +1,7 @@
 import { ownerOf } from '@sand/chats/contract'
 import { composer } from '@sand/composer/contract'
 import { pcsChange } from '@sand/devices-contract'
-import { itemNode, itemSpot, type ItemSpot, type ShownChat } from '@sand/transcript/contract'
+import { itemNode, itemSpot, type ItemSpot, type OpenStates, type ShownChat } from '@sand/transcript/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { joinDisposers } from '@sand/util'
 import { modelsChange, outboxChange, threadChange, threadsChange, type Thread } from '@sand/web-client/contract'
@@ -15,6 +15,7 @@ import { replyActions } from './rows/reply'
 import { rewriteActions } from './rows/rewrite'
 import { subagentRows, subagentSummary } from './rows/subagents'
 import { slotHost } from './slot'
+import { slimCount, slimIdsFor } from './slim'
 import { shownWait } from './wait'
 import { waitLines, type ChatLook } from './contract'
 import { emptyState, failed } from './states'
@@ -39,7 +40,24 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const cache = itemCache(parts)
   const folder = new TurnFolder()
   const rowCache = new RowCache()
-  const states = parts.openStates()
+  const baseStates = parts.openStates()
+  const loadSlimFor = (key: string) => {
+    const slimIds = slimIdsFor(loadPath(), key)
+    if (slimIds.length) void ctx.threads.loadEntries(id, slimIds)
+  }
+  const states: OpenStates = {
+    get(key) {
+      const state = baseStates.get(key)
+      return {
+        open: state.open,
+        toggle() {
+          const next = !untrack(() => state.open.get())
+          state.open.set(next)
+          if (next) loadSlimFor(key)
+        },
+      }
+    },
+  }
   const slot = slotHost()
   const menu = contextMenu()
   const view = threadView(id, branchLists(() => ctx.threads.forks(id)))
@@ -58,6 +76,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     if (!showing()) return
     follow.scrolled()
     edge.scrolled()
+    if (!follow.pinned()) edge.pump()
   }
   const scroller = div(
     { 'data-part': 'transcript', class: 'relative z-0 min-h-0 flex-1 overflow-auto overscroll-contain', onScroll },
@@ -143,6 +162,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const grow = () => {
     const thread = shownThread()
     if (!thread || !scroller.clientHeight) return false
+    if (follow.pinned() && scroller.scrollHeight > scroller.clientHeight) return false
     if (view.above < fetchWithin && ctx.threads.older(id)) void ctx.threads.page(id)
     if (!view.above) return false
     anchored(() => paint(thread, view, growStep))
@@ -181,7 +201,10 @@ export const chatController = (ctx: ChatContext, id: string) => {
 
   const unfold = ({ spot, unfold }: Located) => {
     const keys = unfold.kind === 'turn' ? [unfold.key, ...spot.folds] : spot.folds
-    for (const key of keys) states.get(key).open.set(true)
+    for (const key of keys) {
+      states.get(key).open.set(true)
+      loadSlimFor(key)
+    }
   }
 
   const drawItem = (thread: Thread, key: string) =>
@@ -246,6 +269,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
       thread.started,
       thread.entries,
       thread.entries.size,
+      slimCount(thread.entries),
       thread.pending.length,
       thread.info.head,
       thread.info.cwd,
@@ -313,11 +337,17 @@ export const chatController = (ctx: ChatContext, id: string) => {
   }
 
   const refresh = () => {
+    const thread = ctx.threads.get(id)
+    if (!thread || !thread.entries.size) return
     cache.reset()
     folder.reset()
     rowCache.reset()
-    cachedRows = undefined
-    scheduleRender()
+    if (showing()) scheduleRender()
+  }
+
+  const onModelsChange = () => {
+    if (!loadPath().some(entry => entry.type === 'settings')) return
+    refresh()
   }
 
   let stop: (() => void) | undefined
@@ -336,7 +366,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
       ctx.on(threadsChange, onThreadsChange),
       ctx.on(outboxChange, render),
       ctx.on(pcsChange, scheduleRender),
-      ctx.on(modelsChange, refresh),
+      ctx.on(modelsChange, onModelsChange),
       ctx.watch(composer, found => {
         const sending = derive(() => sendingKey(found))
         let lastSending = untrack(() => sending.get())

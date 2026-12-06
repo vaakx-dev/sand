@@ -11,7 +11,7 @@ export const dockFade = () =>
 export const topFade = () =>
   div({
     'data-fade': 'top',
-    class: [layer.sticky, 'pointer-events-none sticky top-0 -mb-4 h-4'],
+    class: [layer.sticky, 'anchor-none pointer-events-none sticky top-0 -mb-4 h-4'],
     style: { background: `linear-gradient(to bottom, ${colorVar('neutral', 900)}, transparent)` },
   })
 
