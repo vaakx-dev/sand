@@ -1,11 +1,18 @@
-import type { AgentChildSummary, AgentStatus } from '@sand/agents/contract'
-import type { Tone } from '@sand/ui-kit/contract'
+import type { ActiveDescendantSummary, AgentChildSummary, AgentStatus } from '@sand/agents/contract'
+import type { FaceState, Tone } from '@sand/ui-kit/contract'
 import type { Thread } from '@sand/web-client/contract'
 
 interface AgentGroups {
   internal: AgentChildSummary[]
   sub: AgentChildSummary[]
 }
+
+interface DescendantRow {
+  item: ActiveDescendantSummary
+  depth: number
+}
+
+const MAX_DESCENDANT_DEPTH = 3
 
 const STATUS_BADGE: Record<AgentStatus, { label: string; tone: Tone }> = {
   working: { label: 'Working', tone: 'run' },
@@ -14,13 +21,21 @@ const STATUS_BADGE: Record<AgentStatus, { label: string; tone: Tone }> = {
   idle: { label: 'Idle', tone: 'neutral' },
 }
 
-const isAgentActive = (agent: Pick<AgentChildSummary, 'status' | 'waiting'>) =>
-  agent.status === 'working' || agent.status === 'waiting' || agent.waiting !== undefined
+const isAgentActive = (agent: Pick<AgentChildSummary, 'status' | 'waiting' | 'activeDescendants'>) =>
+  agent.status === 'working' ||
+  agent.status === 'waiting' ||
+  agent.waiting !== undefined ||
+  (agent.activeDescendants ?? 0) > 0
 
 const matchesFilter = (agent: AgentChildSummary, query: string) => {
   const needle = query.trim().toLowerCase()
   if (!needle) return true
-  return agent.name.toLowerCase().includes(needle) || agent.role.toLowerCase().includes(needle)
+  if (agent.name.toLowerCase().includes(needle) || agent.role.toLowerCase().includes(needle)) return true
+  return (
+    agent.activeDescendantList?.some(
+      descendant => descendant.name.toLowerCase().includes(needle) || descendant.role.toLowerCase().includes(needle),
+    ) ?? false
+  )
 }
 
 const childOrder = (left: AgentChildSummary, right: AgentChildSummary) => {
@@ -75,13 +90,67 @@ const threadAsChild = (parentId: string, thread: Thread): AgentChildSummary => {
   }
 }
 
+const mergeThreadActivity = (child: AgentChildSummary, thread: Thread | undefined): AgentChildSummary => {
+  if (!thread) return child
+  if ((thread.waiting || thread.childWaiting) && child.status !== 'waiting') {
+    return { ...child, status: 'waiting', ...(thread.waiting && { waiting: thread.waiting.kind }) }
+  }
+  if (thread.running && child.status === 'idle') return { ...child, status: 'working' }
+  return child
+}
+
 const mergeChildren = (parentId: string, unified: AgentChildSummary[], threadChildren: Thread[]): AgentChildSummary[] => {
+  const threadsById = new Map(threadChildren.map(thread => [thread.id, thread]))
+  const merged = unified.map(child => mergeThreadActivity(child, threadsById.get(child.id)))
   const seen = new Set(unified.map(child => child.id))
   const extras = threadChildren.filter(thread => !seen.has(thread.id)).map(thread => threadAsChild(parentId, thread))
-  return extras.length ? [...unified, ...extras] : unified
+  return extras.length ? [...merged, ...extras] : merged
 }
 
 const statusBadgeOf = (status: AgentStatus, paused: boolean): { label: string; tone: Tone } =>
   paused ? { label: 'Paused', tone: 'neutral' } : STATUS_BADGE[status]
 
-export { groupChildren, isAgentActive, matchesFilter, mergeChildren, statusBadgeOf, threadAsChild, type AgentGroups }
+const childBadgeOf = (
+  child: Pick<AgentChildSummary, 'status' | 'paused' | 'waiting' | 'activeDescendants' | 'waitingDescendants'>,
+): { label: string; tone: Tone } => {
+  if (child.paused) return { label: 'Paused', tone: 'neutral' }
+  if (child.status === 'waiting' || child.waiting !== undefined) return STATUS_BADGE.waiting
+  if (child.status === 'working') return STATUS_BADGE.working
+  const waitingDescendants = child.waitingDescendants ?? 0
+  if (waitingDescendants > 0) return { label: `Waiting · ${waitingDescendants}`, tone: 'warning' }
+  const activeDescendants = child.activeDescendants ?? 0
+  if (activeDescendants > 0) return { label: `${activeDescendants} ${activeDescendants === 1 ? 'subagent' : 'subagents'}`, tone: 'run' }
+  return STATUS_BADGE[child.status]
+}
+
+const childFaceState = (
+  child: Pick<AgentChildSummary, 'status' | 'waiting' | 'activeDescendants' | 'waitingDescendants'>,
+): FaceState | undefined => {
+  if (child.status === 'waiting' || child.waiting !== undefined || (child.waitingDescendants ?? 0) > 0) return 'waiting'
+  if (child.status === 'working' || (child.activeDescendants ?? 0) > 0) return 'running'
+  return undefined
+}
+
+const descendantRowsOf = (parentId: string, list: ActiveDescendantSummary[] | undefined): DescendantRow[] => {
+  if (!list?.length) return []
+  const depths = new Map<string, number>([[parentId, 0]])
+  return list.map(item => {
+    const depth = Math.min(MAX_DESCENDANT_DEPTH, (depths.get(item.parent) ?? 0) + 1)
+    depths.set(item.id, depth)
+    return { item, depth }
+  })
+}
+
+export {
+  childBadgeOf,
+  childFaceState,
+  descendantRowsOf,
+  groupChildren,
+  isAgentActive,
+  matchesFilter,
+  mergeChildren,
+  statusBadgeOf,
+  threadAsChild,
+  type AgentGroups,
+  type DescendantRow,
+}

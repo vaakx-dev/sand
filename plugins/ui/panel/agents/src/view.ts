@@ -1,10 +1,10 @@
-import { botColors, freshColor, type AgentChildSummary, type AgentStatus, type BotColor } from '@sand/agents/contract'
+import { botColors, freshColor, type AgentChildSummary, type BotColor } from '@sand/agents/contract'
 import type { Toasts } from '@sand/toasts/contract'
-import type { FaceState, Kit, MenuSpec } from '@sand/ui-kit/contract'
+import type { Kit, MenuSpec } from '@sand/ui-kit/contract'
 import type { Shell } from '@sand/ui-shell/contract'
 import { threadRouteKind } from '@sand/web-client/contract'
 import { derive, div, dynamicChild, show, sig, span, type Sig } from '@vaakx-dev/vrui'
-import { groupChildren, isAgentActive, statusBadgeOf } from './model'
+import { childBadgeOf, childFaceState, descendantRowsOf, groupChildren, isAgentActive, statusBadgeOf, type DescendantRow } from './model'
 import type { AgentsStore } from './store'
 
 interface PanelParts {
@@ -93,12 +93,35 @@ const createForm = (
   )
 }
 
-const FACE_STATES: Partial<Record<AgentStatus, FaceState>> = { working: 'running', waiting: 'waiting' }
+const DEPTH_PAD: Record<number, string> = {
+  1: 'pl-2',
+  2: 'pl-5',
+  3: 'pl-8',
+}
+
+const descendantRow = ({ kit, shell }: PanelParts, { item, depth }: DescendantRow) => {
+  const badge = statusBadgeOf(item.waiting ? 'waiting' : item.status, false)
+  return div(
+    { class: ['ml-4 border-l border-neutral-800', DEPTH_PAD[depth] ?? 'pl-2'] },
+    kit.rowButton(
+      {
+        'data-agent-id': item.id,
+        'data-descendant-of': item.parent,
+        class: 'w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1 hover:bg-neutral-900',
+        onClick: () => shell.open({ kind: threadRouteKind, id: item.id }),
+      },
+      span({ class: 'inline-flex shrink-0 text-neutral-500' }, kit.icon('bot', 'xs')),
+      span({ class: 'min-w-0 flex-1 truncate text-xs text-neutral-200' }, item.name),
+      kit.badge(badge.tone, badge.label),
+    ),
+  )
+}
 
 const agentRow = (parts: PanelParts, child: AgentChildSummary) => {
   const { kit, shell, store, toasts, parentId } = parts
-  const badge = statusBadgeOf(child.status, child.paused)
+  const badge = childBadgeOf(child)
   const active = isAgentActive(child)
+  const descendants = descendantRowsOf(child.id, child.activeDescendantList)
   const actions = kit.contextMenu()
   const open = () => shell.open({ kind: threadRouteKind, id: child.id })
 
@@ -130,7 +153,7 @@ const agentRow = (parts: PanelParts, child: AgentChildSummary) => {
     ],
   })
 
-  return div(
+  const row = div(
     { class: 'flex min-w-0 flex-nowrap items-center gap-1' },
     kit.rowButton(
       {
@@ -139,7 +162,7 @@ const agentRow = (parts: PanelParts, child: AgentChildSummary) => {
         ...actions.target(menu, open),
       },
       child.role === 'internal'
-        ? kit.botFace(child.id, child.color, 26, { state: FACE_STATES[child.status] })
+        ? kit.botFace(child.id, child.color, 26, { state: childFaceState(child) })
         : span({ class: 'inline-flex shrink-0 text-neutral-500' }, kit.icon('bot', 'sm')),
       div(
         { class: 'min-w-0 flex-1' },
@@ -152,6 +175,13 @@ const agentRow = (parts: PanelParts, child: AgentChildSummary) => {
     ),
     actions.button(menu, { size: 'sm' }),
     actions.view(),
+  )
+
+  if (!descendants.length) return row
+  return div(
+    { class: 'flex min-w-0 flex-col gap-px' },
+    row,
+    ...descendants.map(entry => descendantRow(parts, entry)),
   )
 }
 

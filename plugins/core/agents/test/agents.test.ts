@@ -1,5 +1,6 @@
 import type { UsageRecord } from '@sand/accounts/contract'
 import {
+  agentChangeWire,
   agentChildren,
   agentCreate,
   agentDelete,
@@ -13,6 +14,7 @@ import {
   helloAgents,
   MAX_AGENT_HOPS,
   RECENT_CHILDREN_LIMIT,
+  type AgentSummary,
 } from '@sand/agents/contract'
 import { contextLink, type Message } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
@@ -311,4 +313,67 @@ test('signs settled agent-to-agent messages with sender context while leaving us
 
   expect(fromUser!.content.some(block => block.type === 'context')).toBe(false)
   expect(fromUser!.content).toEqual([{ type: 'text', text: 'Status?' }])
+})
+
+test('rolls active and waiting descendants into parent child summaries and emits agentChangeWire up the ancestor chain', async () => {
+  const { ask, app, hear } = await start()
+
+  const project = await ask(agentCreate, { role: 'project', name: 'App' })
+  const jsEngine = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'JS Engine' })
+  const jsVm = await ask(agentCreate, { role: 'sub', parent: jsEngine.id, name: 'js-vm' })
+  const jsUnicode = await ask(agentCreate, { role: 'sub', parent: jsEngine.id, name: 'js-unicode' })
+
+  const broadcasts: AgentSummary[] = []
+  hear(agentChangeWire, summary => broadcasts.push(summary))
+
+  app.emit(turnChange, fakeTurn(jsVm.id, { status: 'running', ended: undefined }))
+  app.emit(
+    turnChange,
+    fakeTurn(jsUnicode.id, {
+      status: 'waiting',
+      ended: undefined,
+      waiting: { kind: 'permission', call: 'c1', title: 'Allow write' },
+    }),
+  )
+
+  const projectActive = await ask(agentGet, { agentId: project.id })
+  expect(projectActive?.activeChildren.map(child => child.id)).toEqual([jsEngine.id])
+  const engineChild = projectActive?.activeChildren[0]
+  expect(engineChild?.status).toBe('idle')
+  expect(engineChild?.activeDescendants).toBe(2)
+  expect(engineChild?.waitingDescendants).toBe(1)
+  expect(engineChild?.activeDescendantList).toHaveLength(2)
+  expect(engineChild?.activeDescendantList).toContainEqual({
+    id: jsVm.id,
+    name: 'js-vm',
+    role: 'sub',
+    parent: jsEngine.id,
+    status: 'working',
+  })
+  expect(engineChild?.activeDescendantList).toContainEqual({
+    id: jsUnicode.id,
+    name: 'js-unicode',
+    role: 'sub',
+    parent: jsEngine.id,
+    status: 'waiting',
+    waiting: 'permission',
+  })
+
+  const listedChildren = await ask(agentChildren, { agentId: project.id })
+  expect(listedChildren.find(child => child.id === jsEngine.id)?.activeDescendants).toBe(2)
+
+  expect(broadcasts.some(item => item.id === jsEngine.id)).toBe(true)
+  expect(broadcasts.some(item => item.id === project.id && item.activeChildren[0]?.activeDescendants === 2)).toBe(true)
+
+  broadcasts.length = 0
+  app.emit(turnChange, fakeTurn(jsVm.id, { status: 'completed', ended: Date.now() }))
+  app.emit(turnChange, fakeTurn(jsUnicode.id, { status: 'completed', ended: Date.now() }))
+
+  const projectIdle = await ask(agentGet, { agentId: project.id })
+  expect(projectIdle?.activeChildren).toEqual([])
+  const recentEngine = projectIdle?.recentChildren.find(child => child.id === jsEngine.id)
+  expect(recentEngine?.activeDescendants).toBeUndefined()
+  expect(recentEngine?.waitingDescendants).toBeUndefined()
+  expect(recentEngine?.activeDescendantList).toBeUndefined()
+  expect(broadcasts.some(item => item.id === project.id && item.activeChildren.length === 0)).toBe(true)
 })

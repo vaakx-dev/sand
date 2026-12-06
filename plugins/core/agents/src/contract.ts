@@ -51,6 +51,15 @@ interface Agent extends Record<AgentCap, number | null>, AgentSettings {
   updated: number
 }
 
+interface ActiveDescendantSummary {
+  id: string
+  name: string
+  role: ChildAgentRole
+  parent: string
+  status: AgentStatus
+  waiting?: WaitReason['kind']
+}
+
 interface AgentChildSummary {
   id: string
   role: ChildAgentRole
@@ -67,6 +76,9 @@ interface AgentChildSummary {
   updated: number
   talked: number
   finishedAt?: number
+  activeDescendants?: number
+  waitingDescendants?: number
+  activeDescendantList?: ActiveDescendantSummary[]
 }
 
 interface AgentSummary extends Agent {
@@ -332,6 +344,7 @@ export {
   stopsWork,
   topLevelRoleSchema,
   topLevelRoles,
+  type ActiveDescendantSummary,
   type Agent,
   type AgentCap,
   type AgentCaps,
