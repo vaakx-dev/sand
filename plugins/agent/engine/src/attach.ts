@@ -14,7 +14,6 @@ import type { Stores } from './store'
 export interface Shared {
   stores: Stores
   leases: Leases
-  maxSteps: number
   ready(): boolean
   running(): boolean
   agentOf(conversation: Conversation): AgentContext
@@ -29,7 +28,7 @@ export interface Attached<C extends Conversation> {
 
 export const attachConversations = <C extends Conversation>(
   ctx: EngineContext,
-  { stores, leases, maxSteps, ready, running, agentOf }: Shared,
+  { stores, leases, ready, running, agentOf }: Shared,
   conversations: Conversations<C>,
   detach: () => void,
 ): Attached<C> => {
@@ -37,7 +36,7 @@ export const attachConversations = <C extends Conversation>(
   const owned: Owned<C> = { conversations, stores, leases, holds: createHolds(ctx), announce: createAnnounce(conversations, stores, agentOf), agentOf }
   const { announce } = owned
   const opener = createOpener(ctx, owned)
-  const drive = createDriver(ctx, owned, { maxSteps, ended: conversation => dispatch(conversation).catch(error => ctx.report(error)) })
+  const drive = createDriver(ctx, owned, { ended: conversation => dispatch(conversation).catch(error => ctx.report(error)) })
   const dispatch = createDispatch(ctx, owned, { opener, drive, running })
   const recover = createRecovery(ctx, owned, { drive, running })
 

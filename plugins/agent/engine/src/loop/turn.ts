@@ -34,9 +34,7 @@ export interface Resumption {
 export interface Turn {
   signal: AbortSignal
   hooks: TurnHooks
-  maxSteps: number
-  steps(): number
   leaving(): boolean
 }
 
-export type TurnOutcome = Pick<TurnResult, 'stopReason'> & { handed?: true; cause?: string }
+export type TurnOutcome = Pick<TurnResult, 'stopReason'> & { handed?: true }
