@@ -124,7 +124,8 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
     opened,
     closed,
     servers,
-    askPermission: (name: string) => onRequest('session/request_permission', { toolCall: { name }, options: permissionOptions }),
+    askPermission: (name: string, sessionId = opened.at(-1)?.sessionId) =>
+      onRequest('session/request_permission', { ...(sessionId && { sessionId }), toolCall: { name }, options: permissionOptions }),
     nextPrompt: () => new Promise<Prompt>(resolve => waiters.push(resolve)),
     callTool: (name: string, input: Json) => servers.at(-1)!.request('tools/call', { name, arguments: input }),
   }

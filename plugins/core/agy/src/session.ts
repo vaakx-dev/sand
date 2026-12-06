@@ -7,6 +7,7 @@ import { configOptions, effortOption, modelOption } from './account'
 import type { AcpClient, startAcp } from './acp'
 import { AGENT, asidePrompt, asideSetup } from './aside'
 import { readLimits } from './limits'
+import { type AcpLease, type AcpPool, createAcpPool } from './pool'
 
 interface SessionNeeds {
   media: Media
@@ -15,6 +16,7 @@ interface SessionNeeds {
   agent?: string
   report(limits: PlanLimits): void
   connect: typeof startAcp
+  pool?: AcpPool
 }
 
 interface Choosing {
@@ -24,6 +26,7 @@ interface Choosing {
 }
 
 interface Link {
+  lease: AcpLease
   client: AcpClient
   bridge?: Bridge
   sessionId: string
@@ -61,8 +64,12 @@ function refusal(tool: string): Error {
   return new Error(`Antigravity stopped because it called its built-in ${tool} tool, which sand turns off. Ask again and it can use sand's tools.`)
 }
 
-function toolNameOf(name: string): string {
-  return `mcp_${SERVER_NAME}_${name}`
+const EXACT_TOOL_PREFIX = `mcp_${SERVER_NAME}_`
+const HASHED_TOOL_PREFIX = new RegExp(`^mcp_${SERVER_NAME}_[0-9a-f]{8}_`)
+
+function isSandTool(tool: string, names: ReadonlySet<string>): boolean {
+  if (tool.startsWith(EXACT_TOOL_PREFIX) && names.has(tool.slice(EXACT_TOOL_PREFIX.length))) return true
+  return HASHED_TOOL_PREFIX.test(tool) && names.has(tool.replace(HASHED_TOOL_PREFIX, ''))
 }
 
 function permissionOption(options: unknown, allow: boolean): string | undefined {
@@ -123,16 +130,19 @@ function reportContext(raw: Json, output: AppOutput) {
   if (window || used) output.context({ ...(window && { window }), ...(used && { used }) })
 }
 
-async function shut({ client, bridge, sessionId }: Link) {
+async function shut({ lease, client, bridge, sessionId }: Link) {
   bridge?.close()
   await client.request('session/close', { sessionId }).catch(() => {})
-  await client.close()
+  await lease.release()
 }
 
 async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNeeds, resume?: string): Promise<AppSession> {
   const turns = new Turns(output)
-  const sandTools = new Set(setup.tools.map(tool => toolNameOf(tool.name)))
+  const sandTools = new Set(setup.tools.map(tool => tool.name))
+  const shared = needs.pool !== undefined
+  const pool = needs.pool ?? createAcpPool(needs.connect, { idleMs: 0 })
   let refused: string | undefined
+  let activeBridge: Bridge | undefined
 
   function onNotify(method: string, params: Json) {
     if (method !== 'session/update') return
@@ -147,11 +157,18 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
   async function onRequest(method: string, params: Json): Promise<unknown> {
     if (method !== 'session/request_permission') return {}
     const tool = String(fieldsOf(params.toolCall).name)
-    const allowed = sandTools.has(tool)
+    const allowed = isSandTool(tool, sandTools)
     if (!allowed) refused = tool
     const optionId = permissionOption(params.options, allowed)
     return { outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' } }
   }
+
+  function onExit(error: Error) {
+    activeBridge?.close()
+    output.exit(error)
+  }
+
+  const handlers = { onNotify, onRequest, onExit }
 
   const toolBridge = () =>
     setup.tools.length
@@ -162,37 +179,37 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
         })
       : undefined
 
-  const start = async (client: AcpClient, bridge: Bridge | undefined) => {
+  const start = async (lease: AcpLease, bridge: Bridge | undefined) => {
+    const { client } = lease
     const common = { cwd: setup.cwd, mcpServers: bridge ? [bridge.server] : [], ...systemPrompt(client.init, instructions(setup)) }
+    if (resume) lease.bind(resume, handlers)
     const created = resume ? await client.request('session/resume', { ...common, sessionId: resume }) : await client.request('session/new', common)
     const sessionId = resume ?? String(created.sessionId ?? '')
     if (!sessionId) throw new Error('Antigravity did not return a session ID')
+    if (!resume) lease.bind(sessionId, handlers)
     await chooseModel({ client, sessionId, created }, setup.model)
     return { sessionId, effortId: effortOption(configOptions(created.configOptions))?.id }
   }
 
   const link = async (): Promise<Link> => {
     const bridge = toolBridge()
-    const client = await needs.connect({
-      folder: needs.folder,
-      agent: needs.agent,
-      cwd: setup.cwd,
-      onNotify,
-      onRequest,
-      onExit: error => {
+    activeBridge = bridge
+    const lease = await pool
+      .acquire({
+        folder: needs.folder,
+        agent: needs.agent,
+        cwd: setup.cwd,
+      })
+      .catch(error => {
         bridge?.close()
-        output.exit(error)
-      },
-    }).catch(error => {
+        throw error
+      })
+    const started = await start(lease, bridge).catch(async error => {
       bridge?.close()
+      await lease.release()
       throw error
     })
-    const started = await start(client, bridge).catch(async error => {
-      bridge?.close()
-      await client.close()
-      throw error
-    })
-    return { client, bridge, ...started }
+    return { lease, client: lease.client, bridge, ...started }
   }
 
   const attach = async (attempt = 1): Promise<Link> => {
@@ -205,9 +222,8 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
 
   const linked = await attach()
   const { client, bridge, sessionId, effortId } = linked
-  void bridge?.lost.then(() => {
-    bridge.close()
-    void client.close()
+  void bridge?.lost.then(async () => {
+    await shut(linked)
     output.exit(new Error(TOOLS_LOST))
   })
 
@@ -244,7 +260,7 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
 
   return turns.session({
     id: sessionId,
-    pid: client.pid,
+    ...(shared ? {} : { pid: client.pid }),
     aside,
     prompt: (content, wanted) => void runPrompt(content, wanted),
     stop: () => client.notify('session/cancel', { sessionId }),
