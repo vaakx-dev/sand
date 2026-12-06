@@ -30,7 +30,7 @@ export const openaiBody = (request: LLMRequest & { model: string }, model: Model
   instructions: request.system,
   input: openaiInput(request.messages, { media, images: !!model.images }),
   ...(loadedTools(request.tools).length && { tools: functions(request) }),
-  tool_choice: 'auto',
+  tool_choice: request.aside ? 'none' : 'auto',
   parallel_tool_calls: true,
   store: false,
   stream: true,

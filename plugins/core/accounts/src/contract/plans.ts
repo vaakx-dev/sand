@@ -150,6 +150,7 @@ export interface AppPlan extends PlanInfo {
   models(): Promise<PlanModel[]>
   usage?(): Promise<PlanLimits | undefined>
   open(setup: AppSetup, output: AppOutput, resume?: string): Promise<AppSession>
+  aside?(setup: AppSetup, ask: AppAsk, signal?: AbortSignal): Promise<AppAside>
   blank?(id: string, values: string[]): Promise<void>
   history?(since: number): Promise<AppTurn[]>
   another?(place: AppPlace): AppPlan
