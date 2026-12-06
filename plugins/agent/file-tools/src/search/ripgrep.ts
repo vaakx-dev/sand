@@ -1,4 +1,5 @@
 import { constants, cpus, setPriority } from 'node:os'
+import { assignToPool } from '@sand/process-tree'
 import { spawnIn } from '@sand/util/host'
 import { ripgrepBinary } from '@sand/util/release'
 
@@ -34,6 +35,7 @@ const scope = (includeIgnored = false) => [...(includeIgnored ? everything : tra
 async function* lines(binary: string, args: string[], cwd: string, signal?: AbortSignal) {
   const child = spawnIn(cwd, () => Bun.spawn([binary, ...threadLimit, ...args], { cwd, signal, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', windowsHide: true }))
   deprioritize(child.pid)
+  assignToPool(child.pid)
   const decoder = new TextDecoder()
   let rest = ''
   try {

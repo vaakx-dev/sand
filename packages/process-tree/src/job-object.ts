@@ -10,6 +10,7 @@ interface JobOptions {
 const TERMINATE_AND_ASSIGN = 0x0101
 const BASIC_PROCESS_ID_LIST = 3
 const EXTENDED_LIMIT_INFORMATION = 9
+const CPU_RATE_CONTROL_INFORMATION = 15
 const PROCESS_IDS_OFFSET = 8
 const PID_BYTES = 8
 const LIMIT_PRIORITY_CLASS = 0x0020
@@ -18,6 +19,13 @@ const BELOW_NORMAL_PRIORITY_CLASS = 0x4000
 const LIMIT_FLAGS_OFFSET = 16
 const PRIORITY_CLASS_OFFSET = 56
 const EXTENDED_LIMIT_SIZE = 144
+const CPU_RATE_CONTROL_ENABLE = 0x0001
+const CPU_RATE_CONTROL_HARD_CAP = 0x0004
+const CPU_RATE_CONTROL_SIZE = 8
+const DEFAULT_POOL_CPU_RATE = 8000
+const MIN_CPU_RATE = 100
+const MAX_CPU_RATE = 10_000
+const PERCENT_TO_RATE = 100
 
 const load = () =>
   dlopen('kernel32.dll', {
@@ -35,6 +43,63 @@ type Kernel32 = ReturnType<typeof load>
 type Job = NonNullable<ReturnType<Kernel32['CreateJobObjectW']>>
 
 let kernel32: Kernel32 | undefined
+let sharedPool: Job | null | undefined
+let configuredRate: number | undefined
+
+const clampCpuRate = (rate: number) => Math.max(MIN_CPU_RATE, Math.min(MAX_CPU_RATE, Math.round(rate)))
+
+const poolRate = () => {
+  if (configuredRate !== undefined) return configuredRate
+  const percent = Number(process.env.SAND_CPU_CAP)
+  return Number.isFinite(percent) && percent > 0 ? clampCpuRate(percent * PERCENT_TO_RATE) : DEFAULT_POOL_CPU_RATE
+}
+
+const cpuRateControl = (rate: number) => {
+  const info = new Uint8Array(CPU_RATE_CONTROL_SIZE)
+  const view = new DataView(info.buffer)
+  view.setUint32(0, CPU_RATE_CONTROL_ENABLE | CPU_RATE_CONTROL_HARD_CAP, true)
+  view.setUint32(4, clampCpuRate(rate), true)
+  return info
+}
+
+const poolJob = (api: Kernel32) => {
+  if (sharedPool !== undefined) return sharedPool
+  const job = api.CreateJobObjectW(null, null)
+  if (!job) {
+    sharedPool = null
+    return null
+  }
+  const info = cpuRateControl(poolRate())
+  if (!api.SetInformationJobObject(job, CPU_RATE_CONTROL_INFORMATION, ptr(info), CPU_RATE_CONTROL_SIZE)) {
+    api.CloseHandle(job)
+    sharedPool = null
+    return null
+  }
+  sharedPool = job
+  return job
+}
+
+const assignHandleToPool = (api: Kernel32, process: Job) => {
+  const pool = poolJob(api)
+  return pool !== null && api.AssignProcessToJobObject(pool, process)
+}
+
+const assignToPool = (pid: number) => {
+  if (process.platform !== 'win32') return false
+  const api = (kernel32 ??= load())
+  const handle = api.OpenProcess(TERMINATE_AND_ASSIGN, false, pid)
+  if (!handle) return false
+  const assigned = assignHandleToPool(api, handle)
+  api.CloseHandle(handle)
+  return assigned
+}
+
+const setPoolCpuRate = (rate: number) => {
+  configuredRate = clampCpuRate(rate)
+  if (process.platform !== 'win32' || !sharedPool || !kernel32) return false
+  const info = cpuRateControl(configuredRate)
+  return kernel32.SetInformationJobObject(sharedPool, CPU_RATE_CONTROL_INFORMATION, ptr(info), CPU_RATE_CONTROL_SIZE)
+}
 
 const extendedLimits = ({ killOnClose, priority }: JobOptions) => {
   const belowNormal = priority === 'below-normal'
@@ -65,6 +130,7 @@ const jobObject = (pid: number, options: JobOptions) => {
   if (!job) return undefined
   const limits = extendedLimits(options)
   const process = api.OpenProcess(TERMINATE_AND_ASSIGN, false, pid)
+  if (process) assignHandleToPool(api, process)
   const held =
     process !== null &&
     (!limits || api.SetInformationJobObject(job, EXTENDED_LIMIT_INFORMATION, limits, EXTENDED_LIMIT_SIZE)) &&
@@ -87,4 +153,4 @@ const jobObject = (pid: number, options: JobOptions) => {
 
 type JobObject = NonNullable<ReturnType<typeof jobObject>>
 
-export { jobObject, type JobObject, type ProcessPriority }
+export { assignToPool, jobObject, setPoolCpuRate, type JobObject, type ProcessPriority }

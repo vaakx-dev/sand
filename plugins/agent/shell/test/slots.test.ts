@@ -56,6 +56,8 @@ test('aborted waiter rejects and does not leak a slot', async () => {
 test('classifies heavy build/test/typecheck commands without catching light commands', () => {
   expect(heavyCommand('bun test plugins/agent/shell')).toBe(true)
   expect(heavyCommand('bunx tsc --noEmit')).toBe(true)
+  expect(heavyCommand('bunx tsrs --noEmit --singleThreaded')).toBe(true)
+  expect(heavyCommand('bun --bun vrui-check')).toBe(true)
   expect(heavyCommand('cargo build --release')).toBe(true)
   expect(heavyCommand('bun run check')).toBe(true)
   expect(heavyCommand('git status -sb')).toBe(false)
@@ -88,3 +90,33 @@ test('queues heavy commands at the heavy limit without blocking light commands',
   h2()
   h3()
 })
+
+test('acquireHeavy shares the heavy limit with foreground commands and skips light commands', async () => {
+  const slots = createShellSlots({ concurrent: 4, heavy: 2 })
+  const signal = new AbortController().signal
+  const notices: string[] = []
+
+  const light = await slots.acquireHeavy('bun run dev', signal, msg => notices.push(msg))
+  expect(notices).toEqual([])
+  light()
+
+  const fg = await slots.acquire('bunx tsrs --noEmit', signal)
+  const bg = await slots.acquireHeavy('bun --bun vrui-check', signal)
+
+  let queuedStarted = false
+  const queued = slots.acquireHeavy('bun test plugins/agent/shell', signal, msg => notices.push(msg)).then(release => {
+    queuedStarted = true
+    return release
+  })
+
+  expect(queuedStarted).toBe(false)
+  expect(notices).toEqual(['Waiting for a heavy command slot (2 running)…'])
+
+  fg()
+  const releaseQueued = await queued
+  expect(queuedStarted).toBe(true)
+
+  bg()
+  releaseQueued()
+})
+

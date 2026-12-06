@@ -28,6 +28,7 @@ export interface ShellRunner {
   attach(command: KeptCommand, onText: (text: string) => void): ShellProcess
   follow(found: (command: KeptCommand) => void): Dispose
   outlives(): boolean
+  acquireHeavy(command: string, signal: AbortSignal, onWait?: (message: string) => void): Promise<() => void>
 }
 
 export const SHELL_TOOL = 'shell'

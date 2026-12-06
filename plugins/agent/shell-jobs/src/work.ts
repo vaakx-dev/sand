@@ -1,6 +1,6 @@
 import { type Job, jobNote, jobOutput, type JobWork } from '@sand/jobs/contract'
 import type { OutputTail } from '@sand/command-keeper/contract'
-import { shellReady, type ShellProcess } from '@sand/shell/contract'
+import { shellReady, type ShellProcess, type ShellRunner } from '@sand/shell/contract'
 import type { Context } from 'drydock'
 
 type Launch = (job: Job, onText: (text: string) => void) => ShellProcess
@@ -20,6 +20,18 @@ export const whenReady =
     await ctx.waterfall(shellReady, job.cwd, signal, text => ctx.emit(jobNote, { id: job.id, label: job.label, text }))
     signal.throwIfAborted()
     return work(signal, job)
+  }
+
+export const withinHeavySlot =
+  (ctx: Context, runner: ShellRunner, work: JobWork): JobWork =>
+  async (signal, job) => {
+    const release = await runner.acquireHeavy(job.command, signal, text => ctx.emit(jobNote, { id: job.id, label: job.label, text }))
+    try {
+      signal.throwIfAborted()
+      return await work(signal, job)
+    } finally {
+      release()
+    }
   }
 
 export const commandWork =

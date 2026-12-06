@@ -10,7 +10,7 @@ interface ShellSlotsOptions {
 }
 
 const HEAVY_COMMAND =
-  /\b(?:tsc|tsgo|bun\s+(?:test|run\s+(?:build|check|test|typecheck))|(?:npm|pnpm|yarn)\s+(?:test|run\s+(?:build|check|test|typecheck))|vitest|jest|pytest|cargo\s+(?:build|test|check|clippy)|go\s+(?:build|test)|dotnet\s+(?:build|test)|gradle|gradlew|mvn|vite\s+build|webpack|turbo|nx\s+run|make|cmake|ninja|rustc|gcc|g\+\+|clang)\b/i
+  /\b(?:tsc|tsgo|tsrs|vrui-check|bun\s+(?:test|run\s+(?:build|check|test|typecheck))|(?:npm|pnpm|yarn)\s+(?:test|run\s+(?:build|check|test|typecheck))|vitest|jest|pytest|cargo\s+(?:build|test|check|clippy)|go\s+(?:build|test)|dotnet\s+(?:build|test)|gradle|gradlew|mvn|vite\s+build|webpack|turbo|nx\s+run|make|cmake|ninja|rustc|gcc|g\+\+|clang)\b/i
 
 function heavyCommand(command: string) {
   return HEAVY_COMMAND.test(command)
@@ -73,11 +73,16 @@ function createShellSlots({ concurrent, heavy }: ShellSlotsOptions) {
   const general = createSlots(concurrent)
   const heavyGate = createSlots(Math.min(heavy, concurrent))
 
+  function acquireHeavy(command: string, signal: AbortSignal, onWait?: (message: string) => void): Promise<() => void> {
+    if (!heavyCommand(command)) return Promise.resolve(() => {})
+    return heavyGate.acquire(signal, running => onWait?.(`Waiting for a heavy command slot (${running} running)…`))
+  }
+
   async function acquire(command: string, signal: AbortSignal, onWait?: (message: string) => void) {
     if (!heavyCommand(command)) {
       return general.acquire(signal, running => onWait?.(`Waiting for a shell slot (${running} running)…`))
     }
-    const releaseHeavy = await heavyGate.acquire(signal, running => onWait?.(`Waiting for a heavy command slot (${running} running)…`))
+    const releaseHeavy = await acquireHeavy(command, signal, onWait)
     try {
       const releaseGeneral = await general.acquire(signal, running => onWait?.(`Waiting for a shell slot (${running} running)…`))
       return () => {
@@ -90,7 +95,7 @@ function createShellSlots({ concurrent, heavy }: ShellSlotsOptions) {
     }
   }
 
-  return { acquire }
+  return { acquire, acquireHeavy }
 }
 
 type ShellSlots = ReturnType<typeof createShellSlots>
