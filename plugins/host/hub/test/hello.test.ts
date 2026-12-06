@@ -91,3 +91,36 @@ test('hub.tell delivers only to the matching caller via O(1) lookup', async () =
   expect(firstFrames).toHaveLength(beforeCount)
   dispose()
 })
+
+test('hub compresses frames at or above the threshold and skips tiny frames', async () => {
+  const sent: { raw: string; compress: boolean | undefined }[] = []
+  const socket: HubSocket = {
+    send: (raw, compress) => sent.push({ raw, compress }),
+    close() {},
+    terminate() {},
+  }
+  const runtimes: Runtimes = {
+    current: () => undefined,
+    live: () => [],
+    wait: async () => undefined,
+    swap: async () => false,
+    retire: async () => {},
+    swapped: () => undefined,
+    status: () => {
+      throw new Error('not used')
+    },
+    tell: () => false,
+  }
+  const { hub, dispose } = createHub(runtimes, () => {})
+  const tiny = wireEvent<string>('test.tiny')
+  const large = wireEvent<string>('test.large')
+
+  hub.open(socket, { device: 'phone', kind: 'phone' })
+  hub.broadcast(tiny, 'ok')
+  hub.broadcast(large, 'x'.repeat(512))
+
+  expect(sent).toHaveLength(2)
+  expect(sent[0]!.compress).toBe(false)
+  expect(sent[1]!.compress).toBe(true)
+  dispose()
+})

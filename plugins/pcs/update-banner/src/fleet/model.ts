@@ -1,5 +1,6 @@
 import type { Request } from '@sand/host-hub/contract'
 import {
+  helloUpdates,
   updatesApply,
   updatesChange,
   updatesChannel,
@@ -53,7 +54,14 @@ export const createFleet = (ctx: Context<{ wire: typeof wire; pcs: typeof pcs }>
     if (isState(state)) states.set(withEntry(states.get(), key, state))
   }
 
-  const load = (key: string) => call(key, updatesState, {}).then(state => store(key, state), () => {})
+  const load = (key: string) => {
+    const greeted = ctx.wire.hello(helloUpdates, key)
+    if (greeted) {
+      store(key, greeted)
+      return Promise.resolve()
+    }
+    return call(key, updatesState, {}).then(state => store(key, state), () => {})
+  }
 
   const pcs = changes.read<Pc[]>(() => {
     const known = states.get()

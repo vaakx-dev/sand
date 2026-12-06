@@ -1,13 +1,23 @@
 import { dlopen, FFIType, ptr } from 'bun:ffi'
 
-const terminateAndAssign = 0x0101
-const basicProcessIdList = 3
-const extendedLimitInformation = 9
-const processIdsOffset = 8
-const pidBytes = 8
-const killOnJobClose = 0x2000
-const limitFlagsOffset = 16
-const extendedLimitSize = 144
+type ProcessPriority = 'normal' | 'below-normal'
+
+interface JobOptions {
+  killOnClose: boolean
+  priority?: ProcessPriority
+}
+
+const TERMINATE_AND_ASSIGN = 0x0101
+const BASIC_PROCESS_ID_LIST = 3
+const EXTENDED_LIMIT_INFORMATION = 9
+const PROCESS_IDS_OFFSET = 8
+const PID_BYTES = 8
+const LIMIT_PRIORITY_CLASS = 0x0020
+const KILL_ON_JOB_CLOSE = 0x2000
+const BELOW_NORMAL_PRIORITY_CLASS = 0x4000
+const LIMIT_FLAGS_OFFSET = 16
+const PRIORITY_CLASS_OFFSET = 56
+const EXTENDED_LIMIT_SIZE = 144
 
 const load = () =>
   dlopen('kernel32.dll', {
@@ -26,30 +36,39 @@ type Job = NonNullable<ReturnType<Kernel32['CreateJobObjectW']>>
 
 let kernel32: Kernel32 | undefined
 
-const killOnCloseLimits = () => {
-  const limits = new Uint8Array(extendedLimitSize)
-  new DataView(limits.buffer).setUint32(limitFlagsOffset, killOnJobClose, true)
+const extendedLimits = ({ killOnClose, priority }: JobOptions) => {
+  const belowNormal = priority === 'below-normal'
+  const flags = (killOnClose ? KILL_ON_JOB_CLOSE : 0) | (belowNormal ? LIMIT_PRIORITY_CLASS : 0)
+  if (flags === 0) return undefined
+  const limits = new Uint8Array(EXTENDED_LIMIT_SIZE)
+  const view = new DataView(limits.buffer)
+  view.setUint32(LIMIT_FLAGS_OFFSET, flags, true)
+  if (belowNormal) view.setUint32(PRIORITY_CLASS_OFFSET, BELOW_NORMAL_PRIORITY_CLASS, true)
   return limits
 }
 
 const processIdsIn = (api: Kernel32, job: Job): number[] => {
   for (let room = 64; ; ) {
-    const list = new Uint8Array(processIdsOffset + room * pidBytes)
-    const listed = api.QueryInformationJobObject(job, basicProcessIdList, ptr(list), list.byteLength, null)
+    const list = new Uint8Array(PROCESS_IDS_OFFSET + room * PID_BYTES)
+    const listed = api.QueryInformationJobObject(job, BASIC_PROCESS_ID_LIST, ptr(list), list.byteLength, null)
     const view = new DataView(list.buffer)
     const assigned = view.getUint32(0, true)
-    if (listed) return Array.from({ length: view.getUint32(4, true) }, (_, index) => Number(view.getBigUint64(processIdsOffset + index * pidBytes, true)))
+    if (listed) return Array.from({ length: view.getUint32(4, true) }, (_, index) => Number(view.getBigUint64(PROCESS_IDS_OFFSET + index * PID_BYTES, true)))
     if (assigned <= room) return []
     room = assigned
   }
 }
 
-const jobObject = (pid: number, killOnClose: boolean) => {
+const jobObject = (pid: number, options: JobOptions) => {
   const api = (kernel32 ??= load())
   const job = api.CreateJobObjectW(null, null)
   if (!job) return undefined
-  const process = api.OpenProcess(terminateAndAssign, false, pid)
-  const held = process !== null && (!killOnClose || api.SetInformationJobObject(job, extendedLimitInformation, killOnCloseLimits(), extendedLimitSize)) && api.AssignProcessToJobObject(job, process)
+  const limits = extendedLimits(options)
+  const process = api.OpenProcess(TERMINATE_AND_ASSIGN, false, pid)
+  const held =
+    process !== null &&
+    (!limits || api.SetInformationJobObject(job, EXTENDED_LIMIT_INFORMATION, limits, EXTENDED_LIMIT_SIZE)) &&
+    api.AssignProcessToJobObject(job, process)
   if (process) api.CloseHandle(process)
   if (!held) {
     api.CloseHandle(job)
@@ -68,4 +87,4 @@ const jobObject = (pid: number, killOnClose: boolean) => {
 
 type JobObject = NonNullable<ReturnType<typeof jobObject>>
 
-export { jobObject, type JobObject }
+export { jobObject, type JobObject, type ProcessPriority }

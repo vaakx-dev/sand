@@ -8,7 +8,7 @@ import { chatRecords } from './records'
 import { relocator } from './relocate'
 import { chatRemover } from './remove'
 import { createSession, type SessionHooks } from './session'
-import { childSummaries, summaries, syncedSummaries } from './summaries'
+import { childSummaries, summaryIndex } from './summaries'
 
 const loadedLimit = 20
 
@@ -58,6 +58,7 @@ export const createStore = (db: Database, { hooks, busy, closing, projectOf, kno
   const removeChats = chatRemover(db)
   const tasks = quickTasks(scratch)
   const children = childSummaries(db)
+  const index = summaryIndex(db)
   const ofType = db.query<Row, { type: string }>(`select ${entryColumns} from entries e where e.type = $type order by e.at`)
   const inSession = db.query<Row, { session: string; type: string; since: number }>(
     `select ${entryColumns} from entries e where e.session = $session and e.type = $type and e.at >= $since order by e.at`,
@@ -174,8 +175,8 @@ export const createStore = (db: Database, { hooks, busy, closing, projectOf, kno
       if (!session) throw new Error(`No chat ${id}`)
       return session
     },
-    list: summaries(db),
-    synced: syncedSummaries(db),
+    list: index.list,
+    synced: index.synced,
     entriesOfType: type => ofType.all({ type }).map(parseRow),
     entriesIn: (session, type, since = 0) => inSession.all({ session, type, since }).map(parseRow),
   }

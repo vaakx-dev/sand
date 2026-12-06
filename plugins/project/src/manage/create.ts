@@ -34,7 +34,7 @@ export const createProject = async (input: CreateInput, { registry, root, git }:
   const folder = await folderOf(input, root)
   if (input.git) await startRepo(git, folder)
   const found = await registry.inspect(folder)
-  const added = await registry.add(folder, input.copyOf)
+  const added = await registry.add(folder, input.copyOf, found)
   const renamed = input.folder && input.name && input.name !== added.name
   const project = renamed ? await registry.update(added.id, { name: input.name }) : added
   const fresh = !found.project && !found.restores && !input.copyOf

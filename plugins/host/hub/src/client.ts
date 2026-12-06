@@ -26,8 +26,10 @@ export const createClient = (socket: HubSocket, caller: Caller): Client => ({
   open: true,
 })
 
+const COMPRESS_MIN_BYTES = 256
+
 export const send = (client: Client, raw: string) => {
-  if (client.open && client.socket.send(raw) === 0) client.socket.terminate()
+  if (client.open && client.socket.send(raw, raw.length >= COMPRESS_MIN_BYTES) === 0) client.socket.terminate()
 }
 
 export const answer = (client: Client, id: number, outcome: { result?: unknown; error?: string }) =>

@@ -17,6 +17,11 @@ export const createData = (ctx: UiContext) => {
   const home = pcSettings(ctx, ctx.pcs.here().id)
   const now = clock(1000)
 
+  const hydrateFromHello = () => {
+    if (!devices.hydrate()) void devices.records.refresh()
+    if (!requests.hydrate()) void requests.pending.refresh()
+  }
+
   const refresh = () => {
     void devices.refresh()
     void requests.pending.refresh()
@@ -24,8 +29,8 @@ export const createData = (ctx: UiContext) => {
     void joins.outgoing.refresh()
     void home.refresh()
   }
-  ctx.on(wireHello, refresh)
-  if (ctx.wire.ready()) refresh()
+  ctx.on(wireHello, hydrateFromHello)
+  if (ctx.wire.ready()) hydrateFromHello()
 
   const read = changes.read
 

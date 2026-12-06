@@ -3,9 +3,9 @@ import type { EntryPage, PageSize } from '../contract'
 import { rowsById } from './rows'
 import { pathWalker, type Step } from './walk'
 
-export const defaultPage: Required<PageSize> = { entries: 60, bytes: 160_000 }
+export const defaultPage: Required<PageSize> = { entries: 30, bytes: 80_000 }
 
-const reach = 30
+const reach = 15
 
 const taken = (steps: Step[], { entries, bytes }: Required<PageSize>) => {
   let count = 0

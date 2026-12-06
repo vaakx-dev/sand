@@ -12,7 +12,7 @@ import { runtimes } from '@sand/host-runtimes/contract'
 import { databaseFile, readUpgrade } from '@sand/ledger/contract'
 import { definePlugin } from 'drydock'
 import { announcer } from './announce'
-import { buildAddons, updatesChange } from './contract'
+import { buildAddons, helloUpdates, updatesChange } from './contract'
 import { downloadRelease } from './github/download'
 import { ReleaseFinder } from './github/release'
 import { hostCodeChanged } from './host-code'
@@ -70,6 +70,7 @@ export default definePlugin({
     )
     for (const setup of updateRequests(hub, updater, () => ctx.get(peers))) ctx.effect(setup)
     for (const setup of repairRequests(hub, { self: () => ctx.get(thisPc)?.id, peers: () => ctx.get(peers) })) ctx.effect(setup)
+    ctx.effect(() => hub.greet(helloUpdates, () => updater.state()))
     ctx.effect(() => {
       updater.start()
       return updater.stop

@@ -3,7 +3,6 @@ import type { Kit } from '@sand/ui-kit/contract'
 import { div, section, type Sig, span } from '@vaakx-dev/vrui'
 import type { PcReport } from '../../contract'
 import { amount, clockTime, platformName, share, wholeShare } from '../format'
-import type { Heard } from '../model'
 import { band } from './band'
 import { chart } from './chart'
 import { usageTable, type Where } from './table'
@@ -39,23 +38,33 @@ const metaOf = (pc: PcView, report: PcReport) => [pc.home ? 'This PC' : '', plat
 
 const silence = (failed: number) => span({ class: 'ml-auto shrink-0 text-xs text-warning-400' }, `Not answering since ${clockTime(failed)}`)
 
-export const pcCard = (kit: Kit, pc: PcView, heard: Heard, { open, where }: { open: Sig<ReadonlySet<string>>; where: Where }) =>
+export const pcCard = (kit: Kit, pc: PcView, report: PcReport, failed: number | undefined, { open, where }: { open: Sig<ReadonlySet<string>>; where: Where }) =>
   section(
     { class: 'flex min-w-0 flex-col overflow-hidden rounded-lg border border-neutral-800', 'aria-label': pc.name },
     band(
       'flex items-baseline gap-2',
       span({ class: 'truncate text-sm font-semibold text-neutral-100' }, pc.name),
-      span({ class: 'truncate text-xs text-neutral-500' }, metaOf(pc, heard.report)),
-      heard.failed === undefined ? null : silence(heard.failed),
+      span({ class: 'truncate text-xs text-neutral-500' }, metaOf(pc, report)),
+      failed === undefined ? null : silence(failed),
     ),
-    tiles(heard.report),
-    chart(heard.report.bars.values),
-    usageTable(kit, heard.report, { open, where }),
+    tiles(report),
+    chart(report.bars.values),
+    usageTable(kit, report, { open, where }),
+  )
+
+const statusRow = (...children: Parameters<typeof div>[1][]) =>
+  div({ class: 'flex items-center gap-3 rounded-lg border border-neutral-800 px-4 py-3 text-sm text-neutral-500' }, ...children)
+
+export const failedRow = (kit: Kit, pc: PcView, failed: number, retry: () => void) =>
+  statusRow(
+    span({ class: 'inline-flex shrink-0 text-warning-400' }, kit.icon('laptop', 14)),
+    span({ class: 'font-semibold text-neutral-200' }, pc.name),
+    span({ class: 'text-xs text-warning-400' }, `Not answering since ${clockTime(failed)}`),
+    kit.linkButton({ class: 'ml-auto text-xs', onClick: retry }, 'Retry'),
   )
 
 export const offRow = (kit: Kit, pc: PcView) =>
-  div(
-    { class: 'flex items-center gap-3 rounded-lg border border-neutral-800 px-4 py-3 text-sm text-neutral-500' },
+  statusRow(
     span({ class: 'inline-flex shrink-0' }, kit.icon('laptop', 14)),
     span({ class: 'font-semibold text-neutral-400' }, pc.name),
     span({}, [platformName(pc.platform), 'off'].filter(Boolean).join(' · ')),

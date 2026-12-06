@@ -9,6 +9,7 @@ import { liveTail } from './live'
 import { loginEnv, loginsAct, loginsField } from './logins'
 import type { Track } from '@sand/process-tree'
 import { run, type Stop, type Timeouts } from './run'
+import type { ShellSlots } from './slots'
 
 export interface Limits {
   silence_ms: number
@@ -76,10 +77,11 @@ interface ShellToolOptions {
   shell: Shell
   limits: Limits
   logins: Logins | undefined
+  slots: ShellSlots
   trackFor(conversation: string, command: string): Track
 }
 
-export const shellTool = (ctx: Context, { spec, shell, limits, logins, trackFor }: ShellToolOptions): Tool<z.ZodType<ShellInput>> => {
+export const shellTool = (ctx: Context, { spec, shell, limits, logins, slots, trackFor }: ShellToolOptions): Tool<z.ZodType<ShellInput>> => {
   const redact = logins ? (text: string) => logins.redact(text) : unchanged
   return {
     ...spec,
@@ -93,23 +95,28 @@ export const shellTool = (ctx: Context, { spec, shell, limits, logins, trackFor 
       await ctx.waterfall(shellReady, context.cwd, context.signal, context.progress)
       context.signal.throwIfAborted()
       const env = logins && wanted ? { ...AGENT_ENV, ...(await loginEnv(logins, wanted, context.conversation)) } : AGENT_ENV
+      const release = await slots.acquire(command, context.signal, message => context.progress(message))
       const timeouts = { silence, limit: limits.limit_ms }
       const tail = liveTail(context.progress, redact)
       const started = performance.now()
-      const { code, stopped, repeated, stdout, stderr } = await run(shell.argv(command), {
-        ...timeouts,
-        cwd: context.cwd,
-        verbatim: shell.verbatim,
-        env,
-        track: trackFor(context.conversation.id, command),
-        signal: context.signal,
-        onText: tail.add,
-      })
-      tail.stop()
-      const took = tookText(performance.now() - started)
-      const output = elide(redact([stdout, stderr].filter(Boolean).join('\n').trimEnd()), limits.max_output, 'filter with grep, head or tail')
-      const reason = stopped ? `, stopped: ${stopReasons[stopped]({ timeouts, repeated: repeated && redact(repeated) })}` : ''
-      return `${output || '(no output)'}\n[exit code ${code}${took}${reason}]`
+      try {
+        const { code, stopped, repeated, stdout, stderr } = await run(shell.argv(command), {
+          ...timeouts,
+          cwd: context.cwd,
+          verbatim: shell.verbatim,
+          env,
+          track: trackFor(context.conversation.id, command),
+          signal: context.signal,
+          onText: tail.add,
+        })
+        const took = tookText(performance.now() - started)
+        const output = elide(redact([stdout, stderr].filter(Boolean).join('\n').trimEnd()), limits.max_output, 'filter with grep, head or tail')
+        const reason = stopped ? `, stopped: ${stopReasons[stopped]({ timeouts, repeated: repeated && redact(repeated) })}` : ''
+        return `${output || '(no output)'}\n[exit code ${code}${took}${reason}]`
+      } finally {
+        tail.stop()
+        release()
+      }
     },
   }
 }

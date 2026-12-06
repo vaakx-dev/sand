@@ -1,7 +1,7 @@
 import { secretMark, type ToolCallBlock, type ToolResultBlock, type ToolResultContent } from '@sand/chats/contract'
 import type { Conversation } from '@sand/engine/contract'
 import type { Act, Gate, Tool, ToolContext, ToolOutput } from './contract'
-import { errorMessage, plural, untilAborted } from '@sand/util'
+import { elide, errorMessage, plural, untilAborted } from '@sand/util'
 import { z } from 'zod'
 
 interface Hooks {
@@ -11,8 +11,17 @@ interface Hooks {
 }
 
 const defaultTimeoutMs = 120_000
+const MAX_TOOL_RESULT_CHARS = 524_288
 
-const contentOf = (output: ToolOutput): ToolResultContent[] => (typeof output === 'string' ? [{ type: 'text', text: output || '(no output)' }] : output)
+const capBlock = (block: ToolResultContent): ToolResultContent =>
+  block.type === 'text' && block.text.length > MAX_TOOL_RESULT_CHARS
+    ? { ...block, text: elide(block.text, MAX_TOOL_RESULT_CHARS, 'narrow the query or output') }
+    : block
+
+const contentOf = (output: ToolOutput): ToolResultContent[] => {
+  const blocks: ToolResultContent[] = typeof output === 'string' ? [{ type: 'text', text: output || '(no output)' }] : output
+  return blocks.map(capBlock)
+}
 
 const result = (call: ToolCallBlock, text: string, isError?: boolean): ToolResultBlock => ({
   type: 'tool_result',

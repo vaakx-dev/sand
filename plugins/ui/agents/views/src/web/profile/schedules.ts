@@ -1,6 +1,6 @@
 import type { RoutineScheduleItem, ScheduleItem, WatchScheduleItem } from '@sand/agent-schedule/contract'
 import { errorMessage, oneLine } from '@sand/util'
-import { derive, div, list, show, sig, span } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, list, show, sig, span } from '@vaakx-dev/vrui'
 import type { Parts } from '../parts'
 
 function routineError(item: RoutineScheduleItem) {
@@ -60,13 +60,14 @@ function scheduleRow(parts: Parts, item: () => ScheduleItem) {
     ]
   }
   const spec = () => ({ title: item().name, actions: actions() })
+  const iconKind = derive<'clock' | 'eye'>(() => (item().kind === 'routine' ? 'clock' : 'eye'))
   return div(
     { class: 'contents' },
     kit.listRow({
       surface: 'raised',
       ...menu.target(spec, event => menu.openBelow(event, spec)),
       'aria-haspopup': 'menu',
-      lead: () => kit.icon(item().kind === 'routine' ? 'clock' : 'eye', 'sm'),
+      lead: dynamicChild(iconKind, icon => kit.icon(icon, 'sm')),
       title: span({ class: () => (item().paused ? 'text-neutral-400' : '') }, () => item().name),
       meta: span({ class: () => (scheduleError(item()) ? kit.toneText.danger : '') }, () => scheduleMeta(item())),
     }),

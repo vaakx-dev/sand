@@ -1,6 +1,6 @@
 import { errorResult, type ToolCallBlock, type ToolResultBlock } from '@sand/chats/contract'
 import { concealBlock, type ToolContext } from '@sand/tools/contract'
-import { errorMessage, untilAborted } from '@sand/util'
+import { errorMessage, tail, untilAborted } from '@sand/util'
 import { type Conversation, type Conversations, Interruption, toolContent } from '../contract'
 import type { EngineContext } from '../context'
 
@@ -22,6 +22,9 @@ const interruptedText = (signal: AbortSignal) => stoppedText(signal, 'Interrupte
 
 const notRunText = (signal: AbortSignal) => stoppedText(signal, 'Not run: the user stopped the turn first.')
 
+const MAX_PROGRESS_CHARS = 4_000
+const MAX_PARALLEL_TOOLS = 6
+
 const settle = async <C extends Conversation>(
   ctx: EngineContext,
   conversations: Conversations<C>,
@@ -30,8 +33,9 @@ const settle = async <C extends Conversation>(
   report: Report,
 ) => {
   const progress = (text: string) => {
-    report.output(shown, text)
-    conversations.toolProgress?.(shown, text, context.conversation)
+    const bounded = text.length > MAX_PROGRESS_CHARS ? tail(text, MAX_PROGRESS_CHARS) : text
+    report.output(shown, bounded)
+    conversations.toolProgress?.(shown, bounded, context.conversation)
   }
   try {
     return await untilAborted(ctx.tools.run(call, { ...context, progress }), context.signal)
@@ -74,6 +78,21 @@ const batches = (calls: ToolCallBlock[], parallel: (call: ToolCallBlock) => bool
     return found
   }, [])
 
+const runLimited = async <T>(items: T[], limit: number, work: (item: T) => Promise<void>) => {
+  if (items.length <= limit) {
+    await Promise.all(items.map(work))
+    return
+  }
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const current = items[next++]!
+      await work(current)
+    }
+  }
+  await Promise.all(Array.from({ length: limit }, worker))
+}
+
 export const runTools = async <C extends Conversation>(
   ctx: EngineContext,
   conversations: Conversations<C>,
@@ -82,5 +101,5 @@ export const runTools = async <C extends Conversation>(
   report: Report,
 ) => {
   for (const batch of batches(calls, call => ctx.tools.parallel(call, context.conversation)))
-    await Promise.all(batch.map(call => runTool(ctx, conversations, call, context, report)))
+    await runLimited(batch, MAX_PARALLEL_TOOLS, call => runTool(ctx, conversations, call, context, report))
 }

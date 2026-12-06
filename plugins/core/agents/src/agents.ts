@@ -7,7 +7,7 @@ import type { Asked, ModelSettings } from '@sand/model/contract'
 import { turnChange, type TurnInfo, type Turns, type TurnStatus } from '@sand/turns-contract/contract'
 import { uuid } from '@sand/util'
 import type { Context } from 'drydock'
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   type Agent,
@@ -165,12 +165,24 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   const roster = new Map<string, Agent>()
   const summaries = new Map<string, AgentSummary>()
   const finishedTimes = new Map<string, number>()
+  const pendingDirs = new Map<string, Promise<void>>()
   const hops = new HopGuard()
 
   let loaded = false
+  let cachedList: AgentSummary[] | undefined
   let recheck: Timer | undefined
 
   const folderOf = (id: string) => join(root, id)
+
+  const ensureDir = (id: string, cwd: string) => {
+    const task = mkdir(cwd, { recursive: true })
+      .then(() => {}, () => {})
+      .finally(() => {
+        if (pendingDirs.get(id) === task) pendingDirs.delete(id)
+      })
+    pendingDirs.set(id, task)
+    return task
+  }
 
   const chatOf = (id: string) => {
     const existing = sessions.open(id)
@@ -178,7 +190,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     const agent = roster.get(id)
     if (!agent) throw new Error(`No agent ${id}`)
     const cwd = agent.cwd ?? folderOf(agent.id)
-    if (!agent.cwd) mkdirSync(cwd, { recursive: true })
+    if (!agent.cwd) void ensureDir(agent.id, cwd)
     return createBackingSession(sessions, agent, cwd)
   }
 
@@ -202,6 +214,19 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
 
   function latestTurnOf(chat: Session): TurnInfo | undefined {
     return turns.current(chat) ?? turns.list(chat, undefined, 1)[0]
+  }
+
+  function buildNewSummary(agent: Agent, chat: Session): AgentSummary {
+    return {
+      ...agent,
+      ...settingsOf(chat, agent),
+      talked: chat.talked,
+      status: 'idle',
+      ...spend.of(agent, roster),
+      activeChildren: [],
+      recentChildren: [],
+      childCount: 0,
+    }
   }
 
   function buildBaseSummary(agent: Agent): AgentSummary {
@@ -241,6 +266,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   function publish(summary: AgentSummary): AgentSummary {
     const enriched = withChildren(summary)
     summaries.set(enriched.id, enriched)
+    cachedList = undefined
     ctx.emit(agentChange, enriched)
     return enriched
   }
@@ -347,6 +373,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     spend.load()
     for (const agent of stored) summaries.set(agent.id, buildBaseSummary(agent))
     for (const [id, summary] of summaries) summaries.set(id, withChildren(summary))
+    cachedList = undefined
     schedule()
   }
 
@@ -387,10 +414,14 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     const ancestors = ancestorsOf(id)
     roster.delete(id)
     summaries.delete(id)
+    cachedList = undefined
     finishedTimes.delete(id)
     hops.clear(id)
     spend.forget(id)
-    if (!agent.cwd) rmSync(folderOf(id), { recursive: true, force: true })
+    if (!agent.cwd) {
+      await pendingDirs.get(id)
+      await rm(folderOf(id), { recursive: true, force: true })
+    }
     ctx.emit(agentRemove, id)
     if (ancestors.length) remeter(ancestors)
     refreshParent(parentId)
@@ -446,10 +477,11 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   const service: Agents = {
     list(filter) {
       ensureLoaded()
-      const all = [...summaries.values()]
+      const all = (cachedList ??= [...summaries.values()])
+      if (!filter?.role && filter?.parent === undefined) return all
       return all.filter(agent => {
-        if (filter?.role && agent.role !== filter.role) return false
-        if (filter?.parent !== undefined && agent.parent !== filter.parent) return false
+        if (filter.role && agent.role !== filter.role) return false
+        if (filter.parent !== undefined && agent.parent !== filter.parent) return false
         return true
       })
     },
@@ -495,16 +527,15 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       }
 
       const cwd = agent.cwd ?? folderOf(agent.id)
-      if (!agent.cwd) mkdirSync(cwd, { recursive: true })
-      tx(() => {
+      if (!agent.cwd) void ensureDir(agent.id, cwd)
+      const chat = tx(() => {
         records.save(agent)
-        createBackingSession(sessions, agent, cwd)
+        return createBackingSession(sessions, agent, cwd)
       })
       roster.set(agent.id, agent)
-      const chat = chatOf(agent.id)
       if (hasSettingsPatch(input)) models.change(chat, settings)
-      if (name) sessions.update(chat.id, { title: name })
-      const summary = publish(buildBaseSummary(agent))
+      if (name && chat.title !== name) sessions.update(chat.id, { title: name })
+      const summary = publish(buildNewSummary(agent, chat))
       refreshParent(agent.parent)
       schedule()
       return summary
@@ -559,6 +590,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       const delivered = from ? signedPrompt(prompt, from, sender?.name || sessions.open(from)?.title || 'Agent') : prompt
       hops.enter(agentId, from)
       try {
+        await pendingDirs.get(agentId)
         return await turns.send(chatOf(agentId), {
           prompt: delivered,
           label: options?.label,

@@ -5,6 +5,10 @@ import type { Conversation, Conversations } from '../contract'
 import type { EngineContext } from '../context'
 import type { TurnRun } from './turn'
 
+const YIELD_AFTER_MS = 16
+
+const yieldToLoop = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+
 const visibleEvents = (secrets: Secrets) => {
   const hidden = new Set<number>()
   return (event: LLMEvent): LLMEvent | undefined => {
@@ -37,12 +41,17 @@ export const streamStep = async <C extends Conversation>(
   const events = ctx.llm.stream(request, signal)[Symbol.asyncIterator]()
   const visible = visibleEvents(ctx.tools.secrets())
   try {
+    let sliceStart = performance.now()
     for (let next = await untilAborted(events.next(), signal); !next.done; next = await untilAborted(events.next(), signal)) {
       const event = next.value
       partial.observe(event)
       const shown = visible(event)
       if (shown) conversations.streamed?.(shown, conversation)
       if (event.type === 'done') return event
+      if (performance.now() - sliceStart >= YIELD_AFTER_MS) {
+        await untilAborted(yieldToLoop(), signal)
+        sliceStart = performance.now()
+      }
     }
   } finally {
     void events.return?.(undefined)?.catch(() => {})

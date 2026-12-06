@@ -19,6 +19,18 @@ import type { ServerContext } from '../context'
 interface Field {
   value: HelloValue<unknown>
   fresh: boolean
+  hasLast?: boolean
+  lastValue?: unknown
+  lastTag?: string
+}
+
+const tagFor = (field: Field, value: unknown) => {
+  if (field.hasLast && Object.is(field.lastValue, value) && field.lastTag !== undefined) return field.lastTag
+  const tag = hashHelloValue(value)
+  field.hasLast = true
+  field.lastValue = value
+  field.lastTag = tag
+  return tag
 }
 
 export const createHello = (ctx: ServerContext) => {
@@ -82,7 +94,7 @@ export const createHello = (ctx: ServerContext) => {
         fresh[id] = value
         continue
       }
-      const fieldTag = hashHelloValue(value)
+      const fieldTag = tagFor(field, value)
       tags[id] = fieldTag
       if (!knownTags || knownTags[id] !== fieldTag) shared[id] = value
     }

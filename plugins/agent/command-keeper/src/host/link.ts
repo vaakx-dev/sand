@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { connect, type Socket } from 'node:net'
-import { homedir } from 'node:os'
+import { constants, homedir, setPriority } from 'node:os'
 import { join } from 'node:path'
 import type { CommandHooks, KeptCommand, Launch } from '../contract'
 import { type Place, placeOf, readReports, type Report, send } from '../wire'
@@ -26,6 +26,9 @@ const launchKeeper = async (home: string) => {
     detached: true,
     windowsHide: true,
   })
+  try {
+    setPriority(keeper.pid, constants.priority.PRIORITY_BELOW_NORMAL)
+  } catch {}
   keeper.unref()
   if ((await firstLine(keeper.stdout)) !== 'ready') throw new Error(`sand couldn't start the keeper of background commands (exit code ${await keeper.exited})`)
 }

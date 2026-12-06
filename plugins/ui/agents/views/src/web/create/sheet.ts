@@ -1,6 +1,5 @@
 import type { SavedFolder } from '@sand/folders/contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
-import { errorMessage } from '@sand/util'
 import { div, show, sig } from '@vaakx-dev/vrui'
 import type { CreateOptions, CreateRole, Parts } from '../parts'
 import { folderChecklist } from '../profile/folders'
@@ -24,8 +23,7 @@ const PROMPTS: Record<CreateRole, { label: string; placeholder: string }> = {
   internal: { label: 'What should this internal agent handle?', placeholder: 'Review pull requests and summarize test failures.' },
 }
 
-function submitLabel(role: CreateRole, creating: boolean) {
-  if (creating) return 'Creating…'
+function submitLabel(role: CreateRole) {
   if (role === 'project') return 'Create project'
   if (role === 'internal') return 'Create internal agent'
   return 'Create bot'
@@ -39,9 +37,7 @@ function newBotSheet(parts: Parts, options?: CreateOptions): SheetSpec {
   const name = sig('')
   const group = sig(options?.group ?? '')
   const folders = sig<string[]>([])
-  const creating = sig(false)
-  const failure = sig('')
-  const ready = () => Boolean(work.get().trim() || name.get().trim()) && !creating.get()
+  const ready = () => Boolean(work.get().trim() || name.get().trim())
 
   const toggleFolder = (folderId: string) =>
     folders.update(current => (current.includes(folderId) ? current.filter(id => id !== folderId) : [...current, folderId]))
@@ -49,32 +45,23 @@ function newBotSheet(parts: Parts, options?: CreateOptions): SheetSpec {
   const onAddedFolder = (folder: SavedFolder) =>
     folders.update(current => (current.includes(folder.id) ? current : [...current, folder.id]))
 
-  const create = async (close: () => void) => {
-    creating.set(true)
-    failure.set('')
-    try {
-      const chosenRole = role.get()
-      const trimmedName = name.get().trim()
-      const trimmedGroup = group.get().trim()
-      const selectedFolders = folders.get()
-      const agent = await parts.store.create({
+  const create = (close: () => void) => {
+    const chosenRole = role.get()
+    const trimmedName = name.get().trim()
+    const trimmedGroup = group.get().trim()
+    const selectedFolders = folders.get()
+    const tempId = parts.store.startCreate(
+      {
         role: chosenRole,
         ...(options?.parent && { parent: options.parent }),
         ...(trimmedName && { name: trimmedName }),
         ...(chosenRole !== 'internal' && trimmedGroup && { group: trimmedGroup }),
         ...(selectedFolders.length > 0 && { folders: selectedFolders }),
-      })
-      const prompt = work.get().trim()
-      if (prompt) {
-        await parts.store.send({ agentId: agent.id, prompt, clientRequestId: crypto.randomUUID() })
-      }
-      close()
-      parts.open(agent.id)
-    } catch (error) {
-      failure.set(errorMessage(error))
-    } finally {
-      creating.set(false)
-    }
+      },
+      work.get().trim(),
+    )
+    close()
+    parts.open(tempId)
   }
 
   return {
@@ -112,14 +99,10 @@ function newBotSheet(parts: Parts, options?: CreateOptions): SheetSpec {
           () => kit.field({ label: 'Sidebar folder' }, kit.textInput({ bindValue: group, maxLength: 60, placeholder: 'Optional' })),
         ),
         kit.pageSection({ title: 'Saved folders' }, folderChecklist(parts, { selected: () => folders.get(), toggle: toggleFolder, onAdded: onAddedFolder })),
-        show(
-          () => Boolean(failure.get()),
-          () => kit.errorText(() => failure.get()),
-        ),
       ),
     foot: close =>
-      kit.primaryAction({ class: 'w-full', disabled: () => !ready(), onClick: () => void create(close) }, () =>
-        submitLabel(role.get(), creating.get()),
+      kit.primaryAction({ class: 'w-full', disabled: () => !ready(), onClick: () => create(close) }, () =>
+        submitLabel(role.get()),
       ),
   }
 }

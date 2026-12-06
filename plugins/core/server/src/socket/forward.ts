@@ -42,6 +42,7 @@ export const forwardEvents = (ctx: ServerContext, send: Send, emit: Emit, sees: 
   const watching = (session: Session): Audience => socket => sees(socket, session.id)
   const elsewhere = (session: Session): Audience => socket => !sees(socket, session.id)
   const watchingFamily = (session: Session): Audience => socket => sees(socket, session.id) || (!!session.parent && sees(socket, session.parent))
+  const watchingParentOnly = (session: Session): Audience => socket => !sees(socket, session.id) && !!session.parent && sees(socket, session.parent)
 
   const progress = createProgressCoalescer((call, text, session) =>
     emit(toolProgressWire, [call, text, sessionRef(session)], watching(session)),
@@ -72,7 +73,9 @@ export const forwardEvents = (ctx: ServerContext, send: Send, emit: Emit, sees: 
   ctx.on(toolProgress, (call, text, session) => progress.push(call, text, session))
   ctx.on(toolResult, (result, call, session) => {
     progress.flush(session.id, call.id)
-    send(toolResultWire, [result, call, sessionRef(session)], watchingFamily(session), session.id)
+    const ref = sessionRef(session)
+    send(toolResultWire, [result, call, ref], watching(session), session.id)
+    if (session.parent) send(toolResultWire, [{ ...result, content: [] }, call, ref], watchingParentOnly(session))
     return undefined
   })
 }

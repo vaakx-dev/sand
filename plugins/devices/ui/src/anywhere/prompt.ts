@@ -17,9 +17,13 @@ export const anywherePrompt = (ui: Ui) => {
     const state = ui.data.paired.get()
     return state.phase === 'paired' ? state.device : undefined
   })
+  const needsTailscale = derive(() => device.get()?.kind === 'phone' && homeWifiPage() && !dismissed.get())
+  effect(() => {
+    if (needsTailscale.get() && !ui.data.home.tailscale.loaded.get()) untrack(() => void ui.data.home.tailscale.refresh())
+  })
   const offer = derive(() => {
     const serving = ui.data.home.tailscale.value.get()
-    return device.get()?.kind === 'phone' && homeWifiPage() && Boolean(serving?.serving && serving.httpsUrl) && !dismissed.get()
+    return needsTailscale.get() && Boolean(serving?.serving && serving.httpsUrl)
   })
   const arrived = derive(() => {
     const keys = device.get()?.keys ?? []

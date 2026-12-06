@@ -1,6 +1,7 @@
 import { spawnIn } from '@sand/util/host'
 import type { Subprocess } from 'bun'
-import { jobObject, type JobObject } from './job-object'
+import { constants, setPriority } from 'node:os'
+import { jobObject, type JobObject, type ProcessPriority } from './job-object'
 
 const windows = process.platform === 'win32'
 const taskkillWait = 5000
@@ -13,6 +14,7 @@ export interface SpawnOptions {
   verbatim?: boolean
   env?: Record<string, string>
   killOnClose?: boolean
+  priority?: ProcessPriority
   track?: Track
 }
 
@@ -47,7 +49,13 @@ const groupTree = (child: Subprocess, killOnClose: boolean) => {
   }
 }
 
-export const spawn = <In extends 'pipe' | 'ignore'>(argv: string[], stdin: In, { cwd, verbatim = false, env = {}, killOnClose = false, track }: SpawnOptions) => {
+const lowerPosixPriority = (pid: number) => {
+  try {
+    setPriority(pid, constants.priority.PRIORITY_BELOW_NORMAL)
+  } catch {}
+}
+
+export const spawn = <In extends 'pipe' | 'ignore'>(argv: string[], stdin: In, { cwd, verbatim = false, env = {}, killOnClose = false, priority, track }: SpawnOptions) => {
   const child = spawnIn(cwd, () =>
     Bun.spawn(argv, {
       cwd,
@@ -60,7 +68,8 @@ export const spawn = <In extends 'pipe' | 'ignore'>(argv: string[], stdin: In, {
       windowsVerbatimArguments: verbatim,
     }),
   )
-  const job = windows ? jobObject(child.pid, killOnClose) : undefined
+  const job = windows ? jobObject(child.pid, { killOnClose, priority }) : undefined
+  if (!windows && priority === 'below-normal') lowerPosixPriority(child.pid)
   const untrack = track?.(child.pid, job)
   void child.exited.then(() => (untrack ? untrack() : job?.close()))
   return { child, killTree: windows ? windowsTree(child, job) : groupTree(child, killOnClose) }

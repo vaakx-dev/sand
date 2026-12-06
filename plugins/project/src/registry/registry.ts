@@ -76,10 +76,10 @@ export const createRegistry = (store: ProjectStore, device: string, { changed, p
     return { ...facts, path: full, ...(project ? { project } : {}), ...(restores ? { restores } : {}), matches }
   }
 
-  const add = async (path: string, id?: string): Promise<Project> => {
+  const add = async (path: string, id?: string, knownFacts?: Pick<ProjectFolder, 'name' | 'remote'>): Promise<Project> => {
     const full = await existingFolder(path)
     if (id) await fetched(id)
-    const facts = await inspectFolder(full, git())
+    const facts = knownFacts ?? (await inspectFolder(full, git()))
     const now = Date.now()
     const current = copyAt(full)
     if (current && id && current.id !== id) throw new Error(`${full} is already a copy of ${current.name}`)

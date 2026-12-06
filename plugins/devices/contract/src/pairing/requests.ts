@@ -1,4 +1,4 @@
-import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
+import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import type { DeviceRecord } from '../records'
 import { agentAccessSchema } from '../schemas'
 import type { PairLink } from './links'
@@ -15,6 +15,7 @@ export const pairAgent = request('pair.agent', {
 })
 
 export const pairRequests = request('pair.requests', { input: z => z.object({}), output: type<JoinRequest[]>() })
+export const helloPairRequests = helloField<JoinRequest[]>('pairRequests')
 export const pairApprove = request('pair.approve', { input: z => z.object(target(z)), output: type<DeviceRecord>() })
 export const pairDeny = request('pair.deny', { input: z => z.object(target(z)), output: type<void>() })
 

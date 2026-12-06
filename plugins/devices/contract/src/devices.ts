@@ -31,6 +31,7 @@ export const devicesSeen = request('devices.seen', { input: z => z.object({}), o
 
 export const helloPc = helloField<PcIdentity>('pc')
 export const helloDevice = helloField<DeviceRecord>('device')
+export const helloDevices = helloField<DeviceRecord[]>('devices')
 export const helloSession = helloField<string>('session')
 export const helloResume = helloField<Resume>('resume')
 export const helloProof = helloField<IdentityReply>('proof')

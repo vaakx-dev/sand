@@ -1,4 +1,4 @@
-const lingering = 30_000
+const LINGERING_MS = 3_000
 
 interface Watch {
   focus: string | undefined
@@ -19,7 +19,7 @@ export const createWatchers = <S>() => {
     const now = Date.now()
     const watch = watchOf(socket)
     for (const [id, until] of watch.recent) if (until <= now) watch.recent.delete(id)
-    if (watch.focus && watch.focus !== session) watch.recent.set(watch.focus, now + lingering)
+    if (watch.focus && watch.focus !== session) watch.recent.set(watch.focus, now + LINGERING_MS)
     if (session) watch.recent.delete(session)
     watch.focus = session
   }

@@ -115,7 +115,7 @@ export const helloActive = helloField<string[]>('active')
 export const hubResync = wireEvent<void>('hub.resync')
 
 export interface HubSocket {
-  send(data: string): number
+  send(data: string, compress?: boolean): number
   close(): void
   terminate(): void
 }

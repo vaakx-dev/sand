@@ -1,8 +1,9 @@
 const RECENT_LINES = 32
 const TEMPLATE_REPEATS = 20
 const PARTIAL_CHARS = 8_192
+const MAX_LINE_CHARS = 512
 
-const TOKEN = /(?<counter>\d+(?:\.\d+)?%|\d+\/\d+)|(?<path>[^\s'"()[\]]*[\\/][^\s'"()[\]]*)|(?<hex>\b0x[0-9a-f]+\b|\b(?=[0-9a-f]*\d)[0-9a-f]{6,}\b)|\d+/gi
+const TOKEN = /(?<counter>\d+(?:\.\d+)?%|\d+\/\d+)|(?<path>(?:^|(?<=[\s'"()[\]]))[^\s'"()[\]]*[\\/][^\s'"()[\]]*)|(?<hex>\b0x[0-9a-f]+\b|\b(?=[0-9a-f]*\d)[0-9a-f]{6,}\b)|\d+/gi
 const PATH_PARTS = /[\\/]+/
 const POSITION = /(:\d+)+:?$/
 
@@ -64,8 +65,9 @@ class Repeats {
   }
 
   #remember(line: string) {
-    const shape = shapeOf(line)
-    const template = templateOf(line)
+    const sample = line.length > MAX_LINE_CHARS ? line.slice(0, MAX_LINE_CHARS) : line
+    const shape = shapeOf(sample)
+    const template = templateOf(sample)
     const seen = this.#shapes.count(shape) > 0 || this.#templates.count(template) >= TEMPLATE_REPEATS
     this.#shapes.add(shape)
     this.#templates.add(template)
