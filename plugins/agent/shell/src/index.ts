@@ -42,7 +42,7 @@ export default definePlugin({
         track: ({ conversation, command }, pid) => trackFor(conversation, command)(pid),
         report: error => ctx.report(error),
       })
-      return joinDisposers(ctx.provide(shellRunner, shellRunnerOf(shell, commands)), commands.close)
+      return joinDisposers(ctx.provide(shellRunner, shellRunnerOf(shell, commands, slots)), commands.close)
     })
     const powerShell = sidePowerShell(shell)
     const shells = [

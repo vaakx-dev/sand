@@ -279,6 +279,7 @@ const bunShell = () => {
     },
     follow: () => () => {},
     outlives: () => false,
+    acquireHeavy: async () => () => {},
   }
   return { runner, runs: () => runs }
 }

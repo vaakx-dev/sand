@@ -5,6 +5,7 @@ import { outputTail, type OutputTail } from './output'
 const OUTPUT_FLUSH_MS = 100
 const OUTPUT_BATCH_CHARS = 16_384
 const OUTPUT_MAX_CHARS = 30_000
+const AGENT_ENV = { SAND_AGENT: '1' }
 
 const createOutputBatcher = (emit: (text: string) => void) => {
   let buffered = ''
@@ -69,7 +70,7 @@ export class Keeper {
         output.write(text)
         batcher.push(text)
       },
-      { cwd: spec.cwd, verbatim, priority: 'below-normal' },
+      { cwd: spec.cwd, verbatim, env: AGENT_ENV, priority: 'below-normal' },
     )
     const held: Held = { spec, pid: running.pid, started: Date.now(), output, stopBatch: batcher.stop, kill: running.kill }
     this.#held.set(spec.id, held)

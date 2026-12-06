@@ -6,7 +6,7 @@ import type { Tool } from '@sand/tools/contract'
 import { oneLine } from '@sand/util'
 import type { Context } from 'drydock'
 import { z } from 'zod'
-import { commandWork, whenReady } from './work'
+import { commandWork, whenReady, withinHeavySlot } from './work'
 
 const input = z.object({
   command: z.string().describe('Command to run'),
@@ -33,7 +33,11 @@ export const backgroundTool = (ctx: Context, jobs: BackgroundJobs, runner: Shell
       origin: call.id,
       work: whenReady(
         ctx,
-        commandWork(ctx, output, (started, onText) => runner.start(commandOf(started), onText)),
+        withinHeavySlot(
+          ctx,
+          runner,
+          commandWork(ctx, output, (started, onText) => runner.start(commandOf(started), onText)),
+        ),
       ),
       outlives: runner.outlives,
       read: output.read,

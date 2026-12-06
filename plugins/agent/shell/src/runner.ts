@@ -2,8 +2,9 @@ import type { Commands } from './commands'
 import type { ShellRunner } from './contract'
 import type { Shell } from './detect'
 import { run } from './run'
+import type { ShellSlots } from './slots'
 
-export const shellRunnerOf = (shell: Shell, commands: Commands): ShellRunner => ({
+export const shellRunnerOf = (shell: Shell, commands: Commands, slots: ShellSlots): ShellRunner => ({
   name: shell.name,
   async run(command, { cwd, signal, timeoutMs, onText }) {
     const { stopped, ...outcome } = await run(shell.argv(command), { cwd, verbatim: shell.verbatim, signal, silence: timeoutMs, limit: timeoutMs, onText })
@@ -13,4 +14,5 @@ export const shellRunnerOf = (shell: Shell, commands: Commands): ShellRunner => 
   attach: commands.attach,
   follow: commands.follow,
   outlives: commands.outlives,
+  acquireHeavy: slots.acquireHeavy,
 })

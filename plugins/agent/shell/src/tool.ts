@@ -23,7 +23,7 @@ interface ShellInput {
   logins?: Record<string, string> | undefined
 }
 
-const AGENT_ENV = { CI: '1' }
+const AGENT_ENV = { CI: '1', SAND_AGENT: '1' }
 
 const stopGrace = 30_000
 
