@@ -38,7 +38,6 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@sand/bots": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/harness": "workspace:*",
     "@sand/model": "workspace:*",

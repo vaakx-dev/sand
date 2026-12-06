@@ -1,4 +1,4 @@
-import type { BotRoster } from '@sand/bots/contract'
+import type { AgentSummary } from '@sand/agents/contract'
 import type { Wire } from '@sand/devices-contract'
 import type { InputOf } from '@sand/host-hub/contract'
 import type { Kit } from '@sand/ui-kit/contract'
@@ -60,5 +60,5 @@ export interface PageParts {
   wire: Wire
   threads(): Threads | undefined
   model: LoginsModel
-  bots(): BotRoster | undefined
+  agents(): AgentSummary[] | undefined
 }

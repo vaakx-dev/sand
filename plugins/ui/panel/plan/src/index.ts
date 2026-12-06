@@ -1,4 +1,4 @@
-import { planChangeWire, planEdit, planLimit, planRead } from '@sand/bot-plan/contract'
+import { planChangeWire, planEdit, planLimit, planRead } from '@sand/agent-plan/contract'
 import { wire } from '@sand/devices-contract'
 import { markdown } from '@sand/markdown/contract'
 import { panel } from '@sand/panel/contract'
@@ -10,24 +10,24 @@ import { definePlugin } from 'drydock'
 
 export default definePlugin({
   name: 'panel-plan',
-  description: "The side panel's plan tab: a bot's plan, live, with its thread links showing each thread's state, and editable",
+  description: "The side panel's plan tab: an agent's plan, live, with its thread links showing each thread's state, and editable",
   inject: { panel, kit, markdown, wire },
   apply(ctx) {
     const plans = wireValues(ctx, ctx.wire, {
-      key: (bot: string) => bot,
-      read: bot => ctx.wire.call(planRead, { bot }),
+      key: (agent: string) => agent,
+      read: agent => ctx.wire.call(planRead, { agent }),
       change: planChangeWire,
       changed: payload => payload,
     })
     const render = (subject: () => Subject) => {
-      const bot = subject().session
+      const agent = subject().session
       return div(
         { class: 'p-4' },
         ctx.kit.editable({
-          text: () => plans(bot),
+          text: () => plans(agent),
           view: plan => div(...ctx.markdown.nodes(plan, { size: 'compact' })),
           empty: 'No plan yet.',
-          save: plan => ctx.wire.call(planEdit, { bot, text: plan }),
+          save: plan => ctx.wire.call(planEdit, { agent, text: plan }),
           rows: 16,
           maxLength: planLimit,
           placeholder: 'What this agent is working on and what comes next',

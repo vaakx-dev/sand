@@ -70,7 +70,7 @@ function createStart(ctx: AgentsContext, resolve: Resolve, limits: ChildLimits, 
           limits.give(childSession, { ...scope, role })
           limits.attachChild(childSession, attribution)
         }
-        const sent = await registry.send(created.id, task, { label: title, clientRequestId: `${from.id}:${call}` })
+        const sent = await registry.send(created.id, task, { label: title, clientRequestId: `${from.id}:${call}`, from: parent.id })
         return { ...sent, thread: created.id }
       }
     }

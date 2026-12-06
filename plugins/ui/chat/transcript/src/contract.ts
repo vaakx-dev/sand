@@ -67,7 +67,7 @@ export interface ToolGroup {
 export type NoticeTone = 'dim' | 'error' | 'rule'
 
 export type Item = (
-  | { kind: 'user'; key: string; parts: UserPart[]; steer: boolean; at: number }
+  | { kind: 'user'; key: string; parts: UserPart[]; steer: boolean; at: number; origin?: string }
   | { kind: 'text'; key: string; text: string; streaming: boolean; at: number }
   | { kind: 'thinking'; key: string; text: string; streaming: boolean; at: number }
   | ToolGroup

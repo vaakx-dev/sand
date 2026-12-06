@@ -1,4 +1,4 @@
-import type { BotSummary } from '@sand/bots/contract'
+import type { AgentSummary } from '@sand/agents/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { tildeHome } from '@sand/util'
 import { type Child, derive, div, dynamicChild, show, sig, span, type Sig } from '@vaakx-dev/vrui'
@@ -10,7 +10,7 @@ import { modeLabels } from './mode'
 export interface PageParts {
   kit: Kit
   settings: Sig<PermissionSettings | undefined>
-  bots(): BotSummary[]
+  bots(): AgentSummary[]
   setBot(bot: string, mode: Mode): void
   setDeadline(minutes: number): void
   removeRule(id: string): void
@@ -62,7 +62,7 @@ const deadlineRow = ({ kit, setDeadline }: PageParts, settings: Sig<PermissionSe
   )
 }
 
-const botRow = ({ kit, setBot }: PageParts, settings: Sig<PermissionSettings | undefined>, bot: Sig<BotSummary>) => {
+const botRow = ({ kit, setBot }: PageParts, settings: Sig<PermissionSettings | undefined>, bot: Sig<AgentSummary>) => {
   const mode = () => settings.get()?.modes.find(entry => entry.owner === 'bot' && entry.id === bot.get().id)?.mode ?? DEFAULT_BOT_MODE
   return kit.settingsRow(
     {

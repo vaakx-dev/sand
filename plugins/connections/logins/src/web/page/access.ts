@@ -1,4 +1,4 @@
-import { botName, type BotSummary } from '@sand/bots/contract'
+import type { AgentSummary } from '@sand/agents/contract'
 import { derive, div, dynamicChild, show, type Derive, type Sig } from '@vaakx-dev/vrui'
 import type { Login } from '../../contract'
 import { task } from '../task'
@@ -7,24 +7,28 @@ import { rowProblem } from './parts'
 
 const toggled = (list: string[], id: string) => (list.includes(id) ? list.filter(other => other !== id) : [...list, id])
 
-const botRows = ({ kit, bots }: PageParts, login: Derive<Login>, change: (patch: LoginPatch) => void) => {
-  const roster = bots()
-  if (!roster) return kit.emptyState({ text: 'Bots are off. Turn them on in Settings → Add-ons.' })
-  const listed = derive(() => roster.list() ?? [])
+const isShareable = (agent: AgentSummary) => agent.role === 'bot' || agent.role === 'project'
+
+const botRows = ({ kit, agents }: PageParts, login: Derive<Login>, change: (patch: LoginPatch) => void) => {
+  const listed = derive(() =>
+    (agents() ?? [])
+      .filter(isShareable)
+      .sort((first, second) => first.created - second.created),
+  )
   const state = derive(() => {
-    const bots = roster.list()
-    if (!bots) return 'unknown'
-    return bots.length ? 'some' : 'none'
+    const found = agents()
+    if (!found) return 'unknown'
+    return found.some(isShareable) ? 'some' : 'none'
   })
-  const botRow = (bot: Sig<BotSummary>) =>
+  const agentRow = (agent: Sig<AgentSummary>) =>
     kit.checkRow({
-      title: () => botName(bot.get()),
-      checked: () => login.get().bots.includes(bot.get().id),
-      onToggle: () => change({ bots: toggled(login.get().bots, bot.get().id) }),
+      title: () => agent.get().name,
+      checked: () => login.get().bots.includes(agent.get().id),
+      onToggle: () => change({ bots: toggled(login.get().bots, agent.get().id) }),
     })
   return dynamicChild(state, shown => {
     if (shown === 'unknown') return null
-    return shown === 'some' ? kit.rowList(listed, bot => bot.id, botRow) : kit.emptyState({ text: 'No bots yet.' })
+    return shown === 'some' ? kit.rowList(listed, agent => agent.id, agentRow) : kit.emptyState({ text: 'No bots yet.' })
   })
 }
 

@@ -1,6 +1,6 @@
 import type { Message } from '@sand/chats/contract'
 import { startSand } from '@sand/harness'
-import { botCreate } from '@sand/bots/contract'
+import { agentCreate } from '@sand/agents/contract'
 import { orchestrator } from '@sand/orchestrator/contract'
 import type { Source } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
@@ -180,14 +180,14 @@ test('auto mode asks the text model, tells the agent what it blocked, and asks t
 })
 
 test('a thread a bot started asks before using a saved login, even past an allow rule', async () => {
-  const sand = await start([[call('sign_in', { to: 'bank' })], [said('Signed in.')]], [], ['bots/bots', 'bots/turns'])
+  const sand = await start([[call('sign_in', { to: 'bank' })], [said('Signed in.')]], [], ['core/agents'])
   const ran = register(sand)
-  const bot = await sand.ask(botCreate, { name: 'Ada' })
-  service(sand).setMode({ owner: 'bot', id: bot.id }, 'ask')
+  const bot = await sand.ask(agentCreate, { role: 'bot', name: 'Ada' })
+  service(sand).setMode({ owner: 'thread', id: bot.id }, 'ask')
 
   const asked = nextAsk(sand)
-  const { thread, turn } = await sand.app.get(orchestrator)!.start({ prompt: 'sign in to the bank', cwd: sand.home, model: 'fake/m', origin: 'bot', clientRequestId: 'r1', from: { owner: 'bot', id: bot.id } })
-  expect(service(sand).mode({ owner: 'thread', id: thread })).toEqual({ mode: 'ask', strict: true, from: { owner: 'bot', id: bot.id } })
+  const { thread, turn } = await sand.app.get(orchestrator)!.start({ prompt: 'sign in to the bank', cwd: sand.home, model: 'fake/m', origin: 'bot', clientRequestId: 'r1', from: { owner: 'thread', id: bot.id } })
+  expect(service(sand).mode({ owner: 'thread', id: thread })).toEqual({ mode: 'ask', strict: true, from: { owner: 'thread', id: bot.id } })
   const question = await asked
   expect(question).toMatchObject({ tool: 'sign_in', once: true })
   service(sand).answer(question.id, 'always')

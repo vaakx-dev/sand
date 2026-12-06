@@ -1,4 +1,3 @@
-import type { Bots, BotSummary, Job } from '@sand/bots/contract'
 import { utcStamp } from '@sand/ical'
 import { until } from '@sand/harness/until'
 import { expect, test } from 'bun:test'
@@ -6,7 +5,6 @@ import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Kind, KindContext } from '../src/contract'
-import { botStateKind } from '../src/kinds/bot-state'
 import { calendar } from '../src/kinds/calendar'
 import { jsonApi } from '../src/kinds/json-api'
 import { rss } from '../src/kinds/rss'
@@ -163,79 +161,4 @@ test('an Atom feed uses entry ids and alternate links', async () => {
   entries = [entry('2')]
   const second = await restarted(start, first.context.state, run => run.changes.length === 1)
   expect(second.changes[0]).toEqual({ at: Date.parse('2026-11-02T10:00:00Z'), from: 'Field notes', key: 'urn:post:2', summary: 'Post 2', detail: 'https://blog.example/2' })
-})
-
-const job = (over: Partial<Job>): Job => ({ id: 'job-1', bot: 'bot-1', title: 'Inbox sweep', goal: 'Sort mail', done: 'Inbox empty', paused: false, status: 'on', runs: [], created: 1, updated: 1, ...over })
-
-const botAt = (over: Partial<BotSummary>): BotSummary => ({
-  id: 'bot-1',
-  name: 'Pebble',
-  initial: 'P',
-  color: 'sky',
-  computer: 'none',
-  paused: false,
-  budget: null,
-  folderId: null,
-  turnsPerHour: null,
-  turnsPerDay: null,
-  tokensPerHour: null,
-  tokensPerDay: null,
-  model: null,
-  effort: null,
-  speed: null,
-  created: 1,
-  updated: 1,
-  folder: '',
-  subagents: [],
-  background: [],
-  talked: 0,
-  status: 'idle',
-  spent: 0,
-  spentOwn: 0,
-  jobs: [job({})],
-  ...over,
-})
-
-test('a bot-state watch reports status, hold, job runs, questions and spend, then ends when the bot goes', async () => {
-  let current = botAt({})
-  const changeListeners = new Set<(bot: BotSummary) => void>()
-  const removeListeners = new Set<(id: string) => void>()
-  const listen = <T,>(set: Set<T>) => (listener: T) => {
-    set.add(listener)
-    return () => void set.delete(listener)
-  }
-  const found = { get: (id: string) => (id === current.id ? current : undefined) } as Pick<Bots, 'get'> as Bots
-  const kind = botStateKind(found, { change: listen(changeListeners), remove: listen(removeListeners) })
-  const publish = (next: BotSummary) => {
-    current = next
-    for (const listener of changeListeners) listener(next)
-  }
-
-  expect(() => kind.start(kind.input.parse({ bot: 'bot-404' }), watching().context)).toThrow('No bot bot-404')
-
-  const run = watching()
-  run.started(await kind.start(kind.input.parse({ bot: 'bot-1', follow: ['status', 'hold', 'jobs', 'spend'], spend_step: 5 }), run.context))
-  expect(run.changes).toEqual([])
-
-  publish(botAt({ status: 'working', spent: 2 }))
-  publish(botAt({ status: 'idle', spent: 6, jobs: [job({ runs: [{ entry: 'e1', at: 10, outcome: 'done', summary: 'Filed 4 mails' }] })] }))
-  publish(botAt({ status: 'idle', spent: 6, hold: 'paused', jobs: [job({ status: 'needs', ask: { question: 'Delete the old folder?', entry: 'e2' }, runs: [{ entry: 'e1', at: 10, outcome: 'done', summary: 'Filed 4 mails' }] })] }))
-  expect(run.changes.map(change => change.summary)).toEqual([
-    'Pebble is now working',
-    'Pebble is now idle',
-    'Pebble has spent $5.00 this month',
-    'Pebble ran “Inbox sweep”: done, Filed 4 mails',
-    'Pebble was paused',
-    '“Inbox sweep” needs the user: Delete the old folder?',
-  ])
-
-  const resumed = watching(run.context.state)
-  resumed.started(await kind.start(kind.input.parse({ bot: 'bot-1', follow: ['jobs'] }), resumed.context))
-  expect(resumed.changes).toEqual([])
-  publish(botAt({ status: 'working', jobs: [] }))
-  expect(resumed.changes.map(change => change.summary)).toEqual(['Pebble no longer has the job “Inbox sweep”'])
-
-  for (const listener of removeListeners) listener('bot-1')
-  expect(resumed.changes.at(-1)?.summary).toBe('Pebble was removed')
-  expect(resumed.finished()).toBe(true)
 })

@@ -7,7 +7,7 @@ test('sand starts with the core on and every add-on off, and turning one on writ
   const sand = await fresh()
   try {
     expect(sand.problems()).toEqual([])
-    expect(running(sand)).toEqual(['sessions', 'bots', 'engine', 'llm', 'tools', 'schedules', 'htmlPages'])
+    expect(running(sand)).toEqual(['sessions', 'engine', 'llm', 'tools', 'schedules', 'htmlPages'])
     const addons = sand.app.get(features)!.list().filter(feature => feature.addon)
     expect(addons.filter(feature => feature.on)).toEqual([])
 

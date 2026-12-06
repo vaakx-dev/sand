@@ -34,7 +34,7 @@ export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, 
 
   const currentFolder = () => {
     const info = store.currentThread()?.info
-    return info?.kind === 'bot' ? undefined : info?.cwd
+    return info?.kind === 'agent' ? undefined : info?.cwd
   }
 
   const cwd = () => currentFolder() ?? store.draft?.cwd ?? recentFolder() ?? ''

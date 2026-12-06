@@ -1,20 +1,38 @@
 import type { Ledger } from '@sand/ledger/contract'
-import { v1 } from './v1'
-import { v2 } from './v2'
-import { v3 } from './v3'
-import { v4 } from './v4'
-import { v5 } from './v5'
 
-const exists = (ledger: Ledger, sql: string) => ledger.db.query(sql).get() !== null
+const touch = (id: string) => `insert or replace into changes (session) values (${id})`
 
-const adoptUnversioned = (ledger: Ledger) => {
-  if (exists(ledger, "select 1 from schema where owner = 'chats'") || !exists(ledger, "select 1 from sqlite_master where type = 'table' and name = 'chats'")) return
-  if (!exists(ledger, "select 1 from pragma_table_info('entries') where name = 'size'")) ledger.db.run('alter table entries add column size integer')
-  ledger.db.run("insert into schema (owner, version) values ('chats', 1)")
-}
+const schema: string[][] = [
+  [
+    `create table chats (
+      id text primary key,
+      created integer not null,
+      cwd text not null,
+      project text,
+      head text,
+      kind text not null,
+      parent text,
+      origin text,
+      title text not null default '',
+      talked integer not null default 0,
+      seen integer not null default 1,
+      pinned integer not null default 0,
+      archived integer,
+      snoozed integer,
+      position real
+    )`,
+    'create table entries (id text primary key, session text not null, parent text, at integer not null, type text not null, data text not null, size integer, seq integer, turn text)',
+    'create index chats_parent on chats (parent)',
+    'create index entries_session_type_at on entries (session, type, at)',
+    'create index entries_session_seq on entries (session, seq)',
+    'create table changes (seq integer primary key autoincrement, session text not null unique)',
+    'create table sync (id integer primary key check (id = 1), epoch text not null)',
+    'insert into sync (id, epoch) values (1, lower(hex(randomblob(8))))',
+    `create trigger changes_chat_created after insert on chats begin ${touch('new.id')}; end`,
+    `create trigger changes_chat_updated after update on chats begin ${touch('new.id')}; end`,
+  ],
+]
 
-export const migrateChats = (ledger: Ledger) =>
-  ledger.tx(() => {
-    adoptUnversioned(ledger)
-    ledger.migrate('chats', [v1, v2, v3, v4, v5])
-  })
+const migrateChats = (ledger: Ledger) => ledger.migrate('chats', schema)
+
+export { migrateChats }

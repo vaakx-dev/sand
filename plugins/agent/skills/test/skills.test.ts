@@ -1,4 +1,4 @@
-import { botCreate, bots } from '@sand/bots/contract'
+import { agentCreate } from '@sand/agents/contract'
 import { startSand, type Sand } from '@sand/harness'
 import { modelSettings } from '@sand/model/contract'
 import { paths } from '@sand/paths/contract'
@@ -14,7 +14,7 @@ const said = (text: string) => ({ type: 'text', text }) as const
 
 const start = async () => {
   sand = await startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies: [[said('ok')], [said('ok')]] }], {
-    plugins: ['core/watch', 'agent/skills', 'bots/bots', 'bots/turns'],
+    plugins: ['core/watch', 'core/agents', 'agent/skills'],
   })
   const dir = join(sand.home, 'contributed', 'verify')
   await Bun.write(join(dir, 'SKILL.md'), '---\nname: verify\ndescription: Check that a change works\n---\nRun it.')
@@ -23,7 +23,7 @@ const start = async () => {
 }
 
 const botChat = async () => {
-  const bot = await sand.ask(botCreate, { name: 'Helper' })
+  const bot = await sand.ask(agentCreate, { role: 'bot', name: 'Helper' })
   const chat = sand.sessions.require(bot.id)
   sand.app.get(modelSettings)!.change(chat, { model: 'fake/m' })
   return { bot, chat }
@@ -69,7 +69,7 @@ test("a bot's skill list is the one its $mentions load from, not the open thread
   const thread = sand.chat('fake/m')
   const { bot, chat } = await botChat()
   await skillIn(sand.app.get(paths)!.projectFolder(thread.cwd, thread.project), 'deploy')
-  await skillIn(sand.app.get(bots)!.folder(bot.id), 'notes')
+  await skillIn(chat.cwd, 'notes')
 
   const forThread = names(await sand.ask(skillsList, { session: thread.id }))
   const forBot = names(await sand.ask(skillsList, { bot: bot.id }))

@@ -1,4 +1,4 @@
-import { bots } from '@sand/bots/contract'
+import { agents } from '@sand/agents/contract'
 import { type Session, sessions } from '@sand/chats/contract'
 import { notify } from '@sand/devices-notify/contract'
 import { type Engine, Interruption } from '@sand/engine/contract'
@@ -21,7 +21,7 @@ const kill = (pid: number) => {
   } catch {}
 }
 
-const nameOf = (ctx: Context, session: Session) => (session.kind === 'bot' ? ctx.get(bots)?.get(session.id)?.name : session.title)
+const nameOf = (ctx: Context, session: Session) => ctx.get(agents)?.get(session.id)?.name || session.title
 
 const tell = (ctx: Context, chat: ChatMemory, { freeBytes }: Memory) => {
   const session = ctx.get(sessions)?.open(chat.conversation)

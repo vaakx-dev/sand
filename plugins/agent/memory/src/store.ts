@@ -46,12 +46,11 @@ const SEARCH_SCHEMA = [
   end`,
 ]
 
-const MIGRATIONS = [
+const SCHEMA = [
   [
     `create table memory_entries (
       id text not null,
-      space text not null,
-      owner text not null,
+      agent_id text not null,
       kind text not null,
       topic text not null,
       text text not null,
@@ -66,102 +65,29 @@ const MIGRATIONS = [
       trigger_path text,
       trigger_hash text,
       tasks text not null,
-      primary key (space, owner, id)
+      primary key (agent_id, id)
     )`,
     ...SEARCH_SCHEMA,
     `create table memory_history (
       seq integer primary key,
-      space text not null,
-      owner text not null,
-      entry text not null,
-      change text not null,
-      before text
-    )`,
-    'create index memory_history_entry on memory_history (space, owner, entry, seq)',
-    'create index memory_history_change on memory_history (space, owner, change)',
-    `create table memory_purged (
-      space text not null,
-      owner text not null,
-      id text not null,
-      at integer not null,
-      primary key (space, owner, id)
-    )`,
-    `create table memory_refs (
-      space text not null,
-      owner text not null,
-      etag integer not null,
-      primary key (space, owner)
-    )`,
-  ],
-  [
-    'drop trigger if exists memory_entries_insert',
-    'drop trigger if exists memory_entries_delete',
-    'drop trigger if exists memory_entries_update',
-    'drop table if exists memory_search',
-    `create table memory_entries_next (
-      id text not null,
-      agent_id text not null,
-      kind text not null,
-      topic text not null,
-      text text not null,
-      source text not null,
-      created integer not null,
-      updated integer not null,
-      verified_at integer not null,
-      ttl_days integer,
-      supersedes text,
-      conflicts text,
-      status text not null,
-      trigger_path text,
-      trigger_hash text,
-      tasks text not null,
-      primary key (agent_id, id)
-    )`,
-    `insert into memory_entries_next (id, agent_id, kind, topic, text, source, created, updated, verified_at, ttl_days, supersedes, conflicts, status, trigger_path, trigger_hash, tasks)
-      select id, owner, kind, topic, text, source, created, updated, verified_at, ttl_days, supersedes, conflicts, status, trigger_path, trigger_hash, tasks
-      from memory_entries where space != 'project'
-      on conflict (agent_id, id) do nothing`,
-    'drop table memory_entries',
-    'alter table memory_entries_next rename to memory_entries',
-    ...SEARCH_SCHEMA,
-    `insert into memory_search(memory_search) values('rebuild')`,
-    `create table memory_history_next (
-      seq integer primary key,
       agent_id text not null,
       entry text not null,
       change text not null,
       before text
     )`,
-    `insert into memory_history_next (seq, agent_id, entry, change, before)
-      select seq, owner, entry, change, before
-      from memory_history where space != 'project'`,
-    'drop table memory_history',
-    'alter table memory_history_next rename to memory_history',
     'create index memory_history_entry on memory_history (agent_id, entry, seq)',
     'create index memory_history_change on memory_history (agent_id, change)',
-    `create table memory_purged_next (
+    `create table memory_purged (
       agent_id text not null,
       id text not null,
       at integer not null,
       primary key (agent_id, id)
     )`,
-    `insert into memory_purged_next (agent_id, id, at)
-      select owner, id, at
-      from memory_purged where space != 'project'
-      on conflict (agent_id, id) do nothing`,
-    'drop table memory_purged',
-    'alter table memory_purged_next rename to memory_purged',
-    `create table memory_refs_next (
+    `create table memory_refs (
       agent_id text not null,
       etag integer not null,
       primary key (agent_id)
     )`,
-    `insert into memory_refs_next (agent_id, etag)
-      select owner, etag
-      from memory_refs where space != 'project'
-      on conflict (agent_id) do nothing`,
-    'drop table memory_refs',
-    'alter table memory_refs_next rename to memory_refs',
   ],
 ]
 
@@ -210,7 +136,7 @@ function matchOf(query: string): string {
 }
 
 function openStore(ledger: Ledger) {
-  ledger.migrate('memory', MIGRATIONS)
+  ledger.migrate('memory', SCHEMA)
   const { db, tx } = ledger
   const all = db.query<Row, AgentKey>('select * from memory_entries where agent_id = $agent_id order by rowid')
   const one = db.query<Row, EntryKey>('select * from memory_entries where agent_id = $agent_id and id = $entry')

@@ -99,7 +99,7 @@ const subagentsOf = (ctx: Context, { kit, wire }: SubagentParts) => {
     id: child.id,
     label: child.name,
     ...(child.role === 'internal' && {
-      lead: () => kit.monogram(child.initial, child.color, 16),
+      lead: () => kit.botFace(child.id, child.color, 16),
       end: 'Internal',
     }),
     status: childStatus(child),

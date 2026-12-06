@@ -194,6 +194,7 @@ export interface Orchestrator {
   start(input: StartInput, adopt?: (session: Session) => void): Promise<Sent>
   send(thread: string, input: SendInput): Promise<Sent>
   wait(thread: string, until: WaitUntil, signal: AbortSignal): Promise<ThreadState>
+  duringWait<T>(by: ConversationRef, thread: string, work: () => Promise<T>): Promise<T>
   answer(thread: string, by: ConversationRef, signal: AbortSignal): Promise<ThreadState>
   ask(thread: string, question: string, id: string): Promise<void>
   reply(thread: string, input: SendInput): Promise<Sent>

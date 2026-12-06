@@ -11,7 +11,7 @@ import type { ChatContext } from '../context'
 type Look = 'steer' | 'waiting' | 'held'
 
 interface Shown {
-  item: Pick<PendingItem, 'id' | 'prompt' | 'at'>
+  item: Pick<PendingItem, 'id' | 'prompt' | 'at'> & Partial<Pick<PendingItem, 'origin'>>
   caption?: string | (() => string)
   look?: string
   actions: MenuAction[]
@@ -72,7 +72,9 @@ const rowsOf = (ctx: ChatContext, session: string, { item, caption, look, action
   const entry: Entry = { id: item.id, session, parent: null, at: item.at, type: 'message', data: null, seq: 0 }
   const key = [item.id, look ?? caption, ...actions.map(action => action.label)].filter(Boolean).join(':')
   const shown = (part: Item) =>
-    part.kind === 'user' ? [rows.user({ ...part, key }, () => actions, caption ? note(ctx, caption, resume) : undefined)] : rows.item(part)
+    part.kind === 'user'
+      ? [rows.user({ ...part, key, ...(item.origin && { origin: item.origin }) }, () => actions, caption ? note(ctx, caption, resume) : undefined)]
+      : rows.item(part)
   return ctx.transcriptParts.prompt(entry, userParts({ role: 'user', content: promptContent(item.prompt) })).flatMap(shown)
 }
 

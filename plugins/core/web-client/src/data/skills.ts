@@ -7,7 +7,7 @@ import { onHomeHello } from '../greeted'
 
 const GLOBAL_KEY = '{}'
 
-const hasOwnScope = (thread: Thread) => Boolean(thread.info.project || thread.info.cwd || thread.info.kind === 'bot')
+const hasOwnScope = (thread: Thread) => Boolean(thread.info.project || thread.info.cwd || thread.info.kind === 'agent')
 
 const listInput = (threads: Threads) => {
   const current = threads.current()

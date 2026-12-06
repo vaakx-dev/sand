@@ -11,10 +11,10 @@ export const schema = [
       body text not null,
       state text,
       queue text not null,
-      sending text
+      sending text,
+      wakes text
     )`,
   ],
-  ['alter table watches add column wakes text'],
 ]
 
 export interface Stored {

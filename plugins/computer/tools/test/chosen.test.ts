@@ -1,4 +1,4 @@
-import { botCreate, type ChosenComputer } from '@sand/bots/contract'
+import { agentCreate, type ChosenComputer } from '@sand/agents/contract'
 import { textOf } from '@sand/chats/contract'
 import { type Computer, type ComputerKind, computers } from '@sand/computers/contract'
 import { startSand, type Sand } from '@sand/harness'
@@ -28,7 +28,7 @@ const conversation = (owner: 'thread' | 'bot', id: string): ToolContext['convers
 })
 
 test("a chat keeps the computer it last named, else uses its bot's choice, else the only browser, and is told to name one when there are more", async () => {
-  sand = await startSand([], { plugins: ['bots/bots', 'bots/turns', 'computer/computers', 'computer/tools'] })
+  sand = await startSand([], { plugins: ['core/agents', 'computer/computers', 'computer/tools'] })
   const acted: string[] = []
   const registry = sand.app.get(computers)!
   registry.register(fake('browser', 'browser', acted))
@@ -41,14 +41,14 @@ test("a chat keeps the computer it last named, else uses its bot's choice, else 
     return textOf(result.content)
   }
   const agentOf = (parent: string) => sand.sessions.agent({ parent, cwd: sand.home, title: 'Agent' }).id
-  const botAgent = async (computer: ChosenComputer) => conversation('thread', agentOf((await sand.ask(botCreate, { name: computer, computer })).id))
+  const botAgent = async (computer: ChosenComputer) => conversation('thread', agentOf((await sand.ask(agentCreate, { role: 'bot', name: computer, computer })).id))
 
   expect(await act(await botAgent('this-pc'))).toBe('Done: wait.')
   expect(await act(await botAgent('own'))).toBe('Done: wait.')
   expect(await act(await botAgent('own'), 'desktop')).toBe('Done: wait.')
   expect(acted).toEqual(['desktop', 'browser', 'desktop'])
 
-  const lead = (await sand.ask(botCreate, { name: 'Lead', computer: 'this-pc' })).id
+  const lead = (await sand.ask(agentCreate, { role: 'bot', name: 'Lead', computer: 'this-pc' })).id
   expect(await act(conversation('thread', agentOf(agentOf(lead))))).toBe('Done: wait.')
   expect(acted.at(-1)).toBe('desktop')
 

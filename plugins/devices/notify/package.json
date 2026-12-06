@@ -17,7 +17,6 @@
   "dependencies": {
     "@sand/agents": "workspace:*",
     "@sand/ui-shell": "workspace:*",
-    "@sand/bots": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/devices-identity": "workspace:*",
@@ -38,7 +37,6 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@sand/harness": "workspace:*",
-    "@sand/projects": "workspace:*"
+    "@sand/harness": "workspace:*"
   }
 }

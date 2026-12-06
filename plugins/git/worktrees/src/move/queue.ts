@@ -1,4 +1,4 @@
-import type { ChatKind, Session } from '@sand/chats/contract'
+import type { Session } from '@sand/chats/contract'
 import type { TurnResult, Turns } from '@sand/turns-contract/contract'
 import { errorMessage } from '@sand/util'
 import type { WorktreeDeps } from '../deps'
@@ -6,10 +6,10 @@ import { repoAt } from '../repo/local'
 import { threadsIn } from '../sessions/inside'
 import { moveThread } from './move'
 
-const MOVABLE = new Set<ChatKind>(['thread', 'bot', 'project'])
+const isMovable = (session: Session) => session.kind === 'thread' || (session.kind === 'agent' && session.parent === null)
 
 const checkMovable = async (deps: WorktreeDeps, session: Session) => {
-  if (!MOVABLE.has(session.kind)) throw new Error('Only threads, bots and projects move into worktrees.')
+  if (!isMovable(session)) throw new Error('Only threads, bots and projects move into worktrees.')
   const local = await repoAt(deps.repos, session.cwd)
   const others = threadsIn(deps.sessions, local.root).filter(other => other.id !== session.id && deps.busy(other.id))
   if (others.length) throw new Error(`Another thread is working in ${local.root}, and its uncommitted changes would move too. Start a new thread in a worktree instead.`)

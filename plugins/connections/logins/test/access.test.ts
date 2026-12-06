@@ -11,7 +11,7 @@ let home: string
 
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
-const testPlugins = [...plugins, 'core/agents', 'agent/mcp-server', 'agent/threads-mcp']
+const testPlugins = [...plugins, 'agent/mcp-server', 'agent/threads-mcp']
 
 const delegateSub = (prompt: string) => call('agent', { action: 'create', role: 'sub', name: 'Do it', model: 'aide/m', prompt })
 
@@ -44,10 +44,12 @@ test("a bot's subagents use the bot's logins; any other thread, or anyone once a
     [
       [delegateSub('Deploy')],
       [said('Started it.')],
+      [said('Subagent used both.')],
       [useKey],
       [said('User thread was refused.')],
       [delegateSub('Deploy again')],
       [said('Started again.')],
+      [said('Subagent was refused.')],
     ],
     { home, plugins: testPlugins },
     [[useKey], [fillSite], [said('Used both.')], [useKey], [fillSite], [said('Was refused.')]],
@@ -58,6 +60,7 @@ test("a bot's subagents use the bot's logins; any other thread, or anyone once a
     await sand.turns.run(botChat, 'Deploy')
     const first = await until(() => sand.sessions.children(ids.bot)[0])
     await waitIdle(sand, sand.sessions.require(first.id), 'Used both.')
+    await waitIdle(sand, botChat, 'Subagent used both.')
     expect(fills).toEqual([{ site: 'northbank.example', username: 'ana', password: 'bank-password' }])
 
     const chat = sand.sessions.require(ids.chat)
@@ -70,6 +73,7 @@ test("a bot's subagents use the bot's logins; any other thread, or anyone once a
     await sand.turns.run(botChat, 'Deploy again')
     const second = await until(() => sand.sessions.children(ids.bot).find(child => child.id !== first.id))
     await waitIdle(sand, sand.sessions.require(second.id), 'Was refused.')
+    await waitIdle(sand, botChat, 'Subagent was refused.')
     const asked = chatEntries(sand, second.id)()
     expect(resultText(asked, 'shell')).toEndWith(asksEveryTime('Deploy key'))
     expect(resultText(asked, 'login')).toEndWith(asksEveryTime('Northbank'))

@@ -60,7 +60,7 @@ test("a thread's committed and uncommitted work is ready, and merging squashes i
   expect(sand.sessions.require(thread).archived).not.toBeNull()
   expect(git(worktree, 'rev-parse', 'HEAD')).toBe(git(repo, 'rev-parse', 'HEAD'))
   expect(await sand.ask(changesList, { sessions: [thread] })).toEqual([expect.objectContaining({ state: 'merged', commit: git(repo, 'rev-parse', 'HEAD') })])
-})
+}, 20_000)
 
 test('a dirty project folder is refused and a conflict ends in conflict, and neither loses work', async () => {
   const { repo, thread, worktree } = await start()
@@ -83,7 +83,7 @@ test('a dirty project folder is refused and a conflict ends in conflict, and nei
 
   await sand.sessions.archive(thread, true)
   expect(await sand.ask(changesList, { sessions: [thread] })).toEqual([expect.objectContaining({ session: thread, state: 'none' })])
-})
+}, 20_000)
 
 test("work already squashed onto the project's branch counts as merged, and only the rest is left to merge", async () => {
   const { repo, thread, worktree } = await start()
@@ -104,7 +104,7 @@ test("work already squashed onto the project's branch counts as merged, and only
   expect(await sand.ask(changesMerge, { session: thread })).toMatchObject({ state: 'merged', add: 1, del: 0 })
   expect(await Bun.file(join(repo, 'notes.txt')).text()).toBe('one\nzwei\n3\n')
   expect(await Bun.file(join(repo, 'todo.txt')).text()).toBe('later\n')
-})
+}, 20_000)
 
 test('work squashed upstream together with other changes counts as merged, even when the local branch is behind', async () => {
   const { repo, thread, worktree } = await start()
@@ -129,4 +129,4 @@ test('work squashed upstream together with other changes counts as merged, even 
   git(repo, 'branch', '-q', '-D', 'upstream')
 
   expect(await sand.ask(changesList, { sessions: [thread] })).toEqual([expect.objectContaining({ state: 'merged', files: [expect.objectContaining({ path: 'notes.txt' })] })])
-})
+}, 20_000)

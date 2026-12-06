@@ -20,8 +20,10 @@ export const createTracker = (deps: ChangesDeps, send: (changes: ThreadChanges) 
   const sent = new Map<string, string>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   const inOrder = keyedSerial()
+  let closed = false
 
   const deliver = (changes: ThreadChanges) => {
+    if (closed) return changes
     const json = JSON.stringify(changes)
     if (sent.get(changes.session) !== json) {
       sent.set(changes.session, json)
@@ -35,12 +37,13 @@ export const createTracker = (deps: ChangesDeps, send: (changes: ThreadChanges) 
   const show = (changes: ThreadChanges) => inOrder(changes.session, async () => deliver(changes))
 
   const schedule = (id: string) => {
+    if (closed) return
     clearTimeout(timers.get(id))
     timers.set(
       id,
       setTimeout(() => {
         timers.delete(id)
-        if (deps.sessions.open(id)) publish(id).catch(deps.report)
+        if (!closed && deps.sessions.open(id)) publish(id).catch(error => !closed && deps.report(error))
       }, quietMs),
     )
   }
@@ -49,7 +52,7 @@ export const createTracker = (deps: ChangesDeps, send: (changes: ThreadChanges) 
     followed
       .get(id)
       ?.worktree.then(inside => inside && schedule(id))
-      .catch(deps.report)
+      .catch(error => !closed && deps.report(error))
   }
 
   const outOfWorktree = (id: string) => {
@@ -73,7 +76,7 @@ export const createTracker = (deps: ChangesDeps, send: (changes: ThreadChanges) 
         return true
       },
       (error: unknown) => {
-        deps.report(error)
+        if (!stopped && !closed) deps.report(error)
         return false
       },
     )
@@ -121,6 +124,7 @@ export const createTracker = (deps: ChangesDeps, send: (changes: ThreadChanges) 
   }
 
   const close = () => {
+    closed = true
     for (const id of [...followed.keys(), ...timers.keys()]) forget(id)
   }
 

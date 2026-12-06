@@ -1,3 +1,4 @@
+import { agents } from '@sand/agents/contract'
 import type { Session } from '@sand/chats/contract'
 import { idleSharesSet } from '@sand/compaction/contract'
 import { startSand, type Sand } from '@sand/harness'
@@ -37,8 +38,11 @@ const onModel = (session: Session, model: string) => {
 }
 
 test('an idle bot compacts once its context passes the bot share of the limit, a thread waits for its larger share, and quick chats never do', async () => {
-  sand = await startSand([idleSource('bot', CACHE_MARGIN_MS), idleSource('thread', CACHE_MARGIN_MS), idleSource('quick', CACHE_MARGIN_MS)])
-  const bot = onModel(sand.sessions.bot('helper', sand.home), 'bot/m')
+  sand = await startSand([idleSource('bot', CACHE_MARGIN_MS), idleSource('thread', CACHE_MARGIN_MS), idleSource('quick', CACHE_MARGIN_MS)], {
+    plugins: ['core/agents'],
+  })
+  const botAgent = sand.app.get(agents)!.create({ role: 'bot', name: 'Helper' })
+  const bot = onModel(sand.sessions.require(botAgent.id), 'bot/m')
   const thread = sand.chat('thread/m')
   const quick = onModel(sand.sessions.quick(), 'quick/m')
 
@@ -60,8 +64,9 @@ test('lowering the thread share in settings makes an idle thread at that size co
 })
 
 test('the idle timer counts the cache lifetime from when the step was sent, not from when its reply finished', async () => {
-  sand = await startSand([idleSource('bot', CACHE_MARGIN_MS + 1_000, 1_500)])
-  const bot = onModel(sand.sessions.bot('helper', sand.home), 'bot/m')
+  sand = await startSand([idleSource('bot', CACHE_MARGIN_MS + 1_000, 1_500)], { plugins: ['core/agents'] })
+  const botAgent = sand.app.get(agents)!.create({ role: 'bot', name: 'Helper' })
+  const bot = onModel(sand.sessions.require(botAgent.id), 'bot/m')
 
   await talk(bot)
   await Bun.sleep(300)

@@ -1,3 +1,4 @@
+import { isTopLevel } from '@sand/agents/contract'
 import type { ToolContext } from '@sand/tools/contract'
 import { answerEntry, type AskAnswer, type Login, secretEntry, type SecretRequest } from '../contract'
 import { onceLife } from '../service'
@@ -40,9 +41,15 @@ function newLogin(name: string, site: string | undefined, answer: SecretAnswer) 
   throw new Error('The card sent the wrong kind of answer; call login with action "request_secret" again.')
 }
 
+function isChildAgent(deps: ToolDeps, id: string) {
+  const agent = deps.agents()?.get(id)
+  if (agent) return !isTopLevel(agent.role)
+  return deps.sessions()?.open(id)?.kind === 'agent'
+}
+
 async function runRequestSecret(deps: ToolDeps, { title, reason, placeholder, site: given, once }: RequestSecretInput, context: ToolContext) {
   const { conversation, signal } = context
-  if (deps.sessions()?.open(conversation.id)?.kind === 'agent') throw new Error('Only a thread or bot can request a secret from the user.')
+  if (isChildAgent(deps, conversation.id)) throw new Error('Only a thread or bot can request a secret from the user.')
   const site = given && siteOf(given)
   const id = Bun.randomUUIDv7()
   const asked: SecretRequest = { id, title, reason, ...(placeholder && { placeholder }), ...(site && { site }), ...(once && { once }) }

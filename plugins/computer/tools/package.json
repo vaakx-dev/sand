@@ -11,7 +11,7 @@
     "summary": "Lets the agent see and use browsers and desktops; off until you turn the Computer use tools on"
   },
   "dependencies": {
-    "@sand/bots": "workspace:*",
+    "@sand/agents": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/computers": "workspace:*",
     "@sand/media": "workspace:*",

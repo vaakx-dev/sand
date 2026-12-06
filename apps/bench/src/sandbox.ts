@@ -36,7 +36,7 @@ export interface SandboxOptions {
 
 const REPO = join(import.meta.dir, '../../..')
 
-const ADDONS = ['git', 'terminal', 'calendar', 'connections', 'logins', 'computers', 'bot-watches', 'logbook', 'guesses', 'stash', 'math', 'mcp', 'outside']
+const ADDONS = ['git', 'terminal', 'calendar', 'connections', 'logins', 'computers', 'logbook', 'guesses', 'stash', 'math', 'mcp', 'outside']
 
 const STREAM_GAP_MS = 600
 

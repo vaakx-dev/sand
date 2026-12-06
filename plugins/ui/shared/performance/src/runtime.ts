@@ -1,4 +1,4 @@
-import { bots } from '@sand/bots/contract'
+import { agents } from '@sand/agents/contract'
 import { type Session, sessions } from '@sand/chats/contract'
 import { type ChatUse, machineRead, processes, type Range } from '@sand/processes/contract'
 import { pageLeft, server } from '@sand/server/contract'
@@ -12,15 +12,16 @@ const LIVE_MS = 10_000
 
 const UNKNOWN_CHAT = 'A chat'
 
-const placeOf = (session: Session): ChatPlace =>
-  session.kind === 'bot' ? { kind: 'bot' } : { kind: 'thread', cwd: session.cwd, project: session.project, quick: session.kind === 'quick' }
-
-const titleOf = (ctx: Context, session: Session) => (session.kind === 'bot' ? ctx.get(bots)?.get(session.id)?.name : session.title) ?? UNKNOWN_CHAT
+const placeOf = (session: Session, isAgent: boolean): ChatPlace =>
+  isAgent ? { kind: 'bot' } : { kind: 'thread', cwd: session.cwd, project: session.project, quick: session.kind === 'quick' }
 
 const named = (ctx: Context, chat: ChatUse): ChatRow => {
   const session = ctx.get(sessions)?.open(chat.conversation)
   if (!session) return { ...chat, title: UNKNOWN_CHAT, place: { kind: 'bot' } }
-  return { ...chat, title: titleOf(ctx, session), place: placeOf(session) }
+  const agent = ctx.get(agents)?.get(session.id)
+  const isAgent = Boolean(agent && agent.role !== 'thread')
+  const title = (isAgent && agent?.name ? agent.name : session.title) ?? UNKNOWN_CHAT
+  return { ...chat, title, place: placeOf(session, isAgent) }
 }
 
 export default definePlugin({

@@ -49,7 +49,7 @@ export const readUpgrade = (file: string): Upgrade | undefined => {
 
 export const olderThanData = (build: BuildInfo, upgrade: Upgrade | undefined) =>
   upgrade && build.time < upgrade.time
-    ? `build ${short(build.id)} (${day(build.time)}) is older than your data, which build ${short(upgrade.build)} (${day(upgrade.time)}) already upgraded, so it could not read your chats and bots`
+    ? `build ${short(build.id)} (${day(build.time)}) is older than your data, which build ${short(upgrade.build)} (${day(upgrade.time)}) already upgraded, so it could not read your chats and agents`
     : undefined
 
 export const createLedger = (db: Database, build?: BuildInfo): Ledger => {

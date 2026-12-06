@@ -1,4 +1,4 @@
-import type { Bots, ChosenComputer } from '@sand/bots/contract'
+import type { Agents, ChosenComputer } from '@sand/agents/contract'
 import type { Sessions } from '@sand/chats/contract'
 import type { Computer, Computers } from '@sand/computers/contract'
 import type { ToolContext } from '@sand/tools/contract'
@@ -7,7 +7,7 @@ type Conversation = ToolContext['conversation']
 
 interface Sources {
   computers: Computers
-  bots: () => Bots | undefined
+  agents: () => Agents | undefined
   sessions: Sessions
 }
 
@@ -24,10 +24,13 @@ const isPc = (computer: ChosenComputer): computer is `pc:${string}` => computer.
 
 const idOf = (computer: ChosenComputer) => (isPc(computer) ? computer.slice('pc:'.length) : ids[computer])
 
-const botAbove = (sessions: Sessions, id: string) => {
-  for (let session = sessions.open(id); session; session = session.parent ? sessions.open(session.parent) : undefined) {
-    if (session.owner === 'bot') return session.id
+function chosenComputer(sessions: Sessions, registry: Agents | undefined, id: string): ChosenComputer | undefined {
+  if (!registry) return undefined
+  for (let current: string | undefined = id; current; current = sessions.open(current)?.parent ?? registry.get(current)?.parent) {
+    const choice = registry.get(current)?.computer
+    if (choice && choice !== 'none') return choice
   }
+  return undefined
 }
 
 class Chooser {
@@ -44,9 +47,8 @@ class Chooser {
   }
 
   private fallback(conversation: Conversation) {
-    const bot = botAbove(this.sources.sessions, conversation.id)
-    const choice = bot ? (this.sources.bots()?.get(bot)?.computer ?? 'none') : 'none'
-    if (choice !== 'none') return idOf(choice)
+    const choice = chosenComputer(this.sources.sessions, this.sources.agents(), conversation.id)
+    if (choice) return idOf(choice)
     const [browser, ...others] = this.sources.computers.list().filter(info => info.kind === 'browser')
     if (browser && !others.length) return browser.id
     throw new Error(unnamed)

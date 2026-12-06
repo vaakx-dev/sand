@@ -53,6 +53,7 @@ export default definePlugin({
       start,
       send: async (thread, { prompt, from, ...input }) => ({ ...(await ctx.turns.send(findThread(ctx, thread), { ...input, prompt: owners.sign(prompt, from) })), thread }),
       wait: (thread, until, signal) => waitThread(ctx, findThread(ctx, thread), until, signal),
+      duringWait: waits.during,
       answer: createAnswer(ctx, waits, pcs, answered),
       ask: createAsk(ctx, { starters, owners, outbox }),
       async reply(thread, { prompt, from, ...input }) {

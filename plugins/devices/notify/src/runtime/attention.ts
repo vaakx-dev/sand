@@ -1,4 +1,4 @@
-import { type AgentRole, type Agents, isTopLevel, type TopLevelAgentRole } from '@sand/agents/contract'
+import { type AgentRole, type Agents, isTopLevel } from '@sand/agents/contract'
 import { notificationText, type Sessions, threadLinkNote } from '@sand/chats/contract'
 import type { ConversationRef, Engine } from '@sand/engine/contract'
 import type { HostChannel } from '@sand/host-runtimes/contract'
@@ -69,10 +69,11 @@ function createAttention({ host, agents, engine, orchestrator, sessions, turns }
     return claimed
   }
 
-  function leadTargetOf(agentId: string, role: TopLevelAgentRole, title: string): LeadTarget | undefined {
+  function leadTargetOf(agentId: string, role: AgentRole, title: string): LeadTarget | undefined {
     const found = orchestrator()
     if (!found) return undefined
-    const ref: ConversationRef = { owner: role, id: agentId }
+    const owner: ConversationRef['owner'] = role === 'bot' || role === 'project' ? role : 'thread'
+    const ref: ConversationRef = { owner, id: agentId }
     const member = found.actingOf(ref) ?? ref
     const lead = found.parentOf(member)
     if (!lead) return undefined
@@ -105,8 +106,6 @@ function createAttention({ host, agents, engine, orchestrator, sessions, turns }
     }
 
     const actualRole = effectiveRole(source.agentId, source.role)
-    if (!isTopLevel(actualRole)) return
-
     if (moment.leadNote) {
       const leadTarget = leadTargetOf(source.agentId, actualRole, moment.title)
       if (leadTarget) {
@@ -114,6 +113,8 @@ function createAttention({ host, agents, engine, orchestrator, sessions, turns }
         return
       }
     }
+
+    if (!isTopLevel(actualRole)) return
 
     const topLevel: TopLevelAgentRef = { agentId: source.agentId, role: actualRole }
     await host.call(notifySend, pushOf(moment, topLevel))

@@ -17,7 +17,7 @@ import { filesInput, promptWithFiles } from '@sand/attachments/contract'
 import { historyItem, historyReading, type HistoryReading, historyText, itemText, threadLinkNote } from '@sand/chats/contract'
 import { compactTimeoutMs, contextCompact } from '@sand/compaction/contract'
 import type { McpGroup, McpTool, McpToolContext } from '@sand/mcp-server/contract'
-import { historyRead, type HistoryRead, itemRead, liveText } from '@sand/orchestrator/contract'
+import { historyRead, type HistoryRead, itemRead, liveText, type Orchestrator } from '@sand/orchestrator/contract'
 import { messagedNote } from '@sand/tools/contract'
 import { oneLine } from '@sand/util'
 import { isAbsolute, resolve } from 'node:path'
@@ -185,19 +185,23 @@ function raceSignal<Value>(promise: Promise<Value>, signal: AbortSignal | undefi
   })
 }
 
-async function waitForAgent(input: AgentInput, context: McpToolContext) {
+async function waitForAgent(input: AgentInput, context: McpToolContext, getOrchestrator?: () => Orchestrator | undefined) {
   const agentId = required(input.agentId, 'agentId')
   const timeout = (input.timeoutSeconds ?? DEFAULT_WAIT_SECONDS) * 1000
-  const pending = context.call(
-    agentWait,
-    {
-      agentId,
-      ...(input.turn && { turn: input.turn }),
-      ...(input.until && { until: input.until }),
-    },
-    { timeout },
-  )
-  const result = await raceSignal(pending, waitSignal(context))
+  const wait = () => {
+    const pending = context.call(
+      agentWait,
+      {
+        agentId,
+        ...(input.turn && { turn: input.turn }),
+        ...(input.until && { until: input.until }),
+      },
+      { timeout },
+    )
+    return raceSignal(pending, waitSignal(context))
+  }
+  const activeOrchestrator = getOrchestrator?.()
+  const result = activeOrchestrator && context.actor ? await activeOrchestrator.duringWait(context.actor, agentId, wait) : await wait()
   if (!result) {
     if (context.messaged?.aborted) return `Agent ${agentId} is still working.\n${messagedNote}`
     throw context.signal?.reason ?? new Error('Aborted')
@@ -206,7 +210,7 @@ async function waitForAgent(input: AgentInput, context: McpToolContext) {
   return context.messaged?.aborted ? `${text}\n${messagedNote}` : text
 }
 
-async function runAgent(input: AgentInput, context: McpToolContext) {
+async function runAgent(input: AgentInput, context: McpToolContext, getOrchestrator?: () => Orchestrator | undefined) {
   switch (input.action) {
     case 'list':
       return agentsText(
@@ -233,7 +237,7 @@ async function runAgent(input: AgentInput, context: McpToolContext) {
       return (await context.call(agentDelete, { agentId })) ? `Deleted agent ${agentId}.` : `No agent ${agentId}.`
     }
     case 'wait':
-      return waitForAgent(input, context)
+      return waitForAgent(input, context, getOrchestrator)
   }
 }
 
@@ -252,15 +256,20 @@ function pageText(page: HistoryRead, reading: HistoryReading) {
   return page.live ? `${liveText(page.live)}\n\n${history}` : history
 }
 
-const agentTool: McpTool<typeof agentInput> = {
-  name: 'agent',
-  description: 'List, create, message, update, stop, delete, or wait for agents.',
-  input: agentInput,
-  access: 'operate',
-  act: ({ action }) => ({ effect: READ_ACTIONS.has(action) ? 'read' : 'run', uses: 'agents' }),
-  group: group.name,
-  run: runAgent,
+function createAgentTool(getOrchestrator?: () => Orchestrator | undefined): McpTool<typeof agentInput> {
+  return {
+    name: 'agent',
+    description:
+      'List, create, message, update, stop, delete, or wait for agents. Do not use action "wait" in normal bot or project agent work: start child agents and reply to the user right away with what you kicked off and their links instead of blocking.',
+    input: agentInput,
+    access: 'operate',
+    act: ({ action }) => ({ effect: READ_ACTIONS.has(action) ? 'read' : 'run', uses: 'agents' }),
+    group: group.name,
+    run: (input, context) => runAgent(input, context, getOrchestrator),
+  }
 }
+
+const agentTool = createAgentTool()
 
 const compactTool: McpTool<typeof compactInput> = {
   name: 'chat_compact',
@@ -285,6 +294,10 @@ const historyTool: McpTool<typeof historyInput> = {
   },
 }
 
-const threadTools: McpTool[] = [agentTool, compactTool, historyTool]
+function createThreadTools(getOrchestrator?: () => Orchestrator | undefined): McpTool[] {
+  return [createAgentTool(getOrchestrator), compactTool, historyTool]
+}
 
-export { agentTool, group, threadTools }
+const threadTools: McpTool[] = createThreadTools()
+
+export { agentTool, createThreadTools, group, threadTools }

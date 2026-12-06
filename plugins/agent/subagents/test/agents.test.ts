@@ -211,7 +211,7 @@ test('createStart spawns both read-only subagents and internal child agents with
 
   const startedCalls: Array<{ subagent: { limits: { role?: string; depth: number } } }> = []
   const createdInternals: Array<{ role: string; parent?: string | null; name: string; folders?: string[] }> = []
-  const sentInternals: Array<{ id: string; prompt: string }> = []
+  const sentInternals: Array<{ id: string; prompt: string; from?: string }> = []
 
   const registry = {
     get: () => undefined,
@@ -219,8 +219,8 @@ test('createStart spawns both read-only subagents and internal child agents with
       createdInternals.push(input)
       return stubAgentSummary(internalSession.id, { role: 'internal', parent: parent.id, name: input.name })
     },
-    send: async (id: string, prompt: string) => {
-      sentInternals.push({ id, prompt })
+    send: async (id: string, prompt: string, options?: { from?: string }) => {
+      sentInternals.push({ id, prompt, from: options?.from })
       return { disposition: 'started' as const, turn: 'turn-int' }
     },
   } as unknown as Agents
@@ -247,7 +247,7 @@ test('createStart spawns both read-only subagents and internal child agents with
   const internalResult = await start({ parent, call: 'c2', task: 'Draft docs', label: 'Docs', childRole: 'internal', does: 'find' })
   expect(internalResult.thread).toBe(internalSession.id)
   expect(createdInternals).toEqual([{ role: 'internal', parent: parent.id, name: 'Docs', folders: [] }])
-  expect(sentInternals).toEqual([{ id: internalSession.id, prompt: 'Draft docs' }])
+  expect(sentInternals).toEqual([{ id: internalSession.id, prompt: 'Draft docs', from: parent.id }])
   expect(meta(internalSession)?.role).toBe('finder')
   expect(meta.child(internalSession)).toEqual({ role: 'internal', parent: parent.id, ancestors: [parent.id], depth: 1 })
 })

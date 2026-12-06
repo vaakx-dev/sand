@@ -1,10 +1,8 @@
-import { botCreate, botList } from '@sand/bots/contract'
 import { type Message, textOf } from '@sand/chats/contract'
 import type { Computer, Fill, Filled } from '@sand/computers/contract'
 import { computers } from '@sand/computers/contract'
 import { type SandOptions, startSand } from '@sand/harness'
 import type { Request } from '@sand/host-hub/contract'
-import { modelSettings } from '@sand/model/contract'
 import type { Source } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
 import { readdir } from 'node:fs/promises'
@@ -18,7 +16,7 @@ export const said = (text: string) => ({ type: 'text', text }) as const
 
 export const call = (name: string, input: Record<string, unknown> = {}) => ({ type: 'call', name, input }) as const
 
-export const plugins = ['connections/logins', 'agent/shell', 'computer/computers', 'bots/bots', 'bots/turns', 'core/watch', 'agent/subagents']
+export const plugins = ['connections/logins', 'agent/shell', 'computer/computers', 'core/agents', 'core/watch', 'agent/subagents']
 
 export const start = async (replies: Source['replies'], options: SandOptions = {}, agentReplies: Source['replies'] = []) => {
   const sand = await startSand(
@@ -31,17 +29,7 @@ export const start = async (replies: Source['replies'], options: SandOptions = {
   return sand
 }
 
-export const delegate = (task: string) => call('agent', { label: 'Do it', task, does: 'build', background: true })
-
 export type Sand = Awaited<ReturnType<typeof start>>
-
-export const newBot = async (sand: Sand, name: string) => {
-  const bot = await sand.ask(botCreate, { name })
-  sand.app.get(modelSettings)!.change(sand.sessions.require(bot.id), { model: 'fake/m' })
-  return bot
-}
-
-export const tellBot = (sand: Sand, bot: string, prompt: string) => sand.turns.send(sand.sessions.require(bot), { prompt, clientRequestId: prompt })
 
 export const browser = (sand: Sand) => {
   const fills: Fill[] = []
@@ -116,22 +104,6 @@ export const resultText = (entries: { type: string; data: unknown }[], tool: str
   const blocks = entries.flatMap(entry => (entry.type === 'message' ? (entry.data as Message).content : []))
   const ids = new Set(blocks.flatMap(block => (block.type === 'tool_call' && block.name === tool ? [block.id] : [])))
   return blocks.flatMap(block => (block.type === 'tool_result' && ids.has(block.callId) ? [textOf(block.content)] : [])).join('\n')
-}
-
-export const idle = (sand: Sand, bot: string) =>
-  until(async () => {
-    const found = (await sand.ask(botList, {})).find(listed => listed.id === bot)
-    return found?.status === 'idle' && found.last?.role === 'assistant' ? found : undefined
-  }, `bot ${bot} to finish`)
-
-export const heardBack = async (sand: Sand, bot: string, text: string) => {
-  const spoke = () =>
-    sand.sessions
-      .require(bot)
-      .path()
-      .some(entry => entry.type === 'message' && (entry.data as Message).role === 'assistant' && textOf((entry.data as Message).content) === text) || undefined
-  await until(spoke, `bot ${bot} to say ${text}`)
-  await idle(sand, bot)
 }
 
 export const agentOf = (sand: Sand, bot: string) => until(() => sand.sessions.children(bot)[0]?.id, `an agent of bot ${bot}`)

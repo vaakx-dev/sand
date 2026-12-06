@@ -1,4 +1,4 @@
-import { botCreate, botDelete } from '@sand/bots/contract'
+import { agentCreate, agentDelete } from '@sand/agents/contract'
 import type { Message } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
 import type { Reply } from '@sand/replay/contract'
@@ -21,7 +21,7 @@ afterEach(async () => {
 })
 
 const start = async ({ plugins = ['agent/message-search'], replies = [], shared }: { plugins?: string[]; replies?: Reply[]; shared?: string } = {}) => {
-  const sand = await startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies }], { plugins: ['bots/bots', 'agent/mcp-server', ...plugins], home: shared })
+  const sand = await startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies }], { plugins: ['core/agents', 'agent/mcp-server', ...plugins], home: shared })
   running.push(sand)
   return sand
 }
@@ -51,7 +51,7 @@ test('search finds words said in threads and bots as they arrive, words side by 
   thread(sand, 'Word starts', [message('user', 'Releases need checking first.')])
   sand.sessions.agent({ parent: older.id, cwd: sand.home, title: 'Helper' }).append('message', message('assistant', 'The release checklist, from a subagent.'))
   const newer = thread(sand, 'Newer plan', [message('assistant', 'Done.'), message('assistant', '## Release **checks** passed on main.')])
-  const bot = await sand.ask(botCreate, { name: 'Errands' })
+  const bot = await sand.ask(agentCreate, { role: 'bot', name: 'Errands' })
   sand.sessions.require(bot.id).append('message', message('assistant', 'Your Release checklist is in the drawer.'))
 
   const found = await search('release check')
@@ -64,7 +64,7 @@ test('search finds words said in threads and bots as they arrive, words side by 
 
   expect(titles(await search('rÉlease chécklist', { owner: 'thread' }))).toEqual(['Older plan', 'Words apart'])
   await sand.sessions.remove(newer.id)
-  await sand.ask(botDelete, { bot: bot.id })
+  await sand.ask(agentDelete, { agentId: bot.id })
   expect(titles(await search('release check'))).toEqual(['Older plan', 'Words apart', 'Word starts'])
 })
 

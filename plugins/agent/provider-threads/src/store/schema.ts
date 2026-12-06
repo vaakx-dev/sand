@@ -2,7 +2,8 @@ export const schema = [
   [
     `create table provider_threads (
       id text primary key,
-      session text not null,
+      owner text not null default 'thread',
+      conversation text not null,
       source text not null,
       model text not null,
       generation integer not null,
@@ -13,15 +14,15 @@ export const schema = [
       effort text,
       speed text not null,
       context integer not null default 0,
+      context_window integer,
       used integer not null,
       created integer not null
     )`,
-    "create unique index provider_threads_open on provider_threads (session, source, model) where status != 'retired'",
-  ],
-  [
+    "create unique index provider_threads_open on provider_threads (owner, conversation, model) where status != 'retired'",
     `create table handoffs (
       id text primary key,
-      session text not null,
+      owner text not null default 'thread',
+      conversation text not null,
       turn text not null,
       thread text not null,
       generation integer not null,
@@ -37,25 +38,6 @@ export const schema = [
       at integer not null
     )`,
     'create index handoffs_thread on handoffs (thread, delivery)',
-    'create index handoffs_session on handoffs (session)',
-  ],
-  [
-    'drop index provider_threads_open',
-    'alter table provider_threads rename column session to conversation',
-    "alter table provider_threads add column owner text not null default 'thread'",
-    "create unique index provider_threads_open on provider_threads (owner, conversation, source, model) where status != 'retired'",
-    'drop index handoffs_session',
-    'alter table handoffs rename column session to conversation',
-    "alter table handoffs add column owner text not null default 'thread'",
     'create index handoffs_conversation on handoffs (owner, conversation)',
   ],
-  [
-    'drop index provider_threads_open',
-    `update provider_threads set status = 'retired'
-      where status != 'retired' and exists (select 1 from provider_threads newer
-        where newer.owner = provider_threads.owner and newer.conversation = provider_threads.conversation and newer.model = provider_threads.model
-          and newer.status != 'retired' and (newer.used, newer.id) > (provider_threads.used, provider_threads.id))`,
-    "create unique index provider_threads_open on provider_threads (owner, conversation, model) where status != 'retired'",
-  ],
-  ['alter table provider_threads add column context_window integer'],
 ]
