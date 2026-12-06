@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { createBridge } from '../src/apps/bridge'
 import type { AppPlan, AppSetup, LLMRequest, ThreadRef, ToolLoading, ToolSpec } from '../src/contract'
 
+const CLOSE_MS = 20
+
 const schema = { type: 'object' }
 
 const search: ToolSpec = { name: 'find_tools', description: 'Load more tools', inputSchema: schema }
@@ -14,6 +16,7 @@ const asked = (text: string): Message => ({ role: 'user', content: [{ type: 'tex
 
 const fakePlan = (toolLoading: ToolLoading) => {
   const opened: string[][] = []
+  const lifecycle: string[] = []
   const plan: AppPlan = {
     id: 'fake',
     label: 'Fake',
@@ -28,8 +31,9 @@ const fakePlan = (toolLoading: ToolLoading) => {
     signIn: () => Promise.reject(new Error('no sign-in')),
     signOut: async () => {},
     models: async () => [],
-    async open(setup: AppSetup, output) {
+    async open(setup: AppSetup, output, resume) {
       opened.push(setup.tools.map(tool => tool.name))
+      lifecycle.push(resume ? `resume ${resume}` : 'new')
       return {
         id: 'native-1',
         send() {
@@ -38,11 +42,14 @@ const fakePlan = (toolLoading: ToolLoading) => {
         },
         answer() {},
         interrupt: async () => {},
-        close: async () => {},
+        close: async () => {
+          await Bun.sleep(CLOSE_MS)
+          lifecycle.push('closed')
+        },
       }
     },
   }
-  return { plan, opened }
+  return { plan, opened, lifecycle }
 }
 
 const step = async (bridge: ReturnType<typeof createBridge>, thread: ThreadRef, tools: ToolSpec[], text: string) => {
@@ -51,23 +58,27 @@ const step = async (bridge: ReturnType<typeof createBridge>, thread: ThreadRef, 
 }
 
 const findingCalendar = async (toolLoading: ToolLoading) => {
-  const { plan, opened } = fakePlan(toolLoading)
+  const { plan, opened, lifecycle } = fakePlan(toolLoading)
   const bridge = createBridge(plan, tmpdir(), () => undefined)
   const thread: ThreadRef = { id: 'thread', generation: 1, fresh: true, seenHead: null, cwd: tmpdir() }
   await step(bridge, thread, [search, calendar(false)], 'Load the calendar tool.')
   await step(bridge, { ...thread, fresh: false, seenHead: 'head-1' }, [search, calendar(true)], 'What is on Monday?')
   bridge.close()
-  return opened
+  return { opened, lifecycle }
 }
 
 test('an app with its own tool search gets every tool once and keeps its session when a tool is found', async () => {
-  expect(await findingCalendar('search')).toEqual([['find_tools', 'calendar']])
+  expect((await findingCalendar('search')).opened).toEqual([['find_tools', 'calendar']])
 })
 
 test('an app that searches tools itself but fixes them at thread start gets every tool once and keeps its thread when one is found', async () => {
-  expect(await findingCalendar('fixed')).toEqual([['find_tools', 'calendar']])
+  expect((await findingCalendar('fixed')).opened).toEqual([['find_tools', 'calendar']])
 })
 
 test('an app without tool search is reopened with the tool once it is found', async () => {
-  expect(await findingCalendar('reopen')).toEqual([['find_tools'], ['find_tools', 'calendar']])
+  expect((await findingCalendar('reopen')).opened).toEqual([['find_tools'], ['find_tools', 'calendar']])
+})
+
+test('a reopened app session finishes closing before it is resumed', async () => {
+  expect((await findingCalendar('reopen')).lifecycle).toEqual(['new', 'closed', 'resume native-1'])
 })
