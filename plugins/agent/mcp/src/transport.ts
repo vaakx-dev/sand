@@ -1,3 +1,4 @@
+import { constants, setPriority } from 'node:os'
 import { StreamableHTTPClientTransport, type Transport } from '@modelcontextprotocol/client'
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { expandHome } from '@sand/util/fs'
@@ -5,9 +6,17 @@ import { expand, expandAll, type ServerConfig } from './config'
 
 const kept = 2000
 
+function deprioritize(pid: number | null) {
+  if (!pid) return
+  try {
+    setPriority(pid, constants.priority.PRIORITY_BELOW_NORMAL)
+  } catch {}
+}
+
 export interface Opened {
   transport: Transport
   lastLog(): string
+  onConnected?(): void
 }
 
 const stdio = (config: Extract<ServerConfig, { command: string }>): Opened => {
@@ -22,7 +31,11 @@ const stdio = (config: Extract<ServerConfig, { command: string }>): Opened => {
   transport.stderr?.on('data', (chunk: Buffer) => {
     stderr = (stderr + chunk.toString()).slice(-kept)
   })
-  return { transport, lastLog: () => stderr.trim().split('\n').at(-1) ?? '' }
+  return {
+    transport,
+    lastLog: () => stderr.trim().split('\n').at(-1) ?? '',
+    onConnected: () => deprioritize(transport.pid),
+  }
 }
 
 const http = (config: Extract<ServerConfig, { url: string }>): Opened => ({

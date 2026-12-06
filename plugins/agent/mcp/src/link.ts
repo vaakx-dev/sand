@@ -40,9 +40,10 @@ export const openLink = (name: string, config: ServerConfig, events: LinkEvents)
     set({ state: 'connecting' })
     const next = new Client({ name: 'sand', version: '1.0.0' }, { listChanged })
     try {
-      const { transport, lastLog } = open(config)
+      const { transport, lastLog, onConnected } = open(config)
       next.onclose = () => client === next && retry(new Error(['The server closed the connection', lastLog()].filter(Boolean).join(': ')))
       await next.connect(transport)
+      onConnected?.()
       const { tools } = await next.listTools()
       if (closed) return void next.close()
       client = next

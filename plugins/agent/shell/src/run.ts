@@ -1,5 +1,46 @@
 import { drain, spawn, type SpawnOptions, stream, unixNewlines } from '@sand/process-tree'
+import { charStart } from '@sand/util'
 import { Repeats } from './repeats'
+
+const MAX_CAPTURE_CHARS = 262_144
+const HALF_CAPTURE_CHARS = MAX_CAPTURE_CHARS / 2
+
+function captureBuffer() {
+  let head = ''
+  let tail = ''
+  let dropped = 0
+  let overflowed = false
+
+  function add(chunk: string) {
+    if (!overflowed) {
+      head += chunk
+      if (head.length <= MAX_CAPTURE_CHARS) return
+      overflowed = true
+      const headEnd = charStart(head, HALF_CAPTURE_CHARS)
+      const excess = head.slice(headEnd)
+      head = head.slice(0, headEnd)
+      const tailCut = charStart(excess, Math.max(0, excess.length - HALF_CAPTURE_CHARS))
+      dropped = tailCut
+      tail = excess.slice(tailCut)
+      return
+    }
+    tail += chunk
+    if (tail.length <= MAX_CAPTURE_CHARS) return
+    const cut = charStart(tail, tail.length - HALF_CAPTURE_CHARS)
+    dropped += cut
+    tail = tail.slice(cut)
+  }
+
+  function text() {
+    if (!overflowed) return head
+    const trim = tail.length > HALF_CAPTURE_CHARS ? charStart(tail, tail.length - HALF_CAPTURE_CHARS) : 0
+    const keptTail = trim ? tail.slice(trim) : tail
+    const omitted = dropped + trim
+    return `${head}\n… ${omitted} characters omitted …\n${keptTail}`
+  }
+
+  return { add, text }
+}
 
 export type Stop = 'silence' | 'repeats' | 'limit'
 
@@ -32,7 +73,7 @@ const watchdog = ({ silence, limit }: Timeouts, stop: (reason: Exclude<Stop, 're
 }
 
 export const run = async (argv: string[], { signal, silence, limit, onText, ...options }: RunOptions) => {
-  const { child, killTree } = spawn(argv, 'ignore', options)
+  const { child, killTree } = spawn(argv, 'ignore', { priority: 'below-normal', ...options })
   let stopped: Stop | undefined
   let repeating: string | undefined
   let repeated: string | undefined
@@ -54,21 +95,11 @@ export const run = async (argv: string[], { signal, silence, limit, onText, ...o
       watch.hear()
     }
   }
-  let stdout = ''
-  let stderr = ''
+  const stdout = captureBuffer()
+  const stderr = captureBuffer()
   const streams = [
-    stream(
-      child.stdout,
-      listen(text => {
-        stdout += text
-      }),
-    ),
-    stream(
-      child.stderr,
-      listen(text => {
-        stderr += text
-      }),
-    ),
+    stream(child.stdout, listen(stdout.add)),
+    stream(child.stderr, listen(stderr.add)),
   ]
   const abort = () => void killTree()
   signal.addEventListener('abort', abort, { once: true })
@@ -79,5 +110,5 @@ export const run = async (argv: string[], { signal, silence, limit, onText, ...o
   signal.removeEventListener('abort', abort)
 
   await drain(streams)
-  return { code, stopped, repeated, stdout: unixNewlines(stdout), stderr: unixNewlines(stderr) }
+  return { code, stopped, repeated, stdout: unixNewlines(stdout.text()), stderr: unixNewlines(stderr.text()) }
 }

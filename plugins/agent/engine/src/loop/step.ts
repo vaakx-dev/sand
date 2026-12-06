@@ -3,7 +3,7 @@ import { type Message, noteBlock, promptContent, textOf, type ToolCallBlock, typ
 import { media } from '@sand/media/contract'
 import { conceal } from '@sand/tools/contract'
 import { sumUsage, tokensOf, usageRecord } from '@sand/usage/contract'
-import { untilAborted } from '@sand/util'
+import { tail, untilAborted } from '@sand/util'
 import type { Conversation, Step, TurnOrigin } from '../contract'
 import type { EngineContext } from '../context'
 import { expand } from '../lifecycle/start'
@@ -17,6 +17,8 @@ import { createWaiting } from './waiting'
 
 const noticeOrigins = new Set<TurnOrigin>(['job', 'wake', 'routine'])
 const troublePausesMs = [1_000, 2_000, 4_000, 8_000]
+const OUTPUT_FLUSH_MS = 2_000
+const MAX_STORED_OUTPUT_CHARS = 2_048
 
 type Done = Extract<LLMEvent, { type: 'done' }>
 
@@ -31,6 +33,22 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
   const { conversation, signal, info } = run
   const turn = { turn: info.id }
   const open = new Map<string, string>()
+  let outputTimer: ReturnType<typeof setTimeout> | undefined
+  let outputDirty = false
+
+  const flushOutputs = () => {
+    outputTimer = undefined
+    if (!outputDirty) return
+    outputDirty = false
+    stores.turns.outputs(info.id, open)
+  }
+
+  const stopOutputs = () => {
+    clearTimeout(outputTimer)
+    outputTimer = undefined
+    outputDirty = false
+  }
+
   const wait = createWaiting(stores.turns, info.id, leases.holder, () => announce.turn(info.id))
 
   const append = (message: Message) => conversation.append('message', message, turn)
@@ -43,8 +61,13 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
 
   const output = (call: ToolCallBlock, text: string) => {
     if (!open.has(call.id)) return
-    open.set(call.id, text)
-    stores.turns.outputs(info.id, open)
+    open.set(call.id, tail(text, MAX_STORED_OUTPUT_CHARS))
+    if (!outputTimer) {
+      stores.turns.outputs(info.id, open)
+      outputTimer = setTimeout(flushOutputs, OUTPUT_FLUSH_MS)
+      return
+    }
+    outputDirty = true
   }
 
   const retries = async (lost: boolean, error: unknown) =>
@@ -132,6 +155,7 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
       try {
         await runTools(ctx, conversations, calls, { cwd: conversation.cwd, signal, messaged: messaged.signal, conversation, turn: info.id, wait }, { answer: result => answer([result]), output })
       } finally {
+        stopOutputs()
         messaged.stop()
       }
     },

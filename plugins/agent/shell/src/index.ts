@@ -1,3 +1,4 @@
+import { cpus } from 'node:os'
 import { hostChannel } from '@sand/host-runtimes/contract'
 import { logins } from '@sand/logins/contract'
 import { processes, type TrackedJob } from '@sand/processes/contract'
@@ -9,9 +10,12 @@ import { createCommands, hostKeeping, localKeeping } from './commands'
 import { SHELL_TOOL, shellRunner } from './contract'
 import { detect, sidePowerShell } from './detect'
 import { shellRunnerOf } from './runner'
+import { createShellSlots } from './slots'
 import { shellTool } from './tool'
 
 const LABEL_CHARS = 80
+const DEFAULT_MAX_CONCURRENT = Math.max(3, Math.min(6, Math.floor(cpus().length / 2)))
+const DEFAULT_MAX_HEAVY_CONCURRENT = 2
 
 const FILE_TOOLS_FIRST =
   'To find files use glob, to search file contents use grep, to read a file or list a folder use read, and to change files use edit or write: they are faster, skip gitignored files and keep output short.'
@@ -24,9 +28,12 @@ export default definePlugin({
     silence_ms: z.number().int().positive().default(120_000),
     limit_ms: z.number().int().positive().default(1_200_000),
     max_output: z.number().int().positive().default(10_000),
+    max_concurrent: z.number().int().positive().default(DEFAULT_MAX_CONCURRENT),
+    max_heavy_concurrent: z.number().int().positive().default(DEFAULT_MAX_HEAVY_CONCURRENT),
   }),
   apply(ctx, config) {
     const shell = detect(config.shell)
+    const slots = createShellSlots({ concurrent: config.max_concurrent, heavy: config.max_heavy_concurrent })
     const trackFor = (conversation: string, command: string) => (pid: number, job?: TrackedJob) =>
       ctx.get(processes)?.track({ conversation, pid, label: oneLine(command, LABEL_CHARS), kind: 'command', job })
     ctx.watch(hostChannel, channel => {
@@ -60,6 +67,6 @@ export default definePlugin({
           ]
         : []),
     ]
-    ctx.watch(logins, found => joinDisposers(...shells.map(entry => ctx.tools.register(shellTool(ctx, { ...entry, limits: config, logins: found, trackFor })))))
+    ctx.watch(logins, found => joinDisposers(...shells.map(entry => ctx.tools.register(shellTool(ctx, { ...entry, limits: config, logins: found, slots, trackFor })))))
   },
 })
