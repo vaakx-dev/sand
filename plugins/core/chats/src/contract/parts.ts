@@ -3,6 +3,7 @@ import type { ContextRecord, DocumentBlock, FileBlock, ImageBlock } from './mess
 export interface Feedback {
   source: string
   text: string
+  hidden?: boolean
 }
 
 export type UserPart =

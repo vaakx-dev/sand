@@ -2,7 +2,7 @@ import type { CompactionRecord } from '@sand/compaction/contract'
 import type { TurnEnding } from '@sand/turns-contract/contract'
 import type { SessionSettings } from '@sand/model/contract'
 import type { Item, NoticeTone, Owner, Settled } from '../contract'
-import { type Entry, feedbackLine, hasToolResult, type Message, type ToolCallBlock, type UserPart, userParts } from '@sand/chats/contract'
+import { type Entry, feedbackLine, hasToolResult, isInternalFeedback, type Message, type ToolCallBlock, type UserPart, userParts } from '@sand/chats/contract'
 import { tokens } from '@sand/util'
 import { itemCollector } from './collect'
 import { toolResults, toolStatus } from './results'
@@ -37,7 +37,7 @@ const opening = ([first, ...rest]: Item[], start: string): Item[] => (first ? [{
 
 export const userItems = (entry: Entry, parts: UserPart[], steer: boolean, custom: (type: string) => boolean): Item[] => {
   const shown = untagged(parts, custom).filter(part => part.kind !== 'feedback')
-  const feedback = parts.flatMap(part => (part.kind === 'feedback' ? [part.feedback] : []))
+  const feedback = parts.flatMap(part => (part.kind === 'feedback' && !isInternalFeedback(part.feedback) ? [part.feedback] : []))
   const asked: Item[] = shown.length ? [{ kind: 'user', key: entry.id, parts: shown, steer, at: entry.at }] : []
   const items = [
     ...taggedItems(entry, parts, custom),
@@ -69,7 +69,8 @@ export const settledItems = (owner: Owner, path: Entry[], custom: (type: string)
     list.extend(entry.at)
     const parts = userParts(message)
     const steer = hasToolResult(message) || (entry.turn !== undefined && entry.turn === previousTurn)
-    if (parts.length) list.emit(...userItems(entry, parts, steer, custom))
+    const items = parts.length ? userItems(entry, parts, steer, custom) : []
+    if (items.length) list.emit(...items)
   }
 
   const assistant = (entry: Entry, message: Message) =>
