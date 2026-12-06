@@ -72,10 +72,6 @@ const shellModel = (kit: Kit, loadDeferred: () => Promise<void> = () => Promise.
     }
     history.open(route, replace)
   }
-  const showSheet = (spec: Parameters<typeof layers.showSheet>[0]) => {
-    void loadDeferred()
-    layers.showSheet(spec)
-  }
   const showChat = () => {
     phoneCardFor.set(undefined)
     slides.showChat()
@@ -99,7 +95,7 @@ const shellModel = (kit: Kit, loadDeferred: () => Promise<void> = () => Promise.
     covered: derive(() => slides.covered.get() || Boolean(phoneCard.get())),
     showChat,
     sheetsShown: layers.sheetsShown,
-    showSheet,
+    showSheet: layers.showSheet,
     closeSheet: layers.closeSheet,
     dismissSheet: layers.dismissSheet,
     shownAsides,
