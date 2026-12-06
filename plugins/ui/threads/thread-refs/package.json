@@ -6,6 +6,7 @@
   "sand": {
     "feature": "threads",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Thread links",
     "summary": "Type @ in a message to link another thread"
   },

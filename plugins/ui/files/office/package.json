@@ -6,6 +6,7 @@
   "sand": {
     "feature": "file-office",
     "web": "./src/web/index.ts",
+    "webTier": "defer",
     "label": "Office",
     "summary": "Word, Excel and PowerPoint files",
     "features": {

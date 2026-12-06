@@ -6,6 +6,7 @@
   "sand": {
     "feature": "threads",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Subagents and background commands",
     "summary": "Shows the subagents and background commands working in a chat, and opens, copies or stops them"
   },

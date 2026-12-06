@@ -218,8 +218,21 @@ export const chatController = (ctx: ChatContext, id: string) => {
   })
 
   let queued: (() => void) | undefined
+  let queuedPump: (() => void) | undefined
   let look: ChatLook = {}
   let lastSnapshot: unknown[] | undefined
+  let lastPartsVersion = untrack(() => parts.version.get())
+
+  const sendingKey = (found = ctx.get(composer)) =>
+    (found?.sending() ?? [])
+      .filter(message => message.conversation === id)
+      .map(message => `${message.id}:${message.failed}`)
+      .join()
+
+  const outboxKey = (thread: Thread) =>
+    outboxForThread(ctx, thread)
+      .map(item => `${item.id}:${item.error ?? ''}`)
+      .join()
 
   const snapshotOf = (thread: Thread | undefined): unknown[] => {
     if (!thread) return [undefined]
@@ -233,6 +246,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
       thread.started,
       thread.entries,
       thread.entries.size,
+      thread.pending.length,
       thread.info.head,
       thread.info.cwd,
       thread.live.length,
@@ -241,12 +255,25 @@ export const chatController = (ctx: ChatContext, id: string) => {
       ctx.threads.older(id),
       subagents?.running ?? 0,
       subagents?.waiting ?? 0,
+      untrack(() => sendingKey()),
+      outboxKey(thread),
     ]
   }
 
   const unqueue = () => {
     queued?.()
     queued = undefined
+    queuedPump?.()
+    queuedPump = undefined
+  }
+
+  const schedulePump = () => {
+    queuedPump ??= collectScope(() =>
+      onRaf(() => {
+        queuedPump = undefined
+        edge.pump()
+      }),
+    ).value
   }
 
   const render = (): void => {
@@ -272,7 +299,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
       if (wasShowing) follow.scheduleEnd()
       else follow.toEnd()
     }
-    edge.pump()
+    schedulePump()
   }
 
   const scheduleRender = () => {
@@ -309,19 +336,19 @@ export const chatController = (ctx: ChatContext, id: string) => {
       ctx.on(pcsChange, scheduleRender),
       ctx.on(modelsChange, refresh),
       ctx.watch(composer, found => {
-        const sending = derive(() =>
-          (found?.sending() ?? [])
-            .filter(message => message.conversation === id)
-            .map(message => `${message.id}:${message.failed}`)
-            .join(),
-        )
+        const sending = derive(() => sendingKey(found))
+        let lastSending = untrack(() => sending.get())
         return effect(() => {
-          sending.get()
+          const next = sending.get()
+          if (next === lastSending) return
+          lastSending = next
           untrack(scheduleRender)
         })
       }),
       effect(() => {
-        parts.version.get()
+        const version = parts.version.get()
+        if (version === lastPartsVersion) return
+        lastPartsVersion = version
         untrack(refresh)
       }),
       effect(() => {
@@ -329,6 +356,12 @@ export const chatController = (ctx: ChatContext, id: string) => {
         return thread ? ctx.shownChats.add(shownChat(thread)) : undefined
       }),
     )
+    const unchanged = showing() && lastSnapshot && sameKey(lastSnapshot, snapshotOf(ctx.threads.get(id)))
+    if (unchanged) {
+      if (follow.pinned()) follow.toEnd()
+      schedulePump()
+      return
+    }
     render()
   }
 

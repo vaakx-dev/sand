@@ -6,6 +6,7 @@
   "sand": {
     "feature": "logbook-tab",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Logbook tab",
     "summary": "Shows the Logbook in the side panel, where you can search, edit and remove entries",
     "features": {

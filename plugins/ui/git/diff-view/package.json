@@ -9,6 +9,7 @@
   "sand": {
     "feature": "git",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Diff view",
     "summary": "Shows file diffs with the same look in every panel"
   },

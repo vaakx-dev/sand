@@ -4,7 +4,6 @@ import type { Context, Dispose } from 'drydock'
 import type { Theme } from '../contract'
 import { modeOf, paletteOf } from '../palette'
 import { pageCss } from './look'
-import { runScene } from './scene'
 import type { Colors } from './scenes'
 
 const pageThemeOf = (theme: Theme, light: boolean): PageTheme => {
@@ -35,7 +34,22 @@ export const applyTheme = (ctx: Context, shown: Pick<Sig<Theme | null>, 'get'>) 
     provide()
     if (!theme || !current) return
     dressed.push(mount(document.head, el('style', { 'data-plugin': 'themes' }, pageCss(theme))))
-    if (theme.scene) dressed.push(runScene({ id: theme.scene, colors: current.palette as unknown as Colors, mode: current.mode, moving: theme.motion !== 'still' }))
+    if (theme.scene) {
+      const sceneId = theme.scene
+      const colors = current.palette as unknown as Colors
+      const mode = current.mode
+      const moving = theme.motion !== 'still'
+      let active = true
+      let stopScene: Dispose | undefined
+      void import('./scene').then(({ runScene }) => {
+        if (!active) return
+        stopScene = runScene({ id: sceneId, colors, mode, moving })
+      })
+      dressed.push(() => {
+        active = false
+        stopScene?.()
+      })
+    }
   }
 
   ctx.effect(() => onMedia(lightScheme, matches => light.set(matches)))

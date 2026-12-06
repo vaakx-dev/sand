@@ -10,6 +10,7 @@
     "feature": "file-viewer",
     "runtime": "./src/runtime/index.ts",
     "web": "./src/web/index.ts",
+    "webTier": "defer",
     "label": "File viewer",
     "summary": "Opens the files your agents write and mention, without leaving the chat",
     "features": {

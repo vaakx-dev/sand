@@ -9,6 +9,7 @@
   "sand": {
     "feature": "picker",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Pickers",
     "summary": "Lists to choose from and boxes to type in, for renaming and confirming"
   },

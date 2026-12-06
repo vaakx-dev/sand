@@ -6,6 +6,7 @@
   "sand": {
     "feature": "composer",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Send to sand",
     "summary": "Share pictures, files and links from other apps into a thread or a bot"
   },

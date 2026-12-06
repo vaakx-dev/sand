@@ -9,6 +9,7 @@
   "sand": {
     "feature": "palette",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Search",
     "summary": "Find threads, projects, models and actions in one place"
   },

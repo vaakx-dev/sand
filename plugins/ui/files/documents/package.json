@@ -6,6 +6,7 @@
   "sand": {
     "feature": "file-documents",
     "web": "./src/web/index.ts",
+    "webTier": "defer",
     "label": "Documents",
     "summary": "OpenDocument, EPUB and RTF files",
     "features": {

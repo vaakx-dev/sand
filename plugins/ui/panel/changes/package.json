@@ -6,6 +6,7 @@
   "sand": {
     "feature": "changes-tab",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Changes",
     "summary": "Shows the files a thread changed and their patches in the side panel, with a count in Details",
     "features": {

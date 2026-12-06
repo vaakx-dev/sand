@@ -8,6 +8,7 @@
   },
   "sand": {
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Keyboard shortcuts",
     "summary": "Lets keys run actions, such as opening the palette"
   },

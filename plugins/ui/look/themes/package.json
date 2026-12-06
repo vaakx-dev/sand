@@ -11,6 +11,7 @@
     "runtime": "./src/runtime/index.ts",
     "cli": "./src/cli.ts",
     "web": "./src/web/index.ts",
+    "webTier": "defer",
     "label": "Themes",
     "summary": "Light, dark or follow the system, with your own CSS, the same on every device",
     "features": {

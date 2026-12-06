@@ -44,16 +44,13 @@ export const createEditor = (parts: EditorParts) => {
   const editorHint = parts.hint()
   const mounted = sig<Mounted | undefined>(undefined)
   const made = () => untrack(() => mounted.get())
-  const early = sig('')
   let focused = false
 
   const mount = (module: Module) => {
     const existing = made()
     if (existing) return existing
     const editor = untrack(() => module.mountEditor({ ...parts, hint: () => editorHint }, parts.text.get()))
-    const typed = untrack(() => early.get())
     mounted.set(editor)
-    if (typed) editor.insert(typed)
     if (focused) editor.focusEnd()
     return editor
   }
@@ -82,10 +79,10 @@ export const createEditor = (parts: EditorParts) => {
       'aria-multiline': 'true',
       onFocus: wake,
       onBlur: () => (focused = false),
-      onMount: (field: HTMLElement) => listen(field, 'input', () => early.set(heldText(field))),
+      onMount: (field: HTMLElement) => listen(field, 'input', () => parts.text.set(heldText(field))),
     }),
     show(
-      () => !early.get(),
+      () => !parts.text.get(),
       () => span({ class: 'pointer-events-none text-neutral-500', style: STACKED }, parts.hint()),
     ),
   )
@@ -93,7 +90,6 @@ export const createEditor = (parts: EditorParts) => {
     { class: 'text-neutral-100 leading-relaxed' },
     dynamicChild(mounted, editor => editor?.dom ?? standIn),
   )
-  void loadEditor()
   scoped(() => made()?.destroy())
 
   effect(() => {

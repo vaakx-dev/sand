@@ -6,6 +6,7 @@
   "sand": {
     "feature": "memory-tab",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Memory tab",
     "summary": "Shows an agent's private memory note, where you can add, edit, keep and drop entries"
   },

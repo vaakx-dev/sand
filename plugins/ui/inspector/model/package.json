@@ -6,6 +6,7 @@
   "sand": {
     "feature": "models",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Model row",
     "summary": "Shows the model and effort a chat runs with and opens the model picker"
   },

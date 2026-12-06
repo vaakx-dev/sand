@@ -10,6 +10,7 @@
     "feature": "thread-usage",
     "runtime": "./src/runtime.ts",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Thread usage",
     "summary": "Shows what a thread and its subagents cost in its Details card",
     "features": {
