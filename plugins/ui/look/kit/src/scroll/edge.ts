@@ -1,10 +1,10 @@
 import { collectScope, div, intersectionObserver, onRaf, onTimeout } from '@vaakx-dev/vrui'
 
-const ahead = '200% 0px 0px 0px'
+const ahead = '75% 0px 0px 0px'
 const idleDelay = 400
 
 export const topEdge = (grow: () => boolean, trim: () => void) => {
-  const sentinel = div()
+  const sentinel = div({ class: 'anchor-none' })
   let near = false
   let queued = false
   let stopIdle: (() => void) | undefined

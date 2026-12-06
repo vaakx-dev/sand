@@ -2,8 +2,9 @@ import type { Entry, ToolCallBlock } from '@sand/chats/contract'
 import { scriptCalls } from '@sand/scripts/contract'
 import type { Item, Settled, TranscriptParts } from '@sand/transcript/contract'
 import type { Thread } from '@sand/web-client/contract'
+import { slimCount } from './slim'
 
-const pathKeyOf = (thread: Thread): unknown[] => [thread, thread.entries, thread.entries.size, thread.info.head]
+const pathKeyOf = (thread: Thread): unknown[] => [thread, thread.entries, thread.entries.size, slimCount(thread.entries), thread.info.head]
 
 const runningKeyOf = (running: Map<string, number>) => (running.size ? [...running.keys()].join('\n') : '')
 

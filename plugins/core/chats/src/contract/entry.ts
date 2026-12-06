@@ -7,6 +7,7 @@ export interface Entry {
   data: unknown
   seq: number
   turn?: string
+  slim?: boolean
 }
 
 export interface AppendMeta {

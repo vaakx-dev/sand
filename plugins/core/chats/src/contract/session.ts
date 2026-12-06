@@ -79,6 +79,7 @@ export interface Session extends SessionInfo {
   owner: Owner
   append(type: string, data: unknown, meta?: AppendMeta): Entry
   entry(id: string): Entry | undefined
+  entriesById(ids: string[]): Entry[]
   path(): Entry[]
   page(before?: string | null, size?: PageSize): EntryPage
   since(after: number | string): Entry[] | undefined

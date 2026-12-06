@@ -3,11 +3,13 @@ import { imageViewer } from '@sand/images/contract'
 import type { MarkdownImage } from '@sand/markdown/contract'
 import { mediaView, type ImageSource, type MediaView } from '@sand/media/web/contract'
 import { deferredExtensions } from '@sand/web/contract'
-import { dynamicChild, sig } from '@vaakx-dev/vrui'
+import { div, dynamicChild, sig } from '@vaakx-dev/vrui'
 import type { TranscriptContext } from './context'
 import type { ImageOptions, MediaImage } from './contract'
 
 const replyHeight = 320
+const RESERVED_IMAGE_BOX =
+  'block max-w-full [&:not(:has(img))]:flex [&:not(:has(img))]:h-48 [&:not(:has(img))]:w-72 [&:not(:has(img))]:items-center [&:not(:has(img))]:justify-center [&:not(:has(img))]:rounded-md [&:not(:has(img))]:bg-neutral-950/60'
 
 export const chatImages = (ctx: TranscriptContext) => {
   const view = sig<MediaView | undefined>(undefined)
@@ -33,7 +35,7 @@ export const chatImages = (ctx: TranscriptContext) => {
   const replyImage =
     (thread: string): MarkdownImage =>
     (src, alt) =>
-      show({ src }, thread, alt || src, { alt, class: 'block max-w-full rounded-md', maxHeight: replyHeight })
+      div({ class: RESERVED_IMAGE_BOX }, show({ src }, thread, alt || src, { alt, class: 'block max-w-full rounded-md', maxHeight: replyHeight }))
 
   return { image, replyImage }
 }

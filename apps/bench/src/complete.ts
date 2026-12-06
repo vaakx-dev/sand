@@ -1,3 +1,4 @@
+import { slimEntry } from '@sand/chats/contract'
 import { Database } from 'bun:sqlite'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
@@ -6,6 +7,7 @@ interface Shown {
   id: string
   type: string
   data: unknown
+  slim?: boolean
 }
 
 const trimmed = (value: unknown): unknown => {
@@ -39,7 +41,7 @@ const serverPath = (box: string, session: string): Shown[] => {
 const pagePath = (page: Page, session: string) =>
   page.evaluate(id => {
     const app = (window as unknown as { sand: { get(token: { id: string }): { path(id: string): Shown[] } | undefined } }).sand
-    return (app.get({ id: 'threads' })?.path(id) ?? []).map(({ id, type, data }) => ({ id, type, data }))
+    return (app.get({ id: 'threads' })?.path(id) ?? []).map(({ id, type, data, slim }) => ({ id, type, data, ...(slim && { slim }) }))
   }, session)
 
 export const missingFrom = async (page: Page, box: string, session: string) => {
@@ -53,7 +55,8 @@ export const missingFrom = async (page: Page, box: string, session: string) => {
   expected.forEach((entry, index) => {
     const seen = shown[index]
     if (!seen || seen.id !== entry.id) return void problems.push(`${session}: entry ${index} is ${seen?.id} on the page and ${entry.id} on the PC`)
-    if (JSON.stringify(trimmed(seen.data)) !== JSON.stringify(trimmed(entry.data))) problems.push(`${session}: entry ${entry.id} differs`)
+    const wanted = seen.slim ? slimEntry({ ...entry, session, parent: null, at: 0, seq: 0 }).data : entry.data
+    if (JSON.stringify(trimmed(seen.data)) !== JSON.stringify(trimmed(wanted))) problems.push(`${session}: entry ${entry.id} differs`)
   })
   return problems
 }

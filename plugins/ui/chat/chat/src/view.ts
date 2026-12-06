@@ -37,7 +37,7 @@ const rowNode = (watch: WatchRow) => (row: Sig<Row>) => {
   return node
 }
 
-const moreRow = ({ spinner }: Kit) => div({ class: 'flex h-10 items-center justify-center text-neutral-500' }, spinner())
+const moreRow = ({ spinner }: Kit) => div({ class: 'anchor-none flex h-10 items-center justify-center text-neutral-500' }, spinner())
 
 export const threadColumn = (kit: Kit, view: ThreadView, watch: WatchRow) =>
   div(

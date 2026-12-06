@@ -40,8 +40,9 @@ const sourceBlock = (kit: Kit, source: string) => kit.codeBlock({ class: 'whites
 
 const readableScale = ({ textPx }: Picture) => READABLE_TEXT_PX / textPx
 
-const fittedDiagram = (picture: Picture, expand: () => void) => {
+const fittedDiagram = (picture: Picture, expand: () => void, rememberHeight: (px: number) => void) => {
   const diagram = placeDiagram(picture.svg)
+  rememberHeight(diagram.size.height)
   const narrowestPx = diagram.size.width * Math.min(1, readableScale(picture))
   return div({ class: 'overflow-x-auto', onClick: expand }, div({ class: 'cursor-zoom-in', style: { minWidth: `${narrowestPx}px` } }, diagram.node))
 }
@@ -59,14 +60,22 @@ const fullScreenDiagram = (kit: Kit, title: string, picture: Picture): SheetSpec
   }
 }
 
-const faceView = (kit: Kit, source: string, face: Face, { retry, expand }: FaceActions) => {
+const faceView = (kit: Kit, diagrams: Diagrams, source: string, face: Face, { retry, expand }: FaceActions) => {
   switch (face.kind) {
     case 'source':
       return sourceBlock(kit, source)
-    case 'waiting':
-      return div({ class: 'flex h-24 items-center justify-center rounded-lg bg-neutral-950' }, kit.spinner())
+    case 'waiting': {
+      const height = diagrams.heightOf(source)
+      return div(
+        {
+          class: ['flex items-center justify-center rounded-lg bg-neutral-950', !height && 'h-24'],
+          ...(height && { style: { height: `${height}px` } }),
+        },
+        kit.spinner(),
+      )
+    }
     case 'drawn':
-      return fittedDiagram(face, expand)
+      return fittedDiagram(face, expand, px => diagrams.rememberHeight(source, px))
     case 'failed':
       return div({ class: 'flex flex-col gap-1' }, sourceBlock(kit, source), kit.errorText(face.error))
     case 'unloaded':
@@ -104,7 +113,7 @@ const diagramView = ({ kit, diagrams, fullScreen }: Parts, source: string, title
     const expandable = () => face.get().kind === 'drawn'
     return div(
       { class: 'flex min-w-0 flex-col gap-1', 'data-diagram': String(++shown), onMount: element => onceNearView(element, () => near.set(true)) },
-      dynamicChild(face, value => faceView(kit, source, value, { retry, expand })),
+      dynamicChild(face, value => faceView(kit, diagrams, source, value, { retry, expand })),
       div(
         { class: 'flex items-center gap-1' },
         show(readable, () => kit.segmented(CHOICES, showing, choice => showing.set(choice), { label: 'Show as' })),

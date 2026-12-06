@@ -27,10 +27,12 @@ export const threadLoader = (ctx: Context, wire: Wire, store: Store, hydrate: (i
     if (opened.live || !thread.turn) catchUp(thread, { live: opened.live ?? [], tools: opened.tools ?? {}, mark: opened.mark })
     if (thread.turn) thread.started ??= turnStart(thread)
     if (opened.pending) store.pending(thread.id, opened.pending)
-    if (opened.settings) store.settings.set(thread.id, opened.settings)
+    const nextSettings = opened.settings
+    const settingsChanged = nextSettings !== undefined && JSON.stringify(store.settings.get(thread.id)) !== JSON.stringify(nextSettings)
+    if (settingsChanged) store.settings.set(thread.id, nextSettings)
     void wire.call(contextGet, { session: thread.id, owner: ownerOf(thread.info.kind) }).then(usage => store.context(thread.id, usage), () => {})
     store.changed(thread.id, true)
-    ctx.emit(modelsChange)
+    if (settingsChanged) ctx.emit(modelsChange)
     return thread
   }
 
@@ -71,8 +73,8 @@ export const threadLoader = (ctx: Context, wire: Wire, store: Store, hydrate: (i
   }
 
   const fetchThread = (id: string) => {
-    const reading = hydrate(id)
-    return reading ? reading.then(() => request(id)) : request(id)
+    void hydrate(id)?.catch(() => {})
+    return request(id)
   }
 
   const load = (id: string) => {
