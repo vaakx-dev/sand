@@ -1,4 +1,4 @@
-import { auth, devicesChange, helloDevice, helloPc, peers, registry as registryService, thisPc as thisPcService } from '@sand/devices-contract'
+import { auth, devicesChange, helloDevice, helloDevices, helloPc, peers, registry as registryService, thisPc as thisPcService } from '@sand/devices-contract'
 import { loadPcIdentity } from '@sand/devices-identity/pc'
 import { hostOptions } from '@sand/host-daemon/contract'
 import { hostBuild } from '@sand/host-dist/contract'
@@ -33,6 +33,7 @@ export default definePlugin({
 
     ctx.effect(() => registry.onChange(() => ctx.hub.broadcast(devicesChange, registry.list(), 'user')))
     ctx.effect(() => ctx.hub.greet(helloPc, () => thisPc.current()))
+    ctx.effect(() => ctx.hub.greet(helloDevices, () => registry.list()))
     ctx.effect(() =>
       ctx.hub.greet(helloDevice, caller => {
         const record = registry.get(caller.device)

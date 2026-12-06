@@ -8,6 +8,7 @@ import {
   devicesRemove,
   devicesRename,
   devicesSeen,
+  helloDevices,
   type PcIcon,
   pairAgent,
 } from '@sand/devices-contract'
@@ -18,10 +19,20 @@ export const devicesData = (ctx: UiContext) => {
   const records = feed(() => ctx.wire.call(devicesList, {}), [] as DeviceRecord[])
   const seen = feed(() => ctx.wire.call(devicesSeen, {}), [] as DeviceSeen[])
 
+  const hydrate = () => {
+    const greeted = ctx.wire.hello(helloDevices)
+    if (!greeted) return false
+    records.value.set(greeted)
+    records.error.set(undefined)
+    records.missing.set(false)
+    records.loaded.set(true)
+    return true
+  }
+
   ctx.effect(() =>
     ctx.wire.on(devicesChange, list => {
       records.value.set(list)
-      void seen.refresh()
+      if (seen.loaded.get()) void seen.refresh()
     }),
   )
 
@@ -31,6 +42,7 @@ export const devicesData = (ctx: UiContext) => {
     records,
     seen,
     live,
+    hydrate,
     get: (id: string) => records.value.get().find(record => record.id === id),
     nameOf: (id: string) => records.value.get().find(record => record.id === id)?.name,
     seenOf: (id: string) => seen.value.get().find(entry => entry.device === id),

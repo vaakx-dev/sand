@@ -1,4 +1,4 @@
-import { type JoinRequest, type PairSettled, pairApprove, pairDeny, pairRequested, pairRequests, pairSettled } from '@sand/devices-contract'
+import { helloPairRequests, type JoinRequest, type PairSettled, pairApprove, pairDeny, pairRequested, pairRequests, pairSettled } from '@sand/devices-contract'
 import type { UiContext } from '../inject'
 import { feed } from './feed'
 
@@ -8,6 +8,16 @@ export const requestsData = (ctx: UiContext) => {
   const pending = feed(() => ctx.wire.call(pairRequests, {}), [] as JoinRequest[])
   const listeners = new Set<SettledListener>()
   const mine = new Set<string>()
+
+  const hydrate = () => {
+    const greeted = ctx.wire.hello(helloPairRequests)
+    if (!greeted) return false
+    pending.value.set(greeted)
+    pending.error.set(undefined)
+    pending.missing.set(false)
+    pending.loaded.set(true)
+    return true
+  }
 
   ctx.effect(() =>
     ctx.wire.on(pairRequested, request => {
@@ -28,6 +38,7 @@ export const requestsData = (ctx: UiContext) => {
 
   return {
     pending,
+    hydrate,
     get: (id: string) => pending.value.get().find(request => request.id === id),
     live: (now: number) => pending.value.get().filter(request => request.expires > now),
     decidedHere: (id: string) => mine.has(id),

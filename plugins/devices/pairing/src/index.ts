@@ -1,4 +1,4 @@
-import { devicePaths, installPaths, installProgress, network, type Peers, peers, registry, thisPc } from '@sand/devices-contract'
+import { devicePaths, helloPairRequests, installPaths, installProgress, network, type Peers, peers, registry, thisPc } from '@sand/devices-contract'
 import { hostOptions } from '@sand/host-daemon/contract'
 import { hostHttp, type HttpRoute } from '@sand/host-gateway/contract'
 import { hub } from '@sand/host-hub/contract'
@@ -63,6 +63,7 @@ export default definePlugin({
       ...installRequests(hub, grants, installs),
     ]
     for (const register of requests) ctx.effect(register)
+    ctx.effect(() => hub.greet(helloPairRequests, () => decisions.pending()))
 
     ctx.effect(() => registry.onChange(decisions.settlePaired))
     ctx.effect(() => {

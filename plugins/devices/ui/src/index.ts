@@ -52,9 +52,18 @@ export default definePlugin({
         })
       }
       const open: Openers = {
-        details: pc => showSheet(({ detailsSheet }) => detailsSheet(ui, pc, closeSheet)),
-        why: pc => why.open(({ diagnosisSheet }) => diagnosisSheet(ui, pc, why.close)),
-        add: (step: AddStep = 'list') => showSheet(({ addSheet }) => addSheet(ui, step, closeSheet), true),
+        details: pc => {
+          void data.home.refresh()
+          showSheet(({ detailsSheet }) => detailsSheet(ui, pc, closeSheet))
+        },
+        why: pc => {
+          void data.home.refresh()
+          why.open(({ diagnosisSheet }) => diagnosisSheet(ui, pc, why.close))
+        },
+        add: (step: AddStep = 'list') => {
+          void data.home.refresh()
+          showSheet(({ addSheet }) => addSheet(ui, step, closeSheet), true)
+        },
         agent: () => showSheet(({ agentSheet }) => agentSheet(ui, closeSheet)),
         command: install => showSheet(({ commandSheet }) => commandSheet(ui, install, closeSheet)),
         prefetch: { sheet: sheet.prefetch, why: why.prefetch },

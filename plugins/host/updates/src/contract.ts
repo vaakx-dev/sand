@@ -1,4 +1,4 @@
-import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
+import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import type { BuildChange, BuildInfo } from '@sand/util/release'
 import { service } from 'drydock'
 
@@ -84,5 +84,6 @@ export const updatesDismiss = request('updates.dismiss', { input: z => onPc(z).e
 export const pcRepair = request('pc.repair', { input: z => z.object({ device: z.string().min(1), resume: z.boolean().optional() }), output: type<PcRepairResult>() })
 
 export const updatesChange = wireEvent<UpdateState>('updates.change')
+export const helloUpdates = helloField<UpdateState>('updates')
 
 export const buildAddons = service<BuildAddons>('buildAddons')

@@ -4,6 +4,7 @@ import {
   devicesChange,
   devicesList,
   helloDevice,
+  helloDevices,
   pageBuild,
   pcHello,
   pcs,
@@ -48,7 +49,9 @@ export default definePlugin({
     const announce = (pc: string, retagged: boolean) => {
       if (pc === home) {
         pairing.greeted(fleet.hello(helloDevice, home))
-        void fleet.connection(home).call(devicesList, {}).then(records, () => {})
+        const devices = fleet.hello(helloDevices, home)
+        if (devices) records(devices)
+        else void fleet.connection(home).call(devicesList, {}).then(records, () => {})
       }
       ctx.emit(pcHello, pc, retagged)
       if (pc === home) ctx.emit(wireHello)

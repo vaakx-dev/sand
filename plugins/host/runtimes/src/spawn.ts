@@ -1,8 +1,14 @@
 import { runtimeEnv, withSafe } from '@sand/boot'
 import { randomSecret } from '@sand/util/fs'
 import type { Subprocess } from 'bun'
-import { homedir } from 'node:os'
+import { constants, homedir, setPriority } from 'node:os'
 import type { FailedPlugin, HostMessage, RuntimeActivity, RuntimeMessage, RuntimeState } from './contract'
+
+function setNormalPriority(pid: number) {
+  try {
+    setPriority(pid, constants.priority.PRIORITY_NORMAL)
+  } catch {}
+}
 
 export interface Child {
   readonly id: string
@@ -30,6 +36,7 @@ export const spawnRuntime = (main: string, safe: boolean, receive: (child: Child
     windowsHide: true,
     ipc: message => receive(child, message as RuntimeMessage),
   })
+  setNormalPriority(proc.pid)
   const child: Child = {
     id,
     pid: proc.pid,
