@@ -1,15 +1,16 @@
 import { ownerOf } from '@sand/chats/contract'
 import { composer } from '@sand/composer/contract'
+import { pcsChange } from '@sand/devices-contract'
 import { itemNode, itemSpot, type ItemSpot, type ShownChat } from '@sand/transcript/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { joinDisposers } from '@sand/util'
-import { modelsChange, threadChange, threadsChange, type Thread } from '@sand/web-client/contract'
+import { modelsChange, outboxChange, threadChange, threadsChange, type Thread } from '@sand/web-client/contract'
 import { collectScope, derive, div, effect, onRaf, untrack } from '@vaakx-dev/vrui'
 import { branchLists } from './branches'
 import type { ChatContext } from './context'
 import { itemCache, sameKey } from './cache'
 import { branchSwitch } from './rows/branches'
-import { pendingRows } from './rows/pending'
+import { outboxForThread, pendingRows } from './rows/pending'
 import { replyActions } from './rows/reply'
 import { rewriteActions } from './rows/rewrite'
 import { subagentRows, subagentSummary } from './rows/subagents'
@@ -30,7 +31,7 @@ interface Located {
 const screensKeptAbove = 3
 const fewestTrimmed = 20
 
-const blank = (thread: Thread) => !thread.entries.size && !(thread.loaded && thread.live.length)
+const blank = (ctx: ChatContext, thread: Thread) => !thread.entries.size && !(thread.loaded && thread.live.length) && !thread.pending.length && !outboxForThread(ctx, thread).length
 
 export const chatController = (ctx: ChatContext, id: string) => {
   const { kit, transcriptParts: parts } = ctx
@@ -254,9 +255,9 @@ export const chatController = (ctx: ChatContext, id: string) => {
     lastSnapshot = snapshotOf(thread)
     const problem = thread?.failed
     if (problem && !thread.loaded && !thread.entries.size) return showSlot(`failed:${problem}`, () => failed(kit, problem, () => void ctx.threads.load(id)))
-    const empty = thread?.loaded && !thread.turn && blank(thread) && look.empty
+    const empty = thread?.loaded && !thread.turn && blank(ctx, thread) && look.empty
     if (empty) return showSlot('empty', () => emptyState(kit, empty()))
-    if (!thread || blank(thread)) {
+    if (!thread || blank(ctx, thread)) {
       hideThread()
       return slot.clear()
     }
@@ -274,10 +275,14 @@ export const chatController = (ctx: ChatContext, id: string) => {
     edge.pump()
   }
 
+  const scheduleRender = () => {
+    queued ??= collectScope(() => onRaf(render)).value
+  }
+
   const onThreadsChange = () => {
     const next = snapshotOf(ctx.threads.get(id))
     if (lastSnapshot && sameKey(lastSnapshot, next)) return
-    render()
+    scheduleRender()
   }
 
   const refresh = () => {
@@ -285,7 +290,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     folder.reset()
     rowCache.reset()
     cachedRows = undefined
-    queued ??= collectScope(() => onRaf(render)).value
+    scheduleRender()
   }
 
   let stop: (() => void) | undefined
@@ -297,9 +302,11 @@ export const chatController = (ctx: ChatContext, id: string) => {
     stop = joinDisposers(
       ctx.threads.watch(id),
       ctx.on(threadChange, changed => {
-        if (changed === id) render()
+        if (changed === id) scheduleRender()
       }),
       ctx.on(threadsChange, onThreadsChange),
+      ctx.on(outboxChange, scheduleRender),
+      ctx.on(pcsChange, scheduleRender),
       ctx.on(modelsChange, refresh),
       ctx.watch(composer, found => {
         const sending = derive(() =>
@@ -310,7 +317,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
         )
         return effect(() => {
           sending.get()
-          untrack(render)
+          untrack(scheduleRender)
         })
       }),
       effect(() => {

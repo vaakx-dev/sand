@@ -65,6 +65,13 @@ function moveAction(parts: Parts, agent: AgentSummary, role: SectionRole): MenuA
 }
 
 function agentMenu(parts: Parts, agent: AgentSummary, role: SectionRole): MenuAction[] {
+  const pending = parts.store.pendingCreate(agent.id)
+  if (pending) {
+    return [
+      ...(pending.error ? [{ id: 'retry', label: 'Retry', icon: 'refresh' as const, run: () => parts.store.retryCreate(agent.id) }] : []),
+      { id: 'dismiss', label: 'Dismiss', icon: 'x' as const, danger: true, run: () => parts.store.dismissCreate(agent.id) },
+    ]
+  }
   const chat = parts.chat(agent.id)
   return [
     profileAction(parts, agent),

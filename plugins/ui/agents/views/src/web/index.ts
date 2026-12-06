@@ -100,7 +100,8 @@ export default definePlugin({
     const subjectOf = botSubject(parts)
     ctx.effect(() =>
       ctx.shell.subject(({ kind, id }) => {
-        const agent = kind === agentRoute && id ? parts.store.find(id) : undefined
+        if (kind !== agentRoute || !id || parts.store.pendingCreate(id)) return undefined
+        const agent = parts.store.find(id)
         return agent ? subjectOf(agent) : undefined
       }),
     )

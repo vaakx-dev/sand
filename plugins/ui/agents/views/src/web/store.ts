@@ -28,10 +28,12 @@ import {
 import { wireHello } from '@sand/devices-contract'
 import { folderAdd, foldersChangeWire, helloFolders, type FolderAddInput, type SavedFolderList } from '@sand/folders/contract'
 import { owned } from '@sand/reactive'
+import { toastsOf } from '@sand/toasts/contract'
 import { joinDisposers } from '@sand/util'
 import { deviceCache, type DeviceRecords } from '@sand/web-client/contract'
 import { derive, effect, sig, untrack } from '@vaakx-dev/vrui'
 import type { BotsContext } from './context'
+import { pendingCreates } from './pending'
 
 function byCreated(list: AgentSummary[]) {
   return [...list].sort((first, second) => first.created - second.created)
@@ -171,23 +173,40 @@ function botStore(ctx: BotsContext) {
   const agents = agentsSync(ctx)
   const savedFolders = foldersSync(ctx)
   const schedules = schedulesSync(ctx)
+  const pending = pendingCreates(ctx, {
+    create: input => ctx.wire.call(agentCreate, input).then(agents.keep),
+    send: (agentId, prompt) =>
+      toastsOf(ctx).attempt('Couldn’t send the first message', () =>
+        ctx.wire.call(agentSend, { agentId, prompt, clientRequestId: crypto.randomUUID() }),
+      ),
+  })
 
-  const bots = derive(() => agents.list.get()?.filter(agent => agent.role === 'bot'))
-  const projects = derive(() => agents.list.get()?.filter(agent => agent.role === 'project'))
-  const roster = derive(() => agents.list.get()?.filter(agent => agent.role === 'bot' || agent.role === 'project'))
+  const all = derive(() => {
+    const base = agents.list.get()
+    const extra = pending.list()
+    if (!extra.length) return base
+    return base ? [...base, ...extra] : extra
+  })
+  const bots = derive(() => all.get()?.filter(agent => agent.role === 'bot'))
+  const projects = derive(() => all.get()?.filter(agent => agent.role === 'project'))
+  const roster = derive(() => all.get()?.filter(agent => agent.role === 'bot' || agent.role === 'project'))
 
   const byRole = (role: Extract<AgentRole, 'bot' | 'project'>) => (role === 'project' ? projects.get() : bots.get()) ?? []
 
   return {
-    agents: agents.list,
+    agents: all,
     bots,
     projects,
     roster,
-    find: agents.find,
+    find: (id: string) => agents.find(id) ?? pending.get(id)?.summary,
     children: (parentId: string, role?: ChildAgentRole) =>
-      (agents.list.get() ?? []).filter(agent => agent.parent === parentId && (!role || agent.role === role)),
+      (all.get() ?? []).filter(agent => agent.parent === parentId && (!role || agent.role === role)),
     groups: (role: Extract<AgentRole, 'bot' | 'project'>) => distinctGroups(byRole(role)),
     create: (input: AgentCreateInput) => ctx.wire.call(agentCreate, input).then(agents.keep),
+    startCreate: pending.start,
+    pendingCreate: pending.get,
+    retryCreate: pending.retry,
+    dismissCreate: pending.dismiss,
     update: (agentId: string, patch: AgentUpdatePatch) => ctx.wire.call(agentUpdate, { agentId, patch }).then(agents.keep),
     remove: (agentId: string) => ctx.wire.call(agentDelete, { agentId }).then(() => agents.drop(agentId)),
     send: (input: AgentSendInput) => ctx.wire.call(agentSend, input),

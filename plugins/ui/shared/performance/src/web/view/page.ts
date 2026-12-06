@@ -2,7 +2,7 @@ import type { Kit } from '@sand/ui-kit/contract'
 import { derive, div, dynamicChild, scoped, sig } from '@vaakx-dev/vrui'
 import { ranges } from '../../contract'
 import type { Model } from '../model'
-import { offRow, pcCard } from './pc'
+import { failedRow, offRow, pcCard } from './pc'
 
 const guardSwitch = (kit: Kit, model: Model) =>
   div(
@@ -28,14 +28,19 @@ const pcs = (kit: Kit, model: Model, open: ReturnType<typeof sig<ReadonlySet<str
   const all = model.list()
   const cards = all.flatMap(pc => {
     const heard = model.heard(pc.id)
-    return pc.online && heard ? [pcCard(kit, pc, heard, { open, where: place => model.where(place, pc.id) })] : []
+    return pc.online && heard?.report ? [pcCard(kit, pc, heard.report, heard.failed, { open, where: place => model.where(place, pc.id) })] : []
+  })
+  const failed = all.flatMap(pc => {
+    const heard = model.heard(pc.id)
+    return pc.online && !heard?.report && heard?.failed !== undefined ? [failedRow(kit, pc, heard.failed, () => model.retry(pc.id))] : []
   })
   const waiting = all.some(pc => pc.online && !model.heard(pc.id))
   const off = all.filter(pc => !pc.online).map(pc => offRow(kit, pc))
   return div(
     { class: 'flex flex-col gap-5' },
     cards.length ? div({ class: ['grid grid-cols-1 items-start gap-5', cards.length > 1 ? 'lg:grid-cols-2' : ''] }, cards) : null,
-    waiting && !cards.length ? kit.loadingState() : null,
+    failed.length ? div({ class: 'flex flex-col gap-2' }, failed) : null,
+    waiting && !cards.length && !failed.length ? kit.loadingState() : null,
     off.length ? div({ class: 'flex flex-col gap-2' }, off) : null,
   )
 }

@@ -2460,6 +2460,7 @@
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
       },
       "devDependencies": {
+        "linkedom": "^0.18.13",
         "playwright": "^1.64.1",
       },
     },
@@ -2635,19 +2636,6 @@
         "@sand/ui-kit": "workspace:*",
         "@sand/ui-shell": "workspace:*",
         "@sand/util": "workspace:*",
-        "@sand/web-client": "workspace:*",
-        "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-      },
-    },
-    "plugins/ui/chat/outbox": {
-      "name": "@sand/outbox",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/composer": "workspace:*",
-        "@sand/devices-contract": "workspace:*",
-        "@sand/reactive": "workspace:*",
-        "@sand/ui-kit": "workspace:*",
         "@sand/web-client": "workspace:*",
         "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
@@ -3768,8 +3756,6 @@
     "@sand/models-mcp": ["@sand/models-mcp@workspace:plugins/agent/models-mcp"],
 
     "@sand/orchestrator": ["@sand/orchestrator@workspace:plugins/agent/orchestrator"],
-
-    "@sand/outbox": ["@sand/outbox@workspace:plugins/ui/chat/outbox"],
 
     "@sand/palette": ["@sand/palette@workspace:plugins/ui/shared/palette"],
 

@@ -1,5 +1,5 @@
 import type { AgentSummary } from '@sand/agents/contract'
-import { derive, div, list, show } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, list, show, untrack } from '@vaakx-dev/vrui'
 import type { Parts } from '../parts'
 import { agentName, faceStateOf, statusLine } from '../work'
 
@@ -37,6 +37,10 @@ function internalRow(parts: Parts, child: () => AgentSummary, close: () => void)
     ]
   }
   const spec = () => ({ title: agentName(child()), actions: actions() })
+  const faceKey = derive(() => {
+    const current = child()
+    return `${current.id}\0${current.color}\0${faceStateOf(current) ?? ''}`
+  })
   return div(
     { class: 'contents' },
     kit.listRow({
@@ -45,11 +49,11 @@ function internalRow(parts: Parts, child: () => AgentSummary, close: () => void)
         close()
         parts.open(child().id)
       }),
-      lead: () => {
-        const current = child()
+      lead: dynamicChild(faceKey, () => {
+        const current = untrack(child)
         const state = faceStateOf(current)
         return kit.botFace(current.id, current.color, 26, state ? { state } : {})
-      },
+      }),
       title: () => agentName(child()),
       meta: () => {
         const current = child()

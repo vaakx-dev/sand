@@ -135,9 +135,9 @@ const relayedBody = ({ text, records, attachments, open }: Relayed, context: Row
   dynamicChild(open, opened =>
     opened
       ? div(
-          { class: 'mt-1 flex min-w-0 flex-col gap-2 text-neutral-100 whitespace-pre-wrap wrap-anywhere', 'data-quote': '', onCopy: copySelection(records) },
+          { class: 'mt-1 flex min-w-0 flex-col gap-2 text-neutral-100 wrap-anywhere', 'data-quote': '', onCopy: copySelection(records) },
           attachments.length > 0 && div({ class: 'flex flex-wrap gap-2' }, attachments),
-          text && div(blocks(text, records, context)),
+          text && div({ class: 'min-w-0 leading-relaxed wrap-anywhere' }, ...context.markdown.nodes(text, context.prose)),
         )
       : div({ class: 'mt-px truncate text-neutral-400' }, promptLabel(text)),
   )

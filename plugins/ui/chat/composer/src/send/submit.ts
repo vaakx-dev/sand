@@ -85,6 +85,7 @@ export const retry = async (ctx: ComposerContext) => {
   const entry = await ctx.threads.findLast(thread.id, prompted)
   if (!entry) return
   const content = typedContent((entry.data as Message).content as UserContent[])
+  if (!content.length) return
   await ctx.threads.checkout(thread.id, entry.parent)
   await ctx.turns.send(thread.id, content, { label: labelOf('', content.filter(block => block.type !== 'text' && block.type !== 'context')) || 'Retry' })
 }
