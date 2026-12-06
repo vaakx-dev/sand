@@ -61,11 +61,15 @@ function recentActivityTime(child: AgentChildSummary): number {
   return Math.max(child.finishedAt ?? 0, child.talked, child.updated, child.created)
 }
 
+function compareChildrenBy(time: (child: AgentChildSummary) => number) {
+  return (a: AgentChildSummary, b: AgentChildSummary) => time(b) - time(a) || b.id.localeCompare(a.id)
+}
+
 function partitionChildren(children: AgentChildSummary[]): PartitionedChildren {
-  const activeChildren = children.filter(child => isActiveStatus(child.status)).sort((a, b) => activeActivityTime(b) - activeActivityTime(a))
+  const activeChildren = children.filter(child => isActiveStatus(child.status)).sort(compareChildrenBy(activeActivityTime))
   const recentChildren = children
     .filter(child => !isActiveStatus(child.status))
-    .sort((a, b) => recentActivityTime(b) - recentActivityTime(a))
+    .sort(compareChildrenBy(recentActivityTime))
     .slice(0, RECENT_CHILDREN_LIMIT)
   return { activeChildren, recentChildren, childCount: children.length }
 }

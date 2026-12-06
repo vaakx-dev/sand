@@ -45,16 +45,8 @@ export const reportFinished = (ctx: OrchestratorContext, { starters, waits, owne
     ctx.get(server)?.broadcast(threadReported, finish.thread)
   }
 
-  const starterOf = (session: Session) => {
-    const recorded = starters.of(session)
-    if (recorded) return recorded
-    if (session.kind !== 'agent' || !session.parent) return undefined
-    const parent = ctx.sessions.open(session.parent)
-    return parent ? { owner: parent.owner, id: parent.id } : undefined
-  }
-
   ctx.on(turnEnd, (session, result, info) => {
-    const starter = starterOf(session)
+    const starter = starters.of(session)
     if (!starter || carriedOn(result, info) || busy(session)) return void stopped.delete(session.id)
     const finish = { to: { owner: starter.owner, id: starter.id }, thread: session.id, text: noticeOf(session, result, info), clientRequestId: `${session.id}@${info.id}` }
     if (starter.pc) return tellAway(starter.pc, finish)

@@ -13,7 +13,7 @@ let sand: Awaited<ReturnType<typeof startSandbox>>
 let browser: Browser
 
 beforeAll(async () => {
-  sand = await startSandbox([delegate('Handing it to a lead.', 'Lead', 'lead/script'), { text: 'The lead is on it.' }, { text: 'Noted.' }], {
+  sand = await startSandbox([delegate('Handing it to a lead.', 'Lead', 'lead/script'), { text: 'The lead is on it.' }], {
     sources: {
       lead: [{ text: 'Found it.', afterMs: WORKER_MS }],
     },
@@ -46,7 +46,7 @@ test('a thread whose turn ended shows it is waiting on its subagent while that s
   await aside.getByText('Agents', { exact: true }).waitFor()
   await aside.getByText('Lead').waitFor()
 
-  await page.getByText('Noted.').waitFor({ timeout: WORKER_MS + 15_000 })
+  await waiting.waitFor({ state: 'detached', timeout: WORKER_MS + 15_000 })
   expect(await waiting.count()).toBe(0)
   await aside.getByText('Recent', { exact: true }).waitFor()
   await aside.getByText('Lead').waitFor()

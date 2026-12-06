@@ -147,7 +147,7 @@ test('partitions activeChildren and caps recentChildren at RECENT_CHILDREN_LIMIT
   const c6 = await ask(agentCreate, { role: 'sub', parent: project.id, name: 'Sub 3' })
   const c7 = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Int 4' })
 
-  const base = 1_700_000_000_000
+  const base = Date.now() + 1_000
   app.emit(turnChange, fakeTurn(c1.id, { status: 'running', started: base + 10 }))
   app.emit(turnChange, fakeTurn(c2.id, { status: 'waiting', started: base + 20, waiting: { kind: 'question', call: 'c', title: 'Ask' } }))
   app.emit(turnChange, fakeTurn(c3.id, { status: 'completed', ended: base + 100 }))
