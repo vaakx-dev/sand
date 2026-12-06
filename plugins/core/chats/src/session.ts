@@ -110,6 +110,11 @@ export const createSession = (db: Database, info: SessionInfo, hooks: SessionHoo
       return entry
     },
     entry: id => all().get(id),
+    entriesById: ids => {
+      current()
+      if (entries) return ids.flatMap(id => entries!.get(id) ?? [])
+      return paging.rows(info.id, ids)
+    },
     path() {
       const path: Entry[] = []
       const map = all()

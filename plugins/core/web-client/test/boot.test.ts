@@ -1,4 +1,4 @@
-import type { SessionSummary } from '@sand/chats/contract'
+import type { Entry, SessionSummary } from '@sand/chats/contract'
 import { pcHello, type Pcs, type Wire, wireHello, type WireListener } from '@sand/devices-contract'
 import { type HelloField, type Request, type WireEvent } from '@sand/host-hub/contract'
 import {
@@ -14,10 +14,12 @@ import { helloDelta, helloRemoved, helloSessions, helloSync } from '@sand/server
 import { helloSkills, skillsChange as skillsUpdate, type SkillSummary } from '@sand/skills/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { createApp } from 'drydock'
-import { type Thread, type Threads, threadChange, threadSelect, threadsChange } from '../src/contract'
+import { modelsChange, type Thread, type Threads, threadChange, threadSelect, threadsChange } from '../src/contract'
 import { createModels } from '../src/data/models'
 import { createSkillIndex } from '../src/data/skills'
 import { applyHello } from '../src/threads/hello'
+import { threadLoader } from '../src/threads/loading'
+import { threadPages } from '../src/threads/pages'
 import { Store } from '../src/threads/store'
 
 let scheduled: (() => void)[] = []
@@ -326,4 +328,105 @@ test('createModels preserves cached thread settings on unchanged reconnect or mo
   await waitTick()
 
   expect(store.settings.has('t1')).toBe(false)
+})
+
+test('threadLoader only emits modelsChange when settings change and does not block sessionOpen on hydrate', async () => {
+  const ctx = createApp()
+  const store = new Store(ctx, 'home')
+  store.upsert(summary('t1', { head: 'e1' }), 'home')
+
+  let modelEvents = 0
+  ctx.on(modelsChange, () => {
+    modelEvents++
+  })
+
+  const { wire, calls, responses } = fakeWire({})
+  const liveEntry: Entry = {
+    id: 'e1',
+    session: 't1',
+    parent: null,
+    at: 10,
+    type: 'message',
+    data: { role: 'user', content: [{ type: 'text', text: 'live' }] },
+    seq: 1,
+  }
+  responses.set('session.open', () => ({
+    info: summary('t1', { head: 'e1' }),
+    entries: [liveEntry],
+    partial: true,
+    settings: sampleSettings,
+  }))
+  responses.set('session.since', () => ({
+    info: summary('t1', { head: 'e1' }),
+    entries: [],
+    settings: sampleSettings,
+  }))
+
+  let finishHydrate: (() => void) | undefined
+  const hydrate = () =>
+    new Promise<void>(resolve => {
+      finishHydrate = resolve
+    })
+
+  const loader = threadLoader(ctx, wire, store, hydrate)
+  const loaded = await loader.load('t1')
+
+  expect(loaded?.loaded).toBe(true)
+  expect(calls.map(call => call.type)).toEqual(['session.open', 'context.get'])
+  expect(modelEvents).toBe(1)
+
+  finishHydrate?.()
+  await waitTick()
+
+  await loader.load('t1')
+  expect(calls.map(call => call.type)).toEqual(['session.open', 'context.get', 'session.since', 'context.get'])
+  expect(modelEvents).toBe(1)
+})
+
+test('loadEntries fetches full bodies for slim entries, deduplicates concurrent calls, and resists slim downgrades', async () => {
+  const ctx = createApp()
+  const store = new Store(ctx, 'home')
+  const thread = store.upsert(summary('t1', { head: 'e1' }), 'home')
+  const slimmed: Entry = {
+    id: 'e1',
+    session: 't1',
+    parent: null,
+    at: 10,
+    type: 'message',
+    data: { role: 'assistant', content: [{ type: 'thinking', thinking: 'short' }] },
+    seq: 1,
+    slim: true,
+  }
+  const full: Entry = {
+    id: 'e1',
+    session: 't1',
+    parent: null,
+    at: 10,
+    type: 'message',
+    data: { role: 'assistant', content: [{ type: 'thinking', thinking: 'full detailed reasoning' }] },
+    seq: 1,
+  }
+  thread.entries.set('e1', slimmed)
+
+  const { wire, calls, responses } = fakeWire({})
+  responses.set('session.entries.read', () => [full])
+  responses.set('session.open', () => ({
+    info: summary('t1', { head: 'e1' }),
+    entries: [slimmed],
+    partial: true,
+  }))
+
+  const pages = threadPages(wire, store)
+  await Promise.all([pages.loadEntries('t1', ['e1']), pages.loadEntries('t1', ['e1'])])
+
+  expect(calls).toEqual([{ type: 'session.entries.read', input: { session: 't1', entries: ['e1'] }, pc: 'home' }])
+  expect(thread.entries.get('e1')).toEqual(full)
+
+  await pages.loadEntries('t1', ['e1'])
+  expect(calls).toHaveLength(1)
+
+  const loader = threadLoader(ctx, wire, store, () => undefined)
+  thread.cursor = undefined
+  await loader.load('t1')
+  expect(thread.entries.get('e1')).toEqual(full)
 })

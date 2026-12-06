@@ -1,11 +1,11 @@
-import type { Session, Sessions } from '@sand/chats/contract'
+import { slimTail, type Session, type Sessions } from '@sand/chats/contract'
 import type { WireHost } from '@sand/host-hub/contract'
 import { modelSettings } from '@sand/model/contract'
 import { joinDisposers } from '@sand/util'
 import type { ContextCore } from 'drydock'
 import { sessionCarry, sessionOpened } from '../contract'
 import type { LiveSnapshot, OpenedSession } from '../contract/relay'
-import { sessionEntries, sessionOpen, sessionPage, sessionSince } from '../contract/requests'
+import { sessionEntries, sessionEntriesRead, sessionOpen, sessionPage, sessionSince } from '../contract/requests'
 import type { ServerContext } from '../context'
 import { info } from '../socket/serialize'
 
@@ -16,7 +16,7 @@ const tailOf = async (ctx: ContextCore, session: Session) => {
   const { entries, more } = session.page()
   const oldest = entries[0]
   const carried = more && oldest ? session.carried(oldest.id, await ctx.waterfall(sessionCarry, baseCarried)) : []
-  return { entries, partial: true, ...(carried.length && { carried }) }
+  return { entries: slimTail(entries), partial: true, ...(carried.length && { carried }) }
 }
 
 export const pagingRequests = (
@@ -47,5 +47,6 @@ export const pagingRequests = (
       return entries ? opened(found, { entries }) : null
     }),
     wire.handle(sessionEntries, request => session(request.session).entries()),
+    wire.handle(sessionEntriesRead, request => session(request.session).entriesById(request.entries)),
   )
 }

@@ -29,5 +29,9 @@ export const pathOf = (thread: Thread, carried = false): Entry[] => {
 export const turnStart = (thread: Thread) => loadedPath(thread).findLast(isPrompt)?.at
 
 export const merge = (thread: Thread, entries: Entry[]) => {
-  for (const entry of entries) thread.entries.set(entry.id, entry)
+  for (const entry of entries) {
+    const existing = thread.entries.get(entry.id)
+    if (entry.slim && existing && !existing.slim) continue
+    thread.entries.set(entry.id, entry)
+  }
 }

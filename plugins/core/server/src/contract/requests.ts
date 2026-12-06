@@ -18,6 +18,11 @@ export const sessionSince = request('session.since', {
   place,
 })
 export const sessionEntries = request('session.entries', { input: session, output: type<Entry[]>(), place })
+export const sessionEntriesRead = request('session.entries.read', {
+  input: z => session(z).extend({ entries: z.array(z.string()).min(1).max(200) }),
+  output: type<Entry[]>(),
+  place,
+})
 export const sessionCheckout = request('session.checkout', { input: z => session(z).extend({ entry: z.string().nullable() }), output: type<boolean>(), place })
 export const sessionForks = request('session.forks', { input: session, output: type<Branch[][]>(), place })
 export const uiFocus = request('ui.focus', { input: z => z.object({ session: z.string().optional() }), output: type<boolean>(), place })

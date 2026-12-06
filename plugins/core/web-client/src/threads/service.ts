@@ -115,6 +115,7 @@ export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, 
     },
     watch: watches.watch,
     load,
+    loadEntries: pages.loadEntries,
     path: (id, options) => {
       const thread = store.threads.get(id)
       return thread ? pathOf(thread, options?.carried) : []
