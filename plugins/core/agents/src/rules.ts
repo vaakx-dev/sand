@@ -65,10 +65,14 @@ function compareChildrenBy(time: (child: AgentChildSummary) => number) {
   return (a: AgentChildSummary, b: AgentChildSummary) => time(b) - time(a) || b.id.localeCompare(a.id)
 }
 
+function isActiveChild(child: AgentChildSummary): boolean {
+  return isActiveStatus(child.status) || (child.activeDescendants ?? 0) > 0
+}
+
 function partitionChildren(children: AgentChildSummary[]): PartitionedChildren {
-  const activeChildren = children.filter(child => isActiveStatus(child.status)).sort(compareChildrenBy(activeActivityTime))
+  const activeChildren = children.filter(isActiveChild).sort(compareChildrenBy(activeActivityTime))
   const recentChildren = children
-    .filter(child => !isActiveStatus(child.status))
+    .filter(child => !isActiveChild(child))
     .sort(compareChildrenBy(recentActivityTime))
     .slice(0, RECENT_CHILDREN_LIMIT)
   return { activeChildren, recentChildren, childCount: children.length }

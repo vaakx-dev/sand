@@ -10,6 +10,7 @@ import type { Context } from 'drydock'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  type ActiveDescendantSummary,
   type Agent,
   type AgentCaps,
   type AgentChildSummary,
@@ -102,7 +103,13 @@ function signedPrompt(prompt: Prompt, from: string, label: string): UserContent[
   return [...content, { type: 'context', records: [record] }]
 }
 
-function toChildSummary(summary: AgentSummary, finishedAt: number | undefined): AgentChildSummary {
+function toChildSummary(
+  summary: AgentSummary,
+  finishedAt: number | undefined,
+  activeDescendantList: ActiveDescendantSummary[],
+): AgentChildSummary {
+  const activeDescendants = activeDescendantList.length
+  const waitingDescendants = activeDescendantList.filter(item => item.status === 'waiting').length
   return {
     id: summary.id,
     role: summary.role as ChildAgentRole,
@@ -119,6 +126,8 @@ function toChildSummary(summary: AgentSummary, finishedAt: number | undefined): 
     updated: summary.updated,
     talked: summary.talked,
     ...(!isActiveStatus(summary.status) && finishedAt !== undefined && { finishedAt }),
+    ...(activeDescendants > 0 && { activeDescendants, activeDescendantList }),
+    ...(waitingDescendants > 0 && { waitingDescendants }),
   }
 }
 
@@ -248,12 +257,41 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     }
   }
 
+  function activeDescendantsOf(rootId: string): ActiveDescendantSummary[] {
+    const result: ActiveDescendantSummary[] = []
+    const seen = new Set<string>([rootId])
+    const visit = (parentId: string) => {
+      const children = [...summaries.values()]
+        .filter(summary => summary.parent === parentId && isChildRole(summary.role) && !seen.has(summary.id))
+        .sort(
+          (a, b) =>
+            Math.max(b.talked, b.updated, b.created) - Math.max(a.talked, a.updated, a.created) || b.id.localeCompare(a.id),
+        )
+      for (const child of children) {
+        seen.add(child.id)
+        if (isActiveStatus(child.status)) {
+          result.push({
+            id: child.id,
+            name: child.name,
+            role: child.role as ChildAgentRole,
+            parent: child.parent!,
+            status: child.status,
+            ...(child.waiting && { waiting: child.waiting }),
+          })
+        }
+        visit(child.id)
+      }
+    }
+    visit(rootId)
+    return result
+  }
+
   function directChildSummaries(parentId: string, role?: ChildAgentRole): AgentChildSummary[] {
     const found: AgentChildSummary[] = []
     for (const summary of summaries.values()) {
       if (summary.parent !== parentId || !isChildRole(summary.role)) continue
       if (role && summary.role !== role) continue
-      found.push(toChildSummary(summary, finishedTimes.get(summary.id)))
+      found.push(toChildSummary(summary, finishedTimes.get(summary.id), activeDescendantsOf(summary.id)))
     }
     return found
   }
@@ -301,11 +339,15 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     publish(buildBaseSummary(agent))
   }
 
-  function refreshParent(parentId: string | undefined): void {
-    if (!parentId) return
-    const current = summaries.get(parentId)
-    if (!current) return
-    publish(current)
+  function refreshAncestors(ids: Iterable<string>): void {
+    for (const ancestorId of ids) {
+      const current = summaries.get(ancestorId)
+      if (current) publish(current)
+    }
+  }
+
+  function ancestorChain(parentId: string | undefined): string[] {
+    return parentId ? [parentId, ...ancestorsOf(parentId)] : []
   }
 
   function ancestorsOf(id: string): string[] {
@@ -346,7 +388,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   }
 
   function remeter(ids: Iterable<string>): void {
-    const changedParents = new Set<string>()
+    const changedAncestors = new Set<string>()
     for (const id of new Set(ids)) {
       const before = summaries.get(id)
       const record = roster.get(id)
@@ -354,9 +396,9 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       const after = withSpend(before, spend.of(record, roster))
       if (spendKey(before) === spendKey(after)) continue
       publish(after)
-      if (after.parent) changedParents.add(after.parent)
+      for (const ancestorId of ancestorsOf(after.id)) changedAncestors.add(ancestorId)
     }
-    for (const parentId of changedParents) refreshParent(parentId)
+    refreshAncestors(changedAncestors)
     schedule()
   }
 
@@ -410,7 +452,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     tx(() => {
       records.remove(id)
     })
-    const parentId = agent.parent
     const ancestors = ancestorsOf(id)
     roster.delete(id)
     summaries.delete(id)
@@ -424,7 +465,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     }
     ctx.emit(agentRemove, id)
     if (ancestors.length) remeter(ancestors)
-    refreshParent(parentId)
+    refreshAncestors(ancestors)
     return true
   }
 
@@ -443,7 +484,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     if (entry.type === 'message') {
       const line = lineOf(entry)
       const updated = publish({ ...cached, talked: session.talked, ...(line && { last: line }) })
-      refreshParent(updated.parent)
+      refreshAncestors(ancestorChain(updated.parent))
       return
     }
     if (entry.type === 'settings') {
@@ -462,7 +503,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       hops.clear(info.session)
     }
     const updated = publish(withStatus(cached, info))
-    refreshParent(updated.parent)
+    refreshAncestors(ancestorChain(updated.parent))
   }
 
   ctx.effect(() => () => clearTimeout(recheck))
@@ -536,7 +577,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       if (hasSettingsPatch(input)) models.change(chat, settings)
       if (name && chat.title !== name) sessions.update(chat.id, { title: name })
       const summary = publish(buildNewSummary(agent, chat))
-      refreshParent(agent.parent)
+      refreshAncestors(ancestorChain(agent.parent))
       schedule()
       return summary
     },
@@ -563,8 +604,8 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
 
       const { parent: _parent, group: _group, cwd: _cwd, ...beforeBase } = before
       const updated = publish(withSpend({ ...beforeBase, ...next, ...settingsOf(chat, next) }, spend.of(next, roster)))
-      if (existing.parent && existing.parent !== next.parent) refreshParent(existing.parent)
-      if (next.parent) refreshParent(next.parent)
+      if (existing.parent && existing.parent !== next.parent) refreshAncestors(ancestorChain(existing.parent))
+      if (next.parent) refreshAncestors(ancestorChain(next.parent))
 
       const family = [agentId, ...descendantsOf(agentId), ...ancestorsOf(agentId), ...(existing.parent ? [existing.parent, ...ancestorsOf(existing.parent)] : [])]
       remeter(family)
