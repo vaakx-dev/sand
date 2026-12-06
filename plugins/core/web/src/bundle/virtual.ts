@@ -3,13 +3,17 @@ import type { Extension } from '../extensions/discover'
 
 const describe = ({ id, builtin, label, summary }: Extension) => ({ id, builtin, label, summary })
 
-export const manifestSource = (extensions: Extension[], bundled: Extension[], problems: string[]) =>
-  [
-    ...bundled.map((extension, index) => `import extension${index} from ${JSON.stringify(extension.entry)}`),
+export const manifestSource = (extensions: Extension[], bundled: Extension[], problems: string[]) => {
+  const eager = bundled.filter(extension => !extension.defer)
+  const deferred = bundled.filter(extension => extension.defer)
+  return [
+    ...eager.map((extension, index) => `import extension${index} from ${JSON.stringify(extension.entry)}`),
     `export const problems = ${JSON.stringify(problems)}`,
-    `const plugins = { ${bundled.map((extension, index) => `${JSON.stringify(extension.id)}: extension${index}`).join(', ')} }`,
-    `export const extensions = ${JSON.stringify(extensions.map(describe))}.map(info => ({ ...info, plugin: plugins[info.id] }))`,
+    `const plugins = { ${eager.map((extension, index) => `${JSON.stringify(extension.id)}: extension${index}`).join(', ')} }`,
+    `const loaders = { ${deferred.map(extension => `${JSON.stringify(extension.id)}: () => import(${JSON.stringify(extension.entry)})`).join(', ')} }`,
+    `export const extensions = ${JSON.stringify(extensions.map(describe))}.map(info => ({ ...info, ...(plugins[info.id] && { plugin: plugins[info.id] }), ...(loaders[info.id] && { load: loaders[info.id] }) }))`,
   ].join('\n')
+}
 
 export const virtualModules = (manifest: string, shared: Record<string, string>): BunPlugin => ({
   name: 'sand-web',

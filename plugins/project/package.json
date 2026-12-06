@@ -13,6 +13,7 @@
     "print": "./src/runtime.ts",
     "cli": "./src/cli/index.ts",
     "web": "./src/web/index.ts",
+    "webTier": "defer",
     "label": "Projects",
     "summary": "Add, find and manage projects on every PC"
   },

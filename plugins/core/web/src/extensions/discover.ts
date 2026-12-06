@@ -9,6 +9,7 @@ export interface Extension {
   entry: string
   modules: Record<string, string>
   builtin: boolean
+  defer?: boolean
   addon?: string
   label?: string
   summary?: string
@@ -40,6 +41,7 @@ const webManifest = async (dir: string) => {
           name: text(name),
           entry: resolve(dir, sand.web),
           modules: modulesOf(dir, name, exports),
+          ...(sand.webTier === 'defer' && { defer: true }),
           label: text(sand.label),
           summary: text(sand.summary),
         }

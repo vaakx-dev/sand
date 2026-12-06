@@ -5,11 +5,13 @@ import { joinDisposers } from '@sand/util'
 import type { ContextCore } from 'drydock'
 import { sessionCarry, sessionOpened } from '../contract'
 import type { LiveSnapshot, OpenedSession } from '../contract/relay'
-import { sessionEntries, sessionOpen, sessionPage, sessionSince } from '../contract/requests'
+import { sessionEntries, sessionOpen, sessionPage, sessionSince, sessionTails, type SessionTail } from '../contract/requests'
 import type { ServerContext } from '../context'
 import { info } from '../socket/serialize'
 
 const pageLimit = 200
+const tailPreviewEntries = 8
+const tailPreviewBytes = 24_000
 const baseCarried = ['settings']
 
 const tailOf = async (ctx: ContextCore, session: Session) => {
@@ -35,6 +37,17 @@ export const pagingRequests = (
     wire.handle(sessionOpen, async request => {
       const found = session(request.session)
       return opened(found, await tailOf(ctx, found))
+    }),
+    wire.handle(sessionTails, request => {
+      const entries = request.entries ?? tailPreviewEntries
+      const result: Record<string, SessionTail> = {}
+      for (const id of request.sessions) {
+        const found = sessions.open(id)
+        if (!found) continue
+        const { entries: list, more } = found.page(undefined, { entries, bytes: tailPreviewBytes })
+        result[id] = { entries: list, partial: more }
+      }
+      return result
     }),
     wire.handle(sessionPage, request => {
       const limit = Math.floor(Number(request.limit))

@@ -19,7 +19,18 @@ interface TailCache {
   more: boolean
 }
 
-const clonePage = ({ entries, more }: TailCache): EntryPage => ({ entries: entries.slice(), more })
+const sliceTail = (tail: TailCache, maxEntries: number, maxBytes?: number): EntryPage => {
+  let count = 0
+  let bytes = 0
+  for (let index = tail.entries.length - 1; index >= 0 && count < maxEntries; index--) {
+    const size = tail.sizes[index]!
+    if (count > 0 && maxBytes !== undefined && bytes + size > maxBytes) break
+    bytes += size
+    count++
+  }
+  const entries = tail.entries.slice(tail.entries.length - count)
+  return { entries, more: tail.more || count < tail.entries.length }
+}
 
 const measureEntries = (entries: Entry[]) => {
   const sizes = entries.map(entry => JSON.stringify(entry.data).length)
@@ -108,16 +119,20 @@ export const createSession = (db: Database, info: SessionInfo, hooks: SessionHoo
       return path.reverse()
     },
     page(before, size) {
-      if (before === undefined && size === undefined) {
+      if (before === undefined) {
         const head = current()
         if (tail && tail.head === head) {
           cache.touch(info.id, unload)
-          return clonePage(tail)
+          if (size === undefined) return { entries: tail.entries.slice(), more: tail.more }
+          const wanted = size.entries ?? defaultPage.entries
+          if (wanted <= tail.entries.length || !tail.more) return sliceTail(tail, wanted, size.bytes)
         }
-        const loaded = paging.page(info.id, head)
-        tail = { head, entries: loaded.entries, more: loaded.more, ...measureEntries(loaded.entries) }
-        cache.touch(info.id, unload)
-        return clonePage(tail)
+        if (size === undefined) {
+          const loaded = paging.page(info.id, head)
+          tail = { head, entries: loaded.entries, more: loaded.more, ...measureEntries(loaded.entries) }
+          cache.touch(info.id, unload)
+          return { entries: tail.entries.slice(), more: tail.more }
+        }
       }
       return paging.page(info.id, before ? paging.parent(info.id, before) : session.head, size)
     },

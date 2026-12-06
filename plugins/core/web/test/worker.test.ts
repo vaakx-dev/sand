@@ -8,6 +8,7 @@ type Answer = (request: Request) => Promise<Response>
 interface FetchEvent {
   request: Request
   respondWith(response: Promise<Response>): void
+  waitUntil(work: Promise<unknown>): void
 }
 
 interface LifecycleEvent {
@@ -59,16 +60,25 @@ const startWorker = async (answer: { current: Answer }, bundle: Bundle = emptyBu
     listeners.get(type)?.(event)
     await Promise.all(work)
   }
+  const pending: Promise<unknown>[] = []
   const dispatch = (path: string, mode?: 'navigate') =>
     new Promise<Response>(resolve => {
       const request = new Request(ORIGIN + path)
       if (mode) Object.defineProperty(request, 'mode', { value: mode })
-      const event: FetchEvent = { request, respondWith: response => void response.then(resolve) }
+      const event: FetchEvent = {
+        request,
+        respondWith: response => void response.then(resolve),
+        waitUntil: work => void pending.push(work),
+      }
       listeners.get('fetch')?.(event)
     })
+  const settle = async () => {
+    while (pending.length) await Promise.all(pending.splice(0))
+  }
   return {
     navigate: (path: string) => dispatch(path, 'navigate'),
     fetchAsset: (path: string) => dispatch(path),
+    settle,
     install: () => lifecycle('install'),
     activate: () => lifecycle('activate'),
     entries: store.entries,
@@ -83,18 +93,28 @@ const assetOf = (body: string) => {
   return { type: 'text/javascript', body: bytes, encoded: createEncodedCache(bytes) }
 }
 
-test('a page the PC cannot serve opens the cached shell, while real answers pass through', async () => {
+test('cached shell serves immediately stale-while-revalidate, falls back when offline, and evicts on 426', async () => {
   const answer = { current: page('fresh shell') }
-  const { navigate } = await startWorker(answer)
-  await navigate('/')
+  const { navigate, settle } = await startWorker(answer)
+  expect(await (await navigate('/')).text()).toBe('fresh shell')
 
   answer.current = page('', 503)
   expect(await (await navigate('/?view=thread&id=garden')).text()).toBe('fresh shell')
+  await settle()
 
   answer.current = () => Promise.reject(new TypeError('offline'))
   expect(await (await navigate('/')).text()).toBe('fresh shell')
+  await settle()
+
+  answer.current = page('updated shell')
+  expect(await (await navigate('/')).text()).toBe('fresh shell')
+  await settle()
+  expect(await (await navigate('/')).text()).toBe('updated shell')
+  await settle()
 
   answer.current = page('Update sand on your PC', 426)
+  await navigate('/')
+  await settle()
   const outdated = await navigate('/')
   expect([outdated.status, await outdated.text()]).toEqual([426, 'Update sand on your PC'])
 })

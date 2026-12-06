@@ -50,11 +50,26 @@ const asset = async request => {
 const offlineResponse = () =>
   new Response(offline, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
 
-const isShell = (request, response) => response.ok && response.type === 'basic' && !response.redirected && new URL(request.url).pathname === '/'
+const isShellPath = request => new URL(request.url).pathname === '/'
+const isShell = (request, response) => response.ok && response.type === 'basic' && !response.redirected && isShellPath(request)
 const isUnserved = response => !response || response.status >= 500
 
-const navigate = async request => {
+const revalidate = async (cache, request) => {
+  const response = await fetch(request).catch(() => undefined)
+  if (!response) return
+  if (isShell(request, response)) await cache.put('/', response.clone())
+  else if (response.status >= 400 && response.status < 500) await cache.delete('/', options)
+}
+
+const navigate = async (request, event) => {
   const cache = await caches.open(store)
+  if (isShellPath(request)) {
+    const cached = await cache.match('/', options)
+    if (cached) {
+      event.waitUntil(revalidate(cache, request))
+      return cached
+    }
+  }
   const response = await fetch(request).catch(() => undefined)
   if (isUnserved(response)) return (await cache.match('/', options)) || response || offlineResponse()
   if (isShell(request, response)) await cache.put('/', response.clone())
@@ -92,7 +107,7 @@ self.addEventListener('fetch', event => {
   const request = event.request
   if (request.method === 'POST' && new URL(request.url).pathname === ${JSON.stringify(SHARE_PATH)}) return event.respondWith(receiveShare(request))
   if (request.method !== 'GET') return
-  if (request.mode === 'navigate') return event.respondWith(navigate(request))
+  if (request.mode === 'navigate') return event.respondWith(navigate(request, event))
   if (isAsset(new URL(request.url))) event.respondWith(asset(request))
 })
 

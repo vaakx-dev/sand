@@ -7,6 +7,7 @@ declare module 'sand:extensions' {
     label?: string
     summary?: string
     plugin?: AnyPlugin
+    load?: () => Promise<{ default: AnyPlugin }>
   }
 
   export const problems: string[]
