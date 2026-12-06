@@ -9,8 +9,14 @@ import { bytes } from '@sand/util'
 import type { Context } from 'drydock'
 
 const OUT_OF_MEMORY = 'out of memory'
-
 const UNKNOWN_CHAT = 'A chat'
+const WAKE_WINDOW_MS = 10 * 60_000
+const SUPPRESSED_NOTE = 'Auto-wake was suppressed after repeated out-of-memory kills in this chat. Send a message when ready to continue.'
+
+interface StopperOptions {
+  windowMs?: number
+  now?: () => number
+}
 
 const noteOf = (chat: ChatMemory, { freeBytes, totalBytes }: Memory) =>
   `Stopped: this PC ran out of memory. Only ${bytes(freeBytes)} of ${bytes(totalBytes)} was free, and this chat's processes used ${bytes(chat.bytes)}, the most of any chat, so sand killed them. Try a lighter way: work in smaller batches, stream data instead of loading it all, or run fewer things at once.`
@@ -31,10 +37,29 @@ const tell = (ctx: Context, chat: ChatMemory, { freeBytes }: Memory) => {
   ctx.get(notify)?.routeAttention(source, { kind: 'failed', title: `Stopped · ${OUT_OF_MEMORY}`, text }).catch(error => ctx.report(error))
 }
 
-export const stopChat = (ctx: Context, engine: Engine, chat: ChatMemory, memory: Memory) => {
-  const interruption = new Interruption(OUT_OF_MEMORY, noteOf(chat, memory))
-  engine.stop(chat.conversation, interruption)
-  ctx.get(backgroundJobs)?.stopAll(chat.conversation, interruption.note)
-  chat.pids.filter(pid => pid !== process.pid).forEach(kill)
-  tell(ctx, chat, memory)
+export const createChatStopper = ({ windowMs = WAKE_WINDOW_MS, now = Date.now }: StopperOptions = {}) => {
+  const recentKills = new Map<string, number[]>()
+
+  const recordKill = (conversation: string) => {
+    const at = now()
+    const cutoff = at - windowMs
+    const recent = (recentKills.get(conversation) ?? []).filter(time => time > cutoff)
+    recent.push(at)
+    recentKills.set(conversation, recent)
+    return recent.length
+  }
+
+  return (ctx: Context, engine: Engine, chat: ChatMemory, memory: Memory) => {
+    const kills = recordKill(chat.conversation)
+    const wake = kills === 1
+    const baseNote = noteOf(chat, memory)
+    const note = wake ? baseNote : `${baseNote} ${SUPPRESSED_NOTE}`
+    const interruption = new Interruption(OUT_OF_MEMORY, note)
+    engine.stop(chat.conversation, interruption)
+    const jobs = ctx.get(backgroundJobs)
+    if (wake) jobs?.failAll(chat.conversation, note)
+    else jobs?.stopAll(chat.conversation, note)
+    chat.pids.filter(pid => pid !== process.pid).forEach(kill)
+    tell(ctx, chat, memory)
+  }
 }

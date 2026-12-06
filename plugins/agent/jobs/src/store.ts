@@ -20,6 +20,7 @@ export interface Entry {
 export const createStore = (ctx: JobsContext, delivery: Delivery) => {
   const entries = new Map<string, Entry>()
   const silenced = new Set<string>()
+  const failed = new Set<string>()
 
   const stop = (job: Job) => {
     if (job.status !== 'running') return
@@ -29,13 +30,25 @@ export const createStore = (ctx: JobsContext, delivery: Delivery) => {
 
   const running = () => [...entries.values()].filter(({ job }) => job.status === 'running')
 
+  const runningFor = (parent: string) => running().filter(({ job }) => job.parent === parent)
+
   const stopNoted = (stopped: Entry[], reason: string) => {
     for (const { job } of stopped) stop(job)
     for (const { job, spec } of stopped) delivery.record(spec.parent, notification({ ...job, status: 'cancelled' }, reason))
     return stopped.length > 0
   }
 
-  const stopAll = (parent: string, reason = stoppedWithChat) => stopNoted(running().filter(({ job }) => job.parent === parent), reason)
+  const stopAll = (parent: string, reason = stoppedWithChat) => stopNoted(runningFor(parent), reason)
+
+  const failAll = (parent: string, reason: string) => {
+    const stopped = runningFor(parent)
+    for (const { job } of stopped) {
+      failed.add(job.id)
+      stop(job)
+    }
+    for (const { job, spec } of stopped) delivery.post(job, spec.parent, notification({ ...job, status: 'failed' }, reason))
+    return stopped.length > 0
+  }
 
   let disposing = false
   let handing = false
@@ -87,10 +100,11 @@ export const createStore = (ctx: JobsContext, delivery: Delivery) => {
       prune()
       if (!silenced.delete(job.id) && !disposing && !handing) deliver(job, spec.parent, output)
     }
+    const statusFor = (fallback: JobStatus) => (failed.delete(job.id) ? 'failed' : fallback)
     untilAborted(work(controller.signal, job), controller.signal)
       .then(
-        output => finish(controller.signal.aborted ? 'cancelled' : 'done', output),
-        error => finish(controller.signal.aborted ? 'cancelled' : 'failed', errorMessage(error)),
+        output => finish(statusFor(controller.signal.aborted ? 'cancelled' : 'done'), output),
+        error => finish(statusFor(controller.signal.aborted ? 'cancelled' : 'failed'), errorMessage(error)),
       )
       .catch(error => ctx.report(error))
   }
@@ -121,7 +135,7 @@ export const createStore = (ctx: JobsContext, delivery: Delivery) => {
     return entry
   }
 
-  return { start, list, own, stop, stopAll }
+  return { start, list, own, stop, stopAll, failAll }
 }
 
 export type Store = ReturnType<typeof createStore>

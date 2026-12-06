@@ -3,7 +3,7 @@ import type { Memory } from '@sand/machine'
 import { machineRead, processes } from '@sand/processes/contract'
 import { definePlugin } from 'drydock'
 import { z } from 'zod'
-import { stopChat } from './stop'
+import { createChatStopper } from './stop'
 
 const LOW_READINGS = 2
 const WORTH_STOPPING_BYTES = 256 * 1024 * 1024
@@ -26,6 +26,7 @@ export default definePlugin({
   }),
   apply(ctx, config) {
     let streak = 0
+    const stopChat = createChatStopper()
 
     const stopHungriest = async (reading: Memory) => {
       const [hungriest] = await ctx.processes.chats()
