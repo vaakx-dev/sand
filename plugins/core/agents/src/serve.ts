@@ -17,7 +17,6 @@ import {
   agentStop,
   agentUpdate,
   agentWait,
-  agentsChangeWire,
   helloAgents,
 } from './contract'
 
@@ -38,14 +37,8 @@ function serveAgents(ctx: Context, service: Agents) {
       found.handle(agentWait, ({ agentId, turn, until }) => service.wait(agentId, { turn, until })),
       found.handle(agentChildren, ({ agentId, role }) => service.children(agentId, role)),
       found.handle(agentDetails, ({ agentId }) => service.details(agentId)),
-      ctx.on(agentChange, agent => {
-        found.broadcast(agentChangeWire, agent)
-        found.broadcast(agentsChangeWire, service.list())
-      }),
-      ctx.on(agentRemove, id => {
-        found.broadcast(agentRemoveWire, id)
-        found.broadcast(agentsChangeWire, service.list())
-      }),
+      ctx.on(agentChange, agent => found.broadcast(agentChangeWire, agent)),
+      ctx.on(agentRemove, id => found.broadcast(agentRemoveWire, id)),
     )
   })
 }
