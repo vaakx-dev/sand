@@ -12,7 +12,18 @@
     "host": "./src/host.ts",
     "cli": "./src/host.ts",
     "label": "Schedules",
-    "summary": "Unified timed routines and watches for agents"
+    "summary": "Unified timed routines and watches for agents",
+    "features": {
+      "agent-schedule": {
+        "label": "Schedules",
+        "summary": "Unified timed routines and watches for agents",
+        "parent": "threads",
+        "needs": [
+          "schedules",
+          "watches"
+        ]
+      }
+    }
   },
   "dependencies": {
     "@sand/agents": "workspace:*",

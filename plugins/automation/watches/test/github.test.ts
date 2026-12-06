@@ -17,11 +17,17 @@ const event = (id: number, type: string, payload: object, at = `2025-01-01T00:00
   payload,
 })
 
-const run = (id: number, attempt: number, conclusion = 'failure') => ({
+const run = (
+  id: number,
+  attempt: number,
+  conclusion = 'failure',
+  overrides: { name?: string; path?: string; head_branch?: string } = {},
+) => ({
   id,
   run_attempt: attempt,
   run_number: 7,
   name: 'CI',
+  path: '.github/workflows/ci.yml',
   display_title: 'fix it',
   head_branch: 'main',
   conclusion,
@@ -29,23 +35,31 @@ const run = (id: number, attempt: number, conclusion = 'failure') => ({
   html_url: `https://github.com/o/r/actions/runs/${id}`,
   updated_at: `2025-01-02T00:00:0${attempt}Z`,
   actor: { login: 'bob' },
+  ...overrides,
 })
 
 const fakeRepo = () => {
-  const repo = { events: [] as object[], runs: [] as object[], polls: 0 }
+  const repo = { events: [] as object[], runs: [] as object[], paths: [] as string[], eventPolls: 0, runPolls: 0 }
   const github = {
     rest: async (_method: string, path: string) => {
+      repo.paths.push(path)
       if (path.includes('/events')) {
-        repo.polls++
+        repo.eventPolls++
         return repo.events
       }
+      repo.runPolls++
       return { workflow_runs: repo.runs }
     },
   } as unknown as GitHub
   return { repo, github }
 }
 
-const watching = (github: GitHub, repo: { polls: number }, state?: unknown, input: { events?: string[] } = {}) => {
+const watching = (
+  github: GitHub,
+  repo: { eventPolls: number; runPolls: number },
+  state?: unknown,
+  input: { events?: string[]; branch?: string; workflow?: string } = {},
+) => {
   const changes: Change[] = []
   const errors: unknown[] = []
   const stopped = new AbortController()
@@ -61,10 +75,11 @@ const watching = (github: GitHub, repo: { polls: number }, state?: unknown, inpu
   }
   const started = githubKind(github, 10).start({ repo: 'o/r', ...input }, context) as Started | void
   cleanups.push(() => stopped.abort())
+  const polls = () => Math.max(repo.eventPolls, repo.runPolls)
   const nextPoll = async () => {
-    const target = repo.polls + 1
+    const target = polls() + 1
     const deadline = Date.now() + 5_000
-    while (repo.polls < target) {
+    while (polls() < target) {
       if (Date.now() > deadline) throw new Error('timed out')
       await Bun.sleep(5)
     }
@@ -175,4 +190,42 @@ test('state saved by one watch lets a restarted watch continue without re-emitti
   repo.events = [event(7, 'PublicEvent', {}), ...repo.events]
   await second.nextPoll()
   expect(second.changes.map(change => change.summary)).toEqual(['ann made it public'])
+})
+
+test('WorkflowRunEvent-only watches skip /events and filter runs by branch and workflow name or path', async () => {
+  const { repo, github } = fakeRepo()
+  const { changes, nextPoll } = watching(github, repo, undefined, {
+    events: ['WorkflowRunEvent'],
+    branch: 'release/1.0',
+    workflow: 'nightly.yml',
+  })
+  await nextPoll()
+  expect(repo.eventPolls).toBe(0)
+  expect(repo.paths[0]).toBe('/repos/o/r/actions/runs?status=completed&per_page=50&branch=release%2F1.0')
+
+  repo.runs = [
+    run(1, 1, 'failure', { name: 'CI', path: '.github/workflows/ci.yml', head_branch: 'release/1.0' }),
+    run(2, 1, 'failure', { name: 'Nightly', path: '.github/workflows/nightly.yml', head_branch: 'main' }),
+    run(3, 1, 'failure', { name: 'Nightly', path: '.github/workflows/nightly.yml', head_branch: 'release/1.0' }),
+  ]
+  await nextPoll()
+  expect(repo.eventPolls).toBe(0)
+  expect(changes).toHaveLength(1)
+  expect(changes[0]?.summary).toBe('Nightly failure on release/1.0: fix it')
+})
+
+test('workflow filter also matches by workflow display name', async () => {
+  const { repo, github } = fakeRepo()
+  const { changes, nextPoll } = watching(github, repo, undefined, {
+    events: ['WorkflowRunEvent'],
+    workflow: 'Nightly',
+  })
+  await nextPoll()
+
+  repo.runs = [
+    run(1, 1, 'failure', { name: 'CI', path: '.github/workflows/ci.yml' }),
+    run(2, 1, 'failure', { name: 'Nightly', path: '.github/workflows/nightly.yml' }),
+  ]
+  await nextPoll()
+  expect(changes.map(change => change.summary)).toEqual(['Nightly failure on main: fix it'])
 })
