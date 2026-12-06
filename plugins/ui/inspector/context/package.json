@@ -6,6 +6,7 @@
   "sand": {
     "feature": "compaction",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Context row",
     "summary": "Shows how full a thread's or bot's context window is"
   },

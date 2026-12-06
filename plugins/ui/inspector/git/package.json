@@ -5,6 +5,7 @@
   "type": "module",
   "sand": {
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Git actions row",
     "summary": "Commits, pushes, merges and opens a PR for the thread's folder"
   },

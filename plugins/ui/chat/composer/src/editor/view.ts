@@ -93,7 +93,7 @@ export const createEditor = (parts: EditorParts) => {
     { class: 'text-neutral-100 leading-relaxed' },
     dynamicChild(mounted, editor => editor?.dom ?? standIn),
   )
-  void loadEditor()
+  if (window.innerWidth >= 600) void loadEditor()
   scoped(() => made()?.destroy())
 
   effect(() => {

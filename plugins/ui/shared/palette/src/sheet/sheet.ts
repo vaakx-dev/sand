@@ -43,12 +43,13 @@ interface SheetParts {
   kit: Kit
   shell: Shell
   stack: Sig<PalettePage[]>
+  sourcesVersion: Sig<number>
   query(): string
   used: Used
   fail(error: unknown): void
 }
 
-const shownModel = ({ kit, stack, query, used, fail }: SheetParts) => {
+const shownModel = ({ kit, stack, sourcesVersion, query, used, fail }: SheetParts) => {
   const nav = pageNav(stack, fail)
   const model = sig<PageModel | undefined>(undefined)
   let opening = true
@@ -60,7 +61,7 @@ const shownModel = ({ kit, stack, query, used, fail }: SheetParts) => {
     }
     const initial = opening ? untrack(query) : ''
     opening = false
-    const { value, scope } = collectScope(() => untrack(() => pageModel({ kit, page, nav, initial, used })))
+    const { value, scope } = collectScope(() => untrack(() => pageModel({ kit, page, nav, initial, used, sourcesVersion })))
     model.set(value)
     return () => disposeAll(scope)
   })

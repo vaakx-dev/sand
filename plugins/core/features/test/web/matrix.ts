@@ -80,6 +80,8 @@ afterAll(() => browser?.close())
 
 const settle = async (page: Page) => {
   await page.waitForFunction(() => window.sand?.get<FeatureState>({ id: 'featureState' })?.on('threads') !== undefined, undefined, { timeout: 30_000 })
+  await page.evaluate(() => window.sand?.get<{ load(): Promise<void> }>({ id: 'deferredExtensions' })?.load())
+  await page.waitForFunction(() => window.sand?.get<Settings>({ id: 'settings' }) !== undefined, undefined, { timeout: 30_000 })
   await page.evaluate(() => window.sand.settled())
 }
 

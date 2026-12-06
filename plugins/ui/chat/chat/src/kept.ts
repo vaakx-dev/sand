@@ -9,7 +9,7 @@ interface Kept {
   scope: Disposer[]
 }
 
-const keptChats = 5
+const keptChats = 8
 
 const holder = (chat: ChatView, look: ChatLook, leave: () => void) => {
   const node = div({ class: 'contents' }, chat.node)

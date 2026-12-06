@@ -1,6 +1,7 @@
 import { androidApp } from '@sand/devices-contract'
 import { owned } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
+import { deferredExtensions } from '@sand/web/contract'
 import { onAddressChange } from '@sand/web-client/contract'
 import { byId, div, dynamicChild, effect, list, mount, resizeObserver, untrack } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
@@ -51,9 +52,13 @@ export default definePlugin({
   description: "The app's frame: sidebar, screens and their routes, phone covers and sheets",
   inject: { kit },
   apply(ctx) {
-    const model = owned(ctx, () => shellModel(ctx.kit))
+    const loadDeferred = () => ctx.get(deferredExtensions)?.load() ?? Promise.resolve()
+    const model = owned(ctx, () => shellModel(ctx.kit, loadDeferred))
 
     owned(ctx, () => {
+      effect(() => {
+        if (!model.phone.get() || model.drawerShown.get()) void loadDeferred()
+      })
       effect(() => {
         const alive = model.alive.get()
         untrack(() => model.screens.keep(alive))

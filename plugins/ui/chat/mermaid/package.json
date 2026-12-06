@@ -6,6 +6,7 @@
   "sand": {
     "feature": "mermaid",
     "web": "./src/web/index.ts",
+    "webTier": "defer",
     "label": "Mermaid diagrams",
     "summary": "Draws the flowcharts, sequence diagrams and charts agents write in Mermaid",
     "features": {

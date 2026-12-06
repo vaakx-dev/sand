@@ -1,7 +1,7 @@
 import type { PaletteItem, PaletteItemAction, PalettePage } from '../contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { errorMessage } from '@sand/util'
-import { batch, derive, effect, onTimeout, sig, untrack } from '@vaakx-dev/vrui'
+import { batch, derive, effect, onTimeout, sig, untrack, type Sig } from '@vaakx-dev/vrui'
 import { actionsPage } from './actions'
 import { lateRows } from './later'
 import { entries, loadItems } from './load'
@@ -19,6 +19,7 @@ interface ModelParts {
   nav: PageNav
   initial: string
   used: Used
+  sourcesVersion?: Sig<number>
 }
 
 const draftOf = (page: PalettePage, memory: PageMemory, initial: string) => {
@@ -32,7 +33,7 @@ const emptyText = (page: PalettePage, query: string) => {
   return page.field || page.review ? '' : 'No matches'
 }
 
-export const pageModel = ({ kit, page, nav, initial, used }: ModelParts) => {
+export const pageModel = ({ kit, page, nav, initial, used, sourcesVersion }: ModelParts) => {
   const field = page.field
   const memory = nav.memory(page)
   const text = draftOf(page, memory, initial)
@@ -112,14 +113,13 @@ export const pageModel = ({ kit, page, nav, initial, used }: ModelParts) => {
   effect(() => {
     const query = text.get()
     reloads.get()
+    sourcesVersion?.get()
     let current = true
     late.search(query)
     const load = () =>
-      untrack(() =>
-        loadItems(page, query, used).then(items => {
-          if (current) present(items)
-        }, nav.fail),
-      )
+      void loadItems(page, query, used).then(items => {
+        if (current) present(items)
+      }, nav.fail)
     if (page.delay) onTimeout(load, page.delay)
     else load()
     return () => {

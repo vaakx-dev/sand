@@ -29,6 +29,12 @@ export interface WebExtensions {
 
 export const webExtensions = service<WebExtensions>('webExtensions')
 
+export interface DeferredExtensions {
+  load(): Promise<void>
+}
+
+export const deferredExtensions = service<DeferredExtensions>('deferredExtensions')
+
 const browserState = schema(z => z.object({
   id: z.string(),
   status: z.enum(['off', 'pending', 'starting', 'active', 'failed', 'disposed']),

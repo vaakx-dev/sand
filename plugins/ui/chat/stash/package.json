@@ -10,6 +10,7 @@
     "feature": "stash",
     "runtime": "./src/index.ts",
     "web": "./src/web/index.ts",
+    "webTier": "defer",
     "label": "Stash",
     "summary": "Messages set aside for later, synced between your devices",
     "features": {

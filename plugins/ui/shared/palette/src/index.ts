@@ -22,6 +22,8 @@ export default definePlugin({
   apply(ctx) {
     const sources = new Set<PaletteSource>()
     const laters = new Set<PaletteLater>()
+    const sourcesVersion = sig(0)
+    const bumpSources = () => sourcesVersion.update(version => version + 1)
     const root = rootPage(
       () => [...sources],
       () => [...laters],
@@ -45,11 +47,19 @@ export default definePlugin({
       close: () => stack.set([]),
       source(source) {
         sources.add(source)
-        return () => void sources.delete(source)
+        bumpSources()
+        return () => {
+          sources.delete(source)
+          bumpSources()
+        }
       },
       later(source) {
         laters.add(source)
-        return () => void laters.delete(source)
+        bumpSources()
+        return () => {
+          laters.delete(source)
+          bumpSources()
+        }
       },
       items: (page, typed) => merged([...sources].filter(source => source.page === page), typed),
       used: key => visits.used(key),
@@ -68,6 +78,7 @@ export default definePlugin({
       kit: ctx.kit,
       shell: ctx.shell,
       stack,
+      sourcesVersion,
       query: () => query,
       used: host.used,
       fail: (error: unknown) => void toastsOf(ctx).error('Couldn’t finish that', error),

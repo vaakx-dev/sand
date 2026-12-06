@@ -5,6 +5,7 @@
   "type": "module",
   "sand": {
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Safe mode",
     "summary": "A banner while sand runs only its built-in plugins, with a button to leave safe mode"
   },

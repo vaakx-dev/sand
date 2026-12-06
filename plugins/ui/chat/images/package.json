@@ -9,6 +9,7 @@
   "sand": {
     "feature": "media",
     "web": "./src/web/index.ts",
+    "webTier": "defer",
     "label": "Images",
     "summary": "Click an image in the chat to see it full screen"
   },

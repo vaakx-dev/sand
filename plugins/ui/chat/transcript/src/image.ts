@@ -2,6 +2,7 @@ import type { ImageBlock } from '@sand/chats/contract'
 import { imageViewer } from '@sand/images/contract'
 import type { MarkdownImage } from '@sand/markdown/contract'
 import { mediaView, type ImageSource, type MediaView } from '@sand/media/web/contract'
+import { deferredExtensions } from '@sand/web/contract'
 import { dynamicChild, sig } from '@vaakx-dev/vrui'
 import type { TranscriptContext } from './context'
 import type { ImageOptions, MediaImage } from './contract'
@@ -14,7 +15,16 @@ export const chatImages = (ctx: TranscriptContext) => {
   const unshown = (name = 'image') => ctx.kit.metaLine(`▣ ${name}`)
 
   const show = (source: ImageSource, thread: string | undefined, name: string | undefined, options: ImageOptions) => {
-    const open = thread ? (block: ImageBlock) => ctx.get(imageViewer)?.open(thread, block) : undefined
+    const open = thread
+      ? (block: ImageBlock) => {
+          const viewer = ctx.get(imageViewer)
+          if (viewer) return viewer.open(thread, block)
+          void ctx
+            .get(deferredExtensions)
+            ?.load()
+            .then(() => ctx.get(imageViewer)?.open(thread, block))
+        }
+      : undefined
     return dynamicChild(view, found => (found ? found.image(source, thread, { ...options, open }) : unshown(name)))
   }
 

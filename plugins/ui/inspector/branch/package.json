@@ -6,6 +6,7 @@
   "sand": {
     "feature": "git",
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Branch row",
     "summary": "Shows the branch a thread works on"
   },

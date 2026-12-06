@@ -2,7 +2,7 @@ import type { BuildArtifact, BuildMetafile, BuildOutput } from 'bun'
 import { basename, join } from 'node:path'
 import type { Extension } from '../extensions/discover'
 import { createEncodedCache, type EncodedCache } from './compress'
-import { manifestSource, virtualModules } from './virtual'
+import { deferredSource, manifestSource, virtualModules } from './virtual'
 
 interface Asset {
   type: string
@@ -44,7 +44,7 @@ const compile = async (extensions: Extension[], bundled: Extension[], problems: 
     naming: { entry: 'app-[hash].[ext]', chunk: 'chunk-[hash].[ext]' },
     publicPath: ASSETS,
     metafile: true,
-    plugins: [virtualModules(manifestSource(extensions, bundled, problems), shared(extensions, modules))],
+    plugins: [virtualModules({ extensions: manifestSource(extensions, bundled, problems), deferred: deferredSource(bundled) }, shared(extensions, modules))],
     throw: false,
   })
   if (!output.success) return { error: output.logs.map(String).join('\n') }

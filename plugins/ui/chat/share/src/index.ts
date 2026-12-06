@@ -9,7 +9,6 @@ import { agentsStore } from './agents'
 import { inject } from './context'
 import { appShares } from './incoming/app'
 import { browserShare } from './incoming/browser'
-import { shareSheet } from './sheet/sheet'
 
 export default definePlugin({
   name: 'share',
@@ -19,7 +18,9 @@ export default definePlugin({
     const sheet = sheetSlot(ctx)
     const changes = pulse(ctx, [threadsChange, projectsChange])
     const agents = agentsStore(ctx, changes.bump)
-    const open = (shared: Shared) => sheet.open(() => shareSheet({ ctx, agents, changes, shared }))
+    const open = (shared: Shared) => {
+      void import('./sheet/sheet').then(({ shareSheet }) => sheet.open(() => shareSheet({ ctx, agents, changes, shared })))
+    }
     const receive = (shared: Promise<Shared | undefined>) =>
       void shared.then(
         found => found && open(found),

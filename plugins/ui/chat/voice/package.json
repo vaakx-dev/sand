@@ -10,6 +10,7 @@
     "feature": "voice",
     "runtime": "./src/runtime/index.ts",
     "web": "./src/web/index.ts",
+    "webTier": "defer",
     "label": "Voice",
     "summary": "Speak instead of typing: a microphone in the message box puts your words in the draft",
     "features": {

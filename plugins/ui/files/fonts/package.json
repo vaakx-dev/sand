@@ -6,6 +6,7 @@
   "sand": {
     "feature": "file-fonts",
     "web": "./src/web/index.ts",
+    "webTier": "defer",
     "label": "Fonts",
     "summary": "TrueType, OpenType and WOFF fonts",
     "features": {

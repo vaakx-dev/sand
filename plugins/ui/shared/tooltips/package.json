@@ -5,6 +5,7 @@
   "type": "module",
   "sand": {
     "web": "./src/index.ts",
+    "webTier": "defer",
     "label": "Tooltips",
     "summary": "Short hints when you hover or tab to a control, in place of the browser's own"
   },

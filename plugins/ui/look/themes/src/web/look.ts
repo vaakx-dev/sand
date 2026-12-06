@@ -1,7 +1,7 @@
 import { colorVar } from '@vaakx-dev/vrui'
 import type { Theme } from '../contract'
 import { safeCss } from '../css'
-import { scenes, type Frost } from './scenes'
+import { SCENE_FROST, type Frost } from './scenes/frost'
 
 const mix = (role: string, shade: number, percent: number) => `color-mix(in oklab, ${colorVar(role, shade)} ${percent}%, transparent)`
 
@@ -38,4 +38,4 @@ const messages = `${part('user-message')} { background-color: color-mix(in oklab
 
 export const sceneCanvasStyle = 'position: fixed; inset: 0; z-index: -1; pointer-events: none; width: 100vw; height: 100vh;'
 
-export const pageCss = (theme: Theme) => [messages, theme.scene ? frosted(scenes[theme.scene].frost) : '', theme.css ? safeCss(theme.css) : ''].join('\n')
+export const pageCss = (theme: Theme) => [messages, theme.scene ? frosted(SCENE_FROST[theme.scene]) : '', theme.css ? safeCss(theme.css) : ''].join('\n')

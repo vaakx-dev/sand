@@ -15,7 +15,7 @@ interface Placed {
 
 const PHONE_WIDTH = 600
 
-const shellModel = (kit: Kit) => {
+const shellModel = (kit: Kit, loadDeferred: () => Promise<void> = () => Promise.resolve()) => {
   const navs = registry<NavItem>()
   const sections = registry<ShellSection>()
   const routes = registry<RouteSpec>()
@@ -46,16 +46,31 @@ const shellModel = (kit: Kit) => {
     if (!phone.get()) return layout.shownOnDesk(spec)
     return spec.kind === 'card' ? phoneCard.get()?.id === spec.id : slides.coverId.get() === spec.id
   }
-  const showAside = (id: string, show: boolean) => {
+  const showAsideNow = (id: string, show: boolean) => {
     const spec = asides.items.get().find(found => found.id === id)
-    if (!spec) return
-    if (!phone.get()) return layout.showOnDesk(spec, show)
+    if (!spec) return false
+    if (!phone.get()) {
+      layout.showOnDesk(spec, show)
+      return true
+    }
     if (spec.kind === 'card') {
       phoneCardFor.set(show ? { id: spec.id, route: screenKey(history.current.get()) } : undefined)
-      return
+      return true
     }
     if (show) phoneCardFor.set(undefined)
     slides.showCover(id, show)
+    return true
+  }
+  const showAside = (id: string, show: boolean) => {
+    if (showAsideNow(id, show) || !show) return
+    void loadDeferred().then(() => showAsideNow(id, true))
+  }
+  const open = (route: Route, replace = false) => {
+    if (!routes.items.get().some(spec => spec.kind === route.kind)) {
+      void loadDeferred().then(() => history.open(route, replace))
+      return
+    }
+    history.open(route, replace)
   }
   const showChat = () => {
     phoneCardFor.set(undefined)
@@ -73,6 +88,7 @@ const shellModel = (kit: Kit) => {
     height,
     phone,
     ...history,
+    open,
     ...layout,
     ...slides,
     phoneCard,

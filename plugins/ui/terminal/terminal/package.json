@@ -5,6 +5,7 @@
   "type": "module",
   "sand": {
     "web": "./src/web/index.ts",
+    "webTier": "defer",
     "label": "Terminal",
     "summary": "A live terminal along the bottom of a chat, in the thread's folder on the thread's PC",
     "feature": "terminal",
