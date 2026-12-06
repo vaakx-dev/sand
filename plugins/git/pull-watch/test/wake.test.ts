@@ -1,6 +1,7 @@
 import { type Message, type Session, textOf } from '@sand/chats/contract'
 import { checksSettled, github, type GitHub } from '@sand/github/contract'
 import { startSand, type Sand } from '@sand/harness'
+import { until } from '@sand/harness/until'
 import { pullFollow, pullFollows, pullUnfollow } from '@sand/pull-watch/contract'
 import type { Reply } from '@sand/replay/contract'
 import { afterEach, expect, test } from 'bun:test'
@@ -39,11 +40,6 @@ const fakeGitHub = () => {
     async *changes() {},
   }
   return { repo, service }
-}
-
-const until = async (done: () => boolean | Promise<boolean>) => {
-  for (let tries = 0; tries < 500 && !(await done()); tries++) await Bun.sleep(10)
-  expect(await done()).toBe(true)
 }
 
 const userTexts = (messages: Message[]) => messages.filter(message => message.role === 'user').map(message => textOf(message.content))

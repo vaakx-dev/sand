@@ -7,7 +7,6 @@ export const createRuns = (report: (error: unknown) => void) => {
   const active = new Map<string, Run>()
 
   return {
-    running: (key: string) => active.has(key),
     begin(key: string, work: (signal: AbortSignal) => Promise<void>) {
       if (active.has(key)) return
       const controller = new AbortController()

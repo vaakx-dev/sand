@@ -5,7 +5,7 @@ import { transfers } from '@sand/transfers/contract'
 import { errorMessage } from '@sand/util'
 import type { ContextCore } from 'drydock'
 import { mkdir, readdir, rm, stat } from 'node:fs/promises'
-import { type BringInput, type BringStep, type CopySource, type Project, projectsSource, runtimeProjectCreate, type SourceInput } from '../contract'
+import { type BringInput, type CopySource, type Project, projectsSource, runtimeProjectCreate, type SourceInput } from '../contract'
 import type { LocalCopies } from '../local/copies'
 import { fullPath } from '../registry/paths'
 
@@ -13,14 +13,11 @@ const longMs = 60 * 60_000
 
 const target = "the PC you're bringing it to"
 
-type Say = (step: string) => void
-
 interface BringDeps {
   here: string
   local: LocalCopies
   services: Pick<ContextCore, 'get'>
   source: (input: SourceInput) => Promise<CopySource>
-  step: (step: BringStep) => void
 }
 
 const cloneProblems: Partial<Record<GitFailure, (remote: string) => string>> = {
@@ -51,9 +48,7 @@ const undo = async (path: string, existed: boolean) => {
   if (existed) await mkdir(path)
 }
 
-const filesText = (count: number) => (count === 1 ? '1 file' : `${count} files`)
-
-export const bringProject = ({ here, local, services, source, step }: BringDeps) => {
+export const bringProject = ({ here, local, services, source }: BringDeps) => {
   const known = (id: string) => {
     const project = local.projects().find(found => found.id === id)
     if (!project) throw new Error("The PC you're bringing it to doesn't know this project yet. Try again in a moment.")
@@ -65,10 +60,7 @@ export const bringProject = ({ here, local, services, source, step }: BringDeps)
     if (!remote) throw new Error(`${project.name} has no git remote to clone. Copy the files instead.`)
     const git = services.get(gitRunner)
     if (!git) throw new Error(`Cloning needs the Git runner plugin, which is off on ${target}.`)
-    return async (path: string, say: Say) => {
-      say(`Cloning ${remote}…`)
-      await clone(git, remote, path)
-    }
+    return (path: string) => clone(git, remote, path)
   }
 
   const sourceOn = (from: string) => {
@@ -85,8 +77,7 @@ export const bringProject = ({ here, local, services, source, step }: BringDeps)
     const receiver = services.get(transfers)
     if (!receiver) throw new Error(`Copying files needs the File transfers plugin, which is off on ${target}.`)
     const ask = sourceOn(from)
-    return async (path: string, say: Say) => {
-      say(how === 'copy' ? 'Copying the files…' : `Copying ${filesText(files.length)}…`)
+    return async (path: string) => {
       const copied = await ask({ project, how, files })
       await receiver.copy({ from: copied.path, ...(copied.files && { files: copied.files }), ...(from !== here && { fromPc: from }), to: path })
     }
@@ -101,12 +92,10 @@ export const bringProject = ({ here, local, services, source, step }: BringDeps)
     const cloned = input.how === 'clone' ? cloner(project) : undefined
     const copied = input.how === 'copy' || input.files.length > 0 ? copier(input) : undefined
     const path = fullPath(input.path)
-    const say = (text: string) => step({ project: project.id, path, step: text })
     const existed = await prepare(path)
     try {
-      await cloned?.(path, say)
-      await copied?.(path, say)
-      say('Adding the copy…')
+      await cloned?.(path)
+      await copied?.(path)
       return await host.call(runtimeProjectCreate, { folder: path, copyOf: project.id })
     } catch (error) {
       await undo(path, existed)

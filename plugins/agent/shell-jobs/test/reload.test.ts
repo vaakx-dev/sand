@@ -1,6 +1,7 @@
 import { type Session, textOf } from '@sand/chats/contract'
 import { devServerList } from '@sand/dev-servers/contract'
 import { type Sand, startHost, startSand, type TestHost } from '@sand/harness'
+import { until } from '@sand/harness/until'
 import { runtimeDrain } from '@sand/host-runtimes/contract'
 import { backgroundJobs, jobEnd } from '@sand/jobs/contract'
 import { tools } from '@sand/tools/contract'
@@ -57,12 +58,6 @@ const use = async (sand: Sand, session: Session, name: string, input: Record<str
 
 const background = async (sand: Sand, session: Session, command: string) => /^Started (\S+)\./.exec(await use(sand, session, 'run_background', { command }))?.[1] ?? ''
 
-const until = async (met: () => boolean | Promise<boolean>) => {
-  const deadline = Date.now() + WAIT_MS
-  while (!(await met()) && Date.now() < deadline) await Bun.sleep(100)
-  return met()
-}
-
 const answers = (port: number) =>
   fetch(`http://localhost:${port}/`).then(
     () => true,
@@ -89,7 +84,7 @@ test('background commands outlive a plugin reload: the fresh runtime lists, read
   const site = await background(old, thread, `"${unixPath(process.execPath)}" "${launcherScript}" "${serverScript}" ${port}`)
   const build = await background(old, thread, `echo compiling; while [ ! -f "${built}" ]; do sleep 0.1; done; echo linked`)
   await use(old, thread, 'job', { action: 'wait', jobs: [build], until: 'compiling' })
-  expect(await until(() => answers(port))).toBe(true)
+  await until(() => answers(port), { timeoutMs: WAIT_MS })
 
   const fresh = await start()
   await stopRuntime(old)
@@ -97,13 +92,13 @@ test('background commands outlive a plugin reload: the fresh runtime lists, read
 
   const listed = () => fresh.app.get(backgroundJobs)!.list(thread.id).map(job => [job.id, job.status])
   expect(await answers(port)).toBe(true)
-  expect(await until(() => listed().length === 2)).toBe(true)
+  await until(() => listed().length === 2, { timeoutMs: WAIT_MS })
   expect(listed()).toEqual([
     [site, 'running'],
     [build, 'running'],
   ])
   expect(await use(fresh, carried, 'job', { action: 'read', job: build })).toContain('compiling')
-  expect(await until(async () => (await fresh.ask(devServerList, { session: thread.id })).some(listed => listed.port === port))).toBe(true)
+  await until(async () => (await fresh.ask(devServerList, { session: thread.id })).some(listed => listed.port === port), { timeoutMs: WAIT_MS })
 
   const ended = new Promise<string>(resolve =>
     fresh.app.on(jobEnd, (job, output) => {
@@ -112,8 +107,8 @@ test('background commands outlive a plugin reload: the fresh runtime lists, read
   )
   await Bun.write(built!, '')
   expect(await ended).toStartWith('done: compiling\nlinked\n')
-  expect(await until(() => notified(fresh, carried, build))).toBe(true)
+  await until(() => notified(fresh, carried, build), { timeoutMs: WAIT_MS })
 
   await use(fresh, carried, 'job', { action: 'stop', job: site })
-  expect(await until(async () => !(await answers(port)))).toBe(true)
+  await until(async () => !(await answers(port)), { timeoutMs: WAIT_MS })
 })

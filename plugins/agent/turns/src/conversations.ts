@@ -11,7 +11,6 @@ import {
   type TurnInfo,
   turnPending,
   turnPrompt,
-  turnReady,
   turnStart,
 } from '@sand/turns-contract/contract'
 import type { TurnsContext } from './context'
@@ -37,7 +36,6 @@ export const sessionConversations = (ctx: TurnsContext): Conversations<Session> 
       reopen(session)
       return ctx.waterfall(turnPrompt, content, session)
     },
-    ready: (prompt, session, signal) => ctx.waterfall(turnReady, prompt, session, signal),
     overflow: (session, turn, error, signal) => ctx.bail(contextOverflow, session, turn, error, signal),
     started(session, prompt, info) {
       if (info.origin === 'user') ctx.sessions.update(session.id, { talked: info.started })

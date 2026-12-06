@@ -1,8 +1,8 @@
 import { helloSkills, type SkillSummary, skillsChange as skillsUpdate, skillsList } from '@sand/skills/contract'
 import type { Wire } from '@sand/devices-contract'
+import { coalesced } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { type SkillIndex, skillsChange, type Thread, threadSelect, type Threads } from '../contract'
-import { coalesced } from '../detached'
 import { onHomeHello } from '../greeted'
 
 const GLOBAL_KEY = '{}'

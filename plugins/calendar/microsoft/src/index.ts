@@ -1,7 +1,7 @@
-import { calendars } from '@sand/calendar/contract'
-import { connections, eachAccount } from '@sand/connections/contract'
+import { accountCalendars, calendars } from '@sand/calendar/contract'
+import { connections, eachAccount, type Endpoints } from '@sand/connections/contract'
 import { definePlugin } from 'drydock'
-import { kindId, kindOf, microsoft, type Endpoints } from './kind'
+import { kindId, kindOf, microsoft } from './kind'
 import { createSource } from './source'
 
 export const microsoftCalendar = (endpoints: Endpoints) =>
@@ -17,20 +17,19 @@ export const microsoftCalendar = (endpoints: Endpoints) =>
           .list()
           .filter(calendar => calendar.provider === account)
           .flatMap(calendar => service.get(calendar.id, id) ?? [])[0]
-      eachAccount(ctx, accounts, kindId, {
-        start: account =>
-          service.provide({
-            id: account.id,
-            label: account.name,
-            source: createSource({
-              fetch: (url, init) => accounts.fetch(account.id, url, init),
-              api: endpoints.api,
-              readOnly: account.readOnly,
-              stored: id => stored(account.id, id),
-            }),
+      eachAccount(
+        ctx,
+        accounts,
+        kindId,
+        accountCalendars(service, account =>
+          createSource({
+            fetch: (url, init) => accounts.fetch(account.id, url, init),
+            api: endpoints.api,
+            readOnly: account.readOnly,
+            stored: id => stored(account.id, id),
           }),
-        removed: account => service.forget(account.id),
-      })
+        ),
+      )
     },
   })
 

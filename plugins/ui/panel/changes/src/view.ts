@@ -19,7 +19,7 @@ export const changesView = (view: DiffView, changesOf: (subject: Subject) => Cha
   return list(
     files,
     file => file.path,
-    file => view.section(file, { patches, open: sig(false), body: patch => view.file(patch, { split: false }) }),
+    file => view.section(file, { patches, open: sig(false), body: patch => view.file(patch) }),
     div({ class: 'flex min-w-0 flex-col' }),
   )
 }

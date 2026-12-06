@@ -1,6 +1,5 @@
 import type { ToolCallBlock, ToolResultBlock } from '@sand/chats/contract'
 import { helloField, wireEvent } from '@sand/host-hub/contract'
-import { event } from 'drydock'
 
 export type ScriptStatus = 'running' | 'done' | 'failed' | 'stopped'
 
@@ -31,8 +30,6 @@ export interface ScriptUpdate {
 export const scriptEntry = 'script'
 
 export const scriptCalls = (entry: { type: string; data: unknown }): ScriptCall[] => (entry.type === scriptEntry ? (entry.data as ScriptRun).calls : [])
-
-export const scriptUpdate = event<(update: ScriptUpdate) => void>('script.update')
 
 export const scriptUpdateWire = wireEvent<ScriptUpdate>('script.update')
 

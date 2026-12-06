@@ -1,6 +1,7 @@
+import { registry } from '@sand/reactive'
 import { byOrder } from '@sand/util'
 import type { ComposerSlot, ComposerView, SlotView } from '../contract'
-import { derive, div, list, sig } from '@vaakx-dev/vrui'
+import { derive, div, list } from '@vaakx-dev/vrui'
 
 interface Entry {
   id: number
@@ -12,14 +13,10 @@ interface Entry {
 let next = 0
 
 export const createSlots = (shared?: { entries: { get(): Entry[] } }) => {
-  const own = sig<Entry[]>([])
-  const entries = derive(() => [...own.get(), ...(shared?.entries.get() ?? [])])
+  const own = registry<Entry>()
+  const entries = derive(() => [...own.items.get(), ...(shared?.entries.get() ?? [])])
 
-  const add = (where: ComposerSlot, view: SlotView, order = 0) => {
-    const entry = { id: ++next, where, view, order }
-    own.update(all => [...all, entry])
-    return () => own.update(all => all.filter(other => other !== entry))
-  }
+  const add = (where: ComposerSlot, view: SlotView, order = 0) => own.add({ id: ++next, where, view, order })
 
   const empty = (where: ComposerSlot) => entries.map(all => !all.some(entry => entry.where === where))
 

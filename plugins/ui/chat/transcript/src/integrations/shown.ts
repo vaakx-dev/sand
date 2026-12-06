@@ -1,5 +1,6 @@
+import { registry } from '@sand/reactive'
 import { wordMatches } from '@sand/util'
-import { onTimeout, sig, untrack } from '@vaakx-dev/vrui'
+import { onTimeout, untrack } from '@vaakx-dev/vrui'
 import type { ChatAction, ChatSpot, ShownChat, ShownChats } from '../contract'
 import { textNodes, type Flash } from './flash'
 
@@ -24,11 +25,11 @@ const into = (scroller: HTMLElement, target: Range | Element) => {
 }
 
 export const createShownChats = (flash: Flash): ShownChats => {
-  const chats = sig<ShownChat[]>([])
-  const actions = sig<ChatAction[]>([])
+  const chats = registry<ShownChat>()
+  const actions = registry<ChatAction>()
   const waiting = new Set<(chat: ShownChat) => void>()
 
-  const get = (conversation: string) => untrack(() => chats.get()).findLast(chat => chat.conversation === conversation)
+  const get = (conversation: string) => untrack(() => chats.items.get()).findLast(chat => chat.conversation === conversation)
 
   const arrival = (conversation: string) =>
     new Promise<ShownChat | undefined>(resolve => {
@@ -58,17 +59,14 @@ export const createShownChats = (flash: Flash): ShownChats => {
 
   return {
     add(chat) {
-      chats.update(list => [...list, chat])
+      const remove = chats.add(chat)
       for (const wake of [...waiting]) wake(chat)
-      return () => chats.update(list => list.filter(shown => shown !== chat))
+      return remove
     },
-    current: () => chats.get().at(-1),
+    current: () => chats.items.get().at(-1),
     arrived,
     show,
-    action(action) {
-      actions.update(list => [...list, action])
-      return () => actions.update(list => list.filter(added => added !== action))
-    },
-    actions: () => actions.get(),
+    action: actions.add,
+    actions: () => actions.items.get(),
   }
 }

@@ -1,6 +1,7 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import { div, dynamicChild, effect, intersectionObserver, show, untrack, type Sig } from '@vaakx-dev/vrui'
-import type { DiffSectionFile, DiffSectionOptions, DiffView, PatchState } from '../contract'
+import type { DiffSectionFile, DiffSectionOptions, PatchState } from '../contract'
+import { fileHead } from '../view/head'
 import { inset } from '../view/inset'
 import { scrollParent } from './scroll'
 
@@ -14,7 +15,7 @@ const sectionBody = <F extends DiffSectionFile>(kit: Kit, file: Sig<F>, state: S
     return inset(kit.loadingState())
   })
 
-export const fileSection = <F extends DiffSectionFile>(kit: Kit, head: DiffView['head'], file: Sig<F>, options: DiffSectionOptions<F>) => {
+export const fileSection = <F extends DiffSectionFile>(kit: Kit, file: Sig<F>, options: DiffSectionOptions<F>) => {
   const { patches, open } = options
   const path = file.get().path
   const state = patches.state(file.get())
@@ -39,7 +40,7 @@ export const fileSection = <F extends DiffSectionFile>(kit: Kit, head: DiffView[
         )
       },
     },
-    head(() => file.get(), { open, tags: options.tags, actions: options.actions }),
+    fileHead(kit, () => file.get(), open),
     show(open, () => sectionBody(kit, file, state, options)),
   )
 }

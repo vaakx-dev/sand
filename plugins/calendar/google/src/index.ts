@@ -1,7 +1,7 @@
-import { calendars } from '@sand/calendar/contract'
-import { connections, eachAccount } from '@sand/connections/contract'
+import { accountCalendars, calendars } from '@sand/calendar/contract'
+import { connections, eachAccount, type Endpoints } from '@sand/connections/contract'
 import { definePlugin } from 'drydock'
-import { google, kindId, kindOf, type Endpoints } from './kind'
+import { google, kindId, kindOf } from './kind'
 import { createSource } from './source'
 
 export const googleCalendar = (endpoints: Endpoints) =>
@@ -12,15 +12,14 @@ export const googleCalendar = (endpoints: Endpoints) =>
     apply(ctx) {
       const { connections: accounts, calendars: service } = ctx
       ctx.effect(() => accounts.kind(kindOf(endpoints)))
-      eachAccount(ctx, accounts, kindId, {
-        start: account =>
-          service.provide({
-            id: account.id,
-            label: account.name,
-            source: createSource({ fetch: (url, init) => accounts.fetch(account.id, url, init), api: endpoints.api, readOnly: account.readOnly }),
-          }),
-        removed: account => service.forget(account.id),
-      })
+      eachAccount(
+        ctx,
+        accounts,
+        kindId,
+        accountCalendars(service, account =>
+          createSource({ fetch: (url, init) => accounts.fetch(account.id, url, init), api: endpoints.api, readOnly: account.readOnly }),
+        ),
+      )
     },
   })
 

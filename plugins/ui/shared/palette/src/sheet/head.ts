@@ -13,31 +13,15 @@ const backButton = (kit: Kit, model: PageModel) => (model.nested ? kit.backButto
 const pageLabel = ({ sheetTitle }: Kit, { page }: PageModel) => span({ class: 'flex max-w-40 shrink-0', title: page.title }, sheetTitle(page.title))
 
 const fieldProps = ({ page, text, fills, searching }: PageModel): Props<HTMLInputElement> => ({
-  placeholder: page.field?.placeholder ?? page.placeholder ?? 'Search',
+  placeholder: page.placeholder ?? 'Search',
   'aria-label': page.title,
   bindValue: text,
-  class: page.field && page.field.kind !== 'text' && 'font-mono',
   onMount: node =>
     effect(() => {
       fills.get()
       if (searching.get() || wide.get()) untrack(() => atEnd(node))
     }),
 })
-
-const submitButton = ({ delayed, primaryAction, spinner }: Kit, { busy, action, submit }: PageModel) =>
-  primaryAction(
-    { disabled: () => busy.get() || !action.get()?.enabled, onClick: () => void submit() },
-    show(delayed(busy), () => spinner()),
-    () => action.get()?.label ?? '',
-  )
-
-const formParts = (kit: Kit, model: PageModel) => {
-  const back = backButton(kit, model)
-  if (model.page.review) return [back, kit.sheetTitle(model.page.title)]
-  return [back, pageLabel(kit, model), kit.textInput(fieldProps(model)), submitButton(kit, model)]
-}
-
-export const formHead = (kit: Kit, model: PageModel) => span({ class: 'flex min-w-0 flex-1 items-center gap-2' }, ...formParts(kit, model))
 
 const cancelButton = ({ quietButton }: Kit, onClick: () => void) => quietButton({ class: 'shrink-0 sm:hidden', onClick }, 'Cancel')
 

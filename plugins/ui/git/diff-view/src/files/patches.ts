@@ -13,7 +13,7 @@ interface Entry<F> {
 
 const idle: PatchState = { kind: 'idle' }
 
-export const patchStore = <F extends PatchFile>(load: (file: F) => Promise<DiffPatch>, loaded?: (path: string) => void): PatchStore<F> => {
+export const patchStore = <F extends PatchFile>(load: (file: F) => Promise<DiffPatch>): PatchStore<F> => {
   let entries = new Map<string, Entry<F>>()
 
   const fetch = async (entry: Entry<F>) => {
@@ -24,7 +24,6 @@ export const patchStore = <F extends PatchFile>(load: (file: F) => Promise<DiffP
       const patch = await load(entry.file)
       if (mine !== entry.ticket) return
       entry.state.set({ kind: 'ready', patch })
-      loaded?.(entry.file.path)
     } catch (error) {
       if (mine === entry.ticket) entry.state.set({ kind: 'error', message: errorMessage(error) })
     }
@@ -65,17 +64,8 @@ export const patchStore = <F extends PatchFile>(load: (file: F) => Promise<DiffP
       const entry = entries.get(path)
       if (entry) void fetch(entry)
     },
-    stale(paths) {
-      const chosen = paths ? [...paths].flatMap(path => entries.get(path) ?? []) : [...entries.values()]
-      for (const entry of chosen) reload(entry)
-    },
-    reset() {
-      for (const entry of entries.values()) {
-        entry.ticket++
-        entry.state.set(idle)
-        entry.stale = false
-        if (entry.near) void fetch(entry)
-      }
+    stale() {
+      for (const entry of entries.values()) reload(entry)
     },
   }
 }

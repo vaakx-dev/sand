@@ -66,5 +66,3 @@ export const pairSettledSchema = schema(z => z.object({
   by: z.string().optional(),
   device: deviceRecordSchema(z).optional(),
 }))
-
-export const routePrefsSchema = schema(z => z.object({ order: z.array(z.string()), disabled: z.array(z.string()) }))

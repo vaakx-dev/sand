@@ -1,8 +1,11 @@
 import type { Session } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
+import { until } from '@sand/harness/until'
 import { tools, toolsChange } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
+
+const SERVER_START_MS = 60_000
 
 let sand: Sand
 let chat: Session
@@ -27,13 +30,9 @@ const registry = () => {
   return found
 }
 
-const eventually = async (check: () => boolean) => {
-  while (!check()) await Bun.sleep(20)
-}
-
 const toolNames = () => registry().groups().find(group => group.name === 'mcp_fixture')?.tools ?? []
 
-const ready = () => eventually(() => toolNames().length > 0)
+const ready = () => until(() => toolNames().length > 0, { timeoutMs: SERVER_START_MS })
 
 const nextToolsChange = () =>
   new Promise<void>(resolve => {
@@ -83,7 +82,7 @@ test('tools a server adds later can be called once it says its list changed', as
   await start([call('mcp_fixture_grow'), call('mcp_fixture_shout', { text: 'hey' })])
 
   expect(await turn()).toMatchObject(answer('grown'))
-  await eventually(() => toolNames().includes('mcp_fixture_shout'))
+  await until(() => toolNames().includes('mcp_fixture_shout'))
   expect(await turn()).toMatchObject(answer('HEY'))
 })
 

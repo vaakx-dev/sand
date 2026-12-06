@@ -4,8 +4,7 @@ import { pcs, pcsChange, wire } from '@sand/devices-contract'
 import { jobs, jobsChange } from '@sand/jobs/contract'
 import { markdownLinks } from '@sand/markdown/contract'
 import { palette } from '@sand/palette/contract'
-import { owned, pulse } from '@sand/reactive'
-import { byOrder } from '@sand/util'
+import { owned, pulse, sortedRegistry } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { projects, projectsChange, threads, threadsChange, type Thread } from '@sand/web-client/contract'
@@ -34,10 +33,10 @@ export default definePlugin({
     const parts = { ctx, kit: ctx.kit, wire: ctx.wire, threads: ctx.threads, projects: ctx.projects, shell: ctx.shell, folders, roles }
     const limit = sig(pageSize)
     const more = () => limit.update(shown => shown + pageSize)
-    const trail = sig<RowPart[]>([])
+    const trail = sortedRegistry<RowPart>()
     const looks = new RowLooks()
     const cache = new EntryCache()
-    const sources = () => ({ changes, trail: trail.get(), looks, cache })
+    const sources = () => ({ changes, trail: trail.items.get(), looks, cache })
     const entries = owned(ctx, () => events.read(() => threadEntries(parts, sources())))
     const listed = owned(ctx, () => derive(() => new Map(entries.get().map(entry => [entry.row.id, entry.row]))))
     const rowOf = (thread: Thread) => listed.get().get(thread.id) ?? threadRow(parts, thread, sources())
@@ -47,10 +46,7 @@ export default definePlugin({
       return thread && rowOf(thread)
     }
     ctx.provide(threadRows, {
-      part(part) {
-        trail.update(found => [...found, part].toSorted(byOrder))
-        return () => trail.update(found => found.filter(other => other !== part))
-      },
+      part: trail.add,
       row,
     })
     ctx.provide(draftPlaces, { choose: draft => chooseDraftPlace(parts, draft) })

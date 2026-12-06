@@ -1,12 +1,6 @@
 import type { DiffHunk, DiffPatch } from '@sand/git-diff/contract'
 import type { DiffLine } from './line'
-import { splitPairs, type SplitPair } from './split'
 import { emphasize } from './words'
-
-export interface PatchRows {
-  lines: DiffLine[]
-  pairs: SplitPair[]
-}
 
 const hunkTitle = ({ header, oldStart, oldLines, newStart, newLines }: DiffHunk) =>
   header.startsWith('@@') ? header : `@@ -${oldStart},${oldLines} +${newStart},${newLines} @@${header ? ` ${header}` : ''}`
@@ -40,14 +34,13 @@ const hunkLines = (hunk: DiffHunk, out: DiffLine[]) => {
   flush()
 }
 
-const known = new WeakMap<DiffPatch, PatchRows>()
+const known = new WeakMap<DiffPatch, DiffLine[]>()
 
-export const patchRows = (patch: DiffPatch): PatchRows => {
+export const patchRows = (patch: DiffPatch) => {
   const found = known.get(patch)
   if (found) return found
   const lines: DiffLine[] = []
   for (const hunk of patch.hunks) hunkLines(hunk, lines)
-  const rows = { lines, pairs: splitPairs(lines) }
-  known.set(patch, rows)
-  return rows
+  known.set(patch, lines)
+  return lines
 }

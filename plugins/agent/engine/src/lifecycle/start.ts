@@ -1,4 +1,4 @@
-import { type Entry, type Message, promptContent, type UserContent } from '@sand/chats/contract'
+import { type Message, promptContent, type UserContent } from '@sand/chats/contract'
 import type { Selection } from '@sand/model/contract'
 import { type Conversation, type Conversations, freshEntry, type PendingItem, type TurnInfo, turnContent, type TurnOrigin } from '../contract'
 import type { EngineContext } from '../context'
@@ -18,7 +18,6 @@ export type Asked = Pick<PendingItem, 'prompt' | 'origin' | 'fresh'>
 export interface Started<C extends Conversation> {
   conversation: C
   info: TurnInfo
-  entry: Entry
   user: Message
 }
 
@@ -56,7 +55,7 @@ export const createOpener = <C extends Conversation>(ctx: EngineContext, { conve
       started,
       ...(queued && { pending: queued.id }),
     })
-    return { conversation, info, entry, user }
+    return { conversation, info, user }
   },
 })
 

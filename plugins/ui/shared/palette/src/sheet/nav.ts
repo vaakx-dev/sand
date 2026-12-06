@@ -13,6 +13,5 @@ export interface PageNav {
   close(page?: PalettePage): void
   fail(error: unknown): void
   isTop(page: PalettePage): boolean
-  hold(page: PalettePage): () => void
   memory(page: PalettePage): PageMemory
 }

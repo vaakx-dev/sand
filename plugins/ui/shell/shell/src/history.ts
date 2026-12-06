@@ -1,10 +1,10 @@
+import type { Registry } from '@sand/reactive'
 import { Slide, type Kit } from '@sand/ui-kit/contract'
 import { batch, derive, effect, sig, stored, untrack, type Derive, type Sig } from '@vaakx-dev/vrui'
 import { nowhere, sameScreen, screenKey } from './address'
 import type { Route, RouteSpec, SubjectSource } from './contract'
 import type { Layers } from './layer'
 import { navigation } from './navigation'
-import type { Registry } from './registry'
 import { screenCache, type Built } from './screens'
 import { stagedRoute } from './stage'
 

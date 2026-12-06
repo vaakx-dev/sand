@@ -1,5 +1,5 @@
 import { androidApp } from '@sand/devices-contract'
-import { owned } from '@sand/reactive'
+import { owned, type Registry } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
 import { onAddressChange } from '@sand/web-client/contract'
 import { byId, div, dynamicChild, effect, list, mount, resizeObserver, untrack } from '@vaakx-dev/vrui'
@@ -14,7 +14,6 @@ import { phoneView } from './phone'
 import { singleRow } from './rows'
 import { edgeSwipe } from './swipes'
 import { fitArea, keyboardArea } from './viewport'
-import type { Registry } from './registry'
 
 const placed = (places: Registry<Placed>, into: HTMLElement) =>
   list(

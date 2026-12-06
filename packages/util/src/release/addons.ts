@@ -1,4 +1,4 @@
-import { readdir, rm } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { readState } from '../fs/state'
@@ -57,8 +57,6 @@ const addonFault = (dir: string) => readState(join(dir, addonFaultFile), data =>
 
 const recordAddonFault = (dir: string, fault: AddonFault) => Bun.write(join(dir, addonFaultFile), `${JSON.stringify(fault, null, 2)}\n`)
 
-const clearAddonFault = (dir: string) => rm(join(dir, addonFaultFile), { force: true })
-
 const installedAddons = async (root: string) => {
   const folders = (await readdir(root, { withFileTypes: true }).catch(() => []))
     .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
@@ -81,7 +79,6 @@ export {
   addonFolders,
   addonPicture,
   addonStampFile,
-  clearAddonFault,
   coreBuild,
   installedAddons,
   isAddonFolder,

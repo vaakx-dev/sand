@@ -1,5 +1,5 @@
 import { startSand, type Sand } from '@sand/harness'
-import { worktrees, worktreesRemove, worktreesRestore } from '@sand/worktrees/contract'
+import { worktrees, worktreesRemove } from '@sand/worktrees/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,7 +25,7 @@ const makeRepo = async (home: string) => {
   return repo
 }
 
-test('a thread started on an existing branch gets its own worktree, and removing it anyway keeps unsaved work for restore', async () => {
+test('a thread started on an existing branch gets its own worktree, and removing it anyway keeps unsaved work', async () => {
   sand = await startSand([], { plugins: ['core/watch', 'git/runner', 'git/git', 'git/worktrees'] })
   const repo = await makeRepo(sand.home)
 
@@ -34,7 +34,6 @@ test('a thread started on an existing branch gets its own worktree, and removing
   expect(git(path, 'branch', '--show-current')).toBe('feature')
 
   git(path, 'commit', '-q', '--allow-empty', '-m', 'unpushed')
-  const head = git(path, 'rev-parse', 'HEAD')
   await Bun.write(join(path, 'tracked.txt'), 'changed\n')
   await Bun.write(join(path, 'new.txt'), 'untracked\n')
 
@@ -42,12 +41,7 @@ test('a thread started on an existing branch gets its own worktree, and removing
   expect(await sand.ask(worktreesRemove, { path, force: true })).toEqual({ removed: true })
   expect(existsSync(path)).toBe(false)
   expect(git(repo, 'stash', 'list')).toBe('')
-
-  await sand.ask(worktreesRestore, { path })
-  expect(git(path, 'rev-parse', 'HEAD')).toBe(head)
-  expect(await Bun.file(join(path, 'tracked.txt')).text()).toBe('changed\n')
-  expect(await Bun.file(join(path, 'new.txt')).text()).toBe('untracked\n')
-  expect(git(repo, 'for-each-ref', 'refs/sand')).toBe('')
+  expect(git(repo, 'for-each-ref', 'refs/sand/removed')).not.toBe('')
 })
 
 const chats = {

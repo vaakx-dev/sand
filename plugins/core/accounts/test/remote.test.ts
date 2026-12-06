@@ -2,6 +2,7 @@ import type { RouteCaller } from '@sand/host-gateway/contract'
 import { sandConfig } from '@sand/config/contract'
 import { type Peers as PcLinks, peers as pcLinks } from '@sand/devices-contract'
 import { startSand, type Sand } from '@sand/harness'
+import { until } from '@sand/harness/until'
 import { media } from '@sand/media/contract'
 import type { RouteHandler, Server } from '@sand/server/contract'
 import { afterEach, expect, test } from 'bun:test'
@@ -181,10 +182,6 @@ const linksTo = (pcs: Record<string, RouteHandler>, down: Set<string>, calls: st
       changed.forEach(listener => listener())
     },
   }
-}
-
-const until = async (ready: () => boolean) => {
-  while (!ready()) await Bun.sleep(5)
 }
 
 const borrowed = (pc: string) => sand.app.get(llm)!.accounts!().find(source => source.pc === pc)

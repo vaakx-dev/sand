@@ -3,7 +3,6 @@ import { EditorState, Prec, Transaction } from '@codemirror/state'
 import { EditorView, keymap, placeholder as placeholderText, type ViewUpdate } from '@codemirror/view'
 import { quoteRuns } from '@sand/util'
 import { chipClipboard } from './chips/clipboard'
-import { placeLink } from './chips/place'
 import { chipWidgets } from './chips/widget'
 import { quote } from './quotes/commands'
 import { added, quoteState } from './quotes/field'
@@ -81,11 +80,6 @@ export const mountEditor = (parts: EditorParts, doc: string) => {
     view.dispatch(view.state.replaceSelection(`${before}${value}${after}`), { scrollIntoView: true, userEvent: 'input' })
   }
 
-  const reference = (link: string) => {
-    const { from, to } = view.state.selection.main
-    placeLink(view, link, from, to)
-  }
-
   return {
     dom: view.dom,
     show,
@@ -95,7 +89,6 @@ export const mountEditor = (parts: EditorParts, doc: string) => {
     insert: (value: string) => view.dispatch(view.state.replaceSelection(value), { scrollIntoView: true, userEvent: 'input' }),
     insertWords,
     quote: (value: string) => quote(view, value),
-    reference,
     destroy: () => view.destroy(),
   }
 }

@@ -1,11 +1,5 @@
-import type { Kind } from '@sand/connections/contract'
+import type { Endpoints, Kind } from '@sand/connections/contract'
 import { call } from './google'
-
-export interface Endpoints {
-  api: string
-  authorize: string
-  token: string
-}
 
 export const google: Endpoints = {
   api: 'https://www.googleapis.com/calendar/v3',

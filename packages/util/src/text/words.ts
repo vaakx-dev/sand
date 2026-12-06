@@ -33,14 +33,9 @@ const occurrences = (folded: string, needle: string) => {
   return found
 }
 
-const textMatches = (text: string, needle: string): Range[] => {
-  const wanted = foldText(needle)
-  return occurrences(foldText(text), wanted).map(at => [at, at + wanted.length])
-}
-
 const wordMatches = (text: string, words: string[]): Range[] => {
   const folded = foldText(text)
   return merged(words.flatMap(word => occurrences(folded, word).filter(at => wordStart(folded, at)).map((at): Range => [at, at + word.length])))
 }
 
-export { foldText, searchWords, textMatches, textWords, wordMatches, type Range }
+export { foldText, searchWords, textWords, wordMatches, type Range }

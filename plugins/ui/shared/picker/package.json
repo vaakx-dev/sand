@@ -1,7 +1,7 @@
 {
   "name": "@sand/picker",
   "version": "0.0.0",
-  "description": "Pick and input sheets for page prompts, with fuzzy search",
+  "description": "Input sheets for page prompts",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"
@@ -10,13 +10,11 @@
     "feature": "picker",
     "web": "./src/index.ts",
     "label": "Pickers",
-    "summary": "Lists to choose from and boxes to type in, for renaming and confirming"
+    "summary": "Boxes to type in, for renaming"
   },
   "dependencies": {
-    "@sand/reactive": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
-    "@sand/util": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   }

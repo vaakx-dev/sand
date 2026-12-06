@@ -51,5 +51,5 @@ export const lossMessage = ({ running, uncommitted, unpushed }: RemoveCheck, kep
     uncommitted ? plural(uncommitted, 'uncommitted file') : '',
     unpushed ? `${plural(unpushed, 'commit')} that ${unpushed === 1 ? "isn't" : "aren't"} on any remote or other branch` : '',
   ].filter(Boolean)
-  return `It has ${unsaved.join(' and ')}. Removing it anyway keeps that work for ${plural(keptDays, 'day')}, and restoring the worktree brings it back.`
+  return `It has ${unsaved.join(' and ')}. Removing it anyway keeps that work under refs/sand/removed for ${plural(keptDays, 'day')}.`
 }

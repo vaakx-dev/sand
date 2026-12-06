@@ -1,4 +1,4 @@
-import { calendars } from '@sand/calendar/contract'
+import { accountCalendars, calendars } from '@sand/calendar/contract'
 import { connections, eachAccount } from '@sand/connections/contract'
 import { definePlugin } from 'drydock'
 import { kinds } from './kinds'
@@ -11,10 +11,7 @@ export default definePlugin({
   apply(ctx) {
     for (const { kind, login } of kinds) {
       ctx.effect(() => ctx.connections.kind(kind))
-      eachAccount(ctx, ctx.connections, kind.id, {
-        start: account => ctx.calendars.provide({ id: account.id, label: account.name, source: caldavSource(login(ctx.connections.values(account.id))) }),
-        removed: account => ctx.calendars.forget(account.id),
-      })
+      eachAccount(ctx, ctx.connections, kind.id, accountCalendars(ctx.calendars, account => caldavSource(login(ctx.connections.values(account.id)))))
     }
   },
 })

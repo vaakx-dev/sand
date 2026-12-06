@@ -1,7 +1,7 @@
 import type { PcRoutes, RouteStore } from '@sand/devices-contract'
 import { isRecord } from '@sand/util'
 import { isPcRoutes } from '../routes/valid'
-import { readStored, writeStored } from './integrations/storage'
+import { readStored, writeStored } from '@sand/devices-identity/browser'
 
 export const browserRoutesKey = 'sand.routes'
 

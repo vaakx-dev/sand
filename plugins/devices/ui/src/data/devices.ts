@@ -41,5 +41,3 @@ export const devicesData = (ctx: UiContext) => {
     addAgent: (name: string, access: AgentAccess) => ctx.wire.call(pairAgent, { name, access }),
   }
 }
-
-export type DevicesData = ReturnType<typeof devicesData>

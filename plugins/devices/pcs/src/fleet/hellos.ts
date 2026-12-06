@@ -1,6 +1,6 @@
 import type { Hello, HelloField, HelloTags, HelloValues, hello, InputOf } from '@sand/host-hub/contract'
 import { isRecord } from '@sand/util'
-import { readStored, writeStored } from '../integrations/storage'
+import { readStored, writeStored } from '@sand/devices-identity/browser'
 
 interface Kept {
   tag: string

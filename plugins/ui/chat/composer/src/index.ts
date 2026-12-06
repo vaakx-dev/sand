@@ -1,5 +1,4 @@
 import { shelves, type Shelves } from '@sand/attachments/web/contract'
-import { contextLink } from '@sand/chats/contract'
 import { composer as composerService, drafts, draftStore, typing as typingService, type Composer, type DraftStore } from './contract'
 import { fileIndex, skillIndex, threadSelect, threadsChange } from '@sand/web-client/contract'
 import { keyval } from '@sand/keyval'
@@ -16,15 +15,13 @@ import { field, type Field } from './dock/field'
 import { createSlots } from './dock/slots'
 import { draftSession } from './drafts/session'
 import type { Kept } from './drafts/store'
-import { spacedLink } from './editor/chips/place'
 import { loadEditor } from './editor/view'
 import { createTurnErrors, turnErrorBanner } from './errors/turn'
-import { createHandoff } from './handoff'
+import { restorer } from './handoff'
 import { createModel } from './model'
 import { createPlaceholders } from './placeholder'
 import { createPlus } from './plus/entries'
 import { createAsides } from './send/aside'
-import { createSendMenu } from './send/menu'
 import { sendsIn, type Send } from './send/outgoing'
 import { createSuggesters } from './suggest/sources'
 import { chooseSettings, nextSettings, threadTarget } from './thread'
@@ -41,7 +38,6 @@ export default definePlugin({
     const asides = createAsides()
     const suggesters = createSuggesters()
     const store = sig<DraftStore | undefined>(undefined)
-    const menu = createSendMenu()
     const plus = createPlus()
     const typing = createTyping()
     const triggers = createTriggers()
@@ -78,7 +74,6 @@ export default definePlugin({
       model,
       slots,
       plus,
-      actions: menu.actions,
       typed: typing.typed,
       asides,
       suggesters,
@@ -102,27 +97,18 @@ export default definePlugin({
         if (shown) shown.editor.insert(value)
         else model.text.update(text => text + value)
       },
-      reference(record) {
-        model.records.add([record])
-        const link = contextLink(record)
-        const shown = live()
-        if (shown) shown.editor.reference(link)
-        else model.text.update(text => text + spacedLink(link, text.slice(-1), ''))
-      },
       quote(text) {
         const shown = live()
         if (shown) shown.editor.quote(text)
         else model.text.update(typed => quotedText([{ kind: 'text', text: typed }, { kind: 'quote', text }]))
       },
-      attach: content => model.attached.update(list => [...list, ...content]),
       slot: (where, view, order) => slots.add(where, view, order),
       shared: shared.add,
       aside: asides.add,
       placeholder: placeholders.add,
       suggest: suggesters.add,
       hold: reason => model.holds.add(reason),
-      ...createHandoff(model, () => live()?.editor.focusEnd()),
-      sendMenu: menu.add,
+      restore: restorer(model, () => live()?.editor.focusEnd()),
       plus: plus.add,
       trigger: triggers.add,
       command: triggers.addCommand,
