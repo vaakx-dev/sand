@@ -101,6 +101,11 @@
         "summary": "A bot's memory and notes, or the shared memory of a thread's project, live and editable",
         "parent": "side-panel"
       },
+      "agents-tab": {
+        "label": "Agents tab",
+        "summary": "Lists internal and sub-agents for a bot or project, with inline details and private memory",
+        "parent": "side-panel"
+      },
       "phone": {
         "label": "Phone",
         "summary": "Pair your phone and use sand from it, on your home wifi or over Tailscale",

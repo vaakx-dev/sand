@@ -207,7 +207,34 @@ export const singleRow = (model: Model, row: () => ShellRow) => {
   return div({ class: 'contents' }, dynamicChild(model.phone, phone => rowView(model, menu, row, { phone })), menu.view())
 }
 
-const workingCount = (group: ShellGroup) => group.rows.filter(row => row.status === 'running').length
+const workingCount = (rows: ShellRow[]) => rows.filter(row => row.status === 'running').length
+
+interface RowFolder {
+  key: string
+  name: string
+  rows: ShellRow[]
+}
+
+interface PartitionedRows {
+  loose: ShellRow[]
+  folders: RowFolder[]
+}
+
+const partitionRows = (groupKey: string, rows: ShellRow[]): PartitionedRows => {
+  const loose: ShellRow[] = []
+  const byName = new Map<string, RowFolder>()
+  for (const row of rows) {
+    const folder = row.folder?.trim()
+    if (!folder) {
+      loose.push(row)
+      continue
+    }
+    const existing = byName.get(folder)
+    if (existing) existing.rows.push(row)
+    else byName.set(folder, { key: `${groupKey}/${folder}`, name: folder, rows: [row] })
+  }
+  return { loose, folders: [...byName.values()] }
+}
 
 const foldMark = (model: Model, group: () => ShellGroup, open: () => boolean) =>
   dynamicChild(
@@ -215,9 +242,9 @@ const foldMark = (model: Model, group: () => ShellGroup, open: () => boolean) =>
     name => (name ? span({ class: 'inline-flex shrink-0 text-neutral-600 group-hover:text-neutral-200' }, model.kit.icon(name, 'sm')) : null),
   )
 
-const foldWorking = (model: Model, group: () => ShellGroup, open: () => boolean) =>
+const workingBadge = (model: Model, rows: () => ShellRow[], open: () => boolean) =>
   dynamicChild(
-    () => (open() ? 0 : workingCount(group())),
+    () => (open() ? 0 : workingCount(rows())),
     count => (count ? model.kit.badge('run', model.kit.spinner('xs'), `${count} working`) : null),
   )
 
@@ -233,8 +260,38 @@ const foldHeading = (model: Model, menu: ContextMenu, key: string, fold: Fold, g
     foldMark(model, group, open),
     span({ class: 'min-w-0 truncate group-hover:text-neutral-200' }, () => group().label),
     span({ class: 'tabular-nums text-neutral-600' }, () => String(group().rows.length)),
-    foldWorking(model, group, open),
+    workingBadge(model, () => group().rows, open),
     span({ class: 'ml-auto inline-flex text-neutral-600 group-hover:text-neutral-200' }, dynamicChild(open, shown => model.kit.icon(shown ? 'down' : 'right', 'sm'))),
+  )
+}
+
+const folderView = (model: Model, menu: ContextMenu, folder: Sig<RowFolder>, look: RowLook) => {
+  const key = folder.get().key
+  const open = () => model.folderOpen(key)
+  return div(
+    { class: 'flex flex-col' },
+    button(
+      {
+        type: 'button',
+        'data-folder': () => folder.get().name,
+        'aria-expanded': () => String(open()),
+        class: ['group flex w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-xs font-medium text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200', look.phone ? 'py-2' : 'py-1.5'],
+        onClick: () => model.toggleFolder(key),
+      },
+      span({ class: 'inline-flex shrink-0 text-neutral-500 group-hover:text-neutral-200' }, dynamicChild(open, shown => model.kit.icon(shown ? 'folder-open' : 'folder', 'sm'))),
+      span({ class: 'min-w-0 truncate' }, () => folder.get().name),
+      span({ class: 'tabular-nums text-neutral-600' }, () => String(folder.get().rows.length)),
+      workingBadge(model, () => folder.get().rows, open),
+      span({ class: 'ml-auto inline-flex text-neutral-600 group-hover:text-neutral-200' }, dynamicChild(open, shown => model.kit.icon(shown ? 'down' : 'right', 'sm'))),
+    ),
+    show(open, () =>
+      list(
+        derive(() => folder.get().rows),
+        row => row.id,
+        row => listedRow(model, menu, () => row.get(), look),
+        div({ class: 'flex flex-col gap-px pl-3' }),
+      ),
+    ),
   )
 }
 
@@ -256,14 +313,25 @@ const groupView = (model: Model, menu: ContextMenu, listed: Sig<ListedGroup>, lo
   const { fold } = group
   const action = group.action && headingAction(menu, () => listed.get().group.label, group.action)
   const shown = () => !fold || model.foldOpen(key, fold)
+  const partitioned = derive(() => (shown() ? partitionRows(key, listed.get().group.rows) : { loose: [], folders: [] }))
   return div(
     { class: ['flex flex-col', !fold && 'mt-2 first:mt-0'] },
     fold ? foldHeading(model, menu, key, fold, () => listed.get().group) : model.kit.groupHeading(() => listed.get().group.label, action),
     list(
-      derive(() => (shown() ? listed.get().group.rows : [])),
+      derive(() => partitioned.get().loose),
       row => row.id,
       row => listedRow(model, menu, () => row.get(), look),
       div({ class: 'flex flex-col gap-px' }),
+    ),
+    show(
+      () => partitioned.get().folders.length > 0,
+      () =>
+        list(
+          derive(() => partitioned.get().folders),
+          folder => folder.key,
+          folder => folderView(model, menu, folder, look),
+          div({ class: 'flex flex-col gap-px' }),
+        ),
     ),
     show(
       () => shown() && !listed.get().group.rows.length && Boolean(listed.get().group.empty),

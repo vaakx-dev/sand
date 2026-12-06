@@ -1,0 +1,250 @@
+import { botColors, freshColor, type AgentChildSummary, type BotColor } from '@sand/agents/contract'
+import type { Toasts } from '@sand/toasts/contract'
+import type { Kit, MenuSpec } from '@sand/ui-kit/contract'
+import type { Shell } from '@sand/ui-shell/contract'
+import { threadRouteKind } from '@sand/web-client/contract'
+import { derive, div, dynamicChild, show, sig, span, type Sig } from '@vaakx-dev/vrui'
+import { groupChildren, isAgentActive, statusBadgeOf } from './model'
+import type { AgentsStore } from './store'
+
+interface PanelParts {
+  kit: Kit
+  shell: Shell
+  store: AgentsStore
+  toasts: Toasts
+  parentId: string
+  canCreate: boolean
+}
+
+const createForm = (
+  parts: PanelParts,
+  existing: () => AgentChildSummary[],
+  onDone: () => void,
+) => {
+  const { kit, store, toasts, parentId } = parts
+  const name = sig('')
+  const color = sig<BotColor>(freshColor(existing()))
+  const busy = sig(false)
+
+  const submit = async () => {
+    const trimmed = name.get().trim()
+    if (!trimmed || busy.get()) return
+    busy.set(true)
+    try {
+      const created = await toasts.attempt(`Couldn’t add “${trimmed}”`, () =>
+        store.create(parentId, { name: trimmed, color: color.get() }),
+      )
+      if (created) onDone()
+    } finally {
+      busy.set(false)
+    }
+  }
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      onDone()
+      return
+    }
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault()
+      void submit()
+    }
+  }
+
+  return div(
+    {
+      'data-part': 'agent-add-form',
+      class: 'mb-3 flex flex-col gap-2 rounded-xl border border-neutral-800 bg-neutral-900/60 p-3',
+      onKeyDown,
+    },
+    kit.textInput({
+      bindValue: name,
+      maxLength: 60,
+      placeholder: 'Internal agent name',
+      'aria-label': 'Internal agent name',
+      'data-input': 'new-agent-name',
+    }),
+    div(
+      { class: 'flex flex-wrap gap-1' },
+      ...botColors.map(choice =>
+        kit.chipButton(
+          {
+            active: () => color.get() === choice,
+            onClick: () => color.set(choice),
+          },
+          choice,
+        ),
+      ),
+    ),
+    div(
+      { class: 'flex items-center justify-end gap-1.5' },
+      kit.quietButton({ size: 'sm', onClick: onDone }, 'Cancel'),
+      kit.primaryAction(
+        {
+          size: 'sm',
+          disabled: () => busy.get() || !name.get().trim(),
+          'data-action': 'create-agent',
+          onClick: () => void submit(),
+        },
+        'Add',
+      ),
+    ),
+  )
+}
+
+const agentRow = (parts: PanelParts, child: AgentChildSummary) => {
+  const { kit, shell, store, toasts, parentId } = parts
+  const badge = statusBadgeOf(child.status, child.paused)
+  const active = isAgentActive(child)
+  const actions = kit.contextMenu()
+  const open = () => shell.open({ kind: threadRouteKind, id: child.id })
+
+  const menu = (): MenuSpec => ({
+    title: child.name,
+    actions: [
+      ...(active
+        ? [
+            {
+              id: 'stop',
+              group: 'run',
+              label: 'Stop',
+              icon: 'stop',
+              danger: true,
+              run: () => void toasts.attempt(`Couldn’t stop “${child.name}”`, () => store.stop(parentId, child.id)),
+            },
+          ]
+        : []),
+      { id: 'copy-id', group: 'copy', label: 'Copy ID', icon: 'copy', run: () => kit.copyText(child.id) },
+      {
+        id: 'delete',
+        group: 'danger',
+        label: 'Delete',
+        icon: 'trash',
+        danger: true,
+        confirm: `Delete “${child.name}”?`,
+        run: () => void toasts.attempt(`Couldn’t delete “${child.name}”`, () => store.remove(parentId, child.id)),
+      },
+    ],
+  })
+
+  return div(
+    { class: 'flex min-w-0 flex-nowrap items-center gap-1' },
+    kit.rowButton(
+      {
+        'data-agent-id': child.id,
+        class: 'min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-neutral-900',
+        ...actions.target(menu, open),
+      },
+      child.role === 'internal'
+        ? kit.monogram(child.initial, child.color, 16)
+        : span({ class: 'inline-flex shrink-0 text-neutral-500' }, kit.icon('bot', 'sm')),
+      div(
+        { class: 'min-w-0 flex-1' },
+        div({ class: 'truncate text-sm text-neutral-100' }, child.name),
+        child.last?.text
+          ? div({ class: 'truncate text-xs text-neutral-500' }, child.last.text)
+          : null,
+      ),
+      active ? kit.badge(badge.tone, badge.label) : kit.metaLine(kit.age(child.finishedAt ?? child.updated)),
+    ),
+    actions.button(menu, { size: 'sm' }),
+    actions.view(),
+  )
+}
+
+const toolbar = (
+  kit: Kit,
+  query: Sig<string>,
+  adding: Sig<boolean>,
+  canCreate: boolean,
+) =>
+  div(
+    {
+      'data-part': 'agents-toolbar',
+      class: [
+        kit.layer.sticky,
+        'sticky top-0 flex items-center gap-2 border-b border-neutral-800 bg-neutral-950 p-3',
+      ],
+    },
+    kit.searchField({
+      bindValue: query,
+      placeholder: 'Filter agents',
+      'aria-label': 'Filter agents',
+      'data-input': 'filter-agents',
+    }),
+    canCreate
+      ? kit.iconButton(
+          {
+            title: 'Add internal agent',
+            'aria-label': 'Add internal agent',
+            'data-action': 'open-add-agent',
+            onClick: () => adding.set(true),
+          },
+          kit.icon('plus', 'md'),
+        )
+      : null,
+  )
+
+const groupSection = (
+  parts: PanelParts,
+  key: 'internal' | 'sub',
+  title: string,
+  items: AgentChildSummary[],
+) => {
+  if (!items.length) return null
+  return div(
+    { 'data-agents-section': key, class: 'flex min-w-0 flex-col' },
+    parts.kit.groupHeading(title),
+    div(
+      { class: 'flex min-w-0 flex-col gap-px' },
+      ...items.map(child => agentRow(parts, child)),
+    ),
+  )
+}
+
+const agentsPanel = (parts: PanelParts) => {
+  const { kit, store, parentId, canCreate } = parts
+  const query = sig('')
+  const adding = sig(false)
+
+  const listed = () => store.children(parentId)
+  const state = derive(() => ({
+    loaded: listed() !== undefined,
+    children: listed() ?? [],
+    query: query.get(),
+  }))
+
+  return div(
+    { 'data-part': 'agents-list', class: 'flex min-w-0 flex-col' },
+    toolbar(kit, query, adding, canCreate),
+    div(
+      { class: 'flex min-w-0 flex-col px-3 py-2' },
+      show(
+        () => adding.get(),
+        () => createForm(parts, () => listed() ?? [], () => adding.set(false)),
+      ),
+      dynamicChild(state, ({ loaded, children, query: search }) => {
+        if (!loaded) return kit.loadingState()
+        const groups = groupChildren(children, search)
+        if (!groups.internal.length && !groups.sub.length) {
+          if (search.trim()) return kit.emptyState({ text: 'No matching agents.' })
+          if (adding.get()) return null
+          return kit.emptyState({
+            text: canCreate ? 'No internal or sub-agents yet.' : 'No subagents yet.',
+            ...(canCreate && {
+              action: { label: 'Add internal agent', run: () => adding.set(true) },
+            }),
+          })
+        }
+        return div(
+          { class: 'flex min-w-0 flex-col gap-3' },
+          groupSection(parts, 'internal', 'Internal', groups.internal),
+          groupSection(parts, 'sub', 'Subagents', groups.sub),
+        )
+      }),
+    ),
+  )
+}
+
+export { agentsPanel, type PanelParts }

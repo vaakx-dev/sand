@@ -1,7 +1,7 @@
 import { type Message, type Session, textOf } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
 import { until } from '@sand/harness/until'
-import { orchestrator, threadStop } from '@sand/orchestrator/contract'
+import { orchestrator, threadSend, threadStart, threadStop, waitThread } from '@sand/orchestrator/contract'
 import type { Reply } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
@@ -14,17 +14,19 @@ const said = (text: string): Reply => [{ type: 'text', text }]
 
 const start = async (replies = [said('child done'), said('Noted.'), said('Noted again.')]) => {
   sand = await startSand([{ id: 'fake', models: ['m'], replies }], {
-    plugins: ['core/watch', 'agent/jobs', 'agent/subagents', 'agent/mcp-server', 'agent/threads-mcp'],
+    plugins: ['core/watch', 'core/agents', 'agent/jobs', 'agent/subagents', 'agent/mcp-server', 'agent/threads-mcp'],
   })
 }
 
-const LIMITED = ['alpha', 'agent', 'thread_send', 'thread_start', 'thread_wait']
+const LIMITED = ['alpha', 'agent']
 
 const agent = (depth: number) => {
   const chat = sand.chat('fake/m')
   chat.append('agent', { depth, tools: LIMITED })
   return chat
 }
+
+const asAgent = (session: Session) => sand.askAs({ device: 'sand', kind: 'agent', actor: { owner: session.owner, id: session.id } })
 
 const use = async (session: Session, name: string, input: Record<string, unknown>) => {
   const registry = sand.app.get(tools)
@@ -37,27 +39,25 @@ const use = async (session: Session, name: string, input: Record<string, unknown
 test("a thread an agent starts runs with the agent's tool limits one level deeper, and the agent can wait for its reply", async () => {
   await start()
   const parent = agent(2)
+  const call = asAgent(parent)
 
-  const started = await use(parent, 'thread_start', { prompt: 'child work', model: 'fake/m' })
-  expect(started.isError).toBe(false)
-  const sent = startedIn(started.text)
+  const sent = await call(threadStart, { prompt: 'child work', model: 'fake/m', origin: 'mcp', clientRequestId: 'child-1' })
   expect(sand.sessions.require(sent.thread).latest('agent')?.data).toEqual({ name: 'thread', depth: 3, tools: LIMITED })
-  expect(sand.turns.get(sent.turn)?.origin).toBe('agent')
+  expect(sent.turn).toBeDefined()
+  expect(sand.turns.get(sent.turn!)?.origin).toBe('agent')
 
-  const waited = await use(parent, 'thread_wait', { thread: sent.thread })
-  expect(waited.text).toBe(`Thread ${sent.thread} completed (turn ${sent.turn}).\n\nchild done`)
+  const waited = await waitThread(call, sent.thread, 'attention')
+  expect(waited).toMatchObject({ thread: sent.thread, turn: sent.turn, status: 'completed', reply: 'child done' })
 })
 
 test('an agent can neither start a thread past the deepest nesting nor message a thread with wider tools', async () => {
   await start()
   const wide = sand.chat('fake/m')
 
-  expect(await use(agent(6), 'thread_start', { prompt: 'too deep' })).toEqual({ isError: true, text: expect.stringContaining('only nest 6 levels deep') })
-  expect(await use(agent(1), 'thread_send', { thread: wide.id, prompt: 'do more' })).toEqual({
-    isError: true,
-    text: expect.stringContaining("you can't message it"),
-  })
-  expect(sand.sessions.list().filter(chat => chat.kind === 'thread')).toHaveLength(3)
+  await expect(asAgent(agent(6))(threadStart, { prompt: 'too deep', origin: 'mcp', clientRequestId: 'too-deep' })).rejects.toThrow('only nest 6 levels deep')
+  await expect(asAgent(agent(1))(threadSend, { session: wide.id, prompt: 'do more', origin: 'mcp', clientRequestId: 'too-wide' })).rejects.toThrow("you can't message it")
+  expect(await use(agent(6), 'agent', { action: 'list' })).toEqual({ isError: true, text: 'Unknown tool: agent' })
+  expect(sand.sessions.list().filter(chat => chat.kind === 'thread')).toHaveLength(4)
 })
 
 test('a thread looks up its own past: what it did, and when', async () => {
@@ -91,16 +91,17 @@ const heard = async (session: Session, count: number) => {
   throw new Error(`The thread heard ${count} notices or fewer`)
 }
 
-const startedIn = (text: string) => {
-  const [, thread = '', turn = ''] = /^Thread (\S+) started turn (\S+)\.\n/.exec(text) ?? []
-  return { thread, turn }
-}
-
 const startSubagent = async (parent: Session) => {
-  const { text } = await use(parent, 'agent', { label: 'Child work', task: 'child work', does: 'build', background: true })
-  const subagent = /Started subagent (\S+?)\./.exec(text)?.[1]
-  if (!subagent) throw new Error(`No subagent started: ${text}`)
-  return subagent
+  const sent = await sand.app.get(orchestrator)!.start({
+    prompt: 'child work',
+    title: 'Child work',
+    model: 'fake/m',
+    origin: 'agent',
+    clientRequestId: `sub-${Bun.randomUUIDv7()}`,
+    from: { owner: parent.owner, id: parent.id },
+    subagent: { call: `call-${Bun.randomUUIDv7()}`, limits: { depth: 3, tools: LIMITED } },
+  })
+  return sent.thread
 }
 
 test('a subagent tells the thread that started it its final reply when it finishes; a thread it starts stands on its own but remembers who started it', async () => {
@@ -119,8 +120,9 @@ test('a subagent tells the thread that started it its final reply when it finish
   const threads = sand.app.get(orchestrator)!
   expect(threads.starterOf(subagent)).toEqual({ owner: 'thread', id: parent.id })
 
-  const started = startedIn((await use(parent, 'thread_start', { prompt: 'own work', model: 'fake/m' })).text)
-  expect(await sand.turns.wait(started.turn, 'end')).toMatchObject({ status: 'completed' })
+  const started = await asAgent(parent)(threadStart, { prompt: 'own work', model: 'fake/m', origin: 'mcp', clientRequestId: 'own-work' })
+  expect(started.turn).toBeDefined()
+  expect(await sand.turns.wait(started.turn!, 'end')).toMatchObject({ status: 'completed' })
   expect(threads.starterOf(started.thread)).toEqual({ owner: 'thread', id: parent.id })
   await Bun.sleep(100)
   expect(await heard(parent, 0)).toEqual(notices)
@@ -132,36 +134,43 @@ test('a thread waiting on its subagent gets the reply from the wait, not as a no
   parent.append('message', { role: 'user', content: [{ type: 'text', text: 'Start a child' }] })
 
   const thread = await startSubagent(parent)
-  const waited = use(parent, 'thread_wait', { thread })
+  const waited = waitThread(asAgent(parent), thread, 'attention')
   await Bun.sleep(50)
   sand.turns.interrupt(sand.sessions.require(thread))
-  expect((await waited).text).toStartWith(`Thread ${thread} was interrupted (turn `)
+  expect(await waited).toMatchObject({ thread, status: 'interrupted' })
   await Bun.sleep(100)
   expect(await heard(parent, 0)).toEqual([])
 })
 
 test('reading a busy thread says what it does now, though its history shows only the prompt; an idle one reads clean', async () => {
   const HOLD: Reply = [{ type: 'hold' }]
-  const delegate = (background: boolean): Reply => [{ type: 'call', name: 'agent', input: { label: 'Dig', task: 'Dig into it', does: 'build', background } }]
+  const spawnChild: Reply = [{ type: 'call', name: 'agent', input: { action: 'create', role: 'sub', name: 'Dig', prompt: 'Dig into it', model: 'child/m' } }]
+  const waitChild: Reply = [{ type: 'call', name: 'wait_child', input: {} }]
   sand = await startSand(
     [
-      { id: 'parent', models: ['m'], replies: [delegate(false), said('It stopped.'), delegate(true), said('Started it.')], api: 'anthropic' },
+      { id: 'parent', models: ['m'], replies: [spawnChild, waitChild, said('It stopped.'), spawnChild, said('Started it.')], api: 'anthropic' },
       { id: 'child', models: ['m'], replies: [HOLD, HOLD], api: 'anthropic' },
     ],
-    { plugins: ['core/watch', 'agent/subagents', 'agent/mcp-server', 'agent/threads-mcp'], options: { model: { subagent: { model: 'child/m' } } } },
+    { plugins: ['core/watch', 'core/agents', 'agent/subagents', 'agent/mcp-server', 'agent/threads-mcp'] },
   )
-  const parent = sand.chat('parent/m')
+  const parent = sand.sessions.require(sand.agent({ role: 'thread', name: 'Parent', model: 'parent/m' }).id)
   const reader = sand.chat('parent/m')
   const read = async () => (await use(reader, 'history_read', { thread: parent.id })).text.split('\n\n')
   const runningChild = async () => {
     const child = await until(() => sand.sessions.children(parent.id).find(found => sand.turns.current(sand.sessions.require(found.id))?.status === 'running'))
     return child.id
   }
+  sand.tool('wait_child', async (_, context) => {
+    const childId = await runningChild()
+    const call = { type: 'tool_call' as const, id: `${context.call.id}.wait`, name: 'agent', input: { action: 'wait', agentId: childId } }
+    return textOf((await sand.app.get(tools)!.run(call, context)).content)
+  })
   const since = '\\(since \\w{3} \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d [+-]\\d\\d:\\d\\d\\)'
 
   const first = sand.turns.run(parent, 'Go')
   const child = await runningChild()
-  expect(await read()).toEqual([expect.stringMatching(new RegExp(`^Now: running for \\d+s ${since}, in agent for \\d+s; 1 subagent running$`)), expect.stringMatching(/^#\d+ user .*\nGo$/)])
+  await until(async () => (await read())[0]?.includes('in wait_child'))
+  expect(await read()).toEqual([expect.stringMatching(new RegExp(`^Now: running for \\d+s ${since}, in wait_child for \\d+s; 1 subagent running$`)), expect.stringMatching(/^#\d+ user .*\nGo$/)])
 
   await sand.ask(threadStop, { session: child })
   await first

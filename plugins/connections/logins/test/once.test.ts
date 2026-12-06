@@ -18,8 +18,8 @@ test('a one-time secret works for one use and is never saved; one the user choos
   home = mkdtempSync(join(tmpdir(), 'sand-logins-once-'))
   const sand = await start(
     [
-      [call('request_secret', { title: 'Sign-in code', reason: 'The code sent by email', once: true })],
-      [call('request_secret', { title: 'Release token', reason: 'To publish once', once: true })],
+      [call('login', { action: 'request_secret', title: 'Sign-in code', reason: 'The code sent by email', once: true })],
+      [call('login', { action: 'request_secret', title: 'Release token', reason: 'To publish once', once: true })],
       [said('Done.')],
     ],
     { home },

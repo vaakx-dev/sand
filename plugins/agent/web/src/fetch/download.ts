@@ -21,10 +21,10 @@ const bodyOf = async (response: Response) => {
 
 export const download = async (url: string, signal: AbortSignal): Promise<Download> => {
   const target = URL.parse(url)
-  if (!target || !/^https?:$/.test(target.protocol)) throw new Error(`web_fetch reads http and https URLs, and ${url} is not one`)
+  if (!target || !/^https?:$/.test(target.protocol)) throw new Error(`web fetch reads http and https URLs, and ${url} is not one`)
   const response = await fetch(target, { headers, signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) })
   if (!response.ok) throw new Error(`${response.url || url} answered HTTP ${response.status}`)
   const type = response.headers.get('content-type')?.toLowerCase() ?? ''
-  if (!readable(type)) throw new Error(`web_fetch reads web pages and text, and ${url} is ${type}`)
+  if (!readable(type)) throw new Error(`web fetch reads web pages and text, and ${url} is ${type}`)
   return { url: response.url || url, type, body: await bodyOf(response) }
 }

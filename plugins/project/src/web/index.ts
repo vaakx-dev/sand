@@ -1,17 +1,18 @@
 import { pcsChange } from '@sand/devices-contract'
 import { sshHostsChange, sshMachines } from '@sand/devices-ssh/contract'
 import { palette } from '@sand/palette/contract'
+import { pulse } from '@sand/reactive'
 import { settings } from '@sand/settings/contract'
 import { lazySheetSlot, shell } from '@sand/ui-shell/contract'
-import { projectsChange } from '@sand/web-client/contract'
-import { pulse } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
+import { projectsChange } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'
 import { projectAdd, type ProjectAdd } from '../contract'
 import { newThreadSource, projectSource } from './add/source'
 import { inject } from './context'
 import { findSource } from './find/source'
-import { projectsItem, rootItem } from './settings/items'
+import { foldersItem, rootItem } from './settings/items'
+import { savedFoldersStore } from './settings/store'
 
 const loadAddSheet = () => import('./add/sheet')
 
@@ -19,16 +20,24 @@ const loadSettings = () => import('./settings/page')
 
 export default definePlugin({
   name: 'project',
-  description: 'Projects settings page, the Add project sheet, and palette items to add a project, go to a file or search the project',
+  description: 'Saved Folders settings page, folder shortcuts per PC, and palette items to go to a file or search',
   inject,
   apply(ctx) {
     const changes = pulse(ctx, [projectsChange, pcsChange, sshHostsChange], [shell, sshMachines])
+    const store = savedFoldersStore(ctx)
     const sheet = lazySheetSlot(ctx, loadAddSheet)
-    const settingsBody = () => {
-      sheet.prefetch()
-      return loadSettings().then(({ projectsPage }) => () => projectsPage(ctx, changes))
-    }
-    ctx.watch(settings, found => found?.page({ id: 'projects', label: 'Projects', icon: 'folder', group: 'workspace', order: 30, items: [projectsItem, rootItem], body: settingsBody }))
+    const settingsBody = () => loadSettings().then(({ savedFoldersPage }) => () => savedFoldersPage(ctx, store, changes))
+    ctx.watch(settings, found =>
+      found?.page({
+        id: 'folders',
+        label: 'Saved Folders',
+        icon: 'folder',
+        group: 'workspace',
+        order: 30,
+        items: [foldersItem, rootItem],
+        body: settingsBody,
+      }),
+    )
     ctx.watch(palette, found => found?.source(findSource(ctx)))
     ctx.watch(shell, frame => {
       if (!frame) return

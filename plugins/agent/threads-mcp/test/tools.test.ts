@@ -1,46 +1,73 @@
 import { startSand, type Sand } from '@sand/harness'
-import { timestamp } from '@sand/util'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { threadTools } from '../src/tools'
 
 let sand: Sand
 
 beforeAll(async () => {
-  sand = await startSand([{ id: 'fake', models: ['m'], replies: [[{ type: 'text', text: 'pong' }]] }])
+  sand = await startSand(
+    [
+      {
+        id: 'fake',
+        models: ['m'],
+        replies: [[{ type: 'text', text: 'pong' }], [{ type: 'text', text: 'second reply' }]],
+      },
+    ],
+    { plugins: ['core/agents', 'agent/mcp-server', 'agent/threads-mcp'] },
+  )
 })
 
 afterAll(() => sand.stop())
 
-const run = (name: string, input: Record<string, unknown>) => {
+function run(name: string, input: Record<string, unknown>) {
   const tool = threadTools.find(each => each.name === name)
-  if (!tool) throw new Error(`No thread tool ${name}`)
+  if (!tool) throw new Error(`No tool ${name}`)
   return tool.run(tool.input.parse(input), { call: sand.ask, here: sand.home })
 }
 
-test('an outside agent starts a thread where it is once per request id, waits for its reply, reads its history and lists it', async () => {
-  const started = String(await run('thread_start', { prompt: 'ping', model: 'fake/m', clientRequestId: 'once' }))
-  expect(await run('thread_start', { prompt: 'ping', model: 'fake/m', clientRequestId: 'once' })).toBe(started)
-  const [, thread = '', turn = ''] = /^Thread (\S+) started turn (\S+)\.\n/.exec(started) ?? []
-  expect(started).toContain(`[ping](thread:${thread})`)
-  expect(sand.turns.get(turn)?.origin).toBe('mcp')
+test('unified agent tool creates, sends, waits, lists, updates role, stops, deletes and reads history', async () => {
+  const created = String(
+    await run('agent', {
+      action: 'create',
+      role: 'thread',
+      name: 'Ping',
+      model: 'fake/m',
+      prompt: 'ping',
+      clientRequestId: 'once',
+    }),
+  )
+  const [, agentId = ''] = /^Created agent (\S+) \[thread\] "Ping":/.exec(created) ?? []
+  expect(agentId).toBeTruthy()
+  expect(created).toContain(`Agent ${agentId} started turn `)
+  expect(created).toContain(`[Ping](thread:${agentId})`)
 
-  expect(await run('thread_wait', { thread })).toBe(`Thread ${thread} completed (turn ${turn}).\n\npong`)
-  expect(await run('history_read', { thread })).toMatch(/^#\d+ user [^\n]+\nping\n\n#\d+ assistant [^\n]+\npong$/)
-  const listed = String(await run('thread_list', {}))
-  expect(listed).toStartWith(`- ${thread} "`)
-  expect(listed).toContain(`": completed; in ${sand.home}; updated `)
-  expect(await run('thread_list', { cwd: 'nowhere' })).toBe('No threads.')
-  await expect(run('thread_send', { thread: 'missing', prompt: 'hello' })).rejects.toThrow('No thread missing')
-  await expect(run('history_read', {})).rejects.toThrow('Name the thread, bot or project')
-  await expect(run('history_read', { thread, bot: 'b' })).rejects.toThrow('Give only one of thread, bot or project')
+  const waited = String(await run('agent', { action: 'wait', agentId }))
+  expect(waited).toBe(`Agent ${agentId} is idle.\n\npong`)
 
-  const later = '2030-01-02T03:04:05Z'
-  expect(await run('thread_update', { thread, title: 'Ping', pinned: true })).toStartWith(`Updated thread ${thread} "Ping": completed, pinned; `)
-  expect(await run('thread_update', { thread, snoozeUntil: later })).toContain(`pinned, snoozed until ${timestamp(Date.parse(later))}; `)
-  expect(await run('thread_update', { thread, archived: true })).toContain(`${thread} "Ping": completed, archived; `)
-  expect(await run('thread_update', { thread, archived: false, snoozeUntil: null })).toContain(`${thread} "Ping": completed; `)
-  await expect(run('thread_update', { thread, model: 'nope' })).rejects.toThrow('No model matches "nope"')
-  await run('thread_update', { thread, model: 'm', fast: true })
-  expect(sand.sessions.require(thread).latest('settings')?.data).toEqual({ model: 'fake/m', speed: 'fast' })
-  await expect(run('thread_list', { mine: true })).rejects.toThrow("Only sand's own threads, bots and projects")
+  const history = String(await run('history_read', { thread: agentId }))
+  expect(history).toMatch(/^#\d+ user [^\n]+\nping\n\n#\d+ assistant [^\n]+\npong$/)
+
+  const listed = String(await run('agent', { action: 'list', role: 'thread' }))
+  expect(listed).toContain(`- ${agentId} [thread] "Ping": idle`)
+  expect(await run('agent', { action: 'list', role: 'project' })).toBe('No agents.')
+
+  const promoted = String(
+    await run('agent', {
+      action: 'update',
+      agentId,
+      role: 'bot',
+      name: 'Helper',
+      budget: 25,
+    }),
+  )
+  expect(promoted).toContain(`Updated agent ${agentId} [bot] "Helper": idle`)
+  expect(promoted).toContain('spent $0.00 of $25.00')
+
+  const sent = String(await run('agent', { action: 'send', agentId, prompt: 'again' }))
+  expect(sent).toStartWith(`Agent ${agentId} started turn `)
+  expect(await run('agent', { action: 'wait', agentId })).toBe(`Agent ${agentId} is idle.\n\nsecond reply`)
+
+  expect(await run('agent', { action: 'stop', agentId })).toBe(`Agent ${agentId} had no running turn.`)
+  expect(await run('agent', { action: 'delete', agentId })).toBe(`Deleted agent ${agentId}.`)
+  expect(await run('agent', { action: 'list' })).toBe('No agents.')
 })

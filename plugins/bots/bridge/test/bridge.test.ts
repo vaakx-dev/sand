@@ -1,12 +1,10 @@
 import { botCreate } from '@sand/bots/contract'
 import { botSubagents, type BotReplyEntry } from '@sand/bot-bridge/contract'
-import { threadList } from '@sand/orchestrator/contract'
-import { type Entry, type Message, promptText, type Session, textOf, type UserContent } from '@sand/chats/contract'
-import type { Conversation } from '@sand/engine/contract'
+import { orchestrator, threadList } from '@sand/orchestrator/contract'
+import { type Entry, type Message, type Session, textOf, type UserContent } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
 import { modelSettings } from '@sand/model/contract'
 import type { Reply } from '@sand/replay/contract'
-import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -30,7 +28,7 @@ const start = async (thread: Reply[], bot: Reply[]) => {
       { id: 'zbot', models: ['b'], replies: bot, api: 'anthropic' },
     ],
     {
-      plugins: ['core/watch', 'agent/subagents', 'agent/context', 'agent/mcp-server', 'agent/threads-mcp', 'bots/bots', 'bots/turns', 'bots/mcp', 'bots/bridge'],
+      plugins: ['core/watch', 'agent/subagents', 'agent/context', 'bots/bots', 'bots/turns', 'bots/bridge'],
       projects: [{ project: 'p1', path: folder }],
     },
   )
@@ -50,37 +48,8 @@ const replied = async (bot: string, turn: string) => {
   return sand.turns.reply(chatOf(bot), turn)
 }
 
-const asBot = (bot: string): Conversation => ({
-  id: bot,
-  owner: 'bot',
-  cwd: sand.home,
-  append() {
-    throw new Error('Tests only read this conversation')
-  },
-  path: () => [],
-  entries: () => [],
-})
-
-const registry = () => {
-  const found = sand.app.get(tools)
-  if (!found) throw new Error('tools did not start')
-  return found
-}
-
-const use = async (conversation: Conversation | Session, name: string, input: Record<string, unknown>) => {
-  const call = { type: 'tool_call', id: `${name}-${Bun.randomUUIDv7()}`, name, input } as const
-  const result = await registry().run(call, { cwd: conversation.cwd, signal: new AbortController().signal, conversation, turn: 'test', progress() {}, wait: () => () => {}, messaged: new AbortController().signal })
-  const text = textOf(result.content)
-  if (result.isError) throw new Error(text)
-  return text
-}
-
-const turnIn = (text: string) => /started turn (\S+)\.$/.exec(text)?.[1] ?? ''
-
 const userMessages = (entries: Entry[]) =>
   entries.flatMap(entry => (entry.type === 'message' && (entry.data as Message).role === 'user' ? [entry.data as Message] : []))
-
-const recordsOf = (message: Message) => message.content.flatMap(block => (block.type === 'context' ? block.records : []))
 
 const mentioning = (bot: string, before: string, after: string): UserContent[] => [
   { type: 'text', text: `${before}[Calendar](sand-context://v1/bot/m1)${after}` },
@@ -110,77 +79,48 @@ const lastReply = (thread: Session) => {
 const seenIn = (request: string) =>
   (JSON.parse(request).messages as { content: { text?: string }[] }[]).flatMap(message => message.content.map(block => block.text ?? '')).join('\n')
 
-const textsOf = (messages: Message[]) => messages.map(message => textOf(message.content))
+const botTexts = (bot: string) => userMessages(chatOf(bot).path()).map(message => textOf(message.content))
 
-const botTexts = (bot: string) => textsOf(userMessages(chatOf(bot).path()))
-
-const noticeIn = async (texts: () => string[] | Promise<string[]>) => {
+const noticeFor = async (bot: string) => {
   for (let tries = 0; tries < 300; tries++) {
-    const found = (await texts()).find(text => text.startsWith('<task-notification>'))
+    const found = botTexts(bot).find(text => text.startsWith('<task-notification>'))
     if (found) return found
     await Bun.sleep(10)
   }
   throw new Error('Nothing came back')
 }
 
-const noticeFor = (bot: string) => noticeIn(() => botTexts(bot))
-
-test('a thread messages a bot, which answers only by messaging the thread back, and an @ mention hands the message to the bot with its reply as a card', async () => {
-  await start([said('Dentist noted.'), [], [], said('README fixed.')], [said('Tomorrow: dentist at 9.'), said('Noted.'), said('Booked.')])
+test('an @ mention hands the message to the bot and shows its reply as a card', async () => {
+  await start([[], [], said('README fixed.')], [said('Noted.'), said('Booked.')])
   const bot = await createBot('Calendar')
   const thread = sand.chat('fake/t')
-
-  expect(await use(thread, 'bot_list', {})).toStartWith(`${bot.id} "Calendar": idle; `)
-  const sent = await use(thread, 'bot_send', { bot: bot.id, prompt: "What's on tomorrow? Message me the answer." })
-  expect(sent).toStartWith(`Bot ${bot.id} started turn `)
-  const [asked] = userMessages(chatOf(bot.id).path())
-  expect(promptText(asked!)).toBe(`[thread](sand-context://v1/thread/${recordsOf(asked!)[0]!.id}) What's on tomorrow? Message me the answer.`)
-  expect(recordsOf(asked!)).toEqual([expect.objectContaining({ kind: 'thread', data: { id: thread.id, sent: true } })])
-  expect(await replied(bot.id, turnIn(sent))).toBe('Tomorrow: dentist at 9.')
-  const botSaw = seenIn(sand.requests('zbot')[0]!)
-  expect(botSaw).toContain(`from the agent working in the user's thread "" (id ${thread.id})`)
-  expect(botSaw).toContain('if it asks to hear back, message it with thread_send')
-  await Bun.sleep(100)
-  expect(userMessages(thread.path())).toEqual([])
-
-  const answer = await use(asBot(bot.id), 'thread_send', { thread: thread.id, prompt: 'Tomorrow: dentist at 9.' })
-  await sand.turns.wait(turnIn(answer), 'end')
-  expect(recordsOf(userMessages(thread.path())[0]!)).toEqual([expect.objectContaining({ kind: 'bot', data: { id: bot.id, sent: true } })])
-  expect(seenIn(sand.requests('fake')[0]!)).toContain(`This message is from the user's bot "Calendar" (id ${bot.id}), not from the user.`)
-  expect(lastReply(thread)).toBe('Dentist noted.')
 
   await sendAndSettle(thread, mentioning(bot.id, '', ' note the dentist'))
   const first = await cardAt(thread, 0)
   expect(await replied(bot.id, first.turn!)).toBe('Noted.')
-  expect(seenIn(sand.requests('fake')[1]!)).toContain('if nothing is, end your turn without writing anything')
+  expect(seenIn(sand.requests('fake')[0]!)).toContain('if nothing is, end your turn without writing anything')
   expect(lastReply(thread)).toBe('')
 
   await sendAndSettle(thread, mentioning(bot.id, '', ' book Friday, and fix the README'))
   expect(lastReply(thread)).toBe('README fixed.')
-  expect(seenIn(sand.requests('fake')[3]!)).toContain('Calendar replied to the user:\n\nNoted.')
+  expect(seenIn(sand.requests('fake')[2]!)).toContain('Calendar replied to the user:\n\nNoted.')
   const second = await cardAt(thread, 1)
   expect(await replied(bot.id, second.turn!)).toBe('Booked.')
-})
-
-test('a bot can message and list threads', async () => {
-  await start([said('Hi back.')], [])
-  const bot = await createBot('Builder')
-
-  const other = sand.chat('fake/t')
-  const sent = await use(asBot(bot.id), 'thread_send', { thread: other.id, prompt: 'Hi' })
-  await sand.turns.wait(turnIn(sent), 'end')
-  expect(lastReply(other)).toBe('Hi back.')
-  expect(await use(asBot(bot.id), 'thread_list', { project: 'p1' })).toBe('No threads.')
 })
 
 test("a bot's subagent works in the bot's folder, reports back to the bot, and lists as the bot's subagent", async () => {
   await start([said('Found three.')], [])
   const bot = await createBot('Scout')
-  const call = { type: 'tool_call', id: 'agent-call', name: 'agent', input: { label: 'Count files', task: 'Count the files', does: 'find', background: true } } as const
-  const result = await registry().run(call, { cwd: sand.home, signal: new AbortController().signal, conversation: asBot(bot.id), turn: 'test', progress() {}, wait: () => () => {}, messaged: new AbortController().signal })
-  const [, id] = /^Started subagent (\S+)\./.exec(textOf(result.content)) ?? []
+  const sent = await sand.app.get(orchestrator)!.start({
+    prompt: 'Count the files',
+    cwd: bot.folder,
+    origin: 'agent',
+    clientRequestId: 'agent-call',
+    from: { owner: 'bot', id: bot.id },
+    subagent: { call: 'agent-call', limits: { depth: 1 } },
+  })
 
-  const child = sand.sessions.require(id!)
+  const child = sand.sessions.require(sent.thread)
   expect(child).toMatchObject({ kind: 'agent', parent: bot.id, cwd: bot.folder })
   const notice = await noticeFor(bot.id)
   expect(notice).toContain(`<thread>${child.id}</thread>`)

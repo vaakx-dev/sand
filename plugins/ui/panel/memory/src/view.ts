@@ -1,16 +1,16 @@
-import type { Entry, EntryAction, EntryPut } from '@sand/memory/contract'
+import type { Entry } from '@sand/memory/contract'
 import type { Toasts } from '@sand/toasts/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { derive, div, dynamicChild, show, sig, span, type Sig } from '@vaakx-dev/vrui'
 import { inlineEditor } from './editor'
 import { reviewEntriesOf, reviewReason, sectionsOf, topicsOf } from './model'
-import type { Memories } from './store'
+import type { Memories, MemoryDraft } from './store'
 
 interface ViewParts {
   kit: Kit
   memories: Memories
   toasts: Toasts
-  project: string
+  agentId: string
 }
 
 type Mode =
@@ -19,30 +19,40 @@ type Mode =
   | { kind: 'editing'; id: string }
   | { kind: 'review' }
 
-type ReviewOutcome = Exclude<EntryAction, 'undo'>
-
-const OUTCOME_TEXT: Record<ReviewOutcome, { verb: string; done: string }> = {
-  keep: { verb: 'keep', done: 'Kept' },
-  recheck: { verb: 'keep', done: 'Kept' },
-  drop: { verb: 'drop', done: 'Dropped' },
-}
-
-const actOnEntry = async ({ memories, toasts, project }: ViewParts, entry: Entry, action: ReviewOutcome) => {
-  const { verb, done } = OUTCOME_TEXT[action]
-  const updated = await toasts.attempt(`Couldn’t ${verb} “${entry.topic}”`, () => memories.act(project, entry.id, action))
+const keepEntry = async ({ memories, toasts, agentId }: ViewParts, entry: Entry) => {
+  const updated = await toasts.attempt(`Couldn’t keep “${entry.topic}”`, () => memories.keep(agentId, entry.id))
   if (!updated) return undefined
   toasts.show({
     id: `memory:${entry.id}`,
     tone: 'neutral',
-    title: `${done} “${entry.topic}”`,
-    actions: [{ label: 'Undo', run: () => void toasts.attempt('Couldn’t undo', () => memories.act(project, entry.id, 'undo')) }],
+    title: `Kept “${entry.topic}”`,
   })
   return updated
 }
 
-const saveEntry = async ({ memories, toasts, project }: ViewParts, draft: EntryPut) => {
+const dropEntry = async ({ memories, toasts, agentId }: ViewParts, entry: Entry) => {
+  const updated = await toasts.attempt(`Couldn’t drop “${entry.topic}”`, () => memories.drop(agentId, entry.id))
+  if (!updated) return undefined
+  toasts.show({
+    id: `memory:${entry.id}`,
+    tone: 'neutral',
+    title: `Dropped “${entry.topic}”`,
+    actions: [
+      {
+        label: 'Undo',
+        run: () =>
+          void toasts.attempt('Couldn’t undo', () =>
+            memories.save(agentId, { kind: entry.kind, topic: entry.topic, text: entry.text }),
+          ),
+      },
+    ],
+  })
+  return updated
+}
+
+const saveEntry = async ({ memories, toasts, agentId }: ViewParts, draft: MemoryDraft) => {
   const label = draft.id ? `Couldn’t save “${draft.topic}”` : `Couldn’t add “${draft.topic}”`
-  return Boolean(await toasts.attempt(label, () => memories.put(project, draft)))
+  return Boolean(await toasts.attempt(label, () => memories.save(agentId, draft)))
 }
 
 const reviewRow = (parts: ViewParts, entry: Entry, mode: Sig<Mode>) => {
@@ -50,8 +60,8 @@ const reviewRow = (parts: ViewParts, entry: Entry, mode: Sig<Mode>) => {
   const reason = reviewReason(entry)
   if (!reason) return null
 
-  const run = async (action: ReviewOutcome) => {
-    const updated = await actOnEntry(parts, entry, action)
+  const run = async (action: 'keep' | 'drop') => {
+    const updated = action === 'keep' ? await keepEntry(parts, entry) : await dropEntry(parts, entry)
     if (updated && !reviewEntriesOf(updated.entries, '').length) mode.set({ kind: 'note' })
   }
 
@@ -72,7 +82,7 @@ const reviewRow = (parts: ViewParts, entry: Entry, mode: Sig<Mode>) => {
     div(
       { class: 'flex shrink-0 items-center gap-1 pt-px' },
       kit.secondaryAction(
-        { size: 'sm', 'data-action': 'keep', onClick: () => void run(reason.keepAction) },
+        { size: 'sm', 'data-action': 'keep', onClick: () => void run('keep') },
         'Keep',
       ),
       kit.quietButton(
@@ -95,7 +105,7 @@ const bulletRow = (parts: ViewParts, entry: Entry, mode: Sig<Mode>, topics: stri
             topics,
             initial: entry,
             onSave: draft => saveEntry(parts, draft),
-            onDelete: async () => Boolean(await actOnEntry(parts, entry, 'drop')),
+            onDelete: async () => Boolean(await dropEntry(parts, entry)),
             onCancel: () => mode.set({ kind: 'note' }),
           })
         : parts.kit.rowButton(
@@ -131,14 +141,13 @@ const noteToolbar = (
   query: Sig<string>,
   mode: Sig<Mode>,
   reviewCount: () => number,
-  surface: 'panel' | 'page',
 ) =>
   div(
     {
       'data-part': 'memory-toolbar',
       class: [
-        'flex shrink-0 items-center gap-1.5',
-        surface === 'panel' ? [kit.layer.sticky, 'sticky top-0 border-b border-neutral-800 bg-neutral-950 px-3 py-2'] : 'pb-1',
+        kit.layer.sticky,
+        'sticky top-0 flex shrink-0 items-center gap-1.5 border-b border-neutral-800 bg-neutral-950 px-3 py-2',
       ],
     },
     kit.searchField({
@@ -170,12 +179,12 @@ const noteToolbar = (
     }),
   )
 
-const memoryNote = (parts: ViewParts, surface: 'panel' | 'page') => {
-  const { kit, memories, project } = parts
+const memoryPanel = (parts: ViewParts) => {
+  const { kit, memories, agentId } = parts
   const query = sig('')
   const mode = sig<Mode>({ kind: 'note' })
 
-  const listed = () => memories.entries(project)
+  const listed = () => memories.entries(agentId)
   const all = () => listed()?.entries ?? []
   const totalPending = derive(() => reviewEntriesOf(all(), '').length)
   const showingReview = derive(() => mode.get().kind === 'review' && totalPending.get() > 0)
@@ -188,9 +197,9 @@ const memoryNote = (parts: ViewParts, surface: 'panel' | 'page') => {
 
   return div(
     { 'data-part': 'memory-note', class: 'flex min-w-0 flex-col' },
-    noteToolbar(kit, query, mode, () => totalPending.get(), surface),
+    noteToolbar(kit, query, mode, () => totalPending.get()),
     div(
-      { class: ['flex min-w-0 flex-col', surface === 'panel' ? 'px-3 py-2' : 'pt-3'] },
+      { class: 'flex min-w-0 flex-col px-3 py-2' },
       show(
         () => mode.get().kind === 'adding',
         () =>
@@ -229,8 +238,4 @@ const memoryNote = (parts: ViewParts, surface: 'panel' | 'page') => {
   )
 }
 
-const memoryPage = (parts: ViewParts) => parts.kit.pageBody({}, memoryNote(parts, 'page'))
-
-const memoryPanel = (parts: ViewParts) => memoryNote(parts, 'panel')
-
-export { memoryPage, memoryPanel }
+export { memoryPanel }

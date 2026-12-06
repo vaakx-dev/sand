@@ -88,7 +88,7 @@ test('background commands outlive a plugin reload: the fresh runtime lists, read
   const port = freePort()
   const site = await background(old, thread, `"${unixPath(process.execPath)}" "${launcherScript}" "${serverScript}" ${port}`)
   const build = await background(old, thread, `echo compiling; while [ ! -f "${built}" ]; do sleep 0.1; done; echo linked`)
-  await use(old, thread, 'job_wait', { jobs: [build], until: 'compiling' })
+  await use(old, thread, 'job', { action: 'wait', jobs: [build], until: 'compiling' })
   expect(await until(() => answers(port))).toBe(true)
 
   const fresh = await start()
@@ -102,7 +102,7 @@ test('background commands outlive a plugin reload: the fresh runtime lists, read
     [site, 'running'],
     [build, 'running'],
   ])
-  expect(await use(fresh, carried, 'job_read', { job: build })).toContain('compiling')
+  expect(await use(fresh, carried, 'job', { action: 'read', job: build })).toContain('compiling')
   expect(await until(async () => (await fresh.ask(devServerList, { session: thread.id })).some(listed => listed.port === port))).toBe(true)
 
   const ended = new Promise<string>(resolve =>
@@ -114,6 +114,6 @@ test('background commands outlive a plugin reload: the fresh runtime lists, read
   expect(await ended).toStartWith('done: compiling\nlinked\n')
   expect(await until(() => notified(fresh, carried, build))).toBe(true)
 
-  await use(fresh, carried, 'job_stop', { job: site })
+  await use(fresh, carried, 'job', { action: 'stop', job: site })
   expect(await until(async () => !(await answers(port)))).toBe(true)
 })

@@ -52,7 +52,9 @@ export const createSession = (db: Database, info: SessionInfo, hooks: SessionHoo
 
   const session: Session = {
     ...info,
-    owner: ownerOf(info.kind),
+    get owner() {
+      return ownerOf(session.kind)
+    },
     get head() {
       return current()
     },

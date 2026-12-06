@@ -1,4 +1,4 @@
-import { type Conversation, type Conversations, conversationStop, type Interruption, type Runner } from './contract'
+import { type AgentContext, type Conversation, type Conversations, conversationStop, type Interruption, type Runner } from './contract'
 import type { EngineContext } from './context'
 import { createDispatch } from './lifecycle/dispatch'
 import { createHolds } from './lifecycle/hold'
@@ -17,6 +17,7 @@ export interface Shared {
   maxSteps: number
   ready(): boolean
   running(): boolean
+  agentOf(conversation: Conversation): AgentContext
 }
 
 export interface Attached<C extends Conversation> {
@@ -28,12 +29,12 @@ export interface Attached<C extends Conversation> {
 
 export const attachConversations = <C extends Conversation>(
   ctx: EngineContext,
-  { stores, leases, maxSteps, ready, running }: Shared,
+  { stores, leases, maxSteps, ready, running, agentOf }: Shared,
   conversations: Conversations<C>,
   detach: () => void,
 ): Attached<C> => {
   const { owner } = conversations
-  const owned: Owned<C> = { conversations, stores, leases, holds: createHolds(ctx), announce: createAnnounce(conversations, stores) }
+  const owned: Owned<C> = { conversations, stores, leases, holds: createHolds(ctx), announce: createAnnounce(conversations, stores, agentOf), agentOf }
   const { announce } = owned
   const opener = createOpener(ctx, owned)
   const drive = createDriver(ctx, owned, { maxSteps, ended: conversation => dispatch(conversation).catch(error => ctx.report(error)) })

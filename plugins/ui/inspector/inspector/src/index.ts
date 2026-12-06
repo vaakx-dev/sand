@@ -1,4 +1,3 @@
-import { panel } from '@sand/panel/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Route, type Subject } from '@sand/ui-shell/contract'
 import { byOrder } from '@sand/util'
@@ -61,21 +60,9 @@ export default definePlugin({
         order: 10,
         shows: route => {
           const subject = ctx.shell.subjectOf(route)
-          return subject !== undefined && subject.owner !== 'project' && shownRows(subject).length > 0
+          return subject !== undefined && shownRows(subject).length > 0
         },
         render: route => div({ class: 'scrollbars-thin flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain' }, card(route)),
-      }),
-    )
-
-    ctx.watch(panel, found =>
-      found?.tab({
-        id: 'details',
-        label: 'Details',
-        icon: 'info',
-        order: 0,
-        shows: subject => subject.owner === 'project' && shownRows(subject).length > 0,
-        render: subject =>
-          div({ class: 'flex min-w-0 flex-col p-2 pb-4' }, ctx.kit.groupHeading('Details'), rowsView(subject)),
       }),
     )
 

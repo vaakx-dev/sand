@@ -1,16 +1,15 @@
-import { botViews } from '@sand/bots/contract'
 import { androidApp, pcs, pcsChange, wire, wireHello } from '@sand/devices-contract'
 import { settings } from '@sand/settings/contract'
 import { toastsOf } from '@sand/toasts/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
-import { threadRouteKind } from '@sand/web-client/contract'
 import { sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { helloMomentsOff, helloPushKey, notifyMomentsOff, notifyNotice } from '../contract'
 import { onNoticeOpen, permission, showNotice, support } from './browser'
 import { pushChannel } from './channel'
 import { notifyItems } from './items'
+import { needsYouGroups, needsYouStore, openAgent } from './needs-you'
 
 export default definePlugin({
   name: 'devices-notify',
@@ -36,6 +35,15 @@ export default definePlugin({
     const page = { kit: ctx.kit, wire: ctx.wire, toasts: toastsOf(ctx), on, key, off, channel, device: () => record()?.name ?? 'This device' }
     ctx.watch(settings, found => found?.page({ id: 'notifications', label: 'Notifications', icon: 'bell', group: 'everyday', order: 20, items: notifyItems, body: () => import('./page').then(({ notificationsPage }) => () => notificationsPage(page)) }))
 
+    const needsYou = needsYouStore(ctx)
+    ctx.watch(shell, frame =>
+      frame?.section({
+        id: 'needs-you',
+        order: 0,
+        groups: () => needsYouGroups(ctx, needsYou),
+      }),
+    )
+
     if (app || support() !== 'ready') return
     const shows = () => on.get() && document.visibilityState === 'hidden' && permission() === 'granted'
     ctx.effect(() =>
@@ -47,12 +55,6 @@ export default definePlugin({
         { from: 'all' },
       ),
     )
-    ctx.effect(() =>
-      onNoticeOpen(target => {
-        if ('thread' in target) ctx.get(shell)?.open({ kind: threadRouteKind, id: target.thread })
-        else if ('bot' in target) ctx.get(botViews)?.open(target.bot)
-        else ctx.get(shell)?.open({ kind: 'project', id: target.project })
-      }),
-    )
+    ctx.effect(() => onNoticeOpen(target => openAgent(ctx, target)))
   },
 })

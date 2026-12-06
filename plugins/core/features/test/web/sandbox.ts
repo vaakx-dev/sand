@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const main = join(import.meta.dir, '../../../../../apps/sand/src/main.ts')
@@ -27,7 +27,7 @@ export const startSandbox = async (settings: string) => {
   await Bun.write(join(home, 'sandbox.toml'), offline + settings)
   const out = await sand(home, 'sandbox')
   rmSync(home, { recursive: true, force: true })
-  const box = printed(out, /throwaway sand \(pid \d+\) in (.+)$/m)
+  const box = printed(out, /throwaway sand \(pid \d+\) in (.+)$/m).replace(/^~(?=[\\/])/, homedir())
   return {
     url: printed(out, /open it paired: (\S+)/),
     log: () => Bun.file(join(box, 'server.log')).text(),

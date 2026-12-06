@@ -1,12 +1,9 @@
-import type { Entry, EntryAction } from '@sand/memory/contract'
+import type { Entry } from '@sand/memory/contract'
 import type { Tone } from '@sand/ui-kit/contract'
-
-type ReviewAction = Extract<EntryAction, 'keep' | 'recheck'>
 
 interface ReviewReason {
   label: string
   tone: Tone
-  keepAction: ReviewAction
 }
 
 interface TopicSection {
@@ -15,9 +12,9 @@ interface TopicSection {
 }
 
 const reviewReason = ({ conflicts, status }: Entry): ReviewReason | undefined => {
-  if (conflicts) return { label: 'Conflicts', tone: 'warning', keepAction: 'keep' }
-  if (status === 'stale') return { label: 'Stale', tone: 'warning', keepAction: 'recheck' }
-  if (status === 'candidate') return { label: 'New', tone: 'accent', keepAction: 'keep' }
+  if (conflicts) return { label: 'Conflicts', tone: 'warning' }
+  if (status === 'stale') return { label: 'Stale', tone: 'warning' }
+  if (status === 'candidate') return { label: 'New', tone: 'accent' }
   return undefined
 }
 
@@ -52,4 +49,4 @@ const sectionsOf = (entries: Entry[], query: string): TopicSection[] => {
 const reviewEntriesOf = (entries: Entry[], query: string) =>
   entries.filter(entry => reviewReason(entry) !== undefined && matchesQuery(entry, query))
 
-export { matchesQuery, reviewEntriesOf, reviewReason, sectionsOf, topicsOf, type ReviewAction, type ReviewReason, type TopicSection }
+export { matchesQuery, reviewEntriesOf, reviewReason, sectionsOf, topicsOf, type ReviewReason, type TopicSection }

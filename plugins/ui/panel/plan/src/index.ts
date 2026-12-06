@@ -30,7 +30,7 @@ export default definePlugin({
           save: plan => ctx.wire.call(planEdit, { bot, text: plan }),
           rows: 16,
           maxLength: planLimit,
-          placeholder: 'What the bot is working on and what comes next',
+          placeholder: 'What this agent is working on and what comes next',
         }),
       )
     }
@@ -41,7 +41,7 @@ export default definePlugin({
         label: 'Plan',
         icon: 'list-checks',
         order: 5,
-        shows: subject => subject.owner === 'bot',
+        shows: subject => !subject.draft && (subject.owner === 'bot' || subject.owner === 'project' || subject.owner === 'thread'),
         render,
       }),
     )

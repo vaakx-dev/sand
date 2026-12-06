@@ -1,120 +1,80 @@
-import { botName, botRoute, type BotSummary } from '@sand/bots/contract'
+import type { AgentSummary } from '@sand/agents/contract'
 import type { ChatAction } from '@sand/transcript/contract'
 import type { Route, Screen } from '@sand/ui-shell/contract'
-import { lazyValues, type LazyValues } from '@sand/reactive'
-import { div, dynamicChild, onRaf, show, span, untrack } from '@vaakx-dev/vrui'
+import { div, dynamicChild, show, span, untrack } from '@vaakx-dev/vrui'
 import { chatView } from '../chat/view'
-import type { JobsParts } from '../jobs/parts'
-import { saveBot, type BotView, type Parts } from '../parts'
-import { shownView, viewChoices, viewsOf } from '../view'
-import { faceStateOf } from '../work'
+import { saveAgent, type Parts } from '../parts'
+import { agentName, faceStateOf } from '../work'
 
-type Page = (page: JobsParts) => HTMLElement
+const FILL = 'flex min-h-0 min-w-0 flex-1 flex-col'
 
-type PageView = Exclude<BotView, 'chat'>
-
-const fill = 'flex min-h-0 min-w-0 flex-1 flex-col'
-
-const PAGES: Record<PageView, () => Promise<Page>> = {
-  jobs: () => import('../jobs/view').then(({ jobsView }) => jobsView),
-  memory: () => import('../memory/view').then(({ memoryView }) => memoryView),
-  watches: () => import('../watches/view').then(({ watchesView }) => watchesView),
+function missing({ ctx: { kit } }: Parts) {
+  return kit.pageBody({}, kit.emptyState({ text: 'This agent is gone.' }))
 }
 
-const missing = ({ ctx: { kit } }: Parts) => kit.pageBody({}, kit.emptyState({ text: 'This bot is gone.' }))
-
-const headerOf = (parts: Parts, id: string, view: () => BotView) => {
+function headerOf(parts: Parts, id: string) {
   const { kit } = parts.ctx
-  const bot = () => parts.store.find(id)
-  const title = () => botName(bot() ?? { name: '' })
-  const face = (found: BotSummary | undefined) => {
+  const agent = () => parts.store.find(id)
+  const title = () => agentName(agent() ?? {})
+  const face = (found: AgentSummary | undefined) => {
     if (!found) return null
     const state = faceStateOf(found)
-    return span({ class: 'shrink-0' }, kit.botFace(id, found.color, 26, state ? { state, label: botName(found) } : { label: botName(found) }))
+    return span(
+      { class: 'shrink-0' },
+      kit.botFace(id, found.color, 26, state ? { state, label: agentName(found) } : { label: agentName(found) }),
+    )
   }
-  const choose = (tab: BotView) => parts.ctx.shell.open({ kind: botRoute, id, tab }, { replace: true })
-  const actions = () => (view() === 'chat' ? parts.ctx.shownChats.actions() : [])
-  const actionButton = ({ label, icon, run }: ChatAction) => kit.iconButton({ title: label, 'aria-label': label, onClick: () => run(id) }, kit.icon(icon))
-  const views = () => viewsOf(parts, id)
+  const actions = () => parts.ctx.shownChats.actions()
+  const actionButton = ({ label, icon, run }: ChatAction) =>
+    kit.iconButton({ title: label, 'aria-label': label, onClick: () => run(id) }, kit.icon(icon))
+
   return div(
     { class: 'flex min-w-0 flex-1 items-center gap-3' },
-    dynamicChild(bot, face),
+    dynamicChild(agent, face),
     kit.barTitle(title),
     span({ class: 'flex-1' }),
     dynamicChild(actions, shown => div({ class: 'flex' }, shown.map(actionButton))),
-    dynamicChild(views, shown => (shown.length > 1 ? kit.segmented(viewChoices(shown), view, choose, { label: 'View', class: 'shrink-0' }) : null)),
+    show(
+      () => Boolean(agent()),
+      () => kit.iconButton({ title: 'Profile', 'aria-label': 'Profile', onClick: () => parts.profile(id) }, kit.icon('sliders')),
+    ),
   )
 }
 
-const pageOf = (view: BotView) => (view === 'chat' ? undefined : PAGES[view])
-
-const botScreen = (parts: Parts, pages: LazyValues<Page>, route: () => Route): Screen => {
+function agentScreen(parts: Parts, route: () => Route): Screen {
   const id = untrack(route).id ?? ''
   const known = () => Boolean(parts.store.find(id))
-  const gone = () => parts.store.bots.get() !== undefined && !known()
-  const save = saveBot(parts, id)
-  const view = () => shownView(parts, id, route().tab)
-  const page = () => pageOf(view())
+  const gone = () => parts.store.agents.get() !== undefined && !known()
+  const save = saveAgent(parts, id)
 
-  const screen = () => {
-    const { composer, shownChats } = parts.ctx
-    const chat = chatView({
+  const screen = () =>
+    chatView({
       parts,
       id,
-      bot: () => parts.store.find(id),
-      shown: () => view() === 'chat',
+      agent: () => parts.store.find(id),
+      shown: () => true,
       profile: () => parts.profile(id),
       resume: () => save({ paused: false }),
     })
-    const answer = (question: string) => {
-      composer.quote(question)
-      composer.focus()
-    }
-    const shared: JobsParts = {
-      parts,
-      bot: id,
-      answer: ({ question }) => {
-        parts.open(id, 'chat')
-        onRaf(() => answer(question), chat)
-      },
-      reveal: entry => {
-        parts.open(id, 'chat')
-        void shownChats.show({ conversation: id, entry, words: [] })
-      },
-    }
-    return div(
-      { class: fill },
-      dynamicChild(page, load => (load ? dynamicChild(() => pages.value(load), loaded => loaded?.(shared) ?? null) : null)),
-      div({ class: fill, hidden: () => view() !== 'chat' }, chat),
-    )
-  }
 
   return {
-    head: () => headerOf(parts, id, view),
-    ready: () => {
-      const load = page()
-      return !load || pages.settled(load)
-    },
+    head: () => headerOf(parts, id),
     main: () =>
       div(
-        { class: fill },
+        { class: FILL },
         show(gone, () => missing(parts)),
         show(known, screen),
       ),
   }
 }
 
-export const botScreens = (parts: Parts) => {
-  const pages = lazyValues<Page>(parts.ctx)
-  const prefetch = (route: Route) => {
-    const load = route.id && pageOf(shownView(parts, route.id, route.tab))
-    if (load) pages.prefetch(load)
-  }
+function botScreens(parts: Parts) {
   return {
     render(route: () => Route) {
-      prefetch(untrack(route))
-      return botScreen(parts, pages, route)
+      return agentScreen(parts, route)
     },
-    prefetch,
+    prefetch() {},
   }
 }
+
+export { botScreens }

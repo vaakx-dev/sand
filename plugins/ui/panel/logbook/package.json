@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@sand/devices-contract": "workspace:*",
+    "@sand/folders": "workspace:*",
     "@sand/logbook": "workspace:*",
     "@sand/markdown": "workspace:*",
     "@sand/panel": "workspace:*",
@@ -28,7 +29,6 @@
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",
-    "@sand/web-client": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   }

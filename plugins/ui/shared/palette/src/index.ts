@@ -17,7 +17,7 @@ const loadSheet = () => import('./sheet/sheet').then(({ searchSheet }) => search
 
 export default definePlugin({
   name: 'palette',
-  description: 'Search (mod+k) as a sheet: threads, projects, models and other actions, with pages you step through and go back from',
+  description: 'Search (mod+k) as a sheet: threads, saved folders, bots, projects, models and other actions, with pages you step through and go back from',
   inject: { kit, shell },
   apply(ctx) {
     const sources = new Set<PaletteSource>()

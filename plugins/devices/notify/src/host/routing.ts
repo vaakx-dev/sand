@@ -1,3 +1,4 @@
+import { topLevelRoleSchema } from '@sand/agents/contract'
 import { readState, writePrivateJson } from '@sand/util/fs'
 import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -6,17 +7,18 @@ import { momentKindSchema, type Routed } from '../contract'
 
 const savedSchema = z.array(
   z.object({
-    source: z.object({ owner: z.enum(['thread', 'bot', 'project']), id: z.string().min(1) }),
+    agentId: z.string().min(1),
+    role: topLevelRoleSchema(z),
     moment: z.object({ kind: momentKindSchema(z), title: z.string(), text: z.string(), leadNote: z.string().optional() }),
   }),
 )
 
-export const loadRouting = async (home: string, tell: (routed: Routed) => boolean) => {
+async function loadRouting(home: string, tell: (routed: Routed) => boolean) {
   const file = join(home, 'notify', 'routing.json')
   let held: Routed[] = (await readState(file, data => savedSchema.safeParse(data).data)) ?? []
   let saved = Promise.resolve()
 
-  const save = () => {
+  function save() {
     const write = async () => {
       await mkdir(dirname(file), { recursive: true })
       await writePrivateJson(file, held)
@@ -25,7 +27,7 @@ export const loadRouting = async (home: string, tell: (routed: Routed) => boolea
     return saved
   }
 
-  const flush = async () => {
+  async function flush() {
     if (!held.length) return
     const kept = held.filter(routed => !tell(routed))
     if (kept.length === held.length) return
@@ -33,7 +35,7 @@ export const loadRouting = async (home: string, tell: (routed: Routed) => boolea
     await save()
   }
 
-  const route = async (routed: Routed) => {
+  async function route(routed: Routed) {
     if (!held.length && tell(routed)) return
     held = [...held, routed]
     await save()
@@ -42,3 +44,5 @@ export const loadRouting = async (home: string, tell: (routed: Routed) => boolea
 
   return { route, flush }
 }
+
+export { loadRouting }

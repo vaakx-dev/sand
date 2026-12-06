@@ -36,7 +36,7 @@ test("a chat keeps the computer it last named, else uses its bot's choice, else 
   const toolbox = sand.app.get(tools)!
   await toolbox.choose('computer', 'always')
   const act = async (on: ToolContext['conversation'], computer?: string) => {
-    const call = { type: 'tool_call', id: Bun.randomUUIDv7(), name: 'computer_act', input: { action: { type: 'wait', ms: 0 }, screenshot: false, ...(computer && { computer }) } } as const
+    const call = { type: 'tool_call', id: Bun.randomUUIDv7(), name: 'computer', input: { action: 'act', step: { type: 'wait', ms: 0 }, screenshot: false, ...(computer && { computer }) } } as const
     const result = await toolbox.run(call, { cwd: sand.home, signal: new AbortController().signal, conversation: on, turn: 't', progress() {}, wait: () => () => {}, messaged: new AbortController().signal })
     return textOf(result.content)
   }

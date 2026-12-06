@@ -1,8 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import type { Entry, Session, Sessions } from '@sand/chats/contract'
-import type { Moment, Notify } from '@sand/devices-notify/contract'
-import type { ConversationRef } from '@sand/engine/contract'
+import type { Moment, Notify, TopLevelAgentRef } from '@sand/devices-notify/contract'
 import type { ProjectAgent, ProjectAgents, ProjectAgentSummary } from '@sand/projects/contract'
 import type { SendResult, TurnInfo, Turns } from '@sand/turns-contract/contract'
 import { createApp } from 'drydock'
@@ -62,7 +61,7 @@ const setup = (options: { perHour?: number; expiryMs?: number; turnEntries?: Map
 
   const billed: Array<{ turn: string; payer: string; session?: string }> = []
   const sent: Array<{ to: string; prompt: string; priority?: string; label?: string }> = []
-  const attentions: Array<{ source: ConversationRef | undefined; moment: Moment }> = []
+  const attentions: Array<{ source: TopLevelAgentRef | undefined; moment: Moment }> = []
 
   const agents = {
     get: (id: string) => roster.get(id),
@@ -190,7 +189,7 @@ describe('project-asks', () => {
       ).rejects.toThrow('the user')
 
       expect(env.attentions).toHaveLength(1)
-      expect(env.attentions[0]!.source).toEqual({ owner: 'project', id: 'lead-1' })
+      expect(env.attentions[0]!.source).toEqual({ agentId: 'lead-1', role: 'project' })
       expect(env.attentions[0]!.moment.kind).toBe('needs')
     } finally {
       await env.dispose()

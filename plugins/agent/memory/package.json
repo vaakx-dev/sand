@@ -1,7 +1,7 @@
 {
   "name": "@sand/memory",
   "version": "0.0.0",
-  "description": "Memory that lasts across conversations: typed entries in sand.db that load into each conversation within a budget, fade or go stale unless confirmed, and that the user can add, edit, confirm and undo; the memory tool and a prompt section, for whatever memory space a conversation belongs to",
+  "description": "Private per-agent memory that lasts across conversations: typed entries in sand.db loaded within a budget, with staleness, conflict detection, and a unified memory tool",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"
@@ -11,10 +11,10 @@
     "runtime": "./src/index.ts",
     "print": "./src/index.ts",
     "label": "Memory",
-    "summary": "Lets projects and threads keep lasting knowledge as entries you can read, edit, confirm and undo"
+    "summary": "Lets persistent agents keep private lasting knowledge across conversations"
   },
   "dependencies": {
-    "@sand/chats": "workspace:*",
+    "@sand/agents": "workspace:*",
     "@sand/compaction": "workspace:*",
     "@sand/engine": "workspace:*",
     "@sand/host-hub": "workspace:*",
@@ -27,10 +27,5 @@
     "@sand/util": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
     "zod": "^4.6.5"
-  },
-  "devDependencies": {
-    "@sand/harness": "workspace:*",
-    "@sand/model": "workspace:*",
-    "@sand/replay": "workspace:*"
   }
 }

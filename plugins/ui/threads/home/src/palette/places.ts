@@ -1,67 +1,83 @@
 import { pcs } from '@sand/devices-contract'
-import type { ProjectEntry, ProjectGroup, ProjectShown } from '@sand/web-client/contract'
+import type { SavedFolder } from '@sand/folders/contract'
+import type { ProjectShown } from '@sand/web-client/contract'
 import type { Context } from 'drydock'
 import type { StartParts } from '../launch/start'
 
-export interface Place {
+interface FolderLocation {
+  device: string
+  path: string
+}
+
+interface Place {
   id: string
   shown: ProjectShown
   path: string
   device: string
-  updated: number
-  group: ProjectGroup
+  folder: SavedFolder
   away?: boolean
 }
 
-const isOnline = (ctx: Context, device: string) => ctx.get(pcs)?.online(device) ?? true
+function isOnline(ctx: Context, device: string) {
+  return ctx.get(pcs)?.online(device) ?? true
+}
 
-const usable = (ctx: Context, location: ProjectEntry) => !location.missing && isOnline(ctx, location.device)
+function locationsOf(folder: SavedFolder): FolderLocation[] {
+  return Object.entries(folder.folders).map(([device, path]) => ({ device, path }))
+}
 
-export const otherLocations = (ctx: Context, group: ProjectGroup, device: string) =>
-  group.locations
-    .filter(location => location.device !== device && usable(ctx, location))
-    .filter((location, index, all) => all.findIndex(other => other.device === location.device) === index)
+function otherLocations(ctx: Context, folder: SavedFolder, device: string): FolderLocation[] {
+  return locationsOf(folder).filter(location => location.device !== device && isOnline(ctx, location.device))
+}
 
-const groupPlace = ({ ctx, projects }: StartParts, group: ProjectGroup, device: string): Place | undefined => {
-  const here = group.locations.find(location => location.device === device && !location.missing)
-  const location = here ?? group.locations.find(location => usable(ctx, location))
+function folderPlace({ ctx, projects }: StartParts, folder: SavedFolder, device: string): Place | undefined {
+  const locations = locationsOf(folder)
+  const here = locations.find(location => location.device === device)
+  const location = here ?? locations.find(entry => isOnline(ctx, entry.device))
   if (!location) return undefined
+  const shown = projects.shown({ path: location.path, device: location.device, project: folder.id })
   return {
-    id: group.id,
-    shown: projects.shown({ path: location.path, device: location.device, project: group.id }),
+    id: folder.id,
+    shown: { name: folder.name || shown.name, ...(shown.icon && { icon: shown.icon }) },
     path: location.path,
     device: location.device,
-    updated: group.updated,
-    group,
+    folder,
     away: !here,
   }
 }
 
-const currentProject = ({ threads, projects }: StartParts) => {
+function currentFolderId({ threads, folders }: StartParts) {
   const current = threads.current()
   if (!current || current.info.kind === 'quick') return undefined
-  return current.info.project ?? projects.group(current.info.cwd, current.device)?.id
+  const found = folders.all().find(folder => folder.folders[current.device] === current.info.cwd)
+  return found?.id ?? current.info.project ?? undefined
 }
 
-export const places = (parts: StartParts, groups: ProjectGroup[]): Place[] => {
+function places(parts: StartParts, saved: SavedFolder[]): Place[] {
   const device = parts.threads.device()
-  const here = currentProject(parts)
-  return groups
-    .flatMap(group => groupPlace(parts, group, device) ?? [])
+  const here = currentFolderId(parts)
+  return saved
+    .flatMap(folder => folderPlace(parts, folder, device) ?? [])
     .sort(
-      (a, b) =>
-        Number(b.group.pinned) - Number(a.group.pinned) ||
-        Number(b.id === here) - Number(a.id === here) ||
-        Number(a.away ?? false) - Number(b.away ?? false) ||
-        b.updated - a.updated,
+      (first, second) =>
+        Number(Boolean(second.folder.pinned)) - Number(Boolean(first.folder.pinned)) ||
+        Number(second.id === here) - Number(first.id === here) ||
+        Number(first.away ?? false) - Number(second.away ?? false) ||
+        first.shown.name.localeCompare(second.shown.name),
     )
 }
 
-export const awayPcName = (ctx: Context, device: string) => {
+function awayPcName(ctx: Context, device: string) {
   const pc = ctx.get(pcs)?.get(device)
   return pc && !pc.home ? pc.name : undefined
 }
 
-export const pcName = (ctx: Context, device: string) => ctx.get(pcs)?.name(device) ?? 'This PC'
+function pcName(ctx: Context, device: string) {
+  return ctx.get(pcs)?.name(device) ?? 'This PC'
+}
 
-export const pcNames = (ctx: Context, place: Place) => [...new Set(place.group.locations.map(location => pcName(ctx, location.device)))]
+function pcNames(ctx: Context, place: Place) {
+  return [...new Set(locationsOf(place.folder).map(location => pcName(ctx, location.device)))]
+}
+
+export { awayPcName, otherLocations, pcName, pcNames, places, type FolderLocation, type Place }

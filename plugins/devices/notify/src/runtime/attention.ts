@@ -1,67 +1,128 @@
+import { type AgentRole, type Agents, isTopLevel, type TopLevelAgentRole } from '@sand/agents/contract'
 import { notificationText, type Sessions, threadLinkNote } from '@sand/chats/contract'
-import type { ConversationRef } from '@sand/engine/contract'
+import type { ConversationRef, Engine } from '@sand/engine/contract'
 import type { HostChannel } from '@sand/host-runtimes/contract'
 import type { Orchestrator } from '@sand/orchestrator/contract'
 import type { Turns } from '@sand/turns-contract/contract'
 import { uuid } from '@sand/util'
-import { type Moment, moments, type Notify, notifySend, type Push } from '../contract'
+import { type Moment, moments, type Notify, notifySend, type Push, type TopLevelAgentRef } from '../contract'
 
-export interface AttentionDeps {
-  host: HostChannel
+interface AttentionDeps {
+  host: Pick<HostChannel, 'call'>
+  agents?(): Agents | undefined
+  engine?(): Engine | undefined
   orchestrator(): Orchestrator | undefined
   sessions(): Sessions | undefined
   turns(): Turns | undefined
 }
 
-interface Team {
-  member: ConversationRef
-  name: string
-  lead: ConversationRef
-  source: ConversationRef
+interface LeadTarget {
+  parentId: string
+  fromChildId: string
+  childName: string
+  fromOwner: ConversationRef['owner']
+  childLink?: string
 }
 
-const GUIDE = 'Team Leads never reach the user. Handle this within your own permissions, or tell the user, naming the Team Lead and what it needs.'
+interface AttentionService extends Notify {
+  routeAgent(source: { agentId: string; role: AgentRole } | undefined, moment: Moment): Promise<void>
+}
 
-const linkOf = ({ owner, id }: ConversationRef): Pick<Push, 'thread' | 'bot' | 'project'> =>
-  owner === 'thread' ? { thread: id } : owner === 'bot' ? { bot: id } : { project: id }
+const GUIDE = 'Child agents never reach the user directly. Handle this within your own permissions, or escalate to the user yourself naming the child agent and what it needs.'
 
-const pushOf = ({ kind, title, text }: Moment, source: ConversationRef | undefined): Push => ({ kind, title, text, ...(source && linkOf(source)) })
+function pushOf({ kind, title, text }: Moment, source: TopLevelAgentRef | undefined): Push {
+  if (!source) return { kind, title, text }
+  return { kind, title, text, agentId: source.agentId, role: source.role }
+}
 
-const escalation = ({ member, name, source }: Team, moment: Moment) =>
-  notificationText({
-    from: member.owner,
-    id: member.id,
-    kind: 'team lead',
-    label: `${name}: ${moment.title}`,
+function escalationText(target: LeadTarget, moment: Moment) {
+  return notificationText({
+    from: target.fromOwner,
+    id: target.fromChildId,
+    kind: 'child agent',
+    label: `${target.childName}: ${moment.title}`,
     status: moments[moment.kind].label,
     at: Date.now(),
-    result: [`Team Lead ${name}: ${moment.text}`, moment.leadNote, GUIDE].filter(Boolean).join('\n\n'),
-    ...(source.owner === 'thread' && { link: threadLinkNote(source.id, moment.title) }),
+    result: [`Child agent ${target.childName} (fromChildId: ${target.fromChildId}): ${moment.text}`, moment.leadNote, GUIDE].filter(Boolean).join('\n\n'),
+    ...(target.childLink && { link: target.childLink }),
   })
+}
 
-export const createAttention = ({ host, orchestrator, sessions, turns }: AttentionDeps): Notify => {
-  const teamOf = (source: ConversationRef): Team | undefined => {
-    const found = orchestrator()
-    if (!found) return undefined
-    const member = found.actingOf(source) ?? source
-    const lead = found.parentOf(member)
-    if (!lead) return undefined
-    const name = found.label(member) || sessions()?.open(member.id)?.title || member.id
-    return { member, name, lead, source }
+function createAttention({ host, agents, engine, orchestrator, sessions, turns }: AttentionDeps): AttentionService {
+  function nameOf(id: string, fallbackOwner: ConversationRef['owner']) {
+    const listed = agents?.()?.get(id)?.name
+    if (listed) return listed
+    const labeled = orchestrator()?.label({ owner: fallbackOwner, id })
+    if (labeled) return labeled
+    return sessions()?.open(id)?.title || id
   }
 
-  const escalate = async (team: Team, moment: Moment) => {
-    const chat = sessions()?.open(team.lead.id)
-    const found = turns()
-    if (!chat || !found) throw new Error(`Couldn't tell the Project Lead of ${team.name} about “${moment.title}”`)
-    await found.send(chat, { prompt: escalation(team, moment), origin: 'agent', priority: 'lead', label: `${team.name}: ${moment.title}`, clientRequestId: `attention:${uuid()}` })
+  function effectiveRole(agentId: string, claimed: AgentRole): AgentRole {
+    const listed = agents?.()?.get(agentId)
+    if (listed) return listed.role
+    const session = sessions()?.open(agentId)
+    if (session) {
+      const resolved = engine?.()?.agentOf(session)
+      if (resolved) return resolved.role
+      if (session.kind === 'agent') return 'sub'
+    }
+    return claimed
+  }
+
+  function leadTargetOf(agentId: string, role: TopLevelAgentRole, title: string): LeadTarget | undefined {
+    const found = orchestrator()
+    if (!found) return undefined
+    const ref: ConversationRef = { owner: role, id: agentId }
+    const member = found.actingOf(ref) ?? ref
+    const lead = found.parentOf(member)
+    if (!lead) return undefined
+    return {
+      parentId: lead.id,
+      fromChildId: agentId,
+      childName: nameOf(member.id, member.owner),
+      fromOwner: member.owner,
+      ...(ref.owner === 'thread' && { childLink: threadLinkNote(ref.id, title) }),
+    }
+  }
+
+  async function escalateToLead(target: LeadTarget, moment: Moment) {
+    const chat = sessions()?.open(target.parentId)
+    const runner = turns()
+    if (!chat || !runner) return
+    await runner.send(chat, {
+      prompt: escalationText(target, moment),
+      origin: 'agent',
+      priority: 'lead',
+      label: `${target.childName}: ${moment.title}`,
+      clientRequestId: `attention:${uuid()}`,
+    })
+  }
+
+  async function routeAgent(source: { agentId: string; role: AgentRole } | undefined, moment: Moment) {
+    if (!source) {
+      await host.call(notifySend, pushOf(moment, undefined))
+      return
+    }
+
+    const actualRole = effectiveRole(source.agentId, source.role)
+    if (!isTopLevel(actualRole)) return
+
+    if (moment.leadNote) {
+      const leadTarget = leadTargetOf(source.agentId, actualRole, moment.title)
+      if (leadTarget) {
+        await escalateToLead(leadTarget, moment)
+        return
+      }
+    }
+
+    const topLevel: TopLevelAgentRef = { agentId: source.agentId, role: actualRole }
+    await host.call(notifySend, pushOf(moment, topLevel))
   }
 
   return {
-    async routeAttention(source, moment) {
-      const team = source && teamOf(source)
-      if (team) return escalate(team, moment)
-      await host.call(notifySend, pushOf(moment, source))
-    },
+    routeAttention: (source, moment) => routeAgent(source, moment),
+    routeAgent,
   }
 }
+
+export { createAttention, type AttentionDeps, type AttentionService }

@@ -21,7 +21,6 @@
     "@sand/devices-contract": "workspace:*",
     "@sand/devices-notify": "workspace:*",
     "@sand/host-hub": "workspace:*",
-    "@sand/mcp-server": "workspace:*",
     "@sand/permissions": "workspace:*",
     "@sand/schedules": "workspace:*",
     "@sand/server": "workspace:*",
@@ -36,7 +35,6 @@
   "devDependencies": {
     "@sand/engine": "workspace:*",
     "@sand/harness": "workspace:*",
-    "@sand/replay": "workspace:*",
-    "@sand/tools": "workspace:*"
+    "@sand/replay": "workspace:*"
   }
 }

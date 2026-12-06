@@ -1,28 +1,28 @@
-import type { Morning, MorningLine } from '@sand/bots/contract'
+import type { JobStatus, MorningLine } from '@sand/bots/contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import { div, span } from '@vaakx-dev/vrui'
-import { momentOf } from './runs'
-import { prose, statusMark } from './status'
+import { div, span, type Child } from '@vaakx-dev/vrui'
 
 interface Brief {
   lead: string
   show(line: MorningLine): void
 }
 
-const asksUser = ({ status }: MorningLine) => status === 'needs'
-
-const lineText = ({ title, status, text }: MorningLine) => {
+function statusMark(kit: Kit, status: JobStatus) {
   switch (status) {
     case 'needs':
-      return `${title} needs you: ${text}`
+      return kit.stateIcon('waiting', 'sm', true)
     case 'paused':
-      return `${title} is paused.`
+      return kit.stateIcon('idle')
     case 'on':
-      return `${title}: ${text}`
+      return kit.stateIcon('done')
   }
 }
 
-const noteText = ({ status, text }: MorningLine) => {
+function prose(tone: string, ...children: Child[]) {
+  return span({ class: ['min-w-0 text-sm leading-relaxed wrap-anywhere', tone] }, ...children)
+}
+
+function noteText({ status, text }: MorningLine) {
   switch (status) {
     case 'needs':
       return `Needs you: ${text}`
@@ -33,29 +33,11 @@ const noteText = ({ status, text }: MorningLine) => {
   }
 }
 
-const lineLook = 'items-start gap-3 rounded-md px-2 py-1.5 hover:bg-neutral-800'
+const LINE_LOOK = 'items-start gap-3 rounded-md px-2 py-1.5 hover:bg-neutral-800'
 
-const leadMark = (kit: Kit, line: MorningLine) =>
-  span({ class: 'mt-1 inline-flex shrink-0' }, asksUser(line) ? kit.stateIcon('waiting', 'sm', true) : span({ class: 'inline-flex text-neutral-500' }, kit.icon('right', 'sm')))
-
-const summaryLine = (kit: Kit, line: MorningLine, brief: Brief) =>
-  kit.rowButton(
-    { class: lineLook, onClick: () => brief.show(line) },
-    leadMark(kit, line),
-    span({ class: 'flex min-w-0 flex-1 flex-col' }, prose(asksUser(line) ? 'text-neutral-100' : 'text-neutral-200', lineText(line))),
-  )
-
-const morningToday = (morning: Morning | undefined) => (morning && new Date(morning.at).toDateString() === new Date().toDateString() ? morning : undefined)
-
-const morningSection = (kit: Kit, morning: Morning, brief: Brief) =>
-  kit.pageSection(
-    { title: 'This morning', action: kit.metaLine(momentOf(morning.at)) },
-    div({ class: '-mx-2 flex flex-col' }, ...morning.lines.map(line => summaryLine(kit, line, brief))),
-  )
-
-const noteLine = (kit: Kit, line: MorningLine, brief: Brief) =>
-  kit.rowButton(
-    { class: lineLook, onClick: () => brief.show(line) },
+function noteLine(kit: Kit, line: MorningLine, brief: Brief) {
+  return kit.rowButton(
+    { class: LINE_LOOK, onClick: () => brief.show(line) },
     span({ class: 'mt-1 inline-flex shrink-0' }, statusMark(kit, line.status)),
     span(
       { class: 'flex min-w-0 flex-1 flex-col' },
@@ -64,12 +46,14 @@ const noteLine = (kit: Kit, line: MorningLine, brief: Brief) =>
     ),
     span({ class: 'mt-1 inline-flex shrink-0 text-neutral-500' }, kit.icon('right', 'sm')),
   )
+}
 
-const morningNote = (kit: Kit, lines: MorningLine[], brief: Brief) =>
-  div(
+function morningNote(kit: Kit, lines: MorningLine[], brief: Brief) {
+  return div(
     { class: 'my-3 flex min-w-0 flex-col gap-1' },
     div({ class: 'flex items-center gap-2 text-neutral-400' }, kit.icon('list-checks', 'sm'), kit.metaLine('This morning’s jobs')),
     div({ class: '-mx-2 flex flex-col' }, ...lines.map(line => noteLine(kit, line, brief))),
   )
+}
 
-export { morningNote, morningSection, morningToday, type Brief }
+export { morningNote, type Brief }

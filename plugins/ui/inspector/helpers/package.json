@@ -10,9 +10,11 @@
     "summary": "Shows the subagents and background commands working in a chat, and opens, copies or stops them"
   },
   "dependencies": {
-    "@sand/chat": "workspace:*",
+    "@sand/agents": "workspace:*",
+    "@sand/devices-contract": "workspace:*",
     "@sand/inspector": "workspace:*",
     "@sand/jobs": "workspace:*",
+    "@sand/panel": "workspace:*",
     "@sand/reactive": "workspace:*",
     "@sand/threads-home": "workspace:*",
     "@sand/ui-kit": "workspace:*",

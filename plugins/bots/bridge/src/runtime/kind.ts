@@ -10,7 +10,7 @@ const named = ({ id, name }: BotSummary) => `The user's bot "${name}" (id ${id})
 const sentBy = ({ id, name }: BotSummary, to: Reader) => {
   const from = `This message is from the user's bot "${name}" (id ${id}), not from the user. Do what it asks as you would for the user.`
   if (to.kind === 'agent') return from
-  return `${from} Your reply stays in this chat; if it asks to hear back, message it with bot_send.`
+  return `${from} Your reply stays in this chat; if it asks to hear back, message it with agent.`
 }
 
 export const botContext = (bots: Bots): ContextKind => ({

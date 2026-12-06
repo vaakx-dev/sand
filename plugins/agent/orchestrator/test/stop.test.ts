@@ -36,7 +36,7 @@ const use = async (session: Session, name: string, input: Record<string, unknown
 
 const startChild = async (session: Session) => {
   const [, job] = /^Started (\S+)\./.exec(await use(session, 'run_background', { command: parentWithChild })) ?? []
-  const waited = await use(session, 'job_wait', { jobs: [job], until: 'child \\d+' })
+  const waited = await use(session, 'job', { action: 'wait', jobs: [job], until: 'child \\d+' })
   const [, pid] = /child (\d+)/.exec(waited) ?? []
   return Number(pid)
 }

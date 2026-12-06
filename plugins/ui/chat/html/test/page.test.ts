@@ -30,32 +30,32 @@ const call = async (name: string, input: Record<string, unknown>, files: Record<
   return { result: resultOf(sand.requests('fake')[1]!), shown }
 }
 
-test('html_render shows a page passed as markup', async () => {
-  const { result, shown } = await call('html_render', { html: '<p>Sales rose</p>', title: 'Chart' })
+test('html render shows a page passed as markup', async () => {
+  const { result, shown } = await call('html', { action: 'render', html: '<p>Sales rose</p>', title: 'Chart' })
 
   expect(result?.is_error).toBeFalsy()
   expect(shown).toContain('<p>Sales rose</p>')
 })
 
-test('html_render shows the file when html is its path', async () => {
-  const { result, shown } = await call('html_render', { html: 'chart.html', title: 'Chart' }, { 'chart.html': '<p>Sales rose</p>' })
+test('html render shows the file when html is its path', async () => {
+  const { result, shown } = await call('html', { action: 'render', html: 'chart.html', title: 'Chart' }, { 'chart.html': '<p>Sales rose</p>' })
 
   expect(result?.is_error).toBeFalsy()
   expect(shown).toContain('<p>Sales rose</p>')
 })
 
-test.each(['html', 'path'])('html_render shows an image passed as %s', async field => {
-  const { result, shown } = await call('html_render', { [field]: 'dot.png', title: 'Dot' }, { 'dot.png': dot })
+test.each(['html', 'path'])('html render shows an image passed as %s', async field => {
+  const { result, shown } = await call('html', { action: 'render', [field]: 'dot.png', title: 'Dot' }, { 'dot.png': dot })
 
   expect(result?.is_error).toBeFalsy()
   expect(shown).toContain(`<img src="data:image/png;base64,${dot.toBase64()}"`)
 })
 
-test("html_render inlines the project's local stylesheet and script, with the stylesheet's images", async () => {
+test("html render inlines the project's local stylesheet and script, with the stylesheet's images", async () => {
   const page = '<link rel="stylesheet" href="../style/app.css"><script src="app.js"></script><button class="save">Save</button>'
   const { result, shown } = await call(
-    'html_render',
-    { path: 'mock/page.html', title: 'Mock' },
+    'html',
+    { action: 'render', path: 'mock/page.html', title: 'Mock' },
     { 'mock/page.html': page, 'style/app.css': '.save { background: url(dot.png) }', 'style/dot.png': dot, 'mock/app.js': 'document.title = "</script>"' },
   )
 
@@ -64,8 +64,8 @@ test("html_render inlines the project's local stylesheet and script, with the st
   expect(shown).toContain('<script>document.title = "<\\/script>"</script>')
 })
 
-test.each(['html_render', 'html_preview'])('%s turns down html that is neither markup nor a file', async name => {
-  const { result, shown } = await call(name, { html: 'pages/chart.html', title: 'Chart' })
+test.each(['render', 'preview'])('html %s turns down html that is neither markup nor a file', async action => {
+  const { result, shown } = await call('html', { action, html: 'pages/chart.html', title: 'Chart' })
 
   expect(result).toMatchObject({ is_error: true })
   expect(JSON.stringify(result?.content)).toContain('is neither')

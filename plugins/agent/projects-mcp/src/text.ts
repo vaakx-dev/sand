@@ -1,26 +1,30 @@
-import type { CreatedProject, ProjectRow, RemovedProject } from '@sand/project/contract'
+import type { RemovedFolder, SavedFolder, SavedFolderList } from '@sand/folders/contract'
 
-const detailsOf = ({ folder, remote, pinned, archived, otherPcs = [] }: ProjectRow) =>
-  [
-    folder ? `in ${folder}` : 'no folder on this PC',
-    remote && `remote ${remote}`,
-    pinned && 'pinned',
-    archived && 'archived',
-    ...otherPcs.map(other => `on ${other.pc} in ${other.folder}`),
-  ]
-    .filter(Boolean)
-    .join(', ')
-
-const projectLine = (row: ProjectRow) => `${row.project} "${row.name}": ${detailsOf(row)}`
-
-const projectsText = (rows: ProjectRow[]) => (rows.length ? rows.map(row => `- ${projectLine(row)}`).join('\n') : 'No projects.')
-
-const createdText = ({ sameRemote, ...row }: CreatedProject) => {
-  const added = `Added project ${projectLine(row)}`
-  return sameRemote?.length ? `${added}\nSame remote as project ${sameRemote.join(', ')}.` : added
+function placesOf(folders: Record<string, string>, device: string) {
+  const local = folders[device]
+  const others = Object.entries(folders)
+    .filter(([pc]) => pc !== device)
+    .map(([pc, path]) => `on ${pc} in ${path}`)
+  return [local ? `in ${local}` : 'no folder on this PC', ...others]
 }
 
-const removedText = (result: ProjectRow | RemovedProject) =>
-  'removed' in result ? `Removed project ${result.project}.` : `Forgot that folder; project ${projectLine(result)}`
+function folderLine(folder: SavedFolder, device?: string) {
+  const places = device
+    ? placesOf(folder.folders, device)
+    : Object.entries(folder.folders).map(([pc, path]) => `${pc}: ${path}`)
+  const flags = [folder.pinned && 'pinned', folder.archived && 'archived'].filter(Boolean)
+  const details = [...places, ...flags].join(', ')
+  return `${folder.id} "${folder.name}": ${details || 'no paths'}`
+}
 
-export { createdText, projectLine, projectsText, removedText }
+function foldersText({ device, folders }: SavedFolderList) {
+  if (!folders.length) return 'No saved folders.'
+  return folders.map(folder => `- ${folderLine(folder, device)}`).join('\n')
+}
+
+function removedText(result: SavedFolder | RemovedFolder) {
+  if ('removed' in result) return `Removed folder ${result.id}.`
+  return `Forgot that path; folder ${folderLine(result)}`
+}
+
+export { folderLine, foldersText, removedText }

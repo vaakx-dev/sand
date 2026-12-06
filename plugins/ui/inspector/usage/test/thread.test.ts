@@ -1,5 +1,6 @@
 import type { Session } from '@sand/chats/contract'
 import { pairPcs, startSand, type Sand } from '@sand/harness'
+import { orchestrator } from '@sand/orchestrator/contract'
 import type { ThreadUsage } from '@sand/usage/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { usageThread, usageThreadChange } from '../src/contract'
@@ -47,9 +48,20 @@ test("a thread's usage adds up its own turns and its subagents' turns, per model
 test("a thread's usage counts its subagents on other PCs, and pages hear when they spend", async () => {
   const plugins = ['ui/inspector/usage', 'agent/subagents', 'core/watch']
   box = await startSand([{ id: 'fake', models: ['small'], price, api: 'anthropic', replies: [[...reply(500, 50)]] }], { plugins })
-  const delegate = { type: 'call', name: 'agent', input: { label: 'Dig', task: 'Dig into it', does: 'find', pc: 'box', folder: box.home } } as const
+  const delegate = { type: 'call', name: 'spawn_remote', input: { pc: 'box', folder: box.home } } as const
   const parentReplies = [[delegate, { type: 'usage', input: 1_000, output: 100 } as const], [...reply(2_000, 200)], [...reply(0, 0)], [...reply(0, 0)]]
   sand = await startSand([{ id: 'fake', models: ['small', 'big'], price, api: 'anthropic', replies: parentReplies }], { plugins })
+  sand.tool('spawn_remote', async ({ pc, folder }, context) => {
+    const sent = await sand.app.get(orchestrator)!.start({
+      prompt: 'Dig into it',
+      cwd: String(folder),
+      origin: 'agent',
+      clientRequestId: context.call.id,
+      from: { owner: context.conversation.owner, id: context.conversation.id },
+      subagent: { call: context.call.id, limits: { depth: 1 }, pc: String(pc) },
+    })
+    return `Started ${sent.thread}.`
+  })
   pairPcs(sand, box)
   const thread = sand.chat('fake/big')
   const withSubagent = (usage: ThreadUsage) => usage.session === thread.id && usage.models.some(model => model.name === 'small')

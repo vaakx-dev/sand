@@ -142,7 +142,7 @@ test("a Team Lead's question goes to its Project Lead, never the user, which all
   await tell(docs.id, 'Mail the team')
   const team = await first
   await idle(atlas.id, 'Docs wants to mail the team.')
-  expect(notices(atlas.id)[0]).toContain(`Team Lead Docs: Allow send_mail? send_mail team\n\nAnswer it with permission_answer, question ${team.id}.`)
+  expect(notices(atlas.id)[0]).toContain(`Child agent Docs (fromChildId: ${docs.id}): Allow send_mail? send_mail team\n\nAnswer it with permission_answer, question ${team.id}.`)
   expect(await asLead(atlas, { question: team.id, answer: 'allow' })).toBe('Allowed send_mail for Docs.')
   await idle(docs.id, 'Mailed the team.')
   expect(ran).toEqual(['team'])
@@ -172,5 +172,5 @@ test("a Team Lead's question goes to its Project Lead, never the user, which all
 
   expect(ran).toEqual(['team', 'press', 'list'])
   expect(service().decisions({ conversation: docs.id }).map(({ outcome, by }) => `${outcome} ${by}`)).toEqual(['allowed rule', 'denied lead', 'allowed lead'])
-  expect(pushed).toEqual([{ kind: 'needs', title: 'Atlas', text: 'Allow send_mail? send_mail press', project: atlas.id }])
+  expect(pushed).toEqual([{ kind: 'needs', title: 'Atlas', text: 'Allow send_mail? send_mail press', agentId: atlas.id, role: 'project' }])
 })

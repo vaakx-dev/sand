@@ -13,9 +13,11 @@
     "summary": "Messages with markdown, and tool steps grouped under each reply"
   },
   "dependencies": {
+    "@sand/agents": "workspace:*",
     "@sand/changes": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/composer": "workspace:*",
+    "@sand/devices-contract": "workspace:*",
     "@sand/picker": "workspace:*",
     "@sand/reactive": "workspace:*",
     "@sand/scripts": "workspace:*",

@@ -1,4 +1,6 @@
+import { type Message, type Session, textOf } from '@sand/chats/contract'
 import type { Fill } from '@sand/computers/contract'
+import { until } from '@sand/harness/until'
 import type { Reply } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
@@ -8,7 +10,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { codeAnswer, codeEntry, loginAdd, loginChange, secretEntry, secretSave } from '../src/contract'
 import { totpCode } from '../src/totp'
-import { agentOf, answer, browser, call, chatEntries, delegate, heardBack, leaksIn, leaksInText, newBot, plugins, resultText, said, type Sand, start, tellBot } from './fixture'
+import { agentOf, answer, browser, call, chatEntries, leaksIn, leaksInText, plugins, resultText, said, type Sand, start } from './fixture'
 
 let folders: string[] = []
 
@@ -16,6 +18,16 @@ afterEach(() => {
   for (const made of folders) rmSync(made, { recursive: true, force: true })
   folders = []
 })
+
+const testPlugins = [...plugins, 'core/agents', 'agent/usage', 'agent/mcp-server', 'agent/logins-mcp', 'agent/threads-mcp']
+
+const delegateSub = (prompt: string) => call('agent', { action: 'create', role: 'sub', name: 'Do it', model: 'aide/m', prompt })
+
+const waitIdle = (sand: Sand, session: Session, text: string) =>
+  until(() => {
+    const spoke = session.path().some(entry => entry.type === 'message' && (entry.data as Message).role === 'assistant' && textOf((entry.data as Message).content) === text)
+    return spoke && !sand.turns.current(session) ? true : undefined
+  })
 
 const folder = () => {
   const made = mkdtempSync(join(tmpdir(), 'sand-logins-'))
@@ -58,7 +70,7 @@ interface Ids {
 }
 
 const setUp = async (home: string) => {
-  const sand = await start([], { home })
+  const sand = await start([], { home, plugins: testPlugins })
   const key = await sand.ask(loginAdd, { kind: 'key', name: 'Deploy key', value: values.key })
   const bank = await sand.ask(loginAdd, {
     kind: 'website',
@@ -69,7 +81,7 @@ const setUp = async (home: string) => {
     totp: `otpauth://totp/Northbank:ana?secret=${values.totp.toLowerCase()}&issuer=Northbank`,
   })
   const shop = await sand.ask(loginAdd, { kind: 'website', name: 'Shop', site: 'shop.example', username: values.shopUsername, password: values.shopPassword })
-  const bot = await newBot(sand, 'Banker')
+  const bot = sand.agent({ role: 'bot', name: 'Banker', model: 'fake/m' })
   const chat = sand.chat('fake/m')
   for (const login of [key, bank, shop]) await sand.ask(loginChange, { id: login.id, threads: [chat.id], bots: [bot.id] })
   await sand.stop()
@@ -78,16 +90,16 @@ const setUp = async (home: string) => {
 
 const overflow = { type: 'error', message: 'prompt is too long' } as const
 
-const askSecret = [call('request_secret', { title: 'thread deploy token', reason: 'To deploy', once: false })]
+const askSecret = [call('login', { action: 'request_secret', title: 'thread deploy token', reason: 'To deploy', once: false })]
 
 const signIn = (ids: Ids, work: string, who: string): Reply[] => [
-  [call('login_list')],
+  [call('login_manage', { action: 'list' })],
   [call('shell', { command: `bun ${join(work, 'print.ts').replaceAll('\\', '/')} ${who}`, logins: { TOKEN: ids.key, USER: `${ids.bank}/username`, PASS: ids.bank } })],
   [call('fails')],
-  [call('login_fill', { login: ids.bank })],
-  [call('login_code', { login: ids.bank, prompt: 'Enter the code from your app' })],
-  [call('login_fill', { login: ids.shop })],
-  [call('login_code', { login: ids.shop, prompt: 'Enter the code we texted' })],
+  [call('login', { action: 'fill', login: ids.bank })],
+  [call('login', { action: 'code', login: ids.bank, prompt: 'Enter the code from your app' })],
+  [call('login', { action: 'fill', login: ids.shop })],
+  [call('login', { action: 'code', login: ids.shop, prompt: 'Enter the code we texted' })],
   [call('page')],
   [said(`${who} signed in.`)],
 ]
@@ -122,14 +134,13 @@ test('no saved value, typed secret or code reaches the model, a transcript, comp
       [overflow],
       [said('Thread summary.')],
       [said('Thread carried on.')],
-      [delegate('Sign in to the bank and the shop')],
+      [delegateSub('Sign in to the bank and the shop')],
       [said('Started it.')],
-      [said('Agent signed in.')],
       [overflow],
       [said('<summary>Bot summary.</summary>\n<memory>\n## The user\n- Banks at Northbank\n</memory>')],
       [said('Bot carried on.')],
     ],
-    { home, plugins: [...plugins, 'agent/usage', 'agent/mcp-server', 'agent/logins-mcp'] },
+    { home, plugins: testPlugins },
     signIn(ids, work, 'agent'),
   )
   let stopped = false
@@ -148,13 +159,13 @@ test('no saved value, typed secret or code reaches the model, a transcript, comp
     expect(chat.latest('compaction')?.data).toMatchObject({ summary: 'Thread summary.' })
 
     const bot = chatEntries(sand, ids.bot)
-    await tellBot(sand, ids.bot, 'Sign in to the bank and the shop')
+    const botChat = sand.sessions.require(ids.bot)
+    await sand.turns.run(botChat, 'Sign in to the bank and the shop')
     const agentId = await agentOf(sand, ids.bot)
     const agent = chatEntries(sand, agentId)
     await answer(sand, agentId, agent, codeEntry, codeAnswer, id => ({ session: agentId, id, code: values.agentCode }))
-    await heardBack(sand, ids.bot, 'Agent signed in.')
-    await tellBot(sand, ids.bot, 'Carry on')
-    await heardBack(sand, ids.bot, 'Bot carried on.')
+    await waitIdle(sand, sand.sessions.require(agentId), 'agent signed in.')
+    expect(await sand.turns.run(botChat, 'Carry on')).toMatchObject({ text: 'Bot carried on.' })
     codes.push(totpCode(values.totp))
 
     const [threadTotp, agentTotp] = [fills[1]?.code, fills[5]?.code]
@@ -173,7 +184,7 @@ test('no saved value, typed secret or code reaches the model, a transcript, comp
       expect(resultText(entries, 'fails')).toContain('Rejected [secret: Deploy key] for [secret: Northbank]:[secret: Northbank], then [secret:')
       expect(resultText(entries, 'page')).toContain('"code":"[secret: Shop]"')
       expect(resultText(entries, 'page')).toContain('"code":"[secret: Northbank]"')
-      expect(resultText(entries, 'login_list')).toContain(`- ${ids.bank}: `)
+      expect(resultText(entries, 'login_manage')).toContain(`- ${ids.bank}: `)
     }
     for (const entries of Object.values(transcripts)) expect(leaksInText(JSON.stringify(entries), codes, values)).toEqual([])
     expect(transcripts.bot.some(entry => entry.type === 'compaction')).toBe(true)

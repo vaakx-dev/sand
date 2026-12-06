@@ -10,9 +10,7 @@ interface Draft {
   ttlDays?: number
 }
 
-type Outcome = 'added' | 'edited' | 'reinforced' | 'proposed'
-
-type Authority = 'own' | 'reviewed'
+type Outcome = 'added' | 'edited' | 'reinforced'
 
 interface Saved {
   entry: Entry
@@ -28,37 +26,35 @@ interface Saving {
   trigger: Trigger | undefined
   task: string
   now: number
-  authority: Authority
 }
 
 const REINFORCING_TASKS = 2
 
-const ownEntry = (entries: Entry[], id: string) => {
+function ownEntry(entries: Entry[], id: string): Entry {
   const found = entries.find(entry => entry.id === id && live(entry))
   if (!found) throw new Error(`^${id} isn't in your memory`)
   return found
 }
 
-const reinforced = (entry: Entry, { task, now, authority }: Saving): Saved => {
+function reinforced(entry: Entry, { task, now }: Saving): Saved {
   const tasks = entry.tasks.includes(task) ? entry.tasks : [...entry.tasks, task]
-  const recurred = authority === 'own' && entry.status === 'candidate' && tasks.length >= REINFORCING_TASKS
+  const recurred = entry.status === 'candidate' && tasks.length >= REINFORCING_TASKS
   const status = recurred || entry.status === 'stale' ? 'active' : entry.status
   const next = touched({ ...entry, tasks, status, verifiedAt: now }, now)
   return { entry: next, outcome: 'reinforced', changed: [next] }
 }
 
-const replacedBy = ({ entries, draft }: Saving) => {
+function replacedBy({ entries, draft }: Saving): Entry | undefined {
   if (draft.supersedes) return ownEntry(entries, draft.supersedes)
   if (draft.kind !== 'decision') return undefined
   return entries.findLast(entry => entry.kind === 'decision' && entry.topic === topicOf(draft.topic) && (entry.status === 'active' || entry.status === 'stale'))
 }
 
-const placed = (entry: Entry, saving: Saving, outcome: Outcome): Saved => {
+function placed(entry: Entry, saving: Saving, outcome: Outcome): Saved {
   const replaced = replacedBy(saving)
   if (replaced) {
     const next = { ...entry, supersedes: replaced.id, conflicts: null }
-    const changed = saving.authority === 'own' ? [next, retired(replaced, saving.now)] : [next]
-    return { entry: next, outcome, changed, superseded: replaced }
+    return { entry: next, outcome, changed: [next, retired(replaced, saving.now)], superseded: replaced }
   }
   const conflict = conflictOf(entry, saving.entries)
   if (!conflict) return { entry, outcome, changed: [entry] }
@@ -66,9 +62,7 @@ const placed = (entry: Entry, saving: Saving, outcome: Outcome): Saved => {
   return { entry: flagged, outcome, changed: [flagged], conflict }
 }
 
-const statusOf = ({ draft, authority }: Saving) => (authority === 'reviewed' || draft.kind === 'observation' ? 'candidate' : 'active')
-
-const added = (saving: Saving, outcome: Outcome = 'added') => {
+function added(saving: Saving): Saved {
   const { draft, trigger, task, now } = saving
   const entry: Entry = {
     id: randomId(),
@@ -82,22 +76,14 @@ const added = (saving: Saving, outcome: Outcome = 'added') => {
     ttlDays: draft.ttlDays ?? null,
     supersedes: null,
     conflicts: null,
-    status: statusOf(saving),
+    status: draft.kind === 'observation' ? 'candidate' : 'active',
     trigger: trigger ?? null,
     tasks: [task],
   }
-  return placed(entry, saving, outcome)
+  return placed(entry, saving, 'added')
 }
 
-const proposed = (saving: Saving, id: string) => {
-  const before = ownEntry(saving.entries, id)
-  const { kind, topic, text } = saving.draft
-  const ttlDays = saving.draft.ttlDays ?? before.ttlDays
-  const draft: Draft = { kind, topic, text, supersedes: id, ...(ttlDays && { ttlDays }) }
-  return added({ ...saving, draft, trigger: saving.trigger ?? before.trigger ?? undefined }, 'proposed')
-}
-
-const edited = (saving: Saving, id: string) => {
+function edited(saving: Saving, id: string): Saved {
   const { draft, trigger, now } = saving
   const before = ownEntry(saving.entries, id)
   const entry = touched(
@@ -117,11 +103,11 @@ const edited = (saving: Saving, id: string) => {
   return placed(entry, { ...saving, entries: saving.entries.filter(other => other.id !== id) }, 'edited')
 }
 
-const save = (saving: Saving): Saved => {
-  const { entries, draft, authority } = saving
-  if (draft.id) return authority === 'own' ? edited(saving, draft.id) : proposed(saving, draft.id)
+function save(saving: Saving): Saved {
+  const { entries, draft } = saving
+  if (draft.id) return edited(saving, draft.id)
   const twin = twinOf(draft.kind, topicOf(draft.topic), draft.text, entries)
   return twin ? reinforced(twin, saving) : added(saving)
 }
 
-export { type Authority, type Draft, type Outcome, save, type Saved }
+export { type Draft, type Outcome, type Saved, save }

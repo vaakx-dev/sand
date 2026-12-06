@@ -1,12 +1,13 @@
-import { type Entry, type EntryKind, type EntryPut, markdownLimit } from '@sand/memory/contract'
+import { type Entry, type EntryKind, markdownLimit } from '@sand/memory/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { div, sig, span, type Sig } from '@vaakx-dev/vrui'
+import type { MemoryDraft } from './store'
 
 interface EditorParts {
   kit: Kit
   topics: string[]
   initial?: Entry
-  onSave(entry: EntryPut): Promise<boolean>
+  onSave(entry: MemoryDraft): Promise<boolean>
   onDelete?: () => Promise<boolean>
   onCancel(): void
 }

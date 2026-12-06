@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@sand/accounts": "workspace:*",
+    "@sand/agents": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/engine": "workspace:*",
     "@sand/paths": "workspace:*",

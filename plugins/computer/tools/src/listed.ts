@@ -22,7 +22,7 @@ class Listed {
 
   element(owner: Owner, ref: string) {
     const element = this.lists.get(keyOf(owner))?.get(ref)
-    if (!element) throw new Error(`No element ${ref} in your last list on this computer. Call computer_elements again.`)
+    if (!element) throw new Error(`No element ${ref} in your last list on this computer. Call computer with action "elements" again.`)
     return element
   }
 }

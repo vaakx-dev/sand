@@ -1,8 +1,6 @@
-import { botCreate } from '@sand/bots/contract'
 import { calendarAgenda, calendarCreate } from '@sand/calendar/contract'
 import { type Entry, type Session, textOf, type Message } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
-import { modelSettings } from '@sand/model/contract'
 import type { Source } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
@@ -19,7 +17,7 @@ const start = async (replies: Source['replies'] = [], agentReplies: Source['repl
       { id: 'fake', models: ['m'], replies, api: 'anthropic' },
       { id: 'aide', models: ['m'], replies: agentReplies, api: 'anthropic' },
     ],
-    { plugins: ['calendar/calendar', 'calendar/local', 'bots/bots', 'bots/turns', 'core/watch', 'agent/subagents'] },
+    { plugins: ['calendar/calendar', 'calendar/local', 'core/agents', 'agent/mcp-server', 'agent/threads-mcp', 'bots/bots', 'bots/turns', 'core/watch', 'agent/subagents'] },
   )
   return sand
 }
@@ -47,29 +45,32 @@ const use = async (name: string, input: Record<string, unknown>) => {
 test("a bot's agent adds an event to the calendar and reads its agenda back", async () => {
   const { ask } = await start(
     [
-      [{ type: 'call', name: 'agent', input: { label: 'Book lunch', task: 'Put lunch with Ana on the calendar and read the day back', does: 'build', background: true } }],
+      [{ type: 'call', name: 'agent', input: { action: 'create', role: 'sub', name: 'Book lunch', model: 'aide/m', prompt: 'Put lunch with Ana on the calendar and read the day back' } }],
       [{ type: 'text', text: 'Started it.' }],
-      [{ type: 'text', text: 'Booked lunch with Ana.' }],
     ],
     [
       [
-        { type: 'call', name: 'calendar_create', input: { title: 'Lunch with Ana', start: '2026-11-13T13:00', zone, location: 'Café Luna' } },
-        { type: 'call', name: 'calendar_agenda', input: { from: '2026-11-13', to: '2026-11-14' } },
+        { type: 'call', name: 'calendar', input: { action: 'create', title: 'Lunch with Ana', start: '2026-11-13T13:00', zone, location: 'Café Luna' } },
+        { type: 'call', name: 'calendar', input: { action: 'agenda', from: '2026-11-13', to: '2026-11-14' } },
       ],
       [{ type: 'text', text: 'Lunch is booked.' }],
     ],
   )
-  const bot = await ask(botCreate, { name: 'Planner' })
-  const chat = sand.sessions.require(bot.id)
-  sand.app.get(modelSettings)!.change(chat, { model: 'fake/m' })
-  expect(sand.app.get(tools)!.names(chat)).toContain('calendar_create')
+  const created = await use('agent', { action: 'create', role: 'bot', name: 'Planner', model: 'fake/m' })
+  const [, botId] = /^Created agent (\S+) /.exec(created.text) ?? []
+  expect(botId).toBeDefined()
+  const chat = sand.sessions.require(botId!)
+  expect(sand.app.get(tools)!.names(chat)).toContain('calendar')
   await sand.turns.run(chat, 'Lunch with Ana next Friday at 1')
-  await heardBack(chat, 'Booked lunch with Ana.')
+
+  const [agent] = sand.sessions.children(botId!)
+  expect(agent).toBeDefined()
+  const agentChat = sand.sessions.require(agent!.id)
+  await heardBack(agentChat, 'Lunch is booked.')
 
   const [lunch] = await ask(calendarAgenda, { from: Date.parse('2026-11-13T00:00Z'), to: Date.parse('2026-11-14T00:00Z'), zone })
   expect(lunch).toMatchObject({ title: 'Lunch with Ana', location: 'Café Luna', start: { time: '2026-11-13T13:00:00', zone }, end: { time: '2026-11-13T14:00:00', zone } })
-  const [agent] = sand.sessions.children(bot.id)
-  const [added, agenda] = results(sand.sessions.require(agent!.id).path())
+  const [added, agenda] = results(agentChat.path())
   expect(added).toMatch(/^Added "Lunch with Ana", Fri, 13 Nov 2026 \d\d:00–\d\d:00 \[id [\w-]+\]$/)
   expect(agenda).toContain(`Lunch with Ana (Café Luna) [id ${lunch!.id}]`)
 })
@@ -81,21 +82,21 @@ test('a thread finds free time, moves one occurrence of a repeating event and de
     event: { title: 'Standup', start: { time: '2026-11-09T09:00', zone: here }, end: { time: '2026-11-09T10:00', zone: here }, recurrence: { rule: 'FREQ=DAILY;COUNT=5' } },
   })
 
-  expect(await use('calendar_free_time', { from: '2026-11-09', to: '2026-11-10', minutes: 60, day_start: '08:00', day_end: '12:00' })).toEqual({
+  expect(await use('calendar', { action: 'free_time', from: '2026-11-09', to: '2026-11-10', minutes: 60, day_start: '08:00', day_end: '12:00' })).toEqual({
     isError: false,
     text: `Free times in ${here}:\n- Mon, 9 Nov 2026 08:00–09:00\n- Mon, 9 Nov 2026 10:00–12:00`,
   })
 
-  const moved = await use('calendar_update', { id: standup.id, occurrence: '2026-11-10T09:00:00', start: '2026-11-10T11:30' })
+  const moved = await use('calendar', { action: 'update', id: standup.id, occurrence: '2026-11-10T09:00:00', start: '2026-11-10T11:30' })
   expect(moved).toEqual({ isError: false, text: expect.stringMatching(/^Changed "Standup", Tue, 10 Nov 2026 11:30–12:30 \[id .+\]$/) })
 
-  expect(await use('calendar_delete', { id: standup.id, occurrence: '2026-11-11T09:00:00', scope: 'following' })).toEqual({
+  expect(await use('calendar', { action: 'delete', id: standup.id, occurrence: '2026-11-11T09:00:00', scope: 'following' })).toEqual({
     isError: false,
     text: 'Deleted "Standup" from this occurrence on',
   })
-  const agenda = await use('calendar_agenda', { from: '2026-11-09', to: '2026-11-16' })
+  const agenda = await use('calendar', { action: 'agenda', from: '2026-11-09', to: '2026-11-16' })
   expect(agenda.text.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(0, 19))).toEqual(['- 09:00–10:00 Stand', '- 11:30–12:30 Stand'])
 
-  expect(await use('calendar_respond', { id: standup.id, response: 'accepted' })).toEqual({ isError: true, text: 'Standup is not an invitation' })
-  expect(await use('calendar_update', { id: 'nope', title: 'x' })).toMatchObject({ isError: true, text: expect.stringContaining('No event with id nope') })
+  expect(await use('calendar', { action: 'respond', id: standup.id, response: 'accepted' })).toEqual({ isError: true, text: 'Standup is not an invitation' })
+  expect(await use('calendar', { action: 'update', id: 'nope', title: 'x' })).toMatchObject({ isError: true, text: expect.stringContaining('No event with id nope') })
 })

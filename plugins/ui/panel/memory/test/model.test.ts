@@ -18,24 +18,21 @@ const entry = (overrides: Partial<Entry> & Pick<Entry, 'id' | 'topic' | 'text'>)
 })
 
 describe('memory note model', () => {
-  test('classifies review reasons with conflict precedence and recheck for stale entries', () => {
+  test('classifies review reasons with conflict precedence and stale status', () => {
     expect(reviewReason(entry({ id: 'a1b2c3d4', topic: 'Goals', text: 'Keep latency low' }))).toBeUndefined()
     expect(reviewReason(entry({ id: 'a1b2c3d5', topic: 'Release', text: 'Flag EU VAT', status: 'candidate' }))).toEqual({
       label: 'New',
       tone: 'accent',
-      keepAction: 'keep',
     })
     expect(reviewReason(entry({ id: 'a1b2c3d6', topic: 'Decisions', text: 'Daily CSV export', status: 'stale' }))).toEqual({
       label: 'Stale',
       tone: 'warning',
-      keepAction: 'recheck',
     })
     expect(
       reviewReason(entry({ id: 'a1b2c3d7', topic: 'Decisions', text: 'Conflicting export', status: 'stale', conflicts: 'a1b2c3d6' })),
     ).toEqual({
       label: 'Conflicts',
       tone: 'warning',
-      keepAction: 'keep',
     })
   })
 

@@ -1,0 +1,631 @@
+import type { LLM } from '@sand/accounts/contract'
+import { type ChatKind, type Entry, type Session, sessionEntry, type Sessions } from '@sand/chats/contract'
+import { turnHold } from '@sand/engine/contract'
+import type { Ledger } from '@sand/ledger/contract'
+import { createSpend, type Spend } from '@sand/metering'
+import type { Asked, ModelSettings } from '@sand/model/contract'
+import { turnChange, type TurnInfo, type Turns, type TurnStatus } from '@sand/turns-contract/contract'
+import { uuid } from '@sand/util'
+import type { Context } from 'drydock'
+import { mkdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  type Agent,
+  type AgentCaps,
+  type AgentChildSummary,
+  type AgentCreateInput,
+  type AgentDetails,
+  type AgentRole,
+  type AgentSendOptions,
+  type AgentSettings,
+  type AgentStatus,
+  type AgentSummary,
+  type AgentUpdatePatch,
+  type AgentWaitResult,
+  agentChange,
+  agentRemove,
+  type Agents,
+  type ChildAgentRole,
+  freshColor,
+  isChildRole,
+  stopsWork,
+} from './contract'
+import { HopGuard } from './hops'
+import { lastLine, lineOf } from './last'
+import { createRecords } from './records'
+import { discoverTargets, isActiveStatus, partitionChildren, validateCreateRole, validateRoleTransition } from './rules'
+
+interface AgentsOptions {
+  ledger: Ledger
+  root: string
+  llm: LLM
+  sessions: Sessions
+  turns: Turns
+  models: ModelSettings
+  caps: AgentCaps
+}
+
+const RECENT_ENTRY_LIMIT = 20
+const LONGEST_TIMER_MS = 86_400_000
+
+const TURN_STATUS_MAP: Record<TurnStatus, AgentStatus> = {
+  running: 'working',
+  waiting: 'waiting',
+  completed: 'idle',
+  interrupted: 'idle',
+  failed: 'failed',
+  lost: 'failed',
+}
+
+const ROLE_CHAT_KIND: Record<AgentRole, ChatKind> = {
+  thread: 'thread',
+  bot: 'bot',
+  project: 'project',
+  internal: 'agent',
+  sub: 'agent',
+}
+
+function initialOf(name = ''): string {
+  return [...name.trim()][0]?.toUpperCase() ?? ''
+}
+
+function settingsAsked({ model, effort, speed }: Pick<AgentUpdatePatch, 'model' | 'effort' | 'speed'>): Asked {
+  return { model, effort, speed }
+}
+
+function hasSettingsPatch(patch: AgentUpdatePatch): boolean {
+  return patch.model !== undefined || patch.effort !== undefined || patch.speed !== undefined
+}
+
+function statusFrom(turn: Pick<TurnInfo, 'status' | 'waiting'> | undefined): Pick<AgentSummary, 'status' | 'waiting'> {
+  const waiting = turn?.waiting?.kind
+  return { status: turn ? TURN_STATUS_MAP[turn.status] : 'idle', ...(waiting && { waiting }) }
+}
+
+function withStatus(summary: AgentSummary, turn: Pick<TurnInfo, 'status' | 'waiting'> | undefined): AgentSummary {
+  const { waiting: _waiting, ...rest } = summary
+  return { ...rest, ...statusFrom(turn) }
+}
+
+function withSpend({ hold: _hold, limit: _limit, ...summary }: AgentSummary, spend: Spend): AgentSummary {
+  return { ...summary, ...spend }
+}
+
+function spendKey({ spent, spentOwn, hold, limit }: AgentSummary): string {
+  return JSON.stringify([spent, spentOwn, hold, limit])
+}
+
+function toChildSummary(summary: AgentSummary, finishedAt: number | undefined): AgentChildSummary {
+  return {
+    id: summary.id,
+    role: summary.role as ChildAgentRole,
+    parent: summary.parent!,
+    name: summary.name,
+    initial: summary.initial,
+    color: summary.color,
+    status: summary.status,
+    ...(summary.waiting && { waiting: summary.waiting }),
+    paused: summary.paused,
+    spent: summary.spent,
+    ...(summary.last && { last: summary.last }),
+    created: summary.created,
+    updated: summary.updated,
+    talked: summary.talked,
+    ...(!isActiveStatus(summary.status) && finishedAt !== undefined && { finishedAt }),
+  }
+}
+
+function createBackingSession(sessions: Sessions, agent: Agent, cwd: string): Session {
+  const existing = sessions.open(agent.id)
+  if (existing) return existing
+  switch (agent.role) {
+    case 'bot':
+      return sessions.bot(agent.id, cwd)
+    case 'project':
+      return sessions.project(agent.id, agent.id, cwd)
+    case 'thread':
+      return sessions.thread(cwd, { id: agent.id, project: null })
+    case 'internal':
+    case 'sub':
+      return sessions.agent({ id: agent.id, parent: agent.parent, cwd, project: null, title: agent.name })
+  }
+}
+
+function mergePatch(existing: Agent, patch: AgentUpdatePatch, nextRole: AgentRole, nextParent: string | undefined, now: number): Agent {
+  const nextName = patch.name ?? existing.name
+  const nextInitial = patch.initial ?? (patch.name !== undefined && !existing.initial ? initialOf(nextName) : existing.initial)
+  const nextGroup = patch.group === null ? undefined : (patch.group ?? existing.group)
+  const nextCwd = patch.cwd === null ? undefined : (patch.cwd ?? existing.cwd)
+  return {
+    id: existing.id,
+    role: nextRole,
+    ...(nextParent !== undefined && { parent: nextParent }),
+    name: nextName,
+    initial: nextInitial,
+    color: patch.color ?? existing.color,
+    ...(nextGroup !== undefined && { group: nextGroup }),
+    computer: patch.computer ?? existing.computer,
+    folders: patch.folders ?? existing.folders,
+    ...(nextCwd !== undefined && { cwd: nextCwd }),
+    paused: patch.paused ?? existing.paused,
+    budget: patch.budget !== undefined ? patch.budget : existing.budget,
+    turnsPerHour: patch.turnsPerHour !== undefined ? patch.turnsPerHour : existing.turnsPerHour,
+    turnsPerDay: patch.turnsPerDay !== undefined ? patch.turnsPerDay : existing.turnsPerDay,
+    tokensPerHour: patch.tokensPerHour !== undefined ? patch.tokensPerHour : existing.tokensPerHour,
+    tokensPerDay: patch.tokensPerDay !== undefined ? patch.tokensPerDay : existing.tokensPerDay,
+    model: patch.model !== undefined ? patch.model : existing.model,
+    effort: patch.effort !== undefined ? (patch.effort as Agent['effort']) : existing.effort,
+    speed: patch.speed !== undefined ? patch.speed : existing.speed,
+    created: existing.created,
+    updated: now,
+  }
+}
+
+function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models, caps }: AgentsOptions): Agents {
+  const { db, tx } = ledger
+  const records = createRecords(db)
+  const roster = new Map<string, Agent>()
+  const summaries = new Map<string, AgentSummary>()
+  const finishedTimes = new Map<string, number>()
+  const hops = new HopGuard()
+
+  let loaded = false
+  let recheck: Timer | undefined
+
+  const folderOf = (id: string) => join(root, id)
+
+  const chatOf = (id: string) => {
+    const existing = sessions.open(id)
+    if (existing) return existing
+    const agent = roster.get(id)
+    if (!agent) throw new Error(`No agent ${id}`)
+    const cwd = agent.cwd ?? folderOf(agent.id)
+    if (!agent.cwd) mkdirSync(cwd, { recursive: true })
+    return createBackingSession(sessions, agent, cwd)
+  }
+
+  const spend = createSpend<Agent>({
+    llm,
+    sessions,
+    turns,
+    caps,
+    ownerOf: place => (roster.has(place.id) ? place.id : undefined),
+    parentSessionOf: place => roster.get(place.id)?.parent ?? place.parent ?? undefined,
+    modelOf: id => models.select(chatOf(id))?.model,
+    parentOf: (agent, map) => (agent.parent ? (map ?? roster).get(agent.parent) : undefined),
+    childrenOf: (id, map) => [...(map ?? roster).values()].filter(other => other.parent === id),
+  })
+
+  function settingsOf(chat: Session, fallback: AgentSettings): AgentSettings {
+    const { current, next } = models.state(chat)
+    const { model = fallback.model, effort = fallback.effort, speed = fallback.speed } = (next ?? current).chosen
+    return { model, effort, speed }
+  }
+
+  function latestTurnOf(chat: Session): TurnInfo | undefined {
+    return turns.current(chat) ?? turns.list(chat, undefined, 1)[0]
+  }
+
+  function buildBaseSummary(agent: Agent): AgentSummary {
+    const chat = chatOf(agent.id)
+    const latestTurn = latestTurnOf(chat)
+    if (latestTurn?.ended !== undefined) finishedTimes.set(agent.id, latestTurn.ended)
+    const recent = chat.page(null, { entries: RECENT_ENTRY_LIMIT }).entries
+    const last = lastLine(recent)
+    return {
+      ...agent,
+      ...settingsOf(chat, agent),
+      talked: chat.talked,
+      ...statusFrom(latestTurn),
+      ...spend.of(agent, roster),
+      ...(last && { last }),
+      activeChildren: [],
+      recentChildren: [],
+      childCount: 0,
+    }
+  }
+
+  function directChildSummaries(parentId: string, role?: ChildAgentRole): AgentChildSummary[] {
+    const found: AgentChildSummary[] = []
+    for (const summary of summaries.values()) {
+      if (summary.parent !== parentId || !isChildRole(summary.role)) continue
+      if (role && summary.role !== role) continue
+      found.push(toChildSummary(summary, finishedTimes.get(summary.id)))
+    }
+    return found
+  }
+
+  function withChildren(summary: AgentSummary): AgentSummary {
+    const partitioned = partitionChildren(directChildSummaries(summary.id))
+    return { ...summary, ...partitioned }
+  }
+
+  function publish(summary: AgentSummary): AgentSummary {
+    const enriched = withChildren(summary)
+    summaries.set(enriched.id, enriched)
+    ctx.emit(agentChange, enriched)
+    return enriched
+  }
+
+  function adoptThread(id: string): void {
+    if (roster.has(id)) return
+    const session = sessions.open(id)
+    if (!session || (session.kind !== 'thread' && session.kind !== 'quick')) return
+    const agent: Agent = {
+      id: session.id,
+      role: 'thread',
+      name: session.title,
+      initial: initialOf(session.title),
+      color: freshColor([...roster.values()]),
+      computer: 'none',
+      folders: [],
+      ...(session.cwd && { cwd: session.cwd }),
+      paused: false,
+      budget: null,
+      turnsPerHour: null,
+      turnsPerDay: null,
+      tokensPerHour: null,
+      tokensPerDay: null,
+      model: null,
+      effort: null,
+      speed: null,
+      created: session.created,
+      updated: session.talked || session.created,
+    }
+    records.save(agent)
+    roster.set(agent.id, agent)
+    publish(buildBaseSummary(agent))
+  }
+
+  function refreshParent(parentId: string | undefined): void {
+    if (!parentId) return
+    const current = summaries.get(parentId)
+    if (!current) return
+    publish(current)
+  }
+
+  function ancestorsOf(id: string): string[] {
+    const result: string[] = []
+    const seen = new Set<string>([id])
+    let current = roster.get(id)?.parent
+    while (current && !seen.has(current)) {
+      seen.add(current)
+      result.push(current)
+      current = roster.get(current)?.parent
+    }
+    return result
+  }
+
+  function descendantsOf(id: string): string[] {
+    const result: string[] = []
+    const queue = [id]
+    const seen = new Set<string>([id])
+    for (const parentId of queue) {
+      for (const agent of roster.values()) {
+        if (agent.parent !== parentId || seen.has(agent.id)) continue
+        seen.add(agent.id)
+        result.push(agent.id)
+        queue.push(agent.id)
+      }
+    }
+    return result
+  }
+
+  function nextCheck(): number {
+    return Math.min(spend.renewsAt(), ...[...summaries.values()].flatMap(agent => (agent.limit ? [agent.limit.until] : [])))
+  }
+
+  function schedule(): void {
+    clearTimeout(recheck)
+    const delay = Math.min(Math.max(nextCheck() - Date.now(), 0), LONGEST_TIMER_MS)
+    recheck = setTimeout(renew, delay)
+  }
+
+  function remeter(ids: Iterable<string>): void {
+    const changedParents = new Set<string>()
+    for (const id of new Set(ids)) {
+      const before = summaries.get(id)
+      const record = roster.get(id)
+      if (!before || !record) continue
+      const after = withSpend(before, spend.of(record, roster))
+      if (spendKey(before) === spendKey(after)) continue
+      publish(after)
+      if (after.parent) changedParents.add(after.parent)
+    }
+    for (const parentId of changedParents) refreshParent(parentId)
+    schedule()
+  }
+
+  function renew(): void {
+    spend.renew()
+    remeter(summaries.keys())
+  }
+
+  function ensureLoaded(): void {
+    if (loaded) return
+    loaded = true
+    const stored = records.list()
+    for (const agent of stored) roster.set(agent.id, agent)
+    spend.load()
+    for (const agent of stored) summaries.set(agent.id, buildBaseSummary(agent))
+    for (const [id, summary] of summaries) summaries.set(id, withChildren(summary))
+    schedule()
+  }
+
+  function requireRecord(id: string): Agent {
+    ensureLoaded()
+    const found = roster.get(id)
+    if (!found) throw new Error(`No agent ${id}`)
+    return found
+  }
+
+  function requireSummary(id: string): AgentSummary {
+    ensureLoaded()
+    const found = summaries.get(id)
+    if (!found) throw new Error(`No agent ${id}`)
+    return found
+  }
+
+  async function stopTurn(chat: Session): Promise<void> {
+    const turn = turns.current(chat)
+    if (turn && turns.interrupt(chat, turn.id)) await turns.wait(turn.id, 'end')
+  }
+
+  async function removeOne(id: string): Promise<boolean> {
+    const agent = roster.get(id)
+    if (!agent) return false
+    const directChildren = [...roster.values()].filter(other => other.parent === id)
+    for (const child of directChildren) await removeOne(child.id)
+    const chat = sessions.open(id)
+    if (chat) {
+      await stopTurn(chat)
+      if (chat.parent) sessions.update(chat.id, { parent: null })
+      await sessions.remove(chat.id)
+    }
+    tx(() => {
+      records.remove(id)
+    })
+    const parentId = agent.parent
+    const ancestors = ancestorsOf(id)
+    roster.delete(id)
+    summaries.delete(id)
+    finishedTimes.delete(id)
+    hops.clear(id)
+    spend.forget(id)
+    if (!agent.cwd) rmSync(folderOf(id), { recursive: true, force: true })
+    ctx.emit(agentRemove, id)
+    if (ancestors.length) remeter(ancestors)
+    refreshParent(parentId)
+    return true
+  }
+
+  function applySessionEntry(session: Session, entry: Entry): void {
+    ensureLoaded()
+    if (entry.type === 'usage') {
+      const payer = spend.add(entry)
+      if (payer) {
+        const ancestors = ancestorsOf(payer)
+        const rootId = ancestors.at(-1) ?? payer
+        remeter([rootId, ...descendantsOf(rootId)])
+      }
+    }
+    const cached = summaries.get(session.id)
+    if (!cached) return
+    if (entry.type === 'message') {
+      const line = lineOf(entry)
+      const updated = publish({ ...cached, talked: session.talked, ...(line && { last: line }) })
+      refreshParent(updated.parent)
+      return
+    }
+    if (entry.type === 'settings') {
+      const record = roster.get(session.id)
+      if (!record) return
+      publish({ ...cached, ...settingsOf(session, record) })
+    }
+  }
+
+  function applyTurnChange(info: TurnInfo): void {
+    ensureLoaded()
+    const cached = summaries.get(info.session)
+    if (!cached) return
+    if (info.ended !== undefined) {
+      finishedTimes.set(info.session, info.ended)
+      hops.clear(info.session)
+    }
+    const updated = publish(withStatus(cached, info))
+    refreshParent(updated.parent)
+  }
+
+  ctx.effect(() => () => clearTimeout(recheck))
+  ctx.on(sessionEntry, (session, entry) => applySessionEntry(session, entry))
+  ctx.on(turnChange, info => applyTurnChange(info))
+  ctx.on(turnHold, conversation => {
+    ensureLoaded()
+    const agent = summaries.get(conversation.id)
+    return agent && stopsWork(agent) ? true : undefined
+  })
+
+  const service: Agents = {
+    list(filter) {
+      ensureLoaded()
+      const all = [...summaries.values()]
+      return all.filter(agent => {
+        if (filter?.role && agent.role !== filter.role) return false
+        if (filter?.parent !== undefined && agent.parent !== filter.parent) return false
+        return true
+      })
+    },
+
+    get(agentId) {
+      ensureLoaded()
+      return summaries.get(agentId)
+    },
+
+    create(input: AgentCreateInput) {
+      ensureLoaded()
+      if (input.id && roster.has(input.id)) throw new Error(`Agent ${input.id} already exists`)
+      if (input.parent) adoptThread(input.parent)
+      validateCreateRole(input.role, input.parent, roster)
+
+      const now = Date.now()
+      const id = input.id ?? uuid()
+      const name = input.name ?? ''
+      const initial = input.initial ?? initialOf(name)
+      const settings = models.match(settingsAsked(input))
+      const agent: Agent = {
+        id,
+        role: input.role,
+        ...(input.parent !== undefined && { parent: input.parent }),
+        name,
+        initial,
+        color: input.color ?? freshColor([...roster.values()]),
+        ...(input.group !== undefined && input.group !== null && { group: input.group }),
+        computer: input.computer ?? 'none',
+        folders: input.folders ?? [],
+        ...(input.cwd !== undefined && input.cwd !== null && { cwd: input.cwd }),
+        paused: input.paused ?? false,
+        budget: input.budget ?? null,
+        turnsPerHour: input.turnsPerHour ?? null,
+        turnsPerDay: input.turnsPerDay ?? null,
+        tokensPerHour: input.tokensPerHour ?? null,
+        tokensPerDay: input.tokensPerDay ?? null,
+        model: input.model ?? null,
+        effort: (input.effort as Agent['effort']) ?? null,
+        speed: input.speed ?? null,
+        created: now,
+        updated: now,
+      }
+
+      const cwd = agent.cwd ?? folderOf(agent.id)
+      if (!agent.cwd) mkdirSync(cwd, { recursive: true })
+      tx(() => {
+        records.save(agent)
+        createBackingSession(sessions, agent, cwd)
+      })
+      roster.set(agent.id, agent)
+      const chat = chatOf(agent.id)
+      if (hasSettingsPatch(input)) models.change(chat, settings)
+      if (name) sessions.update(chat.id, { title: name })
+      const summary = publish(buildBaseSummary(agent))
+      refreshParent(agent.parent)
+      schedule()
+      return summary
+    },
+
+    update(agentId: string, patch: AgentUpdatePatch) {
+      const existing = requireRecord(agentId)
+      const before = summaries.get(agentId) ?? buildBaseSummary(existing)
+      const transition = patch.role !== undefined && patch.role !== existing.role
+        ? validateRoleTransition(existing, patch.role, roster)
+        : { role: existing.role, parent: existing.parent }
+
+      const settings = hasSettingsPatch(patch) ? models.match(settingsAsked(patch), before.model ?? undefined) : undefined
+      const next = mergePatch(existing, patch, transition.role, transition.parent, Date.now())
+      records.save(next)
+      roster.set(agentId, next)
+
+      const chat = chatOf(agentId)
+      const chatPatch: { kind?: ChatKind; parent?: string | null; title?: string } = {}
+      if (next.role !== existing.role) chatPatch.kind = ROLE_CHAT_KIND[next.role]
+      if (next.parent !== existing.parent) chatPatch.parent = next.parent ?? null
+      if (next.name !== existing.name) chatPatch.title = next.name
+      if (Object.keys(chatPatch).length > 0) sessions.update(chat.id, chatPatch)
+      if (settings) models.change(chat, settings)
+
+      const { parent: _parent, group: _group, cwd: _cwd, ...beforeBase } = before
+      const updated = publish(withSpend({ ...beforeBase, ...next, ...settingsOf(chat, next) }, spend.of(next, roster)))
+      if (existing.parent && existing.parent !== next.parent) refreshParent(existing.parent)
+      if (next.parent) refreshParent(next.parent)
+
+      const family = [agentId, ...descendantsOf(agentId), ...ancestorsOf(agentId), ...(existing.parent ? [existing.parent, ...ancestorsOf(existing.parent)] : [])]
+      remeter(family)
+      return summaries.get(agentId) ?? updated
+    },
+
+    async remove(agentId: string) {
+      ensureLoaded()
+      return removeOne(agentId)
+    },
+
+    async send(agentId, prompt, options?: AgentSendOptions) {
+      const summary = requireSummary(agentId)
+      if (stopsWork(summary)) {
+        const reason = summary.limit?.reason ?? 'Agent is paused'
+        throw new Error(reason)
+      }
+      if (options?.from && !service.canMessage(options.from, agentId)) {
+        throw new Error(`Agent ${options.from} cannot message ${agentId}`)
+      }
+      hops.enter(agentId, options?.from)
+      try {
+        return await turns.send(chatOf(agentId), {
+          prompt,
+          label: options?.label,
+          fresh: options?.fresh,
+          origin: options?.from ? 'agent' : 'user',
+          clientRequestId: options?.clientRequestId ?? uuid(),
+        })
+      } catch (error) {
+        if (!turns.current(chatOf(agentId))) hops.clear(agentId)
+        throw error
+      }
+    },
+
+    stop(agentId: string, turn?: string) {
+      requireRecord(agentId)
+      return turns.interrupt(chatOf(agentId), turn)
+    },
+
+    async wait(agentId, options, signal): Promise<AgentWaitResult> {
+      const summary = requireSummary(agentId)
+      const chat = chatOf(agentId)
+      const targetTurn = options?.turn ? turns.get(options.turn) : latestTurnOf(chat)
+      if (!targetTurn) {
+        return { agentId, status: summary.status }
+      }
+      const settled = isActiveStatus(TURN_STATUS_MAP[targetTurn.status])
+        ? await turns.wait(targetTurn.id, options?.until ?? 'end', signal)
+        : targetTurn
+      const reply = turns.reply(chat, settled.id)
+      return {
+        agentId,
+        status: TURN_STATUS_MAP[settled.status],
+        ...(settled.waiting && { waiting: settled.waiting }),
+        ...(reply !== undefined && { reply }),
+        ...(settled.error && { error: settled.error }),
+      }
+    },
+
+    children(agentId: string, role?: ChildAgentRole) {
+      ensureLoaded()
+      return directChildSummaries(agentId, role)
+    },
+
+    details(agentId: string): AgentDetails | undefined {
+      ensureLoaded()
+      const agent = summaries.get(agentId)
+      if (!agent) return undefined
+      return {
+        agent,
+        activeChildren: agent.activeChildren,
+        recentChildren: agent.recentChildren,
+        childCount: agent.childCount,
+      }
+    },
+
+    discover(agentId: string): AgentSummary[] {
+      ensureLoaded()
+      const agent = summaries.get(agentId)
+      if (!agent) return []
+      return discoverTargets(agent, [...summaries.values()])
+    },
+
+    canMessage(fromId: string, toId: string): boolean {
+      return service.discover(fromId).some(target => target.id === toId)
+    },
+  }
+
+  return service
+}
+
+export { createAgents, type AgentsOptions }

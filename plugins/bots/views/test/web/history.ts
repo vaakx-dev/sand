@@ -6,10 +6,10 @@ const turns = 12
 const steps = 30
 
 const seed = {
-  imports: `import { bots } from '@sand/bots/contract'
+  imports: `import { agents } from '@sand/agents/contract'
 import { sessions } from '@sand/chats/contract'`,
-  inject: 'bots, sessions',
-  body: `const bot = ctx.bots.create({ name: 'Worker' })
+  inject: 'agents, sessions',
+  body: `const bot = ctx.agents.create({ role: 'bot', name: 'Worker' })
     const chat = ctx.sessions.require(bot.id)
     let at = Date.now() - 86_400_000
     for (let turn = 0; turn < ${turns}; turn++) {

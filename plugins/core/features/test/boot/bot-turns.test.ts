@@ -1,35 +1,32 @@
-import { botCreate } from '@sand/bots/contract'
 import type { Message } from '@sand/chats/contract'
+import { until } from '@sand/harness/until'
 import { modelSettings } from '@sand/model/contract'
 import { tools } from '@sand/tools/contract'
 import { expect, test } from 'bun:test'
 import { boot, type Booted, model } from './boot'
 
 const agentResults = async (sand: Booted, bot: string) => {
-  const [child] = sand.sessions.children(bot)
-  const agent = sand.sessions.require(child!.id)
-  const [turn] = sand.turns.list(agent)
-  await sand.turns.wait(turn!.id, 'end')
+  const child = await until(() => sand.sessions.children(bot)[0])
+  const agent = sand.sessions.require(child.id)
+  const turn = await until(() => sand.turns.list(agent)[0])
+  await sand.turns.wait(turn.id, 'end')
   return {
     model: sand.app.get(modelSettings)!.effective(agent).model,
     transcript: agent
       .path()
-      .flatMap(entry => (entry.type === 'message' ? (entry.data as Message).content : []))
-      .filter(block => block.type === 'tool_call' || block.type === 'tool_result' || (block.type === 'text' && block.typed === undefined)),
+      .flatMap(entry => (entry.type === 'message' ? [entry.data as Message] : []))
+      .flatMap(message =>
+        message.content.filter(block => block.type === 'tool_call' || block.type === 'tool_result' || (message.role === 'assistant' && block.type === 'text')),
+      ),
   }
 }
 
-const botChat = async (sand: Booted) => {
-  const bot = await sand.ask(botCreate, { name: 'Helper' })
-  const chat = sand.sessions.require(bot.id)
-  sand.app.get(modelSettings)!.change(chat, { model: 'fake/m' })
-  return chat
-}
+const botChat = (sand: Booted) => sand.sessions.require(sand.agent({ role: 'bot', name: 'Helper', model: 'fake/m' }).id)
 
 test('with Threads and Bots on, a bot answers', async () => {
   const sand = await boot(['threads', 'bots'])
   try {
-    expect(await sand.turns.run(await botChat(sand), 'hi')).toMatchObject({ text: 'Hello from the bot' })
+    expect(await sand.turns.run(botChat(sand), 'hi')).toMatchObject({ text: 'Hello from the bot' })
   } finally {
     await sand.stop()
   }
@@ -37,7 +34,7 @@ test('with Threads and Bots on, a bot answers', async () => {
 
 test("with Threads and Bots on, a bot and its agent both get the shell, and the agent runs it without asking", async () => {
   const botReplies = [
-    [{ type: 'call' as const, name: 'agent', input: { label: 'Run it', task: 'Run echo ran', does: 'build', background: true } }],
+    [{ type: 'call' as const, name: 'agent', input: { action: 'create', role: 'sub', name: 'Run it', prompt: 'Run echo ran', model: 'aide/m' } }],
     [{ type: 'text' as const, text: 'Started' }],
     [{ type: 'text' as const, text: 'Done' }],
   ]
@@ -48,7 +45,7 @@ test("with Threads and Bots on, a bot and its agent both get the shell, and the 
   ], ['bot-gist'])
   try {
     expect(sand.problems()).toEqual([])
-    const chat = await botChat(sand)
+    const chat = botChat(sand)
     expect(sand.app.get(tools)!.names(chat)).toContain('shell')
     await sand.turns.run(chat, 'run it')
     const { model: used, transcript } = await agentResults(sand, chat.id)

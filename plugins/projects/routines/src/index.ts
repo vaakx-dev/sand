@@ -36,7 +36,7 @@ export default definePlugin({
     const job = (agentId: string, jobId: string) => ctx.projectAgents.jobs(agentId).find(found => found.id === jobId)
 
     const tell = (agentId: string, moment: Moment) => {
-      void ctx.get(notify)?.routeAttention({ owner: 'project', id: agentId }, moment).catch(error => ctx.report(error))
+      void ctx.get(notify)?.routeAttention({ agentId, role: 'project' }, moment).catch(error => ctx.report(error))
     }
 
     const check = (agentId: string, command: string, signal: AbortSignal) => {

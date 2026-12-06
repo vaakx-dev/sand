@@ -47,7 +47,7 @@ const lastToolResult = (request: string) => JSON.parse(request).messages.at(-1).
 
 test('a thread logs finished work as itself in its project, and the Logbook finds it by words, tag, project and date', async () => {
   const merge = { title: 'Faster merges', details: 'Merging a thread went from 1.9 s to 1.1 s.', tags: ['git', 'speed'], links: ['https://github.com/acme/tiles/pull/317'] }
-  sand = await start([use('logbook_add', merge), said('Logged.'), use('logbook_search', { query: 'merg' }), said('Found it.')])
+  sand = await start([use('logbook', { action: 'add', ...merge }), said('Logged.'), use('logbook', { action: 'search', query: 'merg' }), said('Found it.')])
   setSystemTime(new Date('2025-10-14T12:00'))
   const thread = threadIn('tiles')
   sand.sessions.rename(thread.id, 'Speed up git')

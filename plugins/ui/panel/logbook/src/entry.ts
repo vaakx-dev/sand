@@ -2,11 +2,15 @@ import type { Wire } from '@sand/devices-contract'
 import { detailsLimit, logbookChange, logbookRemove, titleLimit, type Entry } from '@sand/logbook/contract'
 import type { Markdown } from '@sand/markdown/contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import type { ProjectGroup } from '@sand/web-client/contract'
 import { errorMessage } from '@sand/util'
 import { derive, div, dynamicChild, form, p, preventThen, show, sig, span, untrack, type Sig } from '@vaakx-dev/vrui'
 import { linkSource } from './links'
 import { projectPicker } from './picker'
+
+interface FolderChoice {
+  id: string
+  name: string
+}
 
 interface Focus {
   id: string
@@ -20,7 +24,7 @@ interface EntryParts {
   report(error: unknown): void
   focus: Sig<Focus | undefined>
   projectOf(entry: Entry): string | undefined
-  projects(): ProjectGroup[]
+  projects(): FolderChoice[]
   projectName(id: string): string | undefined
   pickTag(tag: string): void
 }

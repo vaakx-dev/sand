@@ -1,23 +1,67 @@
+import type { AgentSummary, AgentWaitResult } from '@sand/agents/contract'
 import type { Compacted } from '@sand/compaction/contract'
-import type { PendingAction, ThreadRow } from '@sand/orchestrator/contract'
+import type { SendResult } from '@sand/engine/contract'
 import { timestamp } from '@sand/util'
 
-const PENDING_DONE: Record<PendingAction, string> = { withdraw: 'Withdrew', hold: 'Held', release: 'Released' }
+function dollars(value: number) {
+  return `$${value.toFixed(2)}`
+}
 
-const flagsOf = ({ status, pinned, archived, snoozed }: ThreadRow) =>
-  [status, pinned && 'pinned', archived && 'archived', snoozed && `snoozed until ${timestamp(snoozed)}`].filter(Boolean).join(', ')
+function stateOf({ status, paused, hold, limit }: AgentSummary) {
+  return [status, paused && 'paused', hold && hold !== 'paused' && hold, limit?.reason].filter(Boolean).join(', ')
+}
 
-const placeOf = ({ cwd, project, pc }: ThreadRow) => [`in ${cwd}`, project && `project ${project}`, pc && `on ${pc}`].filter(Boolean).join(', ')
+function placeOf({ computer, cwd, folders }: AgentSummary) {
+  return [
+    cwd && `in ${cwd}`,
+    computer !== 'none' && `computer ${computer}`,
+    folders.length && `folders ${folders.join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
 
-const threadLine = (row: ThreadRow) => `${row.thread} "${row.title}": ${flagsOf(row)}; ${placeOf(row)}; updated ${timestamp(row.updated)}`
+function spendOf({ spent, budget }: AgentSummary) {
+  return budget === null ? `spent ${dollars(spent)}` : `spent ${dollars(spent)} of ${dollars(budget)}`
+}
 
-const threadsText = (rows: ThreadRow[]) => (rows.length ? rows.map(row => `- ${threadLine(row)}`).join('\n') : 'No threads.')
+function agentLine(agent: AgentSummary) {
+  return [
+    `${agent.id} [${agent.role}] "${agent.name}": ${stateOf(agent)}`,
+    placeOf(agent),
+    spendOf(agent),
+    `updated ${timestamp(agent.updated)}`,
+  ]
+    .filter(Boolean)
+    .join('; ')
+}
 
-const stopText = (thread: string, stopped: boolean) => (stopped ? `Stopped thread ${thread}.` : `Thread ${thread} had no running turn.`)
+function agentsText(agents: AgentSummary[]) {
+  if (!agents.length) return 'No agents.'
+  return agents.map(agent => `- ${agentLine(agent)}`).join('\n')
+}
 
-const pendingText = ({ thread, pending, action, changed }: { thread: string; pending: string; action: PendingAction; changed: boolean }) =>
-  changed ? `${PENDING_DONE[action]} pending ${pending} of thread ${thread}.` : `Thread ${thread} has no pending ${pending} to ${action}.`
+function sendText(agentId: string, sent: SendResult) {
+  if (sent.disposition === 'started') return `Agent ${agentId} started turn ${sent.turn}.`
+  return `Queued for agent ${agentId} (pending ${sent.pending}).`
+}
 
-const compactText = ({ before, after }: Compacted) => `Compacted from ${before.toLocaleString('en')} to ${after.toLocaleString('en')} tokens.`
+function stopText(agentId: string, stopped: boolean) {
+  return stopped ? `Stopped agent ${agentId}.` : `Agent ${agentId} had no running turn.`
+}
 
-export { compactText, pendingText, stopText, threadLine, threadsText }
+function waitText({ agentId, status, waiting, reply, error }: AgentWaitResult) {
+  if (status === 'waiting') {
+    const why = waiting ? ` (${waiting.kind})` : ''
+    return `Agent ${agentId} is waiting${why}.${reply ? `\n\n${reply}` : ''}`
+  }
+  if (status === 'failed') return `Agent ${agentId} failed${error ? `: ${error}` : ''}.`
+  if (status === 'working') return `Agent ${agentId} is still working.`
+  return reply ? `Agent ${agentId} is ${status}.\n\n${reply}` : `Agent ${agentId} is ${status}.`
+}
+
+function compactText({ before, after }: Compacted) {
+  return `Compacted from ${before.toLocaleString('en')} to ${after.toLocaleString('en')} tokens.`
+}
+
+export { agentLine, agentsText, compactText, sendText, stopText, waitText }

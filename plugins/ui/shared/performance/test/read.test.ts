@@ -24,7 +24,7 @@ test("Performance names the chat a command belongs to and counts the command's m
   sand = await startSand([{ id: 'fake', models: ['m'], replies: [] }], { plugins: ['agent/jobs', 'agent/shell', 'agent/shell-jobs', 'agent/processes', 'ui/shared/performance'] })
   const chat = sand.chat('fake/m')
   const [, job] = /^Started (\S+)\./.exec(await use(chat, 'run_background', { command: holder })) ?? []
-  await use(chat, 'job_wait', { jobs: [job], until: 'holding', timeout_ms: HELD_WAIT_MS })
+  await use(chat, 'job', { action: 'wait', jobs: [job], until: 'holding', timeout_ms: HELD_WAIT_MS })
 
   const report = await sand.ask(performanceWatch, { range: '5m' })
 

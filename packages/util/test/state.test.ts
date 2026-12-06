@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { readState } from '../src/fs'
+import { readState, writePrivateJson } from '../src/fs'
 
 const DAMAGED = /^drafts\.json\.damaged-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/
 
@@ -27,6 +27,19 @@ test('readState reads a good file and sets a damaged one aside with a timestamp 
     await Bun.write(file, '{"count": "three"}')
     expect(await readState(file, counted)).toBeUndefined()
     expect((await readdir(home)).every(name => DAMAGED.test(name))).toBe(true)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('concurrent writePrivateJson calls to the same path leave valid JSON and no temp files', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'sand-private-'))
+  try {
+    const file = join(home, 'server.json')
+    await Promise.all(Array.from({ length: 12 }, (_, count) => writePrivateJson(file, { count })))
+    const saved = JSON.parse(await Bun.file(file).text())
+    expect(typeof saved.count).toBe('number')
+    expect(await readdir(home)).toEqual(['server.json'])
   } finally {
     await rm(home, { recursive: true, force: true })
   }

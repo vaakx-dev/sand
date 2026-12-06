@@ -1,0 +1,34 @@
+{
+  "name": "@sand/agent-schedule",
+  "version": "0.0.0",
+  "description": "Unified agent schedules combining timed routines and event watches",
+  "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts"
+  },
+  "sand": {
+    "feature": "agent-schedule",
+    "runtime": "./src/index.ts",
+    "host": "./src/host.ts",
+    "cli": "./src/host.ts",
+    "label": "Schedules",
+    "summary": "Unified timed routines and watches for agents"
+  },
+  "dependencies": {
+    "@sand/agents": "workspace:*",
+    "@sand/chats": "workspace:*",
+    "@sand/devices-notify": "workspace:*",
+    "@sand/host-hub": "workspace:*",
+    "@sand/mcp-server": "workspace:*",
+    "@sand/orchestrator": "workspace:*",
+    "@sand/permissions": "workspace:*",
+    "@sand/schedules": "workspace:*",
+    "@sand/server": "workspace:*",
+    "@sand/shell": "workspace:*",
+    "@sand/turns-contract": "workspace:*",
+    "@sand/util": "workspace:*",
+    "@sand/watches": "workspace:*",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "zod": "^4.6.5"
+  }
+}

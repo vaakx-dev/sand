@@ -8,7 +8,7 @@ import { Inbox } from '../src/host/inbox'
 const phone = 'phone-1'
 const token = 'token-hash'
 
-const notice = (tag: string, title: string): Notice => ({ title, body: `Finished: ${title}`, tag, pc: 'pc-1', thread: `thread-${tag}` })
+const notice = (tag: string, title: string): Notice => ({ title, body: `Finished: ${title}`, tag, pc: 'pc-1', agentId: `thread-${tag}`, role: 'thread' })
 
 const eventsIn = (text: string) =>
   text

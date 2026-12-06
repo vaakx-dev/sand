@@ -1,0 +1,237 @@
+import type { UsageRecord } from '@sand/accounts/contract'
+import {
+  agentChildren,
+  agentCreate,
+  agentDelete,
+  agentDetails,
+  agentGet,
+  agentList,
+  agentSend,
+  agentUpdate,
+  agents,
+  helloAgents,
+  MAX_AGENT_HOPS,
+  RECENT_CHILDREN_LIMIT,
+} from '@sand/agents/contract'
+import { startSand, type Sand } from '@sand/harness'
+import { turnChange, type TurnInfo } from '@sand/turns-contract/contract'
+import { afterEach, expect, test } from 'bun:test'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { HopGuard } from '../src/hops'
+
+let sand: Sand | undefined
+let sharedHome: string | undefined
+
+afterEach(async () => {
+  await sand?.stop()
+  sand = undefined
+  if (sharedHome) rmSync(sharedHome, { recursive: true, force: true })
+  sharedHome = undefined
+})
+
+async function start(home?: string) {
+  sand = await startSand(
+    [{ id: 'fake', models: ['m'], replies: [], api: 'anthropic', price: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+    { home, plugins: ['core/agents'] },
+  )
+  return sand
+}
+
+function fakeTurn(session: string, overrides: Partial<TurnInfo> = {}): TurnInfo {
+  return {
+    id: `turn-${session}-${Math.random().toString(36).slice(2, 8)}`,
+    session,
+    ordinal: 1,
+    status: 'completed',
+    origin: 'user',
+    selection: { source: 'fake', model: 'fake/m', speed: 'normal' },
+    prompt: 'hi',
+    step: 1,
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    started: Date.now(),
+    ...overrides,
+  }
+}
+
+function usageRecord(id: string, dollars: number): UsageRecord {
+  return {
+    id,
+    source: 'fake',
+    model: 'fake/m',
+    billing: 'api',
+    usage: { input: Math.round(dollars * 1_000_000), output: 0, cacheRead: 0, cacheWrite: 0 },
+  }
+}
+
+test('creates, lists, updates, persists and cascade-deletes agents across all five roles', async () => {
+  sharedHome = mkdtempSync(join(tmpdir(), 'sand-agents-'))
+  const first = await start(sharedHome)
+
+  const thread = await first.ask(agentCreate, { role: 'thread', name: 'Quick chat' })
+  const bot = await first.ask(agentCreate, { role: 'bot', name: 'Planner', group: 'ops' })
+  const project = await first.ask(agentCreate, { role: 'project', name: 'Apollo', folders: ['folder-1'] })
+  const internal = await first.ask(agentCreate, { role: 'internal', parent: project.id, name: 'QA' })
+  const sub = await first.ask(agentCreate, { role: 'sub', parent: thread.id, name: 'Lookup' })
+
+  expect(thread).toMatchObject({ role: 'thread', name: 'Quick chat', initial: 'Q', status: 'idle' })
+  expect(bot).toMatchObject({ role: 'bot', name: 'Planner', group: 'ops' })
+  expect(await first.ask(agentGet, { agentId: project.id })).toMatchObject({ role: 'project', folders: ['folder-1'], childCount: 1 })
+  expect(internal).toMatchObject({ role: 'internal', parent: project.id })
+  expect(sub).toMatchObject({ role: 'sub', parent: thread.id })
+
+  expect((await first.ask(agentList, { role: 'project' })).map(agent => agent.id)).toEqual([project.id])
+  expect((await first.ask(agentList, { parent: project.id })).map(agent => agent.id)).toEqual([internal.id])
+  expect((await first.ask(agentChildren, { agentId: project.id, role: 'internal' })).map(child => child.id)).toEqual([internal.id])
+  expect(first.hello(helloAgents)?.length).toBe(5)
+
+  const updated = await first.ask(agentUpdate, { agentId: bot.id, patch: { name: 'Lead Planner', group: null, paused: true } })
+  expect(updated).toMatchObject({ name: 'Lead Planner', paused: true, hold: 'paused' })
+  expect(updated.group).toBeUndefined()
+
+  await first.stop()
+  sand = undefined
+
+  const second = await start(sharedHome)
+  expect((await second.ask(agentGet, { agentId: bot.id }))?.name).toBe('Lead Planner')
+  expect((await second.ask(agentGet, { agentId: project.id }))?.childCount).toBe(1)
+
+  const projectDir = join(sharedHome, 'agents', project.id)
+  expect(existsSync(projectDir)).toBe(true)
+  expect(await second.ask(agentDelete, { agentId: project.id })).toBe(true)
+  expect(existsSync(projectDir)).toBe(false)
+  expect(await second.ask(agentGet, { agentId: project.id })).toBeUndefined()
+  expect(await second.ask(agentGet, { agentId: internal.id })).toBeUndefined()
+  expect(await second.ask(agentDelete, { agentId: project.id })).toBe(false)
+})
+
+test('promotes roles via agentUpdate and enforces role and parent invariants', async () => {
+  const { ask, sessions } = await start()
+
+  const thread = await ask(agentCreate, { role: 'thread', name: 'Draft' })
+  const promoted = await ask(agentUpdate, { agentId: thread.id, patch: { role: 'project', group: 'work' } })
+  expect(promoted).toMatchObject({ role: 'project', group: 'work' })
+  expect(sessions.open(thread.id)?.kind).toBe('project')
+
+  const internal = await ask(agentCreate, { role: 'internal', parent: promoted.id, name: 'Builder' })
+  const sub = await ask(agentCreate, { role: 'sub', parent: promoted.id, name: 'Helper' })
+
+  await expect(ask(agentCreate, { role: 'internal', name: 'Orphan' })).rejects.toThrow('requires a parent')
+  await expect(ask(agentCreate, { role: 'sub', parent: 'missing-id', name: 'Lost' })).rejects.toThrow('does not exist')
+  await expect(ask(agentCreate, { role: 'bot', parent: promoted.id, name: 'Nested Bot' })).rejects.toThrow('cannot have a parent')
+  await expect(ask(agentCreate, { role: 'sub', parent: sub.id, name: 'Grandchild' })).rejects.toThrow('cannot own children')
+
+  const plainThread = await ask(agentCreate, { role: 'thread', name: 'Plain' })
+  await expect(ask(agentCreate, { role: 'internal', parent: plainThread.id, name: 'NoInternal' })).rejects.toThrow('cannot own internal agents')
+
+  await expect(ask(agentUpdate, { agentId: promoted.id, patch: { role: 'thread' } })).rejects.toThrow('cannot become a thread')
+  await expect(ask(agentUpdate, { agentId: promoted.id, patch: { role: 'sub' } })).rejects.toThrow('cannot become a subagent')
+  await expect(ask(agentUpdate, { agentId: plainThread.id, patch: { role: 'internal' } })).rejects.toThrow('requires a parent')
+
+  const promotedInternal = await ask(agentUpdate, { agentId: internal.id, patch: { role: 'bot' } })
+  expect(promotedInternal.role).toBe('bot')
+  expect(promotedInternal.parent).toBeUndefined()
+  expect((await ask(agentGet, { agentId: promoted.id }))?.childCount).toBe(1)
+})
+
+test('partitions activeChildren and caps recentChildren at RECENT_CHILDREN_LIMIT across sub and internal children', async () => {
+  const { ask, app } = await start()
+
+  const project = await ask(agentCreate, { role: 'project', name: 'Hub' })
+  const c1 = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Int 1' })
+  const c2 = await ask(agentCreate, { role: 'sub', parent: project.id, name: 'Sub 1' })
+  const c3 = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Int 2' })
+  const c4 = await ask(agentCreate, { role: 'sub', parent: project.id, name: 'Sub 2' })
+  const c5 = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Int 3' })
+  const c6 = await ask(agentCreate, { role: 'sub', parent: project.id, name: 'Sub 3' })
+  const c7 = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Int 4' })
+
+  const base = Date.now() + 1_000
+  app.emit(turnChange, fakeTurn(c1.id, { status: 'running', started: base + 10 }))
+  app.emit(turnChange, fakeTurn(c2.id, { status: 'waiting', started: base + 20, waiting: { kind: 'question', call: 'c', title: 'Ask' } }))
+  app.emit(turnChange, fakeTurn(c3.id, { status: 'completed', ended: base + 100 }))
+  app.emit(turnChange, fakeTurn(c4.id, { status: 'completed', ended: base + 200 }))
+  app.emit(turnChange, fakeTurn(c5.id, { status: 'failed', ended: base + 300 }))
+  app.emit(turnChange, fakeTurn(c6.id, { status: 'completed', ended: base + 400 }))
+  app.emit(turnChange, fakeTurn(c7.id, { status: 'completed', ended: base + 500 }))
+
+  const details = await ask(agentDetails, { agentId: project.id })
+  expect(details).toBeDefined()
+  expect(details!.childCount).toBe(7)
+  expect(details!.activeChildren.map(child => child.id).sort()).toEqual([c1.id, c2.id].sort())
+  expect(details!.recentChildren).toHaveLength(RECENT_CHILDREN_LIMIT)
+  expect(details!.recentChildren.map(child => child.id)).toEqual([c7.id, c6.id, c5.id, c4.id])
+})
+
+test('enforces workplace comms discovery rules per role', async () => {
+  const { ask, app } = await start()
+  const service = app.get(agents)!
+
+  const projectA = await ask(agentCreate, { role: 'project', name: 'Project A' })
+  const projectB = await ask(agentCreate, { role: 'project', name: 'Project B' })
+  const botA = await ask(agentCreate, { role: 'bot', name: 'Bot A' })
+  const botB = await ask(agentCreate, { role: 'bot', name: 'Bot B' })
+  const thread = await ask(agentCreate, { role: 'thread', name: 'Thread' })
+
+  const intA1 = await ask(agentCreate, { role: 'internal', parent: projectA.id, name: 'A1' })
+  const intA2 = await ask(agentCreate, { role: 'internal', parent: projectA.id, name: 'A2' })
+  const intB1 = await ask(agentCreate, { role: 'internal', parent: projectB.id, name: 'B1' })
+  const subA = await ask(agentCreate, { role: 'sub', parent: projectA.id, name: 'SubA' })
+  const subT = await ask(agentCreate, { role: 'sub', parent: thread.id, name: 'SubT' })
+
+  const idsOf = (id: string) => service.discover(id).map(agent => agent.id).sort()
+
+  expect(idsOf(intA1.id)).toEqual([projectA.id, intA2.id].sort())
+  expect(idsOf(projectA.id)).toEqual([projectB.id, intA1.id, intA2.id, subA.id].sort())
+  expect(idsOf(botA.id)).toEqual([botB.id, projectA.id, projectB.id].sort())
+  expect(idsOf(thread.id)).toEqual([subT.id])
+  expect(idsOf(subT.id)).toEqual([thread.id])
+
+  expect(service.canMessage(intA1.id, intB1.id)).toBe(false)
+  await expect(service.send(intB1.id, 'hello', { from: intA1.id })).rejects.toThrow('cannot message')
+})
+
+test('HopGuard detects cycles, enforces hop limit and clears after completion', () => {
+  const guard = new HopGuard(MAX_AGENT_HOPS)
+
+  expect(() => guard.enter('a', 'a')).toThrow('cycle')
+  expect(guard.enter('b', 'a')).toEqual(['a', 'b'])
+  expect(() => guard.enter('a', 'b')).toThrow('cycle')
+  expect(guard.enter('c', 'b')).toEqual(['a', 'b', 'c'])
+  expect(guard.enter('d', 'c')).toEqual(['a', 'b', 'c', 'd'])
+  expect(guard.enter('e', 'd')).toEqual(['a', 'b', 'c', 'd', 'e'])
+  expect(() => guard.enter('f', 'e')).toThrow('hop limit')
+
+  guard.clear('e')
+  expect(guard.enter('f', 'e')).toEqual(['e', 'f'])
+})
+
+test('rolls child spend into parent while preserving spentOwn and enforces budget limits', async () => {
+  const { ask, sessions } = await start()
+
+  const project = await ask(agentCreate, { role: 'project', name: 'Budgeted', budget: 10 })
+  const worker = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Worker' })
+  const sibling = await ask(agentCreate, { role: 'sub', parent: project.id, name: 'Sibling' })
+
+  sessions.require(project.id).append('usage', usageRecord('u-parent', 3))
+  sessions.require(worker.id).append('usage', usageRecord('u-worker', 4))
+
+  const afterPartial = await ask(agentGet, { agentId: project.id })
+  expect(afterPartial?.spentOwn).toBeCloseTo(3, 5)
+  expect(afterPartial?.spent).toBeCloseTo(7, 5)
+  expect(afterPartial?.hold).toBeUndefined()
+
+  sessions.require(sibling.id).append('usage', usageRecord('u-sibling', 5))
+
+  const overBudget = await ask(agentGet, { agentId: project.id })
+  const workerAfter = await ask(agentGet, { agentId: worker.id })
+  expect(overBudget?.spentOwn).toBeCloseTo(3, 5)
+  expect(overBudget?.spent).toBeCloseTo(12, 5)
+  expect(overBudget?.hold).toBe('limit')
+  expect(overBudget?.limit).toBeDefined()
+  expect(workerAfter?.hold).toBe('limit')
+
+  await expect(ask(agentSend, { agentId: project.id, prompt: 'continue' })).rejects.toThrow()
+  await expect(ask(agentSend, { agentId: worker.id, prompt: 'continue' })).rejects.toThrow()
+})

@@ -1,4 +1,4 @@
-import { type Bots, bots } from '@sand/bots/contract'
+import { type Agents, agents } from '@sand/agents/contract'
 import { type Sessions, sessions } from '@sand/chats/contract'
 import { type Media, media } from '@sand/media/contract'
 import { type Ledger, ledger } from '@sand/ledger/contract'
@@ -6,11 +6,11 @@ import { paths } from '@sand/paths/contract'
 import { definePlugin } from 'drydock'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Seeded, paragraph, pick, random, topics, turnsFor, write } from './chat'
+import { type Seeded, pick, random, topics, turnsFor, write } from './chat'
 
 interface SeedContext {
   sessions: Sessions
-  bots: Bots
+  agents: Agents
   media: Media
   paths: { home: string }
   ledger: Ledger
@@ -51,8 +51,7 @@ const seed = (ctx: SeedContext) => {
     for (let index = 0; index < 14; index++) {
       const long = index % 4 === 0
       const title = `Tutor ${index + 1}`
-      const bot = ctx.bots.create({ name: title })
-      ctx.bots.jobs.create(bot.id, { title: `${title} lessons`, goal: paragraph(2), done: paragraph(1) })
+      const bot = ctx.agents.create({ role: 'bot', name: title })
       write(ctx.sessions.require(bot.id), turnsFor(long ? 80 : 12, image, false), now - (14 - index) * day, `b${index}`)
       seeded.bots.push({ id: bot.id, marker: `b${index}`, long, title })
     }
@@ -64,7 +63,7 @@ const seed = (ctx: SeedContext) => {
 
 export default definePlugin({
   name: 'bench-seed',
-  inject: { sessions, bots, media, paths, ledger },
+  inject: { sessions, agents, media, paths, ledger },
   apply(ctx) {
     ctx.effect(() => {
       const timer = setTimeout(() => seed(ctx), 20_000)

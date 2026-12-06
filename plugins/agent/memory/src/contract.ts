@@ -1,25 +1,19 @@
-import type { Conversation } from '@sand/engine/contract'
+import { hasMemory, type AgentRole, type MemoryAgentRole } from '@sand/agents/contract'
 import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
-import { event, service, type Dispose } from 'drydock'
+import { event, service } from 'drydock'
+import type { z } from 'zod'
 
-export const entryKinds = ['rule', 'decision', 'pointer', 'observation'] as const
+type EntryKind = (typeof entryKinds)[number]
+type EntryStatus = (typeof entryStatuses)[number]
+type EntrySource = (typeof entrySources)[number]
+type Origin = EntrySource | 'sync' | 'tidy'
 
-export type EntryKind = (typeof entryKinds)[number]
-
-export const entryStatuses = ['active', 'candidate', 'stale', 'retired'] as const
-
-export type EntryStatus = (typeof entryStatuses)[number]
-
-export const entrySources = ['user', 'agent', 'import'] as const
-
-export type EntrySource = (typeof entrySources)[number]
-
-export interface Trigger {
+interface Trigger {
   path: string
   hash: string
 }
 
-export interface Entry {
+interface Entry {
   id: string
   kind: EntryKind
   topic: string
@@ -36,17 +30,7 @@ export interface Entry {
   tasks: string[]
 }
 
-export interface MemoryRef {
-  space: string
-  id: string
-}
-
-export interface MemoryDoc {
-  text: string
-  etag: string
-}
-
-export interface Health {
+interface Health {
   active: number
   candidate: number
   stale: number
@@ -54,115 +38,58 @@ export interface Health {
   consolidate: boolean
 }
 
-export interface RefHealth {
-  ref: MemoryRef
-  health: Health | null
-}
-
-export interface MemoryEntries {
+interface MemoryEntries {
+  agentId: string
   entries: Entry[]
   health: Health
   etag: string
 }
 
-export interface EntryPut {
-  id?: string
-  kind: EntryKind
-  topic: string
-  text: string
-}
-
-export interface MemoryPutResult extends MemoryEntries {
+interface MemorySaveResult extends MemoryEntries {
   entry: Entry
 }
 
-export const entryActions = ['keep', 'drop', 'recheck', 'undo'] as const
-
-export type EntryAction = (typeof entryActions)[number]
-
-export type Origin = EntrySource | 'sync' | 'tidy'
-
-export interface MemoryChange {
+interface MemoryChange {
+  agentId: string
   entries: Entry[]
+  health: Health
   origin: Origin
   etag: string
 }
 
-export interface Version {
+interface Version {
   at: number
   hash: string
 }
 
-export type Versions = Record<string, Record<string, Version>>
+type MemorySaveInput = z.output<ReturnType<typeof memorySaveInput>>
 
-export interface Tidied {
-  refs: number
-  faded: number
-  staled: number
-  flagged: number
-  purged: number
-  consolidate: MemoryRef[]
+interface Memory {
+  list(agentId: string): Promise<MemoryEntries>
+  save(input: MemorySaveInput): Promise<MemorySaveResult>
+  drop(agentId: string, id: string): Promise<MemoryEntries>
+  keep(agentId: string, id: string): Promise<MemoryEntries>
+  forget(agentId: string): void
 }
 
-export interface MemorySpace {
-  name: string
-  title: string
-  about: string
-  of(conversation: Conversation): string | undefined
-  legacy(id: string): string
-  root?(id: string): string | undefined
-}
+const entryKinds = ['rule', 'decision', 'pointer', 'observation'] as const
+const entryStatuses = ['active', 'candidate', 'stale', 'retired'] as const
+const entrySources = ['user', 'agent', 'import'] as const
+const markdownLimit = 25_000
 
-export interface Layer {
-  ref: MemoryRef
-  title: string
-}
+const agentIdSchema = schema(z => z.string().min(1))
+const entryId = schema(z => z.string().regex(/^[0-9a-z]{8}$/))
 
-export type Layers = (ref: MemoryRef) => Layer[]
-
-export type Keepers = (ref: MemoryRef) => MemoryRef[]
-
-export interface Memory {
-  space(space: MemorySpace): Dispose
-  layer(layers: Layers): Dispose
-  keepers(keepers: Keepers): Dispose
-  of(conversation: Conversation): MemoryRef | undefined
-  read(ref: MemoryRef): Promise<MemoryDoc>
-  write(ref: MemoryRef, doc: MemoryDoc): Promise<MemoryDoc>
-  list(ref: MemoryRef): Promise<MemoryEntries>
-  health(refs: MemoryRef[]): Promise<RefHealth[]>
-  act(ref: MemoryRef, entry: string, action: EntryAction): Promise<MemoryEntries>
-  put(ref: MemoryRef, entry: EntryPut): Promise<MemoryPutResult>
-  tidy(): Promise<Tidied | undefined>
-  forget(ref: MemoryRef): void
-  versions(space: string): Promise<Versions>
-  entries(ref: MemoryRef, ids: string[]): Promise<Entry[]>
-  merge(ref: MemoryRef, entries: Entry[]): Promise<void>
-}
-
-export const markdownLimit = 25_000
-
-const MOST_HEALTH_REFS = 200
-
-export const newer = (version: Version | undefined, than: Version | undefined) =>
-  version !== undefined && (than === undefined || version.at > than.at || (version.at === than.at && version.hash > than.hash))
-
-export const memory = service<Memory>('memory')
-
-export const memoryChange = event<(ref: MemoryRef, change: MemoryChange) => void>('memory.change')
-
-export const entryId = schema(z => z.string().regex(/^[0-9a-z]{8}$/))
-
-export const entrySchema = schema(z =>
+const entrySchema = schema(z =>
   z.object({
     id: entryId(z),
     kind: z.enum(entryKinds),
-    topic: z.string().min(1).max(40),
-    text: z.string().min(1).max(markdownLimit),
+    topic: z.string().trim().min(1).max(40),
+    text: z.string().trim().min(1).max(markdownLimit),
     source: z.enum(entrySources),
-    created: z.number(),
-    updated: z.number(),
-    verifiedAt: z.number(),
+    created: z.number().int().nonnegative(),
+    updated: z.number().int().nonnegative(),
+    verifiedAt: z.number().int().nonnegative(),
     ttlDays: z.number().int().positive().nullable(),
     supersedes: entryId(z).nullable(),
     conflicts: entryId(z).nullable(),
@@ -172,29 +99,91 @@ export const entrySchema = schema(z =>
   }),
 )
 
-const ref = schema(z => z.object({ space: z.string(), id: z.string() }))
+const memorySaveInput = schema(z =>
+  z.object({
+    agentId: agentIdSchema(z),
+    id: entryId(z).optional(),
+    kind: z.enum(entryKinds),
+    topic: z.string().trim().min(1).max(40),
+    text: z.string().trim().min(1).max(markdownLimit),
+  }),
+)
 
-export const memoryChangeWire = wireEvent<[ref: MemoryRef, doc: MemoryDoc]>('memory.change')
+const memoryEntryTarget = schema(z =>
+  z.object({
+    agentId: agentIdSchema(z),
+    entryId: entryId(z),
+  }),
+)
 
-export const memoryRead = request('memory.read', { input: ref, output: type<MemoryDoc>() })
-export const memoryWrite = request('memory.write', {
-  input: z => ref(z).extend({ text: z.string().max(markdownLimit), etag: z.string() }),
-  output: type<MemoryDoc>(),
-})
-export const memoryList = request('memory.list', { input: ref, output: type<MemoryEntries>() })
-export const memoryHealth = request('memory.health', { input: z => z.object({ refs: z.array(ref(z)).max(MOST_HEALTH_REFS) }), output: type<RefHealth[]>() })
-export const memoryAct = request('memory.act', {
-  input: z => ref(z).extend({ entry: entryId(z), action: z.enum(entryActions) }),
+const callers = 'any'
+
+const memoryList = request('memory.list', {
+  input: z => z.object({ agentId: agentIdSchema(z) }),
   output: type<MemoryEntries>(),
+  callers,
 })
-export const memoryPut = request('memory.put', {
-  input: z =>
-    z.object({
-      ref: ref(z),
-      id: entryId(z).optional(),
-      kind: z.enum(entryKinds),
-      topic: z.string().trim().min(1).max(40),
-      text: z.string().trim().min(1).max(markdownLimit),
-    }),
-  output: type<MemoryPutResult>(),
+
+const memorySave = request('memory.save', {
+  input: memorySaveInput,
+  output: type<MemorySaveResult>(),
+  callers,
 })
+
+const memoryDrop = request('memory.drop', {
+  input: memoryEntryTarget,
+  output: type<MemoryEntries>(),
+  callers,
+})
+
+const memoryKeep = request('memory.keep', {
+  input: memoryEntryTarget,
+  output: type<MemoryEntries>(),
+  callers,
+})
+
+const memoryChangeWire = wireEvent<MemoryChange>('memory.change')
+const memoryChange = event<(change: MemoryChange) => void>('memory.change')
+const memory = service<Memory>('memory')
+
+function newer(version: Version | undefined, than: Version | undefined): boolean {
+  return version !== undefined && (than === undefined || version.at > than.at || (version.at === than.at && version.hash > than.hash))
+}
+
+function assertMemoryRole(role: AgentRole): asserts role is MemoryAgentRole {
+  if (!hasMemory(role)) throw new Error(`Agent role "${role}" does not have private memory`)
+}
+
+export {
+  assertMemoryRole,
+  entryId,
+  entryKinds,
+  entrySchema,
+  entrySources,
+  entryStatuses,
+  hasMemory,
+  markdownLimit,
+  memory,
+  memoryChange,
+  memoryChangeWire,
+  memoryDrop,
+  memoryKeep,
+  memoryList,
+  memorySave,
+  memorySaveInput,
+  newer,
+  type Entry,
+  type EntryKind,
+  type EntrySource,
+  type EntryStatus,
+  type Health,
+  type Memory,
+  type MemoryAgentRole,
+  type MemoryChange,
+  type MemoryEntries,
+  type MemorySaveInput,
+  type MemorySaveResult,
+  type Origin,
+  type Trigger,
+  type Version,
+}

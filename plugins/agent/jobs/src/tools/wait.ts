@@ -1,29 +1,19 @@
 import { clipResult } from '@sand/chats/contract'
-import { messagedNote, type Tool } from '@sand/tools/contract'
+import { messagedNote, type ToolContext } from '@sand/tools/contract'
 import { duration } from '@sand/util'
-import { z } from 'zod'
 import type { JobsContext } from '../context'
 import { jobEnd, jobOutput } from '../contract'
 import type { Delivery } from '../deliver'
 import type { Entry, Store } from '../store'
-import { group, jobLine } from './line'
+import { jobLine } from './line'
 import { showProgress } from './progress'
 
-const defaultTimeout = 600_000
-const maxTimeout = 1_800_000
-const settleGrace = 30_000
-const matchWindow = 1_000
-const matchedTail = 2_000
-
-const input = z.object({
-  jobs: z.array(z.string()).min(1).describe('Job ids to wait for'),
-  any: z.boolean().optional().describe('Return when the first one finishes, not all'),
-  until: z
-    .string()
-    .optional()
-    .describe("Case-insensitive regex; return when their output matches, like 'listening on|ready'"),
-  timeout_ms: z.number().int().positive().max(maxTimeout).optional().describe(`Default ${defaultTimeout}, max ${maxTimeout}`),
-})
+interface WaitInput {
+  jobs: string[]
+  any?: boolean
+  until?: string
+  timeout_ms?: number
+}
 
 interface Wait {
   entries: Entry[]
@@ -36,16 +26,21 @@ interface Stops {
   messaged: AbortSignal
 }
 
-const messagedReason = `${messagedNote} Running jobs keep running.`
+const DEFAULT_TIMEOUT_MS = 600_000
+const MAX_TIMEOUT_MS = 1_800_000
+const SETTLE_GRACE_MS = 30_000
+const MATCH_WINDOW = 1_000
+const MATCHED_TAIL = 2_000
+const MESSAGED_REASON = `${messagedNote} Running jobs keep running.`
 
-const endReason = ({ entries, early }: Wait) => {
+function endReason({ entries, early }: Wait) {
   const ended = entries.filter(({ job }) => job.status !== 'running')
   if (ended.length === entries.length) return 'All finished.'
   if (early && ended.length) return `${ended.map(({ job }) => job.id).join(', ')} finished; the others keep running.`
 }
 
-const settle = (ctx: JobsContext, wait: Wait, timeout: number, { signal, messaged }: Stops) =>
-  new Promise<string>(resolve => {
+function settle(ctx: JobsContext, wait: Wait, timeout: number, { signal, messaged }: Stops) {
+  return new Promise<string>(resolve => {
     const { entries, pattern } = wait
     const matches = ({ job, spec }: Entry, length: number) => !!pattern && job.status === 'running' && pattern.test(Bun.stripANSI(spec.output(length)))
     const matched = ({ job }: Entry) => `${job.id} output matched; it keeps running.`
@@ -57,7 +52,7 @@ const settle = (ctx: JobsContext, wait: Wait, timeout: number, { signal, message
       resolve(reason)
     }
     const abort = () => finish('Interrupted.')
-    const heard = () => finish(messagedReason)
+    const heard = () => finish(MESSAGED_REASON)
     const timer = setTimeout(() => finish(`Timed out after ${duration(timeout)}; running jobs keep running.`), timeout)
     const stops = [
       ctx.on(jobEnd, () => {
@@ -66,7 +61,7 @@ const settle = (ctx: JobsContext, wait: Wait, timeout: number, { signal, message
       }),
       ctx.on(jobOutput, (id, text) => {
         const entry = entries.find(({ job }) => job.id === id)
-        if (entry && matches(entry, text.length + matchWindow)) finish(matched(entry))
+        if (entry && matches(entry, text.length + MATCH_WINDOW)) finish(matched(entry))
       }),
     ]
     signal.addEventListener('abort', abort, { once: true })
@@ -75,33 +70,32 @@ const settle = (ctx: JobsContext, wait: Wait, timeout: number, { signal, message
     const ready = entries.find(entry => matches(entry, Infinity))
     if (ended) finish(ended)
     else if (ready) finish(matched(ready))
-    else if (messaged.aborted) finish(messagedReason)
+    else if (messaged.aborted) finish(MESSAGED_REASON)
   })
+}
 
-export const waitTool = (ctx: JobsContext, store: Store, delivery: Delivery): Tool<typeof input> => ({
-  name: 'job_wait',
-  description:
-    'Wait for background commands to finish and get their exit code and last output. Returns early on timeout or when a message comes in; jobs keep running.',
-  group,
-  input,
-  effect: 'read',
-  timeoutMs: maxTimeout + settleGrace,
-  needs: ['thread'],
-  async run({ jobs, any = false, until, timeout_ms = defaultTimeout }, { conversation, signal, messaged, progress }) {
-    const entries = jobs.map(id => store.own(conversation.id, id))
-    const pattern = until === undefined ? undefined : new RegExp(until, 'i')
-    const stopProgress = showProgress(ctx, entries, progress)
-    const reason = await settle(ctx, { entries, early: any || !!pattern, pattern }, timeout_ms, { signal, messaged })
-    stopProgress()
-    signal.throwIfAborted()
-    const reports = entries.map(({ job, spec, output }) => {
-      if (job.status !== 'running') {
-        delivery.withdraw(job.id)
-        return `${jobLine(job)}\n${clipResult(output ?? '')}`
-      }
-      if (pattern) return `${jobLine(job)}\n${spec.output(matchedTail)}`
-      return jobLine(job)
-    })
-    return [reason, ...reports].join('\n\n')
-  },
-})
+async function runWait(
+  ctx: JobsContext,
+  store: Store,
+  delivery: Delivery,
+  { jobs, any = false, until, timeout_ms = DEFAULT_TIMEOUT_MS }: WaitInput,
+  { conversation, signal, messaged, progress }: ToolContext,
+) {
+  const entries = jobs.map(id => store.own(conversation.id, id))
+  const pattern = until === undefined ? undefined : new RegExp(until, 'i')
+  const stopProgress = showProgress(ctx, entries, progress)
+  const reason = await settle(ctx, { entries, early: any || !!pattern, pattern }, timeout_ms, { signal, messaged })
+  stopProgress()
+  signal.throwIfAborted()
+  const reports = entries.map(({ job, spec, output }) => {
+    if (job.status !== 'running') {
+      delivery.withdraw(job.id)
+      return `${jobLine(job)}\n${clipResult(output ?? '')}`
+    }
+    if (pattern) return `${jobLine(job)}\n${spec.output(MATCHED_TAIL)}`
+    return jobLine(job)
+  })
+  return [reason, ...reports].join('\n\n')
+}
+
+export { DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS, runWait, SETTLE_GRACE_MS }

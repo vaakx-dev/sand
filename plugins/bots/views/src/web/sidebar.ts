@@ -1,143 +1,136 @@
-import { botName, botRoute, type BotFolder, type BotSummary } from '@sand/bots/contract'
+import type { AgentSummary } from '@sand/agents/contract'
+import { botRoute } from '@sand/bots/contract'
 import { snoozeAction, snoozedUntil } from '@sand/threads-home/contract'
 import type { MenuAction, MenuAsk, MenuChoice, ShellGroup, ShellRow } from '@sand/ui-shell/contract'
-import { deleteAction, pauseAction, profileAction } from './actions'
+import { deleteAction, pauseAction, profileAction, roleActions } from './actions'
 import type { Parts } from './parts'
-import { botStatus, faceStateOf, statusLine, workingSince } from './work'
+import { agentName, botStatus, faceStateOf, statusLine, workingSince } from './work'
+
+type SectionRole = 'project' | 'bot'
 
 interface Placed {
-  bot: BotSummary
+  agent: AgentSummary
   row: ShellRow
   snoozed?: number
 }
 
-const EMPTY_FOLDER = 'Long-press a bot to move it here.'
+interface SectionConfig {
+  id: string
+  label: string
+  singular: string
+  empty: string
+}
 
-const named = (text: string) => text.trim() || undefined
+const SECTIONS: Record<SectionRole, SectionConfig> = {
+  project: { id: 'projects', label: 'Projects', singular: 'project', empty: 'No projects yet.' },
+  bot: { id: 'bots', label: 'Bots', singular: 'bot', empty: 'No bots yet.' },
+}
 
-const newFolderAsk = (parts: Parts, then: (folder: BotFolder) => unknown = () => {}): MenuAsk => ({
-  placeholder: 'Folder name',
-  tip: 'Name the new folder',
-  submit: 'Create',
-  preview: text => named(text) && `New folder “${named(text)}”`,
-  run: text => parts.toasts.attempt('Couldn’t create the folder', () => parts.store.folders.create(text.trim()).then(then)),
-})
+function named(text: string) {
+  return text.trim() || undefined
+}
 
-const moveTo = (parts: Parts, bot: BotSummary, folder: string | null) =>
-  parts.toasts.attempt(`Couldn’t move ${botName(bot)}`, () => parts.store.move(bot.id, folder))
+function moveTo(parts: Parts, agent: AgentSummary, group: string | null) {
+  return parts.toasts.attempt(`Couldn’t move ${agentName(agent)}`, () => parts.store.update(agent.id, { group }))
+}
 
-const moveChoices = (parts: Parts, bot: BotSummary): MenuChoice[] => [
-  ...(parts.store.folders.list.get() ?? [])
-    .filter(folder => folder.id !== bot.folderId)
-    .map(folder => ({ id: folder.id, label: folder.name, run: () => moveTo(parts, bot, folder.id) })),
-  ...(bot.folderId ? [{ id: 'none', label: 'No folder', run: () => moveTo(parts, bot, null) }] : []),
-]
+function newGroupAsk(parts: Parts, agent: AgentSummary): MenuAsk {
+  return {
+    placeholder: 'Folder name',
+    tip: 'Name the new folder',
+    submit: 'Move',
+    preview: text => named(text) && `Move to “${named(text)}”`,
+    run: text => moveTo(parts, agent, text.trim()),
+  }
+}
 
-const moveAction = (parts: Parts, bot: BotSummary): MenuAction => ({
-  id: 'move',
-  label: 'Move to folder',
-  icon: 'folder',
-  choices: moveChoices(parts, bot),
-  ask: newFolderAsk(parts, folder => moveTo(parts, bot, folder.id)),
-  run: () => {},
-})
-
-const botMenu = (parts: Parts, bot: BotSummary): MenuAction[] => {
-  const chat = parts.chat(bot.id)
+function moveChoices(parts: Parts, agent: AgentSummary, role: SectionRole): MenuChoice[] {
+  const groups = parts.store.groups(role)
   return [
-    profileAction(parts, bot),
-    moveAction(parts, bot),
-    pauseAction(parts, bot),
-    ...(chat ? [snoozeAction(parts.ctx.threads, chat)] : []),
-    deleteAction(parts, bot.id, botName(bot)),
+    ...groups
+      .filter(group => group !== agent.group)
+      .map(group => ({ id: group, label: group, run: () => moveTo(parts, agent, group) })),
+    ...(agent.group ? [{ id: 'none', label: 'No folder', run: () => moveTo(parts, agent, null) }] : []),
   ]
 }
 
-const folderMenu = (parts: Parts, folder: BotFolder): MenuAction[] => [
-  {
-    id: 'rename',
-    label: 'Rename',
-    icon: 'pencil',
-    ask: {
-      placeholder: folder.name,
-      tip: 'Rename the folder',
-      submit: 'Rename',
-      preview: text => named(text) && `Rename to “${named(text)}”`,
-      run: text => parts.toasts.attempt('Couldn’t rename the folder', () => parts.store.folders.rename(folder.id, text.trim())),
-    },
-    run: () => {},
-  },
-  {
-    id: 'delete',
-    label: 'Delete folder',
-    icon: 'trash',
-    group: 'danger',
-    danger: true,
-    confirm: `Delete ${folder.name}? Its bots move to the top of Bots.`,
-    run: () => parts.store.folders.remove(folder.id),
-  },
-]
-
-const addMenu = (parts: Parts): MenuAction[] => [
-  { id: 'bot', label: 'New bot', icon: 'plus', run: parts.create },
-  { id: 'folder', label: 'New folder', icon: 'folder-plus', ask: newFolderAsk(parts), run: () => {} },
-]
-
-const rowOf = (parts: Parts, bot: BotSummary): ShellRow => {
-  const chat = parts.chat(bot.id)
-  const at = workingSince(bot) ?? bot.last?.at
-  const detail = statusLine(bot)
-  const status = botStatus(bot, chat)
+function moveAction(parts: Parts, agent: AgentSummary, role: SectionRole): MenuAction {
   return {
-    id: bot.id,
-    label: botName(bot),
-    to: { kind: botRoute, id: bot.id },
-    menu: () => botMenu(parts, bot),
+    id: 'move',
+    label: 'Move to folder',
+    icon: 'folder',
+    choices: moveChoices(parts, agent, role),
+    ask: newGroupAsk(parts, agent),
+    run: () => {},
+  }
+}
+
+function agentMenu(parts: Parts, agent: AgentSummary, role: SectionRole): MenuAction[] {
+  const chat = parts.chat(agent.id)
+  return [
+    profileAction(parts, agent),
+    moveAction(parts, agent, role),
+    ...roleActions(parts, agent),
+    pauseAction(parts, agent),
+    ...(chat ? [snoozeAction(parts.ctx.threads, chat)] : []),
+    deleteAction(parts, agent.id, agentName(agent)),
+  ]
+}
+
+function rowOf(parts: Parts, agent: AgentSummary, role: SectionRole): ShellRow {
+  const chat = parts.chat(agent.id)
+  const at = workingSince(agent) ?? agent.last?.at
+  const detail = statusLine(agent)
+  const status = botStatus(agent, chat)
+  const folder = agent.group?.trim() || undefined
+  return {
+    id: agent.id,
+    label: agentName(agent),
+    to: { kind: botRoute, id: agent.id },
+    menu: () => agentMenu(parts, agent, role),
     lead: () => {
-      const state = faceStateOf(bot, chat)
-      return parts.ctx.kit.botFace(bot.id, bot.color, 32, state ? { state } : {})
+      const state = faceStateOf(agent, chat)
+      return parts.ctx.kit.botFace(agent.id, agent.color, 32, state ? { state } : {})
     },
+    ...(folder && { folder }),
     ...(status && { status }),
     ...(detail && { detail: () => detail }),
     ...(at !== undefined && { at }),
   }
 }
 
-const placedOf = (parts: Parts, bot: BotSummary): Placed => {
-  const chat = parts.chat(bot.id)
-  const row = rowOf(parts, bot)
+function placedOf(parts: Parts, agent: AgentSummary, role: SectionRole): Placed {
+  const chat = parts.chat(agent.id)
+  const row = rowOf(parts, agent, role)
   const snoozed = chat && !row.status ? snoozedUntil(chat) : undefined
-  return { bot, row, ...(snoozed && { snoozed }) }
+  return { agent, row, ...(snoozed && { snoozed }) }
 }
 
-const rowsIn = (placed: Placed[], folder: string | null) => placed.filter(({ bot }) => bot.folderId === folder).map(({ row }) => row)
-
-const folderGroup = (parts: Parts, folder: BotFolder, placed: Placed[]): ShellGroup => ({
-  id: `folder:${folder.id}`,
-  label: folder.name,
-  fold: 'open',
-  icon: open => (open ? 'folder-open' : 'folder'),
-  menu: () => folderMenu(parts, folder),
-  rows: rowsIn(placed, folder.id),
-  empty: EMPTY_FOLDER,
-})
-
-const botsGroups = (parts: Parts): ShellGroup[] => {
-  const bots = parts.store.bots.get()
-  const placed = (bots ?? []).map(bot => placedOf(parts, bot))
-  const shown = placed.filter(entry => !entry.snoozed)
+function sectionGroups(parts: Parts, role: SectionRole): ShellGroup[] {
+  const config = SECTIONS[role]
+  const agents = role === 'project' ? parts.store.projects.get() : parts.store.bots.get()
+  const placed = (agents ?? []).map(agent => placedOf(parts, agent, role))
+  const shown = placed.filter(entry => !entry.snoozed).map(({ row }) => row)
   const snoozed = placed.filter(entry => entry.snoozed).map(({ row }) => row)
+
   return [
     {
-      id: 'bots',
-      label: 'Bots',
-      rows: rowsIn(shown, null),
-      action: { label: 'New bot or folder', icon: 'plus', menu: () => addMenu(parts) },
-      ...(bots && !bots.length && { empty: 'No bots yet.' }),
+      id: config.id,
+      label: config.label,
+      rows: shown,
+      action: { label: `New ${config.singular}`, icon: 'plus', run: () => parts.create({ role }) },
+      ...(agents && !agents.length && { empty: config.empty }),
     },
-    ...(parts.store.folders.list.get() ?? []).map(folder => folderGroup(parts, folder, shown)),
-    ...(snoozed.length ? [{ id: 'snoozed', label: 'Snoozed', fold: 'closed' as const, rows: snoozed }] : []),
+    ...(snoozed.length ? [{ id: `${role}:snoozed`, label: 'Snoozed', fold: 'closed' as const, rows: snoozed }] : []),
   ]
 }
 
-export { botsGroups }
+function projectsGroups(parts: Parts): ShellGroup[] {
+  return sectionGroups(parts, 'project')
+}
+
+function botsGroups(parts: Parts): ShellGroup[] {
+  return sectionGroups(parts, 'bot')
+}
+
+export { botsGroups, projectsGroups }

@@ -1,9 +1,8 @@
-import type { BotSummary } from '@sand/bots/contract'
 import { expect, test } from 'bun:test'
 import { threadOwnersOf } from '../src/web/owners'
-import type { Roster } from '../src/web/roster'
+import type { Roster, RosterAgent } from '../src/web/roster'
 
-const atlas = { id: 'b1', name: 'Atlas', initial: 'A', color: 'sky' } as BotSummary
+const atlas: RosterAgent = { id: 'b1', name: 'Atlas', color: 'sky', role: 'bot' }
 
 const roster: Roster = {
   list: () => [atlas],

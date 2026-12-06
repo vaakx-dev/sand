@@ -2,9 +2,11 @@ import type { Bots, BotSummary } from '@sand/bots/contract'
 import type { Session } from '@sand/chats/contract'
 import { instructions, jobBlock } from './instructions'
 
-const briefOf = (bot: BotSummary) => [bot.name, ...bot.jobs.map(jobBlock)].join('\n')
+function briefOf(bot: BotSummary): string {
+  return [bot.name, ...bot.jobs.map(jobBlock)].join('\n')
+}
 
-export const botBrief = (bots: Bots) => {
+function botBrief(bots: Bots) {
   const briefed = new Map<string, string>()
   const base = (parts: string[], session: Session) => {
     const bot = session.owner === 'bot' ? bots.get(session.id) : undefined
@@ -16,5 +18,10 @@ export const botBrief = (bots: Bots) => {
     const bot = bots.get(id)
     return bot !== undefined && briefed.get(id) !== briefOf(bot)
   }
-  return { base, stale, forget: (id: string) => void briefed.delete(id) }
+  const forget = (id: string) => {
+    briefed.delete(id)
+  }
+  return { base, stale, forget }
 }
+
+export { botBrief }

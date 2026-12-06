@@ -1,3 +1,4 @@
+import type { AgentRole } from '@sand/agents/contract'
 import type { ThreadChanges } from '@sand/changes/contract'
 import { draftRoute, threadRoute } from '@sand/chat/contract'
 import { drafts, type Drafts, type ThreadDraft } from '@sand/composer/contract'
@@ -18,7 +19,14 @@ export type Entry = ListEntry
 
 const positionOf = (thread: Thread) => thread.info.position ?? thread.info.created
 
-export const visibleThreads = (threads: Thread[]) => threads.filter(listedThread).sort((a, b) => positionOf(b) - positionOf(a))
+function isThreadRole(thread: Thread, roles?: ReadonlyMap<string, AgentRole>) {
+  if (!listedThread(thread) || thread.info.parent) return false
+  const role = roles?.get(thread.id)
+  return role === undefined || role === 'thread'
+}
+
+export const visibleThreads = (threads: Thread[], roles?: ReadonlyMap<string, AgentRole>) =>
+  threads.filter(thread => isThreadRole(thread, roles)).sort((a, b) => positionOf(b) - positionOf(a))
 
 const statusOf = (thread: Thread, jobs: number, change: ThreadChanges | undefined): Status | undefined => {
   if (thread.waiting || thread.childWaiting) return 'waiting'
@@ -120,7 +128,7 @@ export const threadEntries = (parts: MenuParts, sources: RowSources): ListEntry[
   const saved = parts.ctx.get(drafts)
   const draftEntries = saved ? saved.list().map(draft => draftEntry(parts, sources.looks, saved, draft)) : []
   const jobsOf = runningJobs(parts.ctx, parts.threads)
-  const listed = visibleThreads(parts.threads.list())
+  const listed = visibleThreads(parts.threads.list(), parts.roles.map())
   const built = [...draftEntries, ...listed.map(thread => threadEntry(parts, thread, jobsOf, sources))]
   return sources.cache ? sources.cache.reuse(built) : built
 }

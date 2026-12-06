@@ -31,14 +31,14 @@ test('until returns as soon as a background command prints a line that matches, 
   const thread = sand.chat('parent/m')
   const job = await background(thread, 'echo booting; sleep 2; echo "Server ready on :3000"; sleep 60', 'Server')
 
-  const { value, seconds } = await timed(() => use(thread, 'job_wait', { jobs: [job], until: 'listening on|ready' }))
+  const { value, seconds } = await timed(() => use(thread, 'job', { action: 'wait', jobs: [job], until: 'listening on|ready' }))
 
   expect(value).toStartWith(`${job} output matched; it keeps running.`)
   expect(value).toContain('Server ready on :3000')
   expect(seconds).toBeGreaterThan(1.5)
   expect(seconds).toBeLessThan(5)
-  expect(await use(thread, 'job_wait', { jobs: [job], until: 'ready' })).toStartWith(`${job} output matched`)
-  await use(thread, 'job_stop', { job })
+  expect(await use(thread, 'job', { action: 'wait', jobs: [job], until: 'ready' })).toStartWith(`${job} output matched`)
+  await use(thread, 'job', { action: 'stop', job })
 })
 
 test('any returns the first finished job and leaves the rest running', async () => {
@@ -47,13 +47,13 @@ test('any returns the first finished job and leaves the rest running', async () 
   const quick = await background(thread, 'sleep 1; echo first report', 'Quick')
   const slow = await background(thread, 'sleep 60', 'Slow')
 
-  const { value, seconds } = await timed(() => use(thread, 'job_wait', { jobs: [quick, slow], any: true }))
+  const { value, seconds } = await timed(() => use(thread, 'job', { action: 'wait', jobs: [quick, slow], any: true }))
 
   expect(value).toStartWith(`${quick} finished; the others keep running.`)
   expect(value).toContain('first report')
   expect(value).toContain(`${slow} · running`)
   expect(seconds).toBeLessThan(10)
-  await use(thread, 'job_stop', { job: slow })
+  await use(thread, 'job', { action: 'stop', job: slow })
 })
 
 test("while it waits, progress shows how many jobs are done and each running one's latest output", async () => {
@@ -63,7 +63,7 @@ test("while it waits, progress shows how many jobs are done and each running one
   const slow = await background(thread, 'echo still going; sleep 3', 'Slow')
   const lines: string[] = []
 
-  await use(thread, 'job_wait', { jobs: [quick, slow] }, text => lines.push(...text.split('\n')))
+  await use(thread, 'job', { action: 'wait', jobs: [quick, slow] }, text => lines.push(...text.split('\n')))
 
   expect(lines).toContainEqual(expect.stringMatching(/^0\/2 done · Warm · (warming up|running)$/))
   expect(lines).toContainEqual(expect.stringMatching(/^1\/2 done · Warm · done$/))

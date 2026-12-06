@@ -1,53 +1,34 @@
+import type { Agents } from '@sand/agents/contract'
 import type { Conversation } from '@sand/engine/contract'
 import type { ToolContext } from '@sand/tools/contract'
 import { keyedSerial } from '@sand/util'
-import {
-  type Entry,
-  type EntryAction,
-  type EntryPut,
-  type Keepers,
-  type Layer,
-  type Layers,
-  type Memory,
-  type MemoryChange,
-  type MemoryRef,
-  type MemorySpace,
-  newer,
-  type Origin,
-  type Tidied,
-} from './contract'
-import { documentText, revise } from './document'
-import { conflictOf, live, randomId, settled, topicOf, touched, versionOf } from './entry'
-import { legacyEntries, setAsideLegacy } from './legacy'
+import { assertMemoryRole, type Entry, hasMemory, type Memory, type MemoryChange, type MemoryEntries, type MemorySaveInput, type Origin } from './contract'
+import { conflictOf, live, randomId, topicOf, touched } from './entry'
+import { type Action, acted, current, hashesOf, locator, purgeBefore, tidy, triggerAt } from './lifecycle'
 import { ordered } from './markdown'
-import { acted, current, hashesOf, locator, purgeBefore, tidy, triggerAt } from './lifecycle'
-import { healthOf, memorySection, overBudget, type ShelfRole } from './prompt'
-import { type Authority, type Draft, save } from './save'
+import { healthOf, memorySection, overBudget } from './prompt'
+import { type Draft, save } from './save'
 import type { Store } from './store'
-import type { Found, Remembering } from './tool'
+import type { Remembering } from './tool'
 
 interface MemoryOptions {
   store: Store
-  changed(ref: MemoryRef, change: MemoryChange): void
+  agents: Pick<Agents, 'get'>
+  changed(change: MemoryChange): void
 }
 
-interface Seen {
-  ref: MemoryRef
-  etag: string
-}
-
-interface Placed {
-  space: MemorySpace
-  ref: MemoryRef
+interface Tidied {
+  agents: number
+  faded: number
+  staled: number
+  flagged: number
+  purged: number
+  consolidate: string[]
 }
 
 const MOST_SUPERSEDED = 10
 
-const keyOf = ({ space, id }: MemoryRef) => `${space}/${id}`
-
-const sameRef = (left: MemoryRef, right: MemoryRef) => left.space === right.space && left.id === right.id
-
-const supersededIn = (entries: Entry[]) => {
+function supersededIn(entries: Entry[]): { old: Entry; now: Entry }[] {
   const byId = new Map(entries.map(entry => [entry.id, entry]))
   return entries.flatMap(entry => {
     const old = entry.supersedes ? byId.get(entry.supersedes) : undefined
@@ -55,137 +36,56 @@ const supersededIn = (entries: Entry[]) => {
   })
 }
 
-const createMemory = ({ store, changed }: MemoryOptions) => {
-  const spaces = new Map<string, MemorySpace>()
-  const layerSources = new Set<Layers>()
-  const keeperSources = new Set<Keepers>()
-  const readying = new Map<string, Promise<void>>()
-  const briefs = new Map<string, Map<string, Seen>>()
+function createMemory({ store, agents, changed }: MemoryOptions) {
+  const briefs = new Map<string, string>()
   const serial = keyedSerial()
 
-  const spaceOf = (name: string) => {
-    const found = spaces.get(name)
-    if (!found) throw new Error(`No memory space ${name}`)
-    return found
+  const requireAgent = (agentId: string) => {
+    const agent = agents.get(agentId)
+    if (!agent) throw new Error(`No agent ${agentId}`)
+    assertMemoryRole(agent.role)
+    return agent
   }
 
-  const commit = (ref: MemoryRef, entries: Entry[], origin: Origin) => {
-    if (!entries.length) return store.etag(ref)
-    const etag = store.apply(ref, entries, crypto.randomUUID())
-    changed(ref, { entries, origin, etag })
-    return etag
+  const memoryAgent = (conversation: Conversation) => {
+    const agent = agents.get(conversation.id)
+    return agent && hasMemory(agent.role) ? agent : undefined
   }
 
-  const migrate = async (ref: MemoryRef) => {
-    const folder = spaceOf(ref.space).legacy(ref.id)
-    commit(ref, await legacyEntries(ref, folder, Date.now()), 'import')
-    await setAsideLegacy(folder)
+  const locate = (agentId: string) => locator(agents.get(agentId)?.cwd)
+
+  const present = (agentId: string) => current(store.entries(agentId), Date.now(), locate(agentId))
+
+  const listing = async (agentId: string): Promise<MemoryEntries> => {
+    const entries = await present(agentId)
+    return { agentId, entries: ordered(entries.filter(live)), health: healthOf(entries, Date.now()), etag: store.etag(agentId) }
   }
 
-  const ready = (ref: MemoryRef) => {
-    const key = keyOf(ref)
-    const known = readying.get(key)
-    if (known) return known
-    const migrating = migrate(ref)
-    readying.set(key, migrating)
-    migrating.catch(() => readying.delete(key))
-    return migrating
+  const commit = async (agentId: string, entries: Entry[], origin: Origin): Promise<MemoryEntries> => {
+    if (!entries.length) return listing(agentId)
+    store.apply(agentId, entries, crypto.randomUUID())
+    const snapshot = await listing(agentId)
+    changed({ ...snapshot, origin })
+    return snapshot
   }
 
-  const guarded = <T>(ref: MemoryRef, task: () => Promise<T> | T) =>
-    serial(keyOf(ref), async () => {
-      await ready(ref)
-      return task()
-    })
+  const act = async (agentId: string, id: string, action: Action, origin: Origin) =>
+    commit(agentId, await acted({ entries: store.entries(agentId), id, action, now: Date.now(), locate: locate(agentId) }), origin)
 
-  const rootOf = (ref: MemoryRef) => spaces.get(ref.space)?.root?.(ref.id)
-
-  const locate = (ref: MemoryRef) => locator(rootOf(ref))
-
-  const present = (ref: MemoryRef) => current(store.entries(ref), Date.now(), locate(ref))
-
-  const docOf = async (ref: MemoryRef) => ({ text: documentText(await present(ref), Date.now()), etag: store.etag(ref) })
-
-  const healthIn = async (ref: MemoryRef) => healthOf(await present(ref), Date.now())
-
-  const listing = async (ref: MemoryRef) => {
-    const entries = await present(ref)
-    return { entries: ordered(entries.filter(live)), health: healthOf(entries, Date.now()), etag: store.etag(ref) }
-  }
-
-  const undo = (ref: MemoryRef, entry: string) => {
-    const undone = store.undo(ref, entry, Date.now())
-    if (!undone) throw new Error(`Nothing to undo for ${entry}`)
-    changed(ref, { entries: undone.restored, origin: 'user', etag: undone.etag })
-  }
-
-  const act = async (ref: MemoryRef, entry: string, action: EntryAction, origin: Origin) => {
-    if (action === 'undo') return undo(ref, entry)
-    commit(ref, await acted({ entries: store.entries(ref), id: entry, action, now: Date.now(), locate: locate(ref) }), origin)
-  }
-
-  const tidyRef = async (ref: MemoryRef, now: number) => {
-    const entries = store.entries(ref)
-    const result = tidy(entries, now, await hashesOf(entries, locate(ref)))
-    commit(ref, result.changed, 'tidy')
-    return { ...result, consolidate: overBudget(store.entries(ref), now) }
-  }
-
-  const tidyAll = async (): Promise<Tidied | undefined> => {
+  const putEntry = (input: MemorySaveInput): Entry => {
     const now = Date.now()
-    const purged = store.purge(purgeBefore(now), now)
-    const refs = store.pending()
-    if (!refs.length && !purged) return undefined
-    const results = await Promise.all(refs.map(ref => serial(keyOf(ref), () => tidyRef(ref, now))))
-    const sum = (count: (result: (typeof results)[number]) => number) => results.reduce((total, result) => total + count(result), 0)
-    return {
-      refs: refs.length,
-      faded: sum(result => result.faded),
-      staled: sum(result => result.staled),
-      flagged: sum(result => result.flagged),
-      purged,
-      consolidate: refs.filter((_, index) => results[index]!.consolidate),
-    }
-  }
-
-  const merge = (ref: MemoryRef, incoming: Entry[]) => {
-    const here = new Map(store.entries(ref).map(entry => [entry.id, entry]))
-    const purged = store.purged(ref)
-    const versionHere = (id: string) => {
-      const found = here.get(id)
-      return found && versionOf(found)
-    }
-    commit(ref, incoming.filter(entry => !purged.has(entry.id) && newer(versionOf(entry), versionHere(entry.id))), 'sync')
-  }
-
-  const placed = (conversation: Conversation): Placed | undefined =>
-    [...spaces.values()].flatMap(space => {
-      const id = space.of(conversation)
-      return id === undefined ? [] : [{ space, ref: { space: space.name, id } }]
-    })[0]
-
-  const layersOf = (ref: MemoryRef): Layer[] => [...layerSources].flatMap(source => source(ref)).filter(layer => spaces.has(layer.ref.space))
-
-  const keepersOf = (ref: MemoryRef) => [...keeperSources].flatMap(source => source(ref))
-
-  const keeps = (keeper: MemoryRef, ref: MemoryRef) => keepersOf(ref).some(found => sameRef(found, keeper))
-
-  const roleOf = (reader: MemoryRef, ref: MemoryRef): ShelfRole => (keeps(reader, ref) ? 'keep' : 'read')
-
-  const putEntry = (ref: MemoryRef, draft: EntryPut): Entry => {
-    const now = Date.now()
-    const entries = store.entries(ref)
-    const topic = topicOf(draft.topic)
-    const text = draft.text.trim()
+    const entries = store.entries(input.agentId)
+    const topic = topicOf(input.topic)
+    const text = input.text.trim()
     let next: Entry
-    if (draft.id) {
-      const before = entries.find(entry => entry.id === draft.id && live(entry))
-      if (!before) throw new Error(`No entry ${draft.id} in memory`)
-      next = touched({ ...before, kind: draft.kind, topic, text, source: 'user', verifiedAt: now, status: 'active', conflicts: null }, now)
+    if (input.id) {
+      const before = entries.find(entry => entry.id === input.id && live(entry))
+      if (!before) throw new Error(`No entry ${input.id} in memory`)
+      next = touched({ ...before, kind: input.kind, topic, text, source: 'user', verifiedAt: now, status: 'active', conflicts: null }, now)
     } else {
       next = {
         id: randomId(),
-        kind: draft.kind,
+        kind: input.kind,
         topic,
         text,
         source: 'user',
@@ -202,147 +102,110 @@ const createMemory = ({ store, changed }: MemoryOptions) => {
     }
     const others = entries.filter(entry => live(entry) && entry.id !== next.id)
     const conflicts = conflictOf(next, others)?.id ?? null
-    const saved = conflicts ? { ...next, conflicts } : next
-    commit(ref, [saved], 'user')
-    return saved
+    return conflicts ? { ...next, conflicts } : next
   }
 
-  const authorityOf = (conversation: Conversation, ref: MemoryRef): Authority => {
-    if (conversation.owner === 'thread') return 'own'
-    const keepers = keepersOf(ref)
-    const keeping = keepers.some(keeper => spaces.get(keeper.space)?.of(conversation) === keeper.id)
-    return keepers.length && !keeping ? 'reviewed' : 'own'
+  const tidyAgent = async (agentId: string, now: number) => {
+    const entries = store.entries(agentId)
+    const result = tidy(entries, now, await hashesOf(entries, locate(agentId)))
+    await commit(agentId, result.changed, 'tidy')
+    return { ...result, consolidate: overBudget(store.entries(agentId), now) }
+  }
+
+  const tidyAll = async (): Promise<Tidied | undefined> => {
+    const now = Date.now()
+    const purged = store.purge(purgeBefore(now), now)
+    const agentIds = store.pending()
+    if (!agentIds.length && !purged) return undefined
+    const results = await Promise.all(agentIds.map(agentId => serial(agentId, () => tidyAgent(agentId, now))))
+    const sum = (count: (result: (typeof results)[number]) => number) => results.reduce((total, result) => total + count(result), 0)
+    return {
+      agents: agentIds.length,
+      faded: sum(result => result.faded),
+      staled: sum(result => result.staled),
+      flagged: sum(result => result.flagged),
+      purged,
+      consolidate: agentIds.filter((_, index) => results[index]!.consolidate),
+    }
   }
 
   const memory: Memory = {
-    space(space) {
-      if (spaces.has(space.name)) throw new Error(`The memory space ${space.name} is already taken`)
-      spaces.set(space.name, space)
-      return () => void spaces.delete(space.name)
+    async list(agentId) {
+      requireAgent(agentId)
+      return serial(agentId, () => listing(agentId))
     },
-    layer(layers) {
-      layerSources.add(layers)
-      return () => void layerSources.delete(layers)
+    async save(input) {
+      requireAgent(input.agentId)
+      return serial(input.agentId, async () => {
+        const entry = putEntry(input)
+        const snapshot = await commit(input.agentId, [entry], 'user')
+        return { entry, ...snapshot }
+      })
     },
-    keepers(keepers) {
-      keeperSources.add(keepers)
-      return () => void keeperSources.delete(keepers)
+    async drop(agentId, id) {
+      requireAgent(agentId)
+      return serial(agentId, () => act(agentId, id, 'drop', 'user'))
     },
-    of: conversation => placed(conversation)?.ref,
-    read: ref => guarded(ref, () => docOf(ref)),
-    write: (ref, { text, etag }) =>
-      guarded(ref, () => {
-        if (store.etag(ref) !== etag) throw new Error('Memory changed while you were editing, so this was not saved. Copy your text, then cancel and edit again to start from the latest.')
-        commit(ref, revise({ entries: store.entries(ref), text, now: Date.now() }), 'user')
-        return docOf(ref)
-      }),
-    list: ref => guarded(ref, () => listing(ref)),
-    health: refs => Promise.all(refs.map(async ref => ({ ref, health: await guarded(ref, () => healthIn(ref)).catch(() => null) }))),
-    act: (ref, entry, action) =>
-      guarded(ref, async () => {
-        await act(ref, entry, action, 'user')
-        return listing(ref)
-      }),
-    put: (ref, entry) =>
-      guarded(ref, async () => {
-        const saved = putEntry(ref, entry)
-        return { entry: saved, ...(await listing(ref)) }
-      }),
-    tidy: tidyAll,
-    forget(ref) {
-      readying.delete(keyOf(ref))
-      store.forget(ref)
+    async keep(agentId, id) {
+      requireAgent(agentId)
+      return serial(agentId, () => act(agentId, id, 'keep', 'user'))
     },
-    async versions(space) {
-      const versionsOf = (id: string) => Object.fromEntries(store.entries({ space, id }).map(entry => [entry.id, versionOf(entry)]))
-      return Object.fromEntries(store.owners(space).map(id => [id, versionsOf(id)]))
+    forget(agentId) {
+      briefs.delete(agentId)
+      store.forget(agentId)
     },
-    async entries(ref, ids) {
-      const wanted = new Set(ids)
-      return store.entries(ref).filter(entry => wanted.has(entry.id))
-    },
-    merge: (ref, incoming) => guarded(ref, () => merge(ref, incoming)),
-  }
-
-  const shelvesOf = async (ref: MemoryRef) => {
-    const layers = layersOf(ref)
-    await Promise.all(layers.map(layer => ready(layer.ref)))
-    return layers
   }
 
   const brief = async (conversation: Conversation) => {
-    const found = placed(conversation)
-    if (!found) return undefined
-    await ready(found.ref)
-    const layers = await shelvesOf(found.ref)
-    const refs = [found.ref, ...layers.map(layer => layer.ref)]
-    briefs.set(conversation.id, new Map(refs.map(ref => [keyOf(ref), { ref, etag: store.etag(ref) }])))
-    const shelves = await Promise.all(layers.map(async ({ ref, title }) => ({ title, entries: await present(ref), role: roleOf(found.ref, ref) })))
-    return memorySection({ space: found.space, own: await present(found.ref), shelves, now: Date.now() })
+    const agent = memoryAgent(conversation)
+    if (!agent) return undefined
+    briefs.set(conversation.id, store.etag(agent.id))
+    return memorySection(await present(agent.id), Date.now())
   }
 
-  const changedElsewhere = (conversation: Conversation) =>
-    [...(briefs.get(conversation.id)?.values() ?? [])].some(({ ref, etag }) => store.etag(ref) !== etag)
+  const changedElsewhere = (conversation: Conversation) => {
+    const agent = memoryAgent(conversation)
+    if (!agent) return false
+    const seen = briefs.get(conversation.id)
+    return seen !== undefined && store.etag(agent.id) !== seen
+  }
 
-  const witnessed = (conversation: Conversation, ref: MemoryRef, before: string, after: string) => {
-    const seen = briefs.get(conversation.id)?.get(keyOf(ref))
-    if (seen?.etag === before) seen.etag = after
+  const witnessed = (conversation: Conversation, before: string, after: string) => {
+    if (briefs.get(conversation.id) === before) briefs.set(conversation.id, after)
   }
 
   const superseded = (conversation: Conversation) => {
-    const own = memory.of(conversation)
-    const refs = own ? [own, ...layersOf(own).map(layer => layer.ref)] : []
-    return refs
-      .flatMap(ref => supersededIn(store.entries(ref)))
+    const agent = memoryAgent(conversation)
+    if (!agent) return []
+    return supersededIn(store.entries(agent.id))
       .toSorted((left, right) => right.now.updated - left.now.updated)
       .slice(0, MOST_SUPERSEDED)
   }
 
-  const searchIn = (ref: MemoryRef, query: string): Found[] => {
-    const layers = layersOf(ref)
-    const own = store.search(ref, query).map(entry => ({ entry }))
-    return [...own, ...layers.flatMap(layer => store.search(layer.ref, query).map(entry => ({ entry, from: layer.title })))]
-  }
-
-  const liveEntry = (ref: MemoryRef, id: string) => store.entries(ref).find(entry => entry.id === id && live(entry))
-
-  const keptHolding = (keeper: MemoryRef, id: string) =>
-    layersOf(keeper)
-      .map(layer => layer.ref)
-      .find(ref => keeps(keeper, ref) && liveEntry(ref, id))
-
-  const remembering = (conversation: Conversation, ref: MemoryRef, { turn }: Pick<ToolContext, 'turn'>): Remembering => {
+  const remembering = (conversation: Conversation, { turn }: Pick<ToolContext, 'turn'>): Remembering => {
+    const agent = memoryAgent(conversation)
+    if (!agent) throw new Error('This conversation has no private memory')
+    const agentId = agent.id
     const task = `${conversation.id}/${turn}`
-    const authority = authorityOf(conversation, ref)
     const witnessedWrite = async <T>(write: () => Promise<T> | T) => {
-      const before = store.etag(ref)
+      const before = store.etag(agentId)
       const result = await write()
-      witnessed(conversation, ref, before, store.etag(ref))
+      witnessed(conversation, before, store.etag(agentId))
       return result
-    }
-    const dropOwn = (id: string) => {
-      const entry = liveEntry(ref, id)
-      if (authority === 'reviewed' && entry && settled(entry)) throw new Error('Whoever looks after this memory confirms its entries, so you can drop only candidates here.')
-      return act(ref, id, 'drop', 'agent')
-    }
-    const actOnKept = (id: string, action: EntryAction) => {
-      const kept = keptHolding(ref, id)
-      if (!kept) throw new Error(`No entry ${id} in a memory you look after`)
-      return guarded(kept, () => act(kept, id, action, 'agent'))
     }
     return {
       save: (draft: Draft, file: string | undefined) =>
-        guarded(ref, () =>
+        serial(agentId, () =>
           witnessedWrite(async () => {
-            const trigger = file === undefined ? undefined : await triggerAt(rootOf(ref), file)
-            const saved = save({ entries: store.entries(ref), draft, trigger, task, now: Date.now(), authority })
-            commit(ref, saved.changed, 'agent')
+            const trigger = file === undefined ? undefined : await triggerAt(agent.cwd, file)
+            const saved = save({ entries: store.entries(agentId), draft, trigger, task, now: Date.now() })
+            await commit(agentId, saved.changed, 'agent')
             return saved
           }),
         ),
-      drop: id => (liveEntry(ref, id) || !keptHolding(ref, id) ? guarded(ref, () => witnessedWrite(() => dropOwn(id))) : actOnKept(id, 'drop')),
-      keep: id => actOnKept(id, 'keep'),
-      search: query => guarded(ref, () => searchIn(ref, query)),
+      drop: id => serial(agentId, () => witnessedWrite(async () => void (await act(agentId, id, 'drop', 'agent')))),
+      keep: id => serial(agentId, () => witnessedWrite(async () => void (await act(agentId, id, 'keep', 'agent')))),
+      search: query => serial(agentId, async () => store.search(agentId, query)),
     }
   }
 
@@ -350,12 +213,11 @@ const createMemory = ({ store, changed }: MemoryOptions) => {
     memory,
     brief,
     changedElsewhere,
-    forgetBrief: (conversation: string) => void briefs.delete(conversation),
     superseded,
     remembering,
-    doc: docOf,
-    spaces: () => [...spaces.values()],
+    tidy: tidyAll,
+    active: (conversation: Conversation) => memoryAgent(conversation) !== undefined,
   }
 }
 
-export { createMemory }
+export { type Tidied, createMemory }

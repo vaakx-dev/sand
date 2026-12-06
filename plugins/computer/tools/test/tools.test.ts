@@ -57,13 +57,13 @@ afterAll(() => sand.stop())
 
 test('an action shows the screen after it unless told not to', async () => {
   const click = { type: 'click', at: { x: 0.5, y: 0.5 } }
-  expect(await run('computer_act', { action: click })).toBe('Done: click.\n2×1 pixels.')
-  expect(await run('computer_act', { action: click, screenshot: false })).toBe('Done: click.')
-  expect(await run('computer_act', { action: click })).toBe('Done: click.\n4×1 pixels.')
+  expect(await run('computer', { action: 'act', step: click })).toBe('Done: click.\n2×1 pixels.')
+  expect(await run('computer', { action: 'act', step: click, screenshot: false })).toBe('Done: click.')
+  expect(await run('computer', { action: 'act', step: click })).toBe('Done: click.\n4×1 pixels.')
 })
 
 test('elements show field values and link URLs, and cut long names', async () => {
-  const listed = await run('computer_elements', {})
+  const listed = await run('computer', { action: 'elements' })
   expect(listed.split('\n')).toEqual([
     'e1 button "Save" [0.000, 0.000, 0.500, 0.500]',
     'e2 textbox "Notes" = "Saved drafts" [0.000, 0.600, 0.500, 0.700]',
@@ -73,15 +73,15 @@ test('elements show field values and link URLs, and cut long names', async () =>
 })
 
 test('a computer that cannot find text says so and lists only the elements whose name or value match', async () => {
-  const lines = (await run('computer_elements', { find: 'save' })).split('\n')
+  const lines = (await run('computer', { action: 'elements', find: 'save' })).split('\n')
   expect(lines[0]).toContain('cannot find text')
   expect(lines.slice(2).map(line => line.split(' ')[0])).toEqual(['e1', 'e2'])
 })
 
 test('reading long text comes in pages that pick up where the last stopped', async () => {
-  const first = await run('computer_read', {})
+  const first = await run('computer', { action: 'read' })
   expect(first).toEndWith('\n\n[Characters 0–20000 of 26000. Pass offset 20000 for more.]')
-  const rest = await run('computer_read', { offset: 20_000 })
+  const rest = await run('computer', { action: 'read', offset: 20_000 })
   expect(rest).toEndWith('\n\n[Characters 20000–26000 of 26000.]')
   expect(first.split('\n\n[')[0]! + rest.split('\n\n[')[0]!).toBe('Lorem ipsum. '.repeat(2000))
 })
@@ -89,14 +89,14 @@ test('reading long text comes in pages that pick up where the last stopped', asy
 test('each chat acts on the refs from its own last list, even when another chat lists the same computer since', async () => {
   const click = { type: 'click', at: { ref: 'e1' } }
   shown = { left: 0, top: 0, right: 0.5, bottom: 0.5 }
-  await run('computer_elements', {}, 'first')
+  await run('computer', { action: 'elements' }, 'first')
   shown = { left: 0.5, top: 0.5, right: 1, bottom: 1 }
-  await run('computer_elements', {}, 'second')
-  await run('computer_act', { action: click, screenshot: false }, 'first')
-  await run('computer_act', { action: click, screenshot: false }, 'second')
+  await run('computer', { action: 'elements' }, 'second')
+  await run('computer', { action: 'act', step: click, screenshot: false }, 'first')
+  await run('computer', { action: 'act', step: click, screenshot: false }, 'second')
   expect(acted.slice(-2).map(action => 'at' in action && action.at)).toEqual([
     { x: 0.25, y: 0.25 },
     { x: 0.75, y: 0.75 },
   ])
-  expect(await run('computer_act', { action: click }, 'third')).toContain('No element e1')
+  expect(await run('computer', { action: 'act', step: click }, 'third')).toContain('No element e1')
 })

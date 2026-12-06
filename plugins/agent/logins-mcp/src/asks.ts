@@ -1,91 +1,48 @@
 import type { InputOf } from '@sand/host-hub/contract'
 import { askDecline, askWaiting, codeAnswer, secretSave } from '@sand/logins/contract'
-import type { McpTool } from '@sand/mcp-server/contract'
-import { z } from 'zod'
-import { group, requestId, secret, session } from './fields'
+import type { McpToolContext } from '@sand/mcp-server/contract'
+import { type LoginManageInput, required } from './fields'
 import { waitingText } from './text'
 
 type Secret = InputOf<typeof secretSave>
-
 type Code = InputOf<typeof codeAnswer>
 
-const waitingInput = z.object({ session: z.string().trim().min(1).optional().describe('Only the requests in this thread or bot (default: all on this PC)') })
-
-const targetInput = z.object({ session, id: requestId })
-
-const secretInput = targetInput.extend({
-  save: z.boolean().describe('True to save it as a login, false to hold it for one use only'),
-  value: secret.optional().describe('The key or token, when the request has no site'),
-  username: secret.optional().describe('The username, when the request names a site'),
-  password: secret.optional().describe('The password, when the request names a site'),
-})
-
-const codeInput = targetInput.extend({
-  code: z.string().trim().min(1).max(64).optional().describe('The code the sign-in asks for'),
-  approved: z.literal(true).optional().describe('True when the sign-in was approved on another device instead of with a code'),
-})
-
-const secretOf = ({ session, id, save, value, username, password }: z.output<typeof secretInput>): Secret => {
-  if (value) return { session, id, save, value }
-  if (!username || !password) throw new Error('Give the value, or the username and password')
-  return { session, id, save, username, password }
+function secretOf(input: LoginManageInput): Secret {
+  const session = required(input.session, 'session')
+  const id = required(input.id, 'id')
+  const save = required(input.save, 'save')
+  if (input.value) return { session, id, save, value: input.value }
+  if (!input.username || !input.password) throw new Error('Give the value, or the username and password')
+  return { session, id, save, username: input.username, password: input.password }
 }
 
-const codeOf = ({ session, id, code, approved }: z.output<typeof codeInput>): Code => {
-  if (code) return { session, id, code }
-  if (!approved) throw new Error('Give the code, or approved: true')
-  return { session, id, approved }
+function codeOf(input: LoginManageInput): Code {
+  const session = required(input.session, 'session')
+  const id = required(input.id, 'id')
+  if (input.code) return { session, id, code: input.code }
+  if (!input.approved) throw new Error('Give the code, or approved: true')
+  return { session, id, approved: input.approved }
 }
 
-const waitingTool: McpTool<typeof waitingInput> = {
-  name: 'login_waiting',
-  description:
-    'List the request_secret and login_code requests waiting for the user, with the thread or bot each waits in',
-  input: waitingInput,
-  access: 'read',
-  group: group.name,
-  run: async (input, { call }) => waitingText(await call(askWaiting, input)),
+async function runAskAction(input: LoginManageInput, { call }: McpToolContext) {
+  switch (input.action) {
+    case 'waiting':
+      return waitingText(await call(askWaiting, { session: input.session }))
+    case 'answer_secret':
+      await call(secretSave, secretOf(input))
+      return 'Answered'
+    case 'answer_code':
+      await call(codeAnswer, codeOf(input))
+      return 'Answered'
+    case 'decline': {
+      const session = required(input.session, 'session')
+      const id = required(input.id, 'id')
+      await call(askDecline, { session, id })
+      return 'Declined'
+    }
+    default:
+      return undefined
+  }
 }
 
-const secretTool: McpTool<typeof secretInput> = {
-  name: 'login_answer_secret',
-  description:
-    'Answer a waiting request_secret for the user. The asking thread or bot gets a login it may use, never the value',
-  input: secretInput,
-  secret: ['value', 'username', 'password'],
-  access: 'operate',
-  group: group.name,
-  run: async (input, { call }) => {
-    await call(secretSave, secretOf(input))
-    return 'Answered'
-  },
-}
-
-const codeTool: McpTool<typeof codeInput> = {
-  name: 'login_answer_code',
-  description: 'Answer a waiting login_code for the user with a code, or say the sign-in was approved on another device',
-  input: codeInput,
-  secret: ['code'],
-  access: 'operate',
-  group: group.name,
-  run: async (input, { call }) => {
-    await call(codeAnswer, codeOf(input))
-    return 'Answered'
-  },
-}
-
-const declineTool: McpTool<typeof targetInput> = {
-  name: 'login_decline',
-  description: 'Decline a waiting request_secret or login_code for the user',
-  input: targetInput,
-  access: 'operate',
-  group: group.name,
-  run: async (input, { call }) => {
-    await call(askDecline, input)
-    return 'Declined'
-  },
-}
-
-const askTools: McpTool[] = [waitingTool, secretTool, codeTool, declineTool]
-
-export { askTools }
+export { runAskAction }

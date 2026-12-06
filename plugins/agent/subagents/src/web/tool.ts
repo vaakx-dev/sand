@@ -1,55 +1,188 @@
 import type { ToolBadge, ToolRenderer, ToolView, ToolViews } from '@sand/transcript/contract'
-import type { MenuAction } from '@sand/ui-shell/contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import { oneLine } from '@sand/util'
-import type { Thread } from '@sand/web-client/contract'
-import type { ChildWatch } from './children'
+import type { MenuAction } from '@sand/ui-shell/contract'
+import { oneLine, tildeHome } from '@sand/util'
+import { dd, div, dl, dt } from '@vaakx-dev/vrui'
+import type { ChildState, ChildWatch } from './children'
 
-const firstSentence = (text: string) => oneLine(/^[^\n]*?[.!?](?=\s|$)/.exec(text.trim())?.[0] ?? text, 80)
+type AgentAction = 'list' | 'create' | 'send' | 'update' | 'stop' | 'delete' | 'wait'
 
-export interface ChildActions {
+interface ChildActions {
   open(thread: string): void
   stop(thread: string): void
 }
 
-export const agentRenderer = (kit: Kit, views: ToolViews, watch: ChildWatch, act: ChildActions): ToolRenderer => {
-  const childOf = (tool: ToolView) => watch.of(tool.thread, tool.call.id)
+const DETAIL_FIELDS: Record<string, string> = {
+  role: 'Role',
+  agent: 'Agent',
+  does: 'Mode',
+  model: 'Model',
+  effort: 'Effort',
+  speed: 'Speed',
+  computer: 'Computer',
+  project: 'Project',
+  folder: 'Folder',
+  cwd: 'Folder',
+  pc: 'PC',
+  branch: 'Branch',
+}
 
-  const plainMeta = (tool: ToolView) => {
+const TRACKED_ACTIONS = new Set<AgentAction>(['create', 'send', 'wait', 'stop'])
+
+const ACTIONS = new Set<string>(['list', 'create', 'send', 'update', 'stop', 'delete', 'wait'])
+
+function firstSentence(text: string): string {
+  return oneLine(/^[^\n]*?[.!?](?=\s|$)/.exec(text.trim())?.[0] ?? text, 80)
+}
+
+function actionOf(views: ToolViews, tool: ToolView): AgentAction {
+  const raw = views.field(tool.call.input, 'action')
+  return ACTIONS.has(raw) ? (raw as AgentAction) : 'create'
+}
+
+function targetIdOf(views: ToolViews, tool: ToolView): string {
+  return views.field(tool.call.input, 'agentId') || views.field(tool.call.input, 'thread') || views.field(tool.call.input, 'id')
+}
+
+function messageOf(views: ToolViews, tool: ToolView): string {
+  return views.field(tool.call.input, 'prompt') || views.field(tool.call.input, 'task') || views.field(tool.call.input, 'message')
+}
+
+function detailRows(views: ToolViews, tool: ToolView): HTMLElement[] {
+  const seen = new Set<string>()
+  return Object.entries(DETAIL_FIELDS).flatMap(([key, label]) => {
+    const value = tildeHome(views.field(tool.call.input, key))
+    if (!value || seen.has(label)) return []
+    seen.add(label)
+    return [dt({ class: 'text-neutral-500' }, label), dd({ class: 'wrap-anywhere text-neutral-100' }, value)]
+  })
+}
+
+function targetLabel(target: ChildState | undefined, targetId: string): string {
+  return target?.name || targetId
+}
+
+function labelFor(views: ToolViews, tool: ToolView, action: AgentAction, target: ChildState | undefined): string {
+  const targetId = targetIdOf(views, tool)
+  const name = targetLabel(target, targetId)
+  const text = messageOf(views, tool)
+  switch (action) {
+    case 'create': {
+      const title = views.field(tool.call.input, 'label') || views.field(tool.call.input, 'name') || views.field(tool.call.input, 'title')
+      return title || firstSentence(text)
+    }
+    case 'list': {
+      const scope = views.field(tool.call.input, 'role') || views.field(tool.call.input, 'project') || tildeHome(views.field(tool.call.input, 'cwd'))
+      return ['list', scope].filter(Boolean).join(' ')
+    }
+    case 'send': {
+      const head = ['send', name].filter(Boolean).join(' ')
+      const summary = firstSentence(text)
+      return summary ? `${head}: ${summary}` : head
+    }
+    case 'update':
+      return ['update', name].filter(Boolean).join(' ')
+    case 'stop':
+      return ['stop', name].filter(Boolean).join(' ')
+    case 'delete':
+      return ['delete', name].filter(Boolean).join(' ')
+    case 'wait':
+      return ['wait', name].filter(Boolean).join(' ')
+  }
+}
+
+function detailBody(views: ToolViews, tool: ToolView): HTMLElement | undefined {
+  const text = messageOf(views, tool)
+  const rows = detailRows(views, tool)
+  if (!text && rows.length === 0) return undefined
+  return div(
+    { class: 'text-sm' },
+    text && div({ class: 'whitespace-pre-wrap wrap-anywhere text-neutral-400' }, text),
+    rows.length > 0 && dl({ class: 'mt-2 grid gap-x-4 gap-y-1 text-xs', style: { gridTemplateColumns: 'auto 1fr' } }, rows),
+  )
+}
+
+function agentRenderer(kit: Kit, views: ToolViews, watch: ChildWatch, act: ChildActions): ToolRenderer {
+  const targetOf = (tool: ToolView, action: AgentAction): ChildState | undefined => {
+    if (action === 'create') return watch.byCall(tool.thread, tool.call.id)
+    const id = targetIdOf(views, tool)
+    return id ? watch.byId(tool.thread, id) : undefined
+  }
+
+  const plainMeta = (tool: ToolView, action: AgentAction) => {
     if (tool.status === 'running') return kit.statusLabel('running')
-    return tool.call.malformed ? 'malformed input' : ''
+    if (tool.call.malformed) return 'malformed input'
+    if (action === 'create' && views.field(tool.call.input, 'worktree') === 'true') return 'worktree'
+    return ''
   }
 
-  const outcome = ({ running, ended }: Thread): ToolBadge | undefined => {
-    if (running || !ended) return undefined
-    if (ended.stopReason === 'interrupted') return { text: kit.statusLabel('cancelled'), tone: 'neutral' }
-    if (ended.error) return { text: kit.statusLabel('failed'), tone: 'danger' }
+  const outcome = (child: ChildState): ToolBadge | undefined => {
+    if (child.running) return undefined
+    if (child.cancelled) return { text: kit.statusLabel('cancelled'), tone: 'neutral' }
+    if (child.failed) return { text: kit.statusLabel('failed'), tone: 'danger' }
+    return undefined
   }
 
-  const plainBadge = (tool: ToolView): ToolBadge | undefined => (tool.status === 'failed' ? { text: kit.statusLabel('failed'), tone: 'danger' } : undefined)
+  const plainBadge = (tool: ToolView): ToolBadge | undefined =>
+    tool.status === 'failed' ? { text: kit.statusLabel('failed'), tone: 'danger' } : undefined
 
-  const open = (child: Thread): MenuAction => ({ id: 'open', label: 'Open subagent', icon: 'right', group: 'open', tile: true, run: () => act.open(child.id) })
+  const open = (child: ChildState): MenuAction => ({
+    id: 'open',
+    label: 'Open agent',
+    icon: 'right',
+    group: 'open',
+    tile: true,
+    run: () => act.open(child.id),
+  })
 
-  const stop = (child: Thread): MenuAction => ({ id: 'stop', label: 'Stop', icon: 'stop', group: 'run', danger: true, tile: true, run: () => act.stop(child.id) })
+  const stop = (child: ChildState): MenuAction => ({
+    id: 'stop',
+    label: 'Stop',
+    icon: 'stop',
+    group: 'run',
+    danger: true,
+    tile: true,
+    run: () => act.stop(child.id),
+  })
 
   return {
     icon: 'bot',
     verb: 'Agent',
     activeVerb: 'Agent',
-    label: ({ call }) => views.field(call.input, 'label') || firstSentence(views.field(call.input, 'task')),
+    label(tool) {
+      const action = actionOf(views, tool)
+      return labelFor(views, tool, action, targetOf(tool, action))
+    },
     meta(tool) {
-      const child = childOf(tool)
-      if (!child) return plainMeta(tool)
-      if (!child.running || tool.status === 'running') return ''
+      const action = actionOf(views, tool)
+      const child = TRACKED_ACTIONS.has(action) ? targetOf(tool, action) : undefined
+      if (!child) return plainMeta(tool, action)
+      if (!child.running || tool.status === 'running') return action === 'create' && views.field(tool.call.input, 'worktree') === 'true' ? 'worktree' : ''
       return kit.statusLabel('running')
     },
     badge(tool) {
-      const child = childOf(tool)
+      const action = actionOf(views, tool)
+      const child = TRACKED_ACTIONS.has(action) ? targetOf(tool, action) : undefined
       return child ? outcome(child) : plainBadge(tool)
     },
+    copy(tool) {
+      return messageOf(views, tool) || views.field(tool.call.input, 'label') || views.field(tool.call.input, 'title') || targetIdOf(views, tool)
+    },
+    body(tool) {
+      if (tool.result?.isError) return views.errorBody(tool)
+      const action = actionOf(views, tool)
+      if (action === 'create' || action === 'send') return detailBody(views, tool)
+      if (!tool.result) return undefined
+      const output = views.resultText(tool.result)
+      return output ? views.outputText(output, false) : undefined
+    },
     actions(tool) {
-      const child = childOf(tool)
+      const action = actionOf(views, tool)
+      if (action === 'delete') return []
+      const child = targetOf(tool, action)
       return child ? [open(child), ...(child.running ? [stop(child)] : [])] : []
     },
   }
 }
+
+export { agentRenderer, type ChildActions }

@@ -1,3 +1,5 @@
+import { type Message, type Session, textOf } from '@sand/chats/contract'
+import { until } from '@sand/harness/until'
 import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -5,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { answerEntry, loginsState, secretEntry, secretSave } from '../src/contract'
-import { agentOf, answer, call, chatEntries, delegate, heardBack, leaksIn, leaksInText, newBot, resultText, said, start, tellBot } from './fixture'
+import { agentOf, answer, call, chatEntries, leaksIn, leaksInText, plugins, resultText, said, type Sand, start } from './fixture'
 
 let folders: string[] = []
 
@@ -13,6 +15,16 @@ afterEach(() => {
   for (const made of folders) rmSync(made, { recursive: true, force: true })
   folders = []
 })
+
+const testPlugins = [...plugins, 'core/agents', 'agent/mcp-server', 'agent/threads-mcp']
+
+const delegateSub = (prompt: string) => call('agent', { action: 'create', role: 'sub', name: 'Do it', model: 'aide/m', prompt })
+
+const waitIdle = (sand: Sand, session: Session, text: string) =>
+  until(() => {
+    const spoke = session.path().some(entry => entry.type === 'message' && (entry.data as Message).role === 'assistant' && textOf((entry.data as Message).content) === text)
+    return spoke && !sand.turns.current(session) ? true : undefined
+  })
 
 const folder = () => {
   const made = mkdtempSync(join(tmpdir(), 'sand-logins-bot-secret-'))
@@ -34,17 +46,17 @@ test("a bot asks the user for a typed secret, which its agent then uses without 
   const logins: Record<string, string> = {}
   const sand = await start(
     [
-      [call('request_secret', { title: 'Deploy token', reason: 'To deploy', once: false })],
-      [delegate('Deploy with the Deploy token')],
+      [call('login', { action: 'request_secret', title: 'Deploy token', reason: 'To deploy', once: false })],
+      [delegateSub('Deploy with the Deploy token')],
       [said('Started it.')],
-      [said('Deployed.')],
     ],
-    { home },
+    { home, plugins: testPlugins },
     [[call('saved_login')], [call('shell', { command: `bun ${join(work, 'print.ts').replaceAll('\\', '/')}`, logins })], [said('Deployed with the token.')]],
   )
   try {
-    const bot = await newBot(sand, 'Deployer')
-    expect(sand.app.get(tools)!.names(sand.sessions.require(bot.id))).toContain('request_secret')
+    const bot = sand.agent({ role: 'bot', name: 'Deployer', model: 'fake/m' })
+    const botSession = sand.sessions.require(bot.id)
+    expect(sand.app.get(tools)!.names(botSession)).toContain('login')
     const botChat = chatEntries(sand, bot.id)
     sand.app.get(tools)!.register({
       name: 'saved_login',
@@ -56,11 +68,13 @@ test("a bot asks the user for a typed secret, which its agent then uses without 
         return logins.TOKEN
       },
     })
-    await tellBot(sand, bot.id, 'Deploy the site')
+    const ran = sand.turns.run(botSession, 'Deploy the site')
     await answer(sand, bot.id, botChat, secretEntry, secretSave, id => ({ session: bot.id, id, save: true, value: token }))
+    await ran
 
-    const agent = chatEntries(sand, await agentOf(sand, bot.id))
-    await heardBack(sand, bot.id, 'Deployed.')
+    const agentId = await agentOf(sand, bot.id)
+    const agent = chatEntries(sand, agentId)
+    await waitIdle(sand, sand.sessions.require(agentId), 'Deployed with the token.')
     expect((await sand.ask(loginsState, {})).logins.find(login => login.id === logins.TOKEN)).toMatchObject({ bots: [bot.id], threads: [] })
     expect(await Bun.file(join(work, 'env.txt')).text()).toBe(new Bun.CryptoHasher('sha256').update(token).digest('hex'))
     expect(resultText(agent(), 'shell')).toContain('token=[secret: Deploy token]')

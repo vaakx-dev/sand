@@ -5,7 +5,7 @@
   "description": "Measures how fast sand feels on a phone: a seeded sandbox, a throttled phone browser and a slow link",
   "type": "module",
   "dependencies": {
-    "@sand/bots": "workspace:*",
+    "@sand/agents": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/ledger": "workspace:*",
     "@sand/media": "workspace:*",
