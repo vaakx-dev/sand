@@ -7,10 +7,19 @@ import { button, dynamicChild, span } from '@vaakx-dev/vrui'
 interface WaitingSummary {
   running: number
   waiting: number
+  name?: string
+  descendants?: number
 }
 
+const activeDescendants = (threads: Threads, owner: string): number =>
+  threads.children(owner).reduce((total, child) => {
+    const nested = activeDescendants(threads, child.id)
+    const self = child.running || child.waiting !== undefined ? 1 : 0
+    return total + self + nested
+  }, 0)
+
 const activeChildren = (threads: Threads, owner: string) =>
-  threads.children(owner).filter(child => child.running || child.waiting !== undefined)
+  threads.children(owner).filter(child => child.running || child.waiting !== undefined || activeDescendants(threads, child.id) > 0)
 
 const waitingDescendants = (threads: Threads, owner: string): number =>
   activeChildren(threads, owner).reduce(
@@ -18,10 +27,16 @@ const waitingDescendants = (threads: Threads, owner: string): number =>
     0,
   )
 
-const waitingLabel = ({ running, waiting }: WaitingSummary) => {
+const needsText = (waiting: number) => `${waiting} ${waiting === 1 ? 'needs' : 'need'} you`
+
+const waitingLabel = ({ running, waiting, name, descendants }: WaitingSummary) => {
+  if (running === 1 && name && descendants) {
+    const detail = waiting ? `${plural(descendants, 'subagent')}, ${needsText(waiting)}` : plural(descendants, 'subagent')
+    return `Waiting on ${name} (${detail})`
+  }
   const base = `Waiting on ${plural(running, 'subagent')}`
   if (!waiting) return base
-  return `${base} (${waiting} ${waiting === 1 ? 'needs' : 'need'} you)`
+  return `${base} (${needsText(waiting)})`
 }
 
 const waitingRow = (kit: Kit, summary: WaitingSummary, openDetails: () => void): Row<WaitingSummary> => ({
@@ -47,9 +62,17 @@ const waitingRow = (kit: Kit, summary: WaitingSummary, openDetails: () => void):
 
 const subagentSummary = (threads: Threads, thread: Thread): WaitingSummary | undefined => {
   if (thread.turn) return undefined
-  const running = activeChildren(threads, thread.id).length
-  if (!running) return undefined
-  return { running, waiting: waitingDescendants(threads, thread.id) }
+  const active = activeChildren(threads, thread.id)
+  if (!active.length) return undefined
+  const waiting = waitingDescendants(threads, thread.id)
+  if (active.length === 1) {
+    const only = active[0]!
+    const descendants = activeDescendants(threads, only.id)
+    if (descendants > 0 && only.info.title) {
+      return { running: 1, waiting, name: only.info.title, descendants }
+    }
+  }
+  return { running: active.length, waiting }
 }
 
 const subagentRows = (kit: Kit, threads: Threads, thread: Thread, openDetails: () => void): Row[] => {

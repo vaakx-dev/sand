@@ -279,6 +279,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
       ctx.threads.older(id),
       subagents?.running ?? 0,
       subagents?.waiting ?? 0,
+      subagents?.name ?? '',
+      subagents?.descendants ?? 0,
       untrack(() => sendingKey()),
       outboxKey(thread),
     ]
