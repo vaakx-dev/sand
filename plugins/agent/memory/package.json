@@ -14,6 +14,7 @@
     "summary": "Lets projects and threads keep lasting knowledge as entries you can read, edit, confirm and undo"
   },
   "dependencies": {
+    "@sand/agents": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/compaction": "workspace:*",
     "@sand/engine": "workspace:*",

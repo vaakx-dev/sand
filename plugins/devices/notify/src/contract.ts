@@ -1,13 +1,68 @@
+import { isTopLevel, topLevelRoleSchema, type AgentRole, type TopLevelAgentRole } from '@sand/agents/contract'
 import { pushTargetSchema } from '@sand/devices-contract'
-import type { ConversationRef } from '@sand/engine/contract'
 import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { service } from 'drydock'
 
-export const momentKinds = ['needs', 'finished', 'failed', 'routine', 'paused'] as const
+type MomentKind = (typeof momentKinds)[number]
+type EscalationReason = (typeof escalationReasons)[number]
 
-export type MomentKind = (typeof momentKinds)[number]
+interface TopLevelAgentRef {
+  agentId: string
+  role: TopLevelAgentRole
+}
 
-export const moments: Record<MomentKind, { label: string }> = {
+interface NeedsYouItem extends TopLevelAgentRef {
+  id: string
+  reason: EscalationReason
+  title: string
+  text: string
+  at: number
+  pc?: string
+  call?: string
+  fromChildId?: string
+}
+
+interface EscalationInput extends TopLevelAgentRef {
+  reason: EscalationReason
+  title: string
+  text: string
+  call?: string
+  fromChildId?: string
+}
+
+interface Moment {
+  kind: MomentKind
+  title: string
+  text: string
+  leadNote?: string
+}
+
+interface Push extends Omit<Moment, 'leadNote'> {
+  agentId?: string
+  role?: TopLevelAgentRole
+}
+
+interface Notice {
+  title: string
+  body: string
+  tag: string
+  pc: string
+  agentId?: string
+  role?: TopLevelAgentRole
+}
+
+interface Routed extends TopLevelAgentRef {
+  moment: Moment
+}
+
+interface Notify {
+  routeAttention(source: TopLevelAgentRef | undefined, moment: Moment): Promise<void>
+}
+
+const momentKinds = ['needs', 'finished', 'failed', 'routine', 'paused'] as const
+const escalationReasons = ['secret', 'question', 'permission', 'escalation'] as const
+
+const moments: Record<MomentKind, { label: string }> = {
   needs: { label: 'Needs you' },
   finished: { label: 'Finished' },
   failed: { label: 'Failed' },
@@ -15,73 +70,114 @@ export const moments: Record<MomentKind, { label: string }> = {
   paused: { label: 'Paused' },
 }
 
-export interface Moment {
-  kind: MomentKind
-  title: string
-  text: string
-  leadNote?: string
+const notify = service<Notify>('notify')
+const momentKindSchema = schema(z => z.enum(momentKinds))
+const escalationReasonSchema = schema(z => z.enum(escalationReasons))
+
+const needsYouItemSchema = schema(z =>
+  z.object({
+    id: z.string().min(1),
+    agentId: z.string().min(1),
+    role: topLevelRoleSchema(z),
+    reason: escalationReasonSchema(z),
+    title: z.string(),
+    text: z.string(),
+    at: z.number().int().nonnegative(),
+    pc: z.string().min(1).optional(),
+    call: z.string().min(1).optional(),
+    fromChildId: z.string().min(1).optional(),
+  }),
+)
+
+const pushSchema = schema(z =>
+  z.object({
+    kind: momentKindSchema(z),
+    agentId: z.string().min(1).optional(),
+    role: topLevelRoleSchema(z).optional(),
+    title: z.string(),
+    text: z.string(),
+  }),
+)
+
+const noticeSchema = schema(z =>
+  z.object({
+    title: z.string(),
+    body: z.string(),
+    tag: z.string().min(1),
+    pc: z.string().min(1),
+    agentId: z.string().min(1).optional(),
+    role: topLevelRoleSchema(z).optional(),
+  }),
+)
+
+const needsYouList = request('needsYou.list', {
+  input: z => z.object({}),
+  output: type<NeedsYouItem[]>(),
+  callers: 'any',
+})
+
+const needsYouDismiss = request('needsYou.dismiss', {
+  input: z => z.object({ id: z.string().min(1) }),
+  output: type<boolean>(),
+  callers: 'any',
+})
+
+const notifySend = request('notify.send', { input: pushSchema, output: type<void>(), callers: 'runtime' })
+const notifyDeliver = request('notify.deliver', { input: noticeSchema, output: type<void>(), callers: 'pc' })
+const notifySubscribe = request('notify.subscribe', { input: pushTargetSchema, output: type<void>() })
+const notifyListen = request('notify.listen', { input: z => z.object({}), output: type<{ token: string }>() })
+const notifyUnsubscribe = request('notify.unsubscribe', { input: z => z.object({}), output: type<void>() })
+const notifyMoment = request('notify.moment', { input: z => z.object({ kind: momentKindSchema(z), on: z.boolean() }), output: type<void>() })
+
+const needsYouChangeWire = wireEvent<NeedsYouItem[]>('needsYou.change')
+const notifyNotice = wireEvent<Notice>('notify.notice')
+const notifyMomentsOff = wireEvent<MomentKind[]>('notify.moments')
+const notifyRoute = wireEvent<Routed>('notify.route')
+
+const inboxPath = '/notify/inbox'
+
+const helloNeedsYou = helloField<NeedsYouItem[]>('needsYou')
+const helloPushKey = helloField<string>('pushKey')
+const helloMomentsOff = helloField<MomentKind[]>('momentsOff')
+
+function isUserVisibleEscalation(role: AgentRole): role is TopLevelAgentRole {
+  return isTopLevel(role)
 }
 
-export interface Push extends Omit<Moment, 'leadNote'> {
-  thread?: string
-  bot?: string
-  project?: string
+export {
+  escalationReasonSchema,
+  escalationReasons,
+  helloMomentsOff,
+  helloNeedsYou,
+  helloPushKey,
+  inboxPath,
+  isUserVisibleEscalation,
+  momentKindSchema,
+  momentKinds,
+  moments,
+  needsYouChangeWire,
+  needsYouDismiss,
+  needsYouItemSchema,
+  needsYouList,
+  noticeSchema,
+  notify,
+  notifyDeliver,
+  notifyListen,
+  notifyMoment,
+  notifyMomentsOff,
+  notifyNotice,
+  notifyRoute,
+  notifySend,
+  notifySubscribe,
+  notifyUnsubscribe,
+  type EscalationInput,
+  type EscalationReason,
+  type Moment,
+  type MomentKind,
+  type NeedsYouItem,
+  type Notice,
+  type Notify,
+  type Push,
+  type Routed,
+  type TopLevelAgentRef,
 }
-
-export interface Notice {
-  title: string
-  body: string
-  tag: string
-  pc: string
-  thread?: string
-  bot?: string
-  project?: string
-}
-
-export interface Routed {
-  source: ConversationRef
-  moment: Moment
-}
-
-export interface Notify {
-  routeAttention(source: ConversationRef | undefined, moment: Moment): Promise<void>
-}
-
-export const notify = service<Notify>('notify')
-
-export const momentKindSchema = schema(z => z.enum(momentKinds))
-
-const pushSchema = schema(z => z.object({
-  kind: momentKindSchema(z),
-  thread: z.string().min(1).optional(),
-  bot: z.string().min(1).optional(),
-  project: z.string().min(1).optional(),
-  title: z.string(),
-  text: z.string(),
-}))
-
-export const noticeSchema = schema(z => z.object({
-  title: z.string(),
-  body: z.string(),
-  tag: z.string().min(1),
-  pc: z.string().min(1),
-  thread: z.string().min(1).optional(),
-  bot: z.string().min(1).optional(),
-  project: z.string().min(1).optional(),
-}))
-
-export const notifySend = request('notify.send', { input: pushSchema, output: type<void>(), callers: 'runtime' })
-export const notifyDeliver = request('notify.deliver', { input: noticeSchema, output: type<void>(), callers: 'pc' })
-export const notifySubscribe = request('notify.subscribe', { input: pushTargetSchema, output: type<void>() })
-export const notifyListen = request('notify.listen', { input: z => z.object({}), output: type<{ token: string }>() })
-export const notifyUnsubscribe = request('notify.unsubscribe', { input: z => z.object({}), output: type<void>() })
-export const notifyMoment = request('notify.moment', { input: z => z.object({ kind: momentKindSchema(z), on: z.boolean() }), output: type<void>() })
-
-export const notifyNotice = wireEvent<Notice>('notify.notice')
-export const notifyMomentsOff = wireEvent<MomentKind[]>('notify.moments')
-export const notifyRoute = wireEvent<Routed>('notify.route')
-
-export const inboxPath = '/notify/inbox'
-
-export const helloPushKey = helloField<string>('pushKey')
-export const helloMomentsOff = helloField<MomentKind[]>('momentsOff')

@@ -540,6 +540,7 @@
       "name": "@sand/memory",
       "version": "0.0.0",
       "dependencies": {
+        "@sand/agents": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/compaction": "workspace:*",
         "@sand/engine": "workspace:*",
@@ -817,6 +818,17 @@
       "devDependencies": {
         "@sand/harness": "workspace:*",
         "@sand/replay": "workspace:*",
+      },
+    },
+    "plugins/agent/schedule": {
+      "name": "@sand/agent-schedule",
+      "version": "0.0.0",
+      "dependencies": {
+        "@sand/host-hub": "workspace:*",
+        "@sand/schedules": "workspace:*",
+        "@sand/watches": "workspace:*",
+        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+        "zod": "^4.6.5",
       },
     },
     "plugins/agent/scripts": {
@@ -1746,6 +1758,19 @@
         "@sand/harness": "workspace:*",
       },
     },
+    "plugins/core/agents": {
+      "name": "@sand/agents",
+      "version": "0.0.0",
+      "dependencies": {
+        "@sand/accounts": "workspace:*",
+        "@sand/chats": "workspace:*",
+        "@sand/engine": "workspace:*",
+        "@sand/host-hub": "workspace:*",
+        "@sand/metering": "workspace:*",
+        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+        "zod": "^4.6.5",
+      },
+    },
     "plugins/core/agy": {
       "name": "@sand/agy",
       "version": "0.0.0",
@@ -1849,6 +1874,15 @@
         "@sand/schedules": "workspace:*",
         "@sand/tools": "workspace:*",
         "playwright": "^1.64.1",
+      },
+    },
+    "plugins/core/folders": {
+      "name": "@sand/folders",
+      "version": "0.0.0",
+      "dependencies": {
+        "@sand/host-hub": "workspace:*",
+        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+        "zod": "^4.6.5",
       },
     },
     "plugins/core/ledger": {
@@ -2093,6 +2127,7 @@
       "name": "@sand/devices-notify",
       "version": "0.0.0",
       "dependencies": {
+        "@sand/agents": "workspace:*",
         "@sand/bots": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/devices-contract": "workspace:*",
@@ -3803,6 +3838,10 @@
 
     "@sand/advanced": ["@sand/advanced@workspace:plugins/ui/shared/advanced"],
 
+    "@sand/agent-schedule": ["@sand/agent-schedule@workspace:plugins/agent/schedule"],
+
+    "@sand/agents": ["@sand/agents@workspace:plugins/core/agents"],
+
     "@sand/agy": ["@sand/agy@workspace:plugins/core/agy"],
 
     "@sand/app-plan": ["@sand/app-plan@workspace:packages/app-plan"],
@@ -3954,6 +3993,8 @@
     "@sand/file-viewer": ["@sand/file-viewer@workspace:plugins/ui/files/viewer"],
 
     "@sand/finders": ["@sand/finders@workspace:plugins/computer/finders"],
+
+    "@sand/folders": ["@sand/folders@workspace:plugins/core/folders"],
 
     "@sand/git": ["@sand/git@workspace:plugins/git/git"],
 
