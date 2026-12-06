@@ -6,7 +6,7 @@ interface Place {
   folder?: string
 }
 
-type Account = Omit<AppPlan, 'id' | 'label' | 'name' | 'detail' | 'logo' | 'app' | 'install' | 'family' | 'caps' | 'toolLoading' | 'another'>
+type Account = Omit<AppPlan, 'id' | 'label' | 'name' | 'detail' | 'logo' | 'app' | 'install' | 'family' | 'caps' | 'toolLoading' | 'idleForMs' | 'another'>
 
 interface Provider {
   id: string
@@ -17,6 +17,7 @@ interface Provider {
   family?: PlanApi
   caps: ProviderCapabilities
   toolLoading: ToolLoading
+  idleForMs?: number
   binary: Binary
   account(place: Place, report: (limits: PlanLimits) => void): Account
 }

@@ -77,6 +77,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
   const live = new Map<string, Live>()
   const effortFixed = !plan.caps.reconfigure.includes('effort')
   const toolsFixed = plan.toolLoading === 'fixed'
+  const idleMs = plan.idleForMs ?? idleFor
 
   const offered = (tools: ToolSpec[]) => (plan.toolLoading === 'reopen' ? loadedTools(tools) : tools)
 
@@ -119,7 +120,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
 
   const rest = (key: string, entry: Live, turn?: AbortSignal) => {
     entry.wake?.()
-    const timer = setTimeout(() => drop(key, entry), entry.waiting.length ? toolsRunFor : idleFor)
+    const timer = setTimeout(() => drop(key, entry), entry.waiting.length ? toolsRunFor : idleMs)
     timer.unref?.()
     const interrupted = () => {
       entry.calming = calm(key, entry)

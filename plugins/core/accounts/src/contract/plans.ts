@@ -143,6 +143,7 @@ export interface AppPlan extends PlanInfo {
   family?: PlanApi
   caps: ProviderCapabilities
   toolLoading: ToolLoading
+  idleForMs?: number
   status(): Promise<AppStatus>
   signIn(signal: AbortSignal): Promise<SignInFlow<void>>
   signOut(): Promise<void>

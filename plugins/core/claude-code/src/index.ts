@@ -28,6 +28,7 @@ const claudeCode = (media: Media): Provider => ({
   family: 'anthropic',
   caps: CAPS,
   toolLoading: 'search',
+  idleForMs: 5 * 60_000,
   binary: claude,
   account({ folder }, report) {
     const models = modelCatalog(folder)
