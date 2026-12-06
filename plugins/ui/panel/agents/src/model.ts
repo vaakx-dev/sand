@@ -1,5 +1,6 @@
 import type { AgentChildSummary, AgentStatus } from '@sand/agents/contract'
 import type { Tone } from '@sand/ui-kit/contract'
+import type { Thread } from '@sand/web-client/contract'
 
 interface AgentGroups {
   internal: AgentChildSummary[]
@@ -45,7 +46,42 @@ const groupChildren = (children: AgentChildSummary[], query: string): AgentGroup
   return { internal, sub }
 }
 
+const threadChildStatus = (thread: Pick<Thread, 'running' | 'waiting' | 'childWaiting' | 'ended'>): AgentStatus => {
+  if (thread.waiting || thread.childWaiting) return 'waiting'
+  if (thread.running) return 'working'
+  if (thread.ended?.error) return 'failed'
+  return 'idle'
+}
+
+const threadAsChild = (parentId: string, thread: Thread): AgentChildSummary => {
+  const status = threadChildStatus(thread)
+  const name = thread.info.title || 'Subagent'
+  const updated = thread.running ? (thread.started ?? thread.info.updated) : thread.info.updated
+  return {
+    id: thread.id,
+    role: 'sub',
+    parent: parentId,
+    name,
+    initial: name.trim().slice(0, 1).toUpperCase() || 'S',
+    color: 'grey',
+    status,
+    ...(thread.waiting && { waiting: thread.waiting.kind }),
+    paused: false,
+    spent: 0,
+    created: thread.info.created,
+    updated,
+    talked: thread.info.talked,
+    ...(!thread.running && { finishedAt: thread.info.updated }),
+  }
+}
+
+const mergeChildren = (parentId: string, unified: AgentChildSummary[], threadChildren: Thread[]): AgentChildSummary[] => {
+  const seen = new Set(unified.map(child => child.id))
+  const extras = threadChildren.filter(thread => !seen.has(thread.id)).map(thread => threadAsChild(parentId, thread))
+  return extras.length ? [...unified, ...extras] : unified
+}
+
 const statusBadgeOf = (status: AgentStatus, paused: boolean): { label: string; tone: Tone } =>
   paused ? { label: 'Paused', tone: 'neutral' } : STATUS_BADGE[status]
 
-export { groupChildren, isAgentActive, matchesFilter, statusBadgeOf, type AgentGroups }
+export { groupChildren, isAgentActive, matchesFilter, mergeChildren, statusBadgeOf, threadAsChild, type AgentGroups }

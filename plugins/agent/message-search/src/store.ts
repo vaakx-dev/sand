@@ -50,6 +50,7 @@ const SCHEMA = [
     'create index message_search_blocks_chat on message_search_blocks (chat)',
     'create table message_search_mark (id integer primary key check (id = 1), mark integer not null)',
   ],
+  [],
 ]
 
 const INSERT_BLOCK = `insert into message_search_blocks (rowid, owner, chat, entry, block, role)

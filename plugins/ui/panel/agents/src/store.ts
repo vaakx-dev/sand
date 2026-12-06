@@ -7,32 +7,47 @@ import {
   agentsChangeWire,
   agentStop,
   helloAgents,
+  isChildRole,
   type AgentChildSummary,
   type AgentCreateInput,
   type AgentSummary,
 } from '@sand/agents/contract'
 import { wireHello, type Wire } from '@sand/devices-contract'
+import { threadsChange, type Threads, type Turns } from '@sand/web-client/contract'
 import { sig, type Sig } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
+import { mergeChildren } from './model'
 
 interface StoreContext extends Context {
   wire: Wire
+  threads: Threads
+  turns: Turns
 }
 
 const agentsStore = (ctx: StoreContext) => {
   const childrenByParent = new Map<string, Sig<AgentChildSummary[] | undefined>>()
-  const knownParents = sig(new Map<string, number>())
+  const knownAgents = sig(new Map<string, AgentSummary>())
+  const threadsVersion = sig(0)
 
-  const syncCounts = (list: AgentSummary[]) => {
-    const next = new Map<string, number>()
-    for (const agent of list) next.set(agent.id, agent.childCount)
-    knownParents.set(next)
+  const syncAgents = (list: AgentSummary[]) => {
+    const next = new Map<string, AgentSummary>()
+    for (const agent of list) next.set(agent.id, agent)
+    knownAgents.set(next)
   }
 
-  const updateCount = (agent: AgentSummary) => {
-    knownParents.update(current => {
+  const updateAgent = (agent: AgentSummary) => {
+    knownAgents.update(current => {
       const next = new Map(current)
-      next.set(agent.id, agent.childCount)
+      next.set(agent.id, agent)
+      return next
+    })
+  }
+
+  const dropAgent = (agentId: string) => {
+    knownAgents.update(current => {
+      if (!current.has(agentId)) return current
+      const next = new Map(current)
+      next.delete(agentId)
       return next
     })
   }
@@ -60,46 +75,86 @@ const agentsStore = (ctx: StoreContext) => {
 
   const syncFromHello = () => {
     const found = ctx.wire.hello(helloAgents)
-    if (found) syncCounts(found)
+    if (found) syncAgents(found)
     refreshAll()
   }
 
   syncFromHello()
   ctx.on(wireHello, syncFromHello)
+  ctx.on(threadsChange, () => threadsVersion.update(version => version + 1))
 
   ctx.effect(() =>
     ctx.wire.on(agentsChangeWire, list => {
-      syncCounts(list)
+      syncAgents(list)
       refreshAll()
     }),
   )
 
   ctx.effect(() =>
     ctx.wire.on(agentChangeWire, agent => {
-      updateCount(agent)
+      updateAgent(agent)
       if (childrenByParent.has(agent.id)) loadChildren(agent.id)
       if (agent.parent && childrenByParent.has(agent.parent)) loadChildren(agent.parent)
     }),
   )
 
   ctx.effect(() =>
-    ctx.wire.on(agentRemoveWire, () => refreshAll()),
+    ctx.wire.on(agentRemoveWire, agentId => {
+      dropAgent(agentId)
+      refreshAll()
+    }),
   )
 
+  const isUnifiedAgent = (parentId: string, agentId: string) =>
+    knownAgents.get().has(agentId) || Boolean(childrenByParent.get(parentId)?.get()?.some(child => child.id === agentId))
+
+  const unifiedChildIds = (parentId: string, roster: Map<string, AgentSummary>) => {
+    const ids = new Set<string>()
+    for (const agent of roster.values()) {
+      if (agent.parent === parentId && isChildRole(agent.role)) ids.add(agent.id)
+    }
+    const loaded = childrenByParent.get(parentId)?.get()
+    if (loaded) {
+      for (const child of loaded) ids.add(child.id)
+    }
+    return ids
+  }
+
   return {
-    childCount: (parentId: string) => knownParents.get().get(parentId) ?? 0,
-    children: (parentId: string) => childrenSlot(parentId).get(),
+    childCount(parentId: string) {
+      threadsVersion.get()
+      const roster = knownAgents.get()
+      const unifiedCount = roster.get(parentId)?.childCount ?? 0
+      const knownIds = unifiedChildIds(parentId, roster)
+      const threadOnly = ctx.threads.children(parentId).filter(thread => !knownIds.has(thread.id)).length
+      return Math.max(unifiedCount, knownIds.size) + threadOnly
+    },
+    children(parentId: string) {
+      threadsVersion.get()
+      const unified = childrenSlot(parentId).get()
+      const threadChildren = ctx.threads.children(parentId)
+      if (unified === undefined && !threadChildren.length) return undefined
+      return mergeChildren(parentId, unified ?? [], threadChildren)
+    },
     async create(parentId: string, input: Omit<AgentCreateInput, 'role' | 'parent'>) {
       const created = await ctx.wire.call(agentCreate, { ...input, role: 'internal', parent: parentId })
       loadChildren(parentId)
       return created
     },
     async remove(parentId: string, agentId: string) {
+      if (!isUnifiedAgent(parentId, agentId)) {
+        await ctx.threads.remove(agentId)
+        return true
+      }
       const removed = await ctx.wire.call(agentDelete, { agentId })
       loadChildren(parentId)
       return removed
     },
     async stop(parentId: string, agentId: string) {
+      if (!isUnifiedAgent(parentId, agentId)) {
+        await ctx.turns.stop(agentId)
+        return true
+      }
       const stopped = await ctx.wire.call(agentStop, { agentId })
       loadChildren(parentId)
       return stopped

@@ -1,6 +1,7 @@
 import type { AgentChildSummary } from '@sand/agents/contract'
+import type { Thread } from '@sand/web-client/contract'
 import { describe, expect, test } from 'bun:test'
-import { groupChildren, statusBadgeOf } from '../src/model'
+import { groupChildren, mergeChildren, statusBadgeOf } from '../src/model'
 
 const child = (overrides: Partial<AgentChildSummary> & Pick<AgentChildSummary, 'id' | 'role' | 'name'>): AgentChildSummary => ({
   parent: 'parent-1',
@@ -44,5 +45,40 @@ describe('agents panel model', () => {
   test('formats paused and status badges', () => {
     expect(statusBadgeOf('working', true)).toEqual({ label: 'Paused', tone: 'neutral' })
     expect(statusBadgeOf('failed', false)).toEqual({ label: 'Failed', tone: 'danger' })
+  })
+
+  test('merges thread-backed subagents without duplicating unified agent children', () => {
+    const unified = [child({ id: 'u1', role: 'sub', name: 'Unified Sub', status: 'working', updated: 20 })]
+    const subThread = (id: string, title: string, extra: Partial<Thread> = {}): Thread =>
+      ({
+        id,
+        device: 'home',
+        info: { id, created: 10, updated: 30, talked: 30, cwd: '', project: null, head: null, kind: 'agent', parent: 'internal-1', origin: null, title, seen: true, pinned: false, archived: null, snoozed: null, position: null },
+        entries: new Map(),
+        loaded: true,
+        running: false,
+        turn: false,
+        jobs: new Map(),
+        childWaiting: false,
+        live: [],
+        tools: { running: new Map(), results: new Map(), logs: new Map() },
+        pending: [],
+        version: 1,
+        ...extra,
+      }) as Thread
+
+    const merged = mergeChildren('internal-1', unified, [
+      subThread('u1', 'Duplicate'),
+      subThread('t1', 'Running Helper', { running: true, started: 40 }),
+      subThread('t2', 'Waiting Helper', { running: true, waiting: { kind: 'permission', call: 'c1', title: 'Run' } }),
+      subThread('t3', 'Failed Helper', { ended: { stopReason: 'error', usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, text: '', steps: 1, error: 'boom' } }),
+    ])
+
+    expect(merged.map(item => [item.id, item.name, item.role, item.status])).toEqual([
+      ['u1', 'Unified Sub', 'sub', 'working'],
+      ['t1', 'Running Helper', 'sub', 'working'],
+      ['t2', 'Waiting Helper', 'sub', 'waiting'],
+      ['t3', 'Failed Helper', 'sub', 'failed'],
+    ])
   })
 })

@@ -89,6 +89,7 @@ const SCHEMA = [
       primary key (agent_id)
     )`,
   ],
+  [],
 ]
 
 function entryOf(row: Row): Entry {

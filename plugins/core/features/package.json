@@ -59,7 +59,10 @@
       "plan-tab": {
         "label": "Plan tab",
         "summary": "An agent's plan, live and editable",
-        "parent": "side-panel"
+        "parent": "side-panel",
+        "needs": [
+          "markdown"
+        ]
       },
       "memory-tab": {
         "label": "Memory tab",

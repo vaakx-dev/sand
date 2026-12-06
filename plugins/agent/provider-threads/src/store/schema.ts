@@ -40,4 +40,8 @@ export const schema = [
     'create index handoffs_thread on handoffs (thread, delivery)',
     'create index handoffs_conversation on handoffs (owner, conversation)',
   ],
+  [],
+  [],
+  [],
+  [],
 ]

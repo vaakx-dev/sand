@@ -5,4 +5,8 @@ export const schema = [
     'create table thread_reports (request text primary key, pc text not null, report text not null, at integer not null)',
     'create table thread_owed (thread text primary key, pc text not null, action text not null)',
   ],
+  [],
+  [],
+  [],
+  [],
 ]

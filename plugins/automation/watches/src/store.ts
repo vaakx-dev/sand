@@ -15,6 +15,7 @@ export const schema = [
       wakes text
     )`,
   ],
+  [],
 ]
 
 export interface Stored {

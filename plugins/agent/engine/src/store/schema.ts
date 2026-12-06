@@ -55,4 +55,12 @@ export const schema = [
       primary key (owner, conversation, request)
     )`,
   ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
 ]

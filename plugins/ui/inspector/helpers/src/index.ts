@@ -1,6 +1,7 @@
 import { wire } from '@sand/devices-contract'
 import { inspector } from '@sand/inspector/contract'
 import { kit } from '@sand/ui-kit/contract'
+import { threads, turns } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'
 import { commandsOf } from './commands'
 import { subagentsOf } from './subagents'
@@ -8,7 +9,7 @@ import { subagentsOf } from './subagents'
 export default definePlugin({
   name: 'inspector-helpers',
   description: 'The active and recent child agents and background commands of a chat in Details',
-  inject: { inspector, kit, wire },
+  inject: { inspector, kit, wire, threads, turns },
   apply(ctx) {
     const subagents = subagentsOf(ctx, ctx)
     const commands = commandsOf(ctx, ctx.kit)
