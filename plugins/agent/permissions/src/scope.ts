@@ -1,3 +1,4 @@
+import { type Agents, isPersistent } from '@sand/agents/contract'
 import type { ConversationRef } from '@sand/engine/contract'
 import type { Orchestrator } from '@sand/orchestrator/contract'
 import { type Mode, type ModeState, strictness } from './contract'
@@ -11,6 +12,7 @@ export interface Scope extends ModeState {
 
 export interface Finders {
   orchestrator(): Orchestrator | undefined
+  agents?(): Agents | undefined
 }
 
 interface Found {
@@ -22,7 +24,7 @@ const MAX_DEPTH = 32
 
 const same = (a: ConversationRef, b: ConversationRef) => a.owner === b.owner && a.id === b.id
 
-export const createScopes = (stores: Stores, { orchestrator }: Finders) => {
+export const createScopes = (stores: Stores, { orchestrator, agents }: Finders) => {
   const starterOf = (at: ConversationRef) => (at.owner === 'thread' ? orchestrator()?.starterOf(at.id) : undefined)
 
   const leadOf = (at: ConversationRef): ConversationRef | undefined => orchestrator()?.parentOf(at)
@@ -39,7 +41,13 @@ export const createScopes = (stores: Stores, { orchestrator }: Finders) => {
       return mode ? [{ at, mode }] : []
     })[0]
 
-  const strictAfter = (chain: ConversationRef[]) => chain.slice(1).some(at => at.owner === 'bot' || at.owner === 'project')
+  const isPersistentRef = (at: ConversationRef) => {
+    if (at.owner === 'bot' || at.owner === 'project') return true
+    const role = agents?.()?.get(at.id)?.role
+    return role !== undefined && isPersistent(role)
+  }
+
+  const strictAfter = (chain: ConversationRef[]) => chain.slice(1).some(isPersistentRef)
 
   const stricter = (own: Found | undefined, lead: ConversationRef, ceiling: Scope): Found | undefined => {
     if (ceiling.mode === 'off') return own

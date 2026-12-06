@@ -52,48 +52,16 @@
           "mcp-server"
         ]
       },
-      "bots": {
-        "label": "Bots",
-        "summary": "Assistants with their own job, memory and model that you chat with",
-        "needs": [
-          "threads"
-        ]
-      },
-      "routines": {
-        "label": "Routines",
-        "summary": "Bots remind you and do things on a schedule",
-        "parent": "bots",
-        "needs": [
-          "schedules"
-        ]
-      },
-      "bots-mcp": {
-        "label": "Bot tools",
-        "summary": "Threads and bots message, read and update your bots",
-        "parent": "bots",
-        "needs": [
-          "mcp-server"
-        ]
-      },
-      "bridge": {
-        "label": "Bots and threads",
-        "summary": "Threads ask your bots, and bots start and message threads",
-        "parent": "bots",
-        "needs": [
-          "threads",
-          "bots-mcp"
-        ]
-      },
       "side-panel": {
         "label": "Side panel",
-        "summary": "A panel at a chat's right with tabs for its plan, memory, Logbook and changes"
+        "summary": "A panel at a chat's right with tabs for its plan, memory, agents, Logbook and changes"
       },
       "plan-tab": {
         "label": "Plan tab",
-        "summary": "A bot's plan, live and editable",
+        "summary": "An agent's plan, live and editable",
         "parent": "side-panel",
         "needs": [
-          "bots"
+          "markdown"
         ]
       },
       "memory-tab": {
@@ -351,7 +319,6 @@
   },
   "devDependencies": {
     "@sand/accounts": "workspace:*",
-    "@sand/bots": "workspace:*",
     "@sand/calendar": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/computers": "workspace:*",

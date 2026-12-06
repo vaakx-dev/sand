@@ -71,7 +71,24 @@ const copySelection = (records: ContextRecord[]) => (event: ClipboardEvent) => {
   if (copyContext(event.clipboardData, selectedMarkdown(selection.getRangeAt(0)), records)) event.preventDefault()
 }
 
-const senderOf = (records: ContextRecord[]) => records.find(record => record.data.sent === true)
+type Sender = { record: ContextRecord } | { label: string }
+
+const ORIGIN_LABELS: Record<string, string> = {
+  agent: 'Agent',
+  bot: 'Bot',
+  job: 'Job',
+  routine: 'Routine',
+  wake: 'Watch',
+}
+
+const senderRecordOf = (records: ContextRecord[]) => records.find(record => record.data.sent === true)
+
+const senderOf = (records: ContextRecord[], origin?: string): Sender | undefined => {
+  const record = senderRecordOf(records)
+  if (record) return { record }
+  if (origin && origin !== 'user') return { label: ORIGIN_LABELS[origin] ?? origin }
+  return undefined
+}
 
 const withoutSender = (text: string, sender: ContextRecord) => {
   const link = contextLinks(text).find(found => found.id === sender.id && found.kind === sender.kind)
@@ -91,25 +108,27 @@ const bubble = (text: string, records: ContextRecord[], props: Props<HTMLDivElem
   )
 
 interface Relayed {
-  sender: ContextRecord
+  sender: Sender
   text: string
   records: ContextRecord[]
   attachments: Child[]
   open: Sig<boolean>
 }
 
-const senderLine = ({ plainButton }: Kit, sender: ContextRecord, context: RowContext) =>
+const senderLine = ({ plainButton }: Kit, sender: Sender, context: RowContext) =>
   div(
     { class: 'flex min-w-0 max-w-full items-baseline gap-1.5 text-xs text-neutral-400' },
     span({ class: 'shrink-0' }, 'From'),
-    plainButton(
-      {
-        class: 'min-w-0 truncate font-medium text-neutral-100 hover:underline',
-        title: sender.label,
-        onClick: () => context.open(sender),
-      },
-      sender.label,
-    ),
+    'record' in sender
+      ? plainButton(
+          {
+            class: 'min-w-0 truncate font-medium text-neutral-100 hover:underline',
+            title: sender.record.label,
+            onClick: () => context.open(sender.record),
+          },
+          sender.record.label,
+        )
+      : span({ class: 'min-w-0 truncate font-medium text-neutral-100' }, sender.label),
   )
 
 const relayedBody = ({ text, records, attachments, open }: Relayed, context: RowContext) =>
@@ -153,8 +172,8 @@ export const userMessage = (item: UserItem, context: RowContext, actions: (text:
     const text = item.parts.flatMap(part => (part.kind === 'text' ? [part.text] : [])).join('\n\n')
     const records = item.parts.flatMap(part => (part.kind === 'context' ? part.records : []))
     const attachments = item.parts.map(part => attachment(part, context)).filter(Boolean)
-    const sender = senderOf(records)
-    const shown = sender ? withoutSender(text, sender) : text
+    const sender = senderOf(records, item.origin)
+    const shown = sender && 'record' in sender ? withoutSender(text, sender.record) : text
     const spec = () => ({ title: 'Message', subtitle: promptLabel(shown).slice(0, 80), actions: actions(shown) })
     const reveal = tapReveal()
     const relayed = sender && { sender, text: shown, records, attachments, ...context.states.get(`user:${item.key}`) }

@@ -1,4 +1,3 @@
-import { botRoute, botViews } from '@sand/bots/contract'
 import { pcsChange, wireHello, type Pcs, type Wire } from '@sand/devices-contract'
 import { shell, type Route, type ShellGroup, type ShellRow } from '@sand/ui-shell/contract'
 import { threadRouteKind } from '@sand/web-client/contract'
@@ -27,6 +26,8 @@ interface NeedsYouStore {
   dismiss(item: NeedsYouItem): Promise<boolean>
 }
 
+const AGENT_ROUTE_KIND = 'bot'
+
 const REASON_LABELS: Record<EscalationReason, string> = {
   secret: 'Needs a secret',
   question: 'Has a question',
@@ -35,21 +36,11 @@ const REASON_LABELS: Record<EscalationReason, string> = {
 }
 
 function agentRoute({ agentId, role }: TopLevelAgentRef): Route {
-  if (role === 'thread') return { kind: threadRouteKind, id: agentId }
-  return { kind: botRoute, id: agentId }
+  return { kind: role === 'thread' ? threadRouteKind : AGENT_ROUTE_KIND, id: agentId }
 }
 
 function openAgent(ctx: Pick<Context, 'get'>, target: TopLevelAgentRef) {
-  if (target.role === 'thread') {
-    ctx.get(shell)?.open({ kind: threadRouteKind, id: target.agentId })
-    return
-  }
-  const bots = ctx.get(botViews)
-  if (bots) {
-    bots.open(target.agentId)
-    return
-  }
-  ctx.get(shell)?.open({ kind: botRoute, id: target.agentId })
+  ctx.get(shell)?.open(agentRoute(target))
 }
 
 function visibleItems(items: NeedsYouItem[]): NeedsYouItem[] {

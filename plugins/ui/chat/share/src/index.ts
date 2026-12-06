@@ -1,4 +1,3 @@
-import { botRoster } from '@sand/bots/contract'
 import { androidApp } from '@sand/devices-contract'
 import { pulse } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
@@ -6,6 +5,7 @@ import { sheetSlot } from '@sand/ui-shell/contract'
 import type { Shared } from '@sand/web/contract'
 import { projectsChange, threadsChange } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'
+import { agentsStore } from './agents'
 import { inject } from './context'
 import { appShares } from './incoming/app'
 import { browserShare } from './incoming/browser'
@@ -17,8 +17,9 @@ export default definePlugin({
   inject,
   apply(ctx) {
     const sheet = sheetSlot(ctx)
-    const changes = pulse(ctx, [threadsChange, projectsChange], [botRoster])
-    const open = (shared: Shared) => sheet.open(() => shareSheet({ ctx, changes, shared }))
+    const changes = pulse(ctx, [threadsChange, projectsChange])
+    const agents = agentsStore(ctx, changes.bump)
+    const open = (shared: Shared) => sheet.open(() => shareSheet({ ctx, agents, changes, shared }))
     const receive = (shared: Promise<Shared | undefined>) =>
       void shared.then(
         found => found && open(found),

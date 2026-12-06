@@ -1,0 +1,40 @@
+{
+  "name": "@sand/agent-views",
+  "version": "0.0.0",
+  "description": "Projects and bots in the sidebar, their screens, profiles, schedules and Saved Folders",
+  "type": "module",
+  "sand": {
+    "feature": "agents",
+    "web": "./src/web/index.ts",
+    "label": "Agents",
+    "summary": "Projects and bots in the sidebar, their screens, profiles, schedules and Saved Folders"
+  },
+  "dependencies": {
+    "@sand/advanced": "workspace:*",
+    "@sand/agent-schedule": "workspace:*",
+    "@sand/agents": "workspace:*",
+    "@sand/chat": "workspace:*",
+    "@sand/composer": "workspace:*",
+    "@sand/devices-contract": "workspace:*",
+    "@sand/engine": "workspace:*",
+    "@sand/features": "workspace:*",
+    "@sand/folders": "workspace:*",
+    "@sand/host-hub": "workspace:*",
+    "@sand/model": "workspace:*",
+    "@sand/model-picker": "workspace:*",
+    "@sand/palette": "workspace:*",
+    "@sand/reactive": "workspace:*",
+    "@sand/threads-home": "workspace:*",
+    "@sand/toasts": "workspace:*",
+    "@sand/transcript": "workspace:*",
+    "@sand/ui-kit": "workspace:*",
+    "@sand/ui-shell": "workspace:*",
+    "@sand/util": "workspace:*",
+    "@sand/web-client": "workspace:*",
+    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.64.1"
+  }
+}

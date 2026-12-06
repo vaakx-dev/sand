@@ -1,3 +1,4 @@
+import { agents } from '@sand/agents/contract'
 import { sessions } from '@sand/chats/contract'
 import { notify } from '@sand/devices-notify/contract'
 import { type ConversationRef, engine } from '@sand/engine/contract'
@@ -29,7 +30,7 @@ export default definePlugin({
   inject: { ledger, tools, engine },
   apply(ctx) {
     const stores = openStores(ctx.ledger)
-    const scopes = createScopes(stores, { orchestrator: () => ctx.get(orchestrator) })
+    const scopes = createScopes(stores, { orchestrator: () => ctx.get(orchestrator), agents: () => ctx.get(agents) })
     const questions = createQuestions()
     ctx.effect(() => questions.stop)
     ctx.on(runtimeDrain, questions.move)

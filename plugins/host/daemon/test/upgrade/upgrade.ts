@@ -66,8 +66,8 @@ const withSand = (body: (target: Sand) => Promise<void>) => async () => {
 
 const useDatabase = async (target: Sand) => {
   const sent = await ask<{ thread: string }>(target, 'thread.start', { cwd: target.home, prompt: 'Remember this chat across the update', origin: 'user', clientRequestId: crypto.randomUUID() })
-  const bot = await ask<{ id: string }>(target, 'bot.create', { name: 'Upgrade bot' })
-  return { thread: sent.thread, bot: bot.id }
+  const agent = await ask<{ id: string }>(target, 'agent.create', { role: 'bot', name: 'Upgrade bot' })
+  return { thread: sent.thread, agent: agent.id }
 }
 
 const gateCommand = (gate: string) => `while [ ! -f '${gate.replaceAll('\\', '/')}' ]; do sleep 0.2; done; echo opened`
@@ -142,8 +142,8 @@ describe('updating a real install', () => {
       expect(result.state?.current?.id).toBe(next.id)
       const threads = await ask<{ thread: string }[]>(target, 'thread.list', {})
       expect(threads.map(row => row.thread)).toContain(used.thread)
-      const bots = await ask<{ id: string }[]>(target, 'bot.list', {})
-      expect(bots.map(bot => bot.id)).toContain(used.bot)
+      const agents = await ask<{ id: string }[]>(target, 'agent.list', {})
+      expect(agents.map(agent => agent.id)).toContain(used.agent)
       for (const id of addons) expect((await addonStamp(target, id)).hash).toBe(next.addons[id]!)
     }),
     20 * minute,

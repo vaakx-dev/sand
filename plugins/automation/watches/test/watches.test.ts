@@ -1,4 +1,4 @@
-import { type Bots, bots, type BotSummary } from '@sand/bots/contract'
+import { type Agents, agents, type AgentSummary } from '@sand/agents/contract'
 import { type Permissions, permissions, type Vetted } from '@sand/permissions/contract'
 import { until } from '@sand/harness/until'
 import { createLedger, ledger } from '@sand/ledger/contract'
@@ -312,7 +312,7 @@ test("a bot's command watch runs only while its permissions let its shell calls 
   const shell = bunShell()
   const service = await start(shell.runner)
   let verdict: Vetted = 'ask'
-  app!.provide(bots, { get: id => (id === 'bot-1' ? ({ id } as BotSummary) : undefined) } as Pick<Bots, 'get'> as Bots)
+  app!.provide(agents, { get: id => (id === 'bot-1' ? ({ id, role: 'bot' } as AgentSummary) : undefined) } as Pick<Agents, 'get'> as Agents)
   app!.provide(permissions, { vet: () => verdict } as Pick<Permissions, 'vet'> as Permissions)
   await app!.settled()
 
@@ -328,12 +328,8 @@ test("a bot's command watch runs only while its permissions let its shell calls 
   await until(() => shell.runs() === 1)
 })
 
-test('the plugin offers the calendar, JSON API and feed kinds, and the bot-state kind once bots are there', async () => {
+test('the plugin offers the calendar, JSON API and feed kinds', async () => {
   const service = await start()
   const names = () => service.kinds().map(kind => kind.name)
   expect(names()).toEqual(expect.arrayContaining(['page', 'calendar', 'json-api', 'rss']))
-  expect(names()).not.toContain('bot-state')
-  app!.provide(bots, { get: () => undefined } as Pick<Bots, 'get'> as Bots)
-  await app!.settled()
-  expect(names()).toContain('bot-state')
 })

@@ -23,15 +23,15 @@ interface Combo {
   exact?: boolean
 }
 
-const core = ['threads', 'bots', 'phone', 'pcs', 'notifications', 'updates']
+const core = ['threads', 'phone', 'pcs', 'notifications', 'updates']
 
-const addons = ['git', 'terminal', 'calendar', 'connections', 'logins', 'computers', 'bot-watches', 'logbook', 'guesses', 'stash', 'math', 'mcp', 'outside']
+const addons = ['git', 'terminal', 'calendar', 'connections', 'logins', 'computers', 'logbook', 'guesses', 'stash', 'math', 'mcp', 'outside']
 
 const topLevel = [...core, ...addons]
 
 const kernelPages = ['Add-ons', 'Core features', 'Plugins']
 
-const fillingShell = ['threads', 'bots', 'calendar']
+const fillingShell = ['threads', 'calendar']
 
 const alone = (id: string, pages: string[] = []): Combo => ({
   name: `only ${id}`,
@@ -44,7 +44,6 @@ const combos: Combo[] = [
   { name: 'a new install', pages: ['Models', 'Saved Folders', 'Devices', 'Notifications', 'Updates'], absent: ['Connections'] },
   { name: 'kernel only', off: topLevel, pages: kernelPages, exact: true },
   alone('threads', ['Models', 'Saved Folders']),
-  { name: 'bots on threads', off: topLevel.filter(id => id !== 'bots' && id !== 'threads'), pages: [...kernelPages, 'Models'] },
   alone('connections', ['Connections']),
   alone('computers', ['Models']),
   alone('phone', ['Devices']),
@@ -52,7 +51,6 @@ const combos: Combo[] = [
   alone('outside'),
   alone('updates', ['Updates']),
   { name: 'threads with coding', off: topLevel.filter(id => id !== 'threads' && id !== 'git') },
-  { name: 'bots without notifications and schedules', off: [...topLevel.filter(id => id !== 'bots' && id !== 'threads'), 'schedules'], absent: ['Notifications', 'Connections'] },
 ]
 
 const chosen = (off: string[]) => [...topLevel.map(id => `${id} = ${!off.includes(id)}`), ...off.filter(id => !topLevel.includes(id)).map(id => `${id} = false`)]

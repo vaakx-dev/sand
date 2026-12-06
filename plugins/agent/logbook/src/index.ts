@@ -1,4 +1,4 @@
-import { bots } from '@sand/bots/contract'
+import { agents } from '@sand/agents/contract'
 import { sessions } from '@sand/chats/contract'
 import type { Actor } from '@sand/host-hub/contract'
 import { ledger } from '@sand/ledger/contract'
@@ -27,10 +27,10 @@ export default definePlugin({
       return revision
     }
 
-    const bot = (id: string) => ctx.get(bots)?.get(id)
+    const agent = (id: string) => ctx.get(agents)?.get(id)
 
     const nameOf = ({ owner, id }: Actor) =>
-      (owner === 'bot' ? bot(id)?.name : ctx.get(orchestrator)?.label({ owner, id }) ?? ctx.sessions.open(id)?.title) ?? ''
+      (agent(id)?.name ?? ctx.get(orchestrator)?.label({ owner, id }) ?? ctx.sessions.open(id)?.title) ?? ''
 
     const authorOf = (actor: Actor | undefined): Author | null => (actor ? { ...actor, name: nameOf(actor) } : null)
 

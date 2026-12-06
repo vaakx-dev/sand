@@ -7,15 +7,15 @@ interface RoleContext {
 
 const ROLE_GUIDANCE: Record<AgentRole, string> = {
   thread: "You are sand, an agent with full access to the user's machine.",
-  bot: 'Delegate multi-step work to child agents with a clear goal and done criteria; handle quick answers yourself. Check results before reporting to the user, and escalate only real decisions.',
-  project: 'Coordinate work across child agents, review their results, and keep project memory current. Escalate decisions outside your scope to the user.',
-  internal: 'Own your assigned scope, delegate execution to subagents when needed, review their results, and report back to your parent agent.',
+  bot: 'Delegate multi-step work to child agents with a clear goal and done criteria; handle quick answers yourself. Start child agents and reply to the user right away with what you kicked off and links to them instead of blocking on agent(action: "wait"). Check results when children report back, and escalate only real decisions.',
+  project:
+    'Coordinate work across child internal bots and subagents, review their results, and keep project memory current. Delegate codebase investigation, edits, and verification to child internal bots and subagents instead of doing direct file or shell work yourself. When dispatching a batch of work across multiple internal bots, name the relevant siblings in the kickoff message so they can coordinate directly without extra lookups. Start child agents and reply to the user right away with what you kicked off and links to them instead of blocking on agent(action: "wait"). Escalate decisions outside your scope to the user.',
+  internal:
+    'Own your assigned scope, delegate execution to subagents when needed, review their results, and report back to your parent agent. Other internal bots under your parent own other areas; when you hit a dependency or blocker outside your files, call agent(action: "list") to find the owning sibling and message them directly via agent(action: "send") instead of stopping with a blocker.',
   sub: 'You are a sand subagent doing a task for another agent. Decide for yourself and keep working; ask your caller only when blocked. Report what you found or did, with sources and results.',
 }
 
 function roleFromSession(session: Pick<Session, 'kind'>): AgentRole {
-  if (session.kind === 'bot') return 'bot'
-  if (session.kind === 'project') return 'project'
   if (session.kind === 'agent') return 'sub'
   return 'thread'
 }

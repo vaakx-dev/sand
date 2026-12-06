@@ -15,37 +15,37 @@ const fakeContext = (synced?: (since: string | null) => { sessions: SessionSumma
 test('per-field hello tags only resend fields whose hash changed', () => {
   const hellos = createHello(fakeContext())
   const modelsField = helloField<string[]>('models')
-  const botsField = helloField<string[]>('bots')
+  const agentsField = helloField<string[]>('agents')
   const clockField = helloField<number>('clock')
 
   let models = ['m1', 'm2']
-  let bots = ['b1']
+  let agents = ['a1']
   let tick = 1
 
   hellos.register(modelsField, () => models)
-  hellos.register(botsField, () => bots)
+  hellos.register(agentsField, () => agents)
   hellos.register(clockField, () => tick++, { fresh: true })
 
   const first = hellos.answer({ since: null })
-  expect(first.shared).toEqual({ models: ['m1', 'm2'], bots: ['b1'] })
+  expect(first.shared).toEqual({ models: ['m1', 'm2'], agents: ['a1'] })
   expect(first.fresh.clock).toBe(1)
   expect(first.tags).toBeDefined()
-  expect(Object.keys(first.tags!).sort()).toEqual(['bots', 'models'])
+  expect(Object.keys(first.tags!).sort()).toEqual(['agents', 'models'])
 
   const unchanged = hellos.answer({ since: null, known: first.tag, tags: first.tags })
   expect(unchanged.shared).toBeUndefined()
   expect(unchanged.tag).toBe(first.tag)
   expect(unchanged.fresh.clock).toBe(2)
 
-  bots = ['b1', 'b2']
+  agents = ['a1', 'a2']
   const partial = hellos.answer({ since: null, known: first.tag, tags: first.tags })
-  expect(partial.shared).toEqual({ bots: ['b1', 'b2'] })
+  expect(partial.shared).toEqual({ agents: ['a1', 'a2'] })
   expect(partial.tag).not.toBe(first.tag)
   expect(partial.tags?.models).toBe(first.tags?.models)
-  expect(partial.tags?.bots).not.toBe(first.tags?.bots)
+  expect(partial.tags?.agents).not.toBe(first.tags?.agents)
 
-  const legacyMatch = hellos.answer({ since: null, known: partial.tag })
-  expect(legacyMatch.shared).toBeUndefined()
+  const tagOnlyMatch = hellos.answer({ since: null, known: partial.tag })
+  expect(tagOnlyMatch.shared).toBeUndefined()
 })
 
 test('deleting a chat and reconnecting with since delivers removed tombstones in hello with delta true', () => {

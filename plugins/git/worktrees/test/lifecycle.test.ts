@@ -52,7 +52,7 @@ test('a thread started on an existing branch gets its own worktree, and removing
 
 const chats = {
   thread: (repo: string) => sand.sessions.thread(repo),
-  bot: (repo: string) => sand.sessions.bot(crypto.randomUUID(), repo),
+  bot: (repo: string) => sand.sessions.agent({ cwd: repo, title: 'Bot' }),
 }
 
 test.each(Object.keys(chats) as (keyof typeof chats)[])('an idle %s moves into a new worktree and branch, taking its uncommitted changes', async kind => {

@@ -13,7 +13,7 @@ const lonely = mkdtempSync(join(tmpdir(), 'sand-lonely-'))
 afterAll(() => rmSync(lonely, { recursive: true, force: true }))
 
 test('a listed plugin brings the plugins it injects from, and theirs', async () => {
-  const sand = await startSand(fake, { plugins: ['bots/bots', 'bots/turns', 'agent/file-tools'] })
+  const sand = await startSand(fake, { plugins: ['core/agents', 'agent/turns', 'agent/file-tools'] })
   try {
     await Bun.write(join(sand.home, 'notes.txt'), 'buy figs\n')
     const session = sand.chat('fake/m')

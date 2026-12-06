@@ -20,8 +20,8 @@
     }
   },
   "dependencies": {
+    "@sand/agents": "workspace:*",
     "@sand/boot": "workspace:*",
-    "@sand/bots": "workspace:*",
     "@sand/config": "workspace:*",
     "@sand/github": "workspace:*",
     "@sand/host-gateway": "workspace:*",

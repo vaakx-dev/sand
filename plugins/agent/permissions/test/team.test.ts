@@ -5,7 +5,7 @@ import { startHost, startSand, type Sand, type TestHost } from '@sand/harness'
 import { until } from '@sand/harness/until'
 import { hub } from '@sand/host-hub/contract'
 import { orchestrator } from '@sand/orchestrator/contract'
-import { projectAgents } from '@sand/projects/contract'
+import { agents } from '@sand/agents/contract'
 import type { Source } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
@@ -35,7 +35,7 @@ const start = async (replies: Source['replies']) => {
   hostHome = mkdtempSync(join(tmpdir(), 'sand-permissions-host-'))
   host = await startHost(hostHome, [], app => void app.get(hub)!.handle(notifySend, async push => void pushed.push(push)))
   sand = await startSand([{ id: 'fake', models: ['m'], replies, api: 'anthropic' }], {
-    plugins: ['agent/ask', 'agent/permissions', 'projects/projects', 'projects/turns', 'devices/notify'],
+    plugins: ['core/agents', 'agent/ask', 'agent/permissions', 'devices/notify'],
     options: { model: { default: { model: 'fake/m' } } },
     host,
   })
@@ -50,13 +50,23 @@ const start = async (replies: Source['replies']) => {
       return `sent to ${to}`
     },
   })
-  const agents = sand.app.get(projectAgents)!
-  const atlas = agents.update(agents.ensureLead('veld').id, { name: 'Atlas' })
-  const docs = agents.createTeam({ projectId: 'veld', name: 'Docs', domain: 'Guides' })
-  return { sand, pushed, ran, atlas: project(atlas.id), docs: project(docs.id) }
+  const roster = sand.app.get(agents)!
+  const refOf = (id: string): ConversationRef | undefined => {
+    const found = roster.get(id)
+    if (!found) return undefined
+    return { owner: 'thread', id: found.id }
+  }
+  sand.app.get(orchestrator)!.hierarchy({
+    parentOf: ref => {
+      const parentId = roster.get(ref.id)?.parent
+      return parentId ? refOf(parentId) : undefined
+    },
+    hasChildren: ref => roster.children(ref.id, 'internal').length > 0,
+  })
+  const atlas = roster.create({ role: 'project', name: 'Atlas' })
+  const docs = roster.create({ role: 'internal', parent: atlas.id, name: 'Docs' })
+  return { sand, pushed, ran, atlas: refOf(atlas.id)!, docs: refOf(docs.id)! }
 }
-
-const project = (id: string): ConversationRef => ({ owner: 'project', id })
 
 const service = () => sand!.app.get(permissions)!
 
@@ -76,7 +86,7 @@ const lastAssistant = (id: string) => {
   return entry ? textOf((entry.data as Message).content) : undefined
 }
 
-const idle = (id: string, text: string) => until(() => sand!.app.get(projectAgents)!.summary(id)?.status === 'idle' && lastAssistant(id) === text)
+const idle = (id: string, text: string) => until(() => sand!.app.get(agents)!.get(id)?.status === 'idle' && lastAssistant(id) === text)
 
 const tell = (id: string, prompt: string) => sand!.turns.send(sand!.sessions.require(id), { prompt, clientRequestId: prompt })
 
@@ -133,9 +143,9 @@ test("a Team Lead's question goes to its Project Lead, never the user, which all
     call('send_mail', { to: 'list' }),
     said('Mailed the list.'),
   ])
-  const agents = sand.app.get(projectAgents)!
-  const harbor = project(agents.update(agents.ensureLead('orchard').id, { name: 'Harbor' }).id)
-  const ops = project(agents.createTeam({ projectId: 'orchard', name: 'Ops' }).id)
+  const roster = sand.app.get(agents)!
+  const harbor: ConversationRef = { owner: 'thread', id: roster.create({ role: 'project', name: 'Harbor' }).id }
+  const ops: ConversationRef = { owner: 'thread', id: roster.create({ role: 'internal', parent: harbor.id, name: 'Ops' }).id }
   service().setMode(docs, 'ask')
 
   const first = nextAsk()

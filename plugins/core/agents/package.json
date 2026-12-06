@@ -15,7 +15,8 @@
     "features": {
       "agents": {
         "label": "Agents",
-        "summary": "Unified agents covering threads, bots, projects, internal agents and subagents"
+        "summary": "Unified agents covering threads, bots, projects, internal agents and subagents",
+        "parent": "threads"
       }
     }
   },

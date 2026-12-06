@@ -27,6 +27,7 @@ const KNOWN: Record<string, Reset> = {
   'devices/identity.json': { what: "this PC's pairing", then: 'pair your PCs and phones again' },
   'devices/devices.json': { what: 'paired devices', then: 'pair them again' },
   'notify/vapid.json': { what: 'notifications', then: 'turn them on again' },
+  'folders.json': { what: 'folders' },
   'projects.json': { what: 'projects' },
   'drafts.json': { what: 'drafts' },
 }
@@ -67,7 +68,7 @@ const resetsNotice = (resets: SetAside[]): HomeNotice => {
 const updateNotice = (text: string): HomeNotice => ({
   id: UPDATE,
   title: 'Part of sand is off after the update',
-  summary: 'Your chats and bots are safe. Update again when a newer build is out.',
+  summary: 'Your chats and agents are safe. Update again when a newer build is out.',
   details: text,
 })
 

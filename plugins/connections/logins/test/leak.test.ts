@@ -19,7 +19,7 @@ afterEach(() => {
   folders = []
 })
 
-const testPlugins = [...plugins, 'core/agents', 'agent/usage', 'agent/mcp-server', 'agent/logins-mcp', 'agent/threads-mcp']
+const testPlugins = [...plugins, 'agent/usage', 'agent/mcp-server', 'agent/logins-mcp', 'agent/threads-mcp']
 
 const delegateSub = (prompt: string) => call('agent', { action: 'create', role: 'sub', name: 'Do it', model: 'aide/m', prompt })
 
@@ -136,6 +136,7 @@ test('no saved value, typed secret or code reaches the model, a transcript, comp
       [said('Thread carried on.')],
       [delegateSub('Sign in to the bank and the shop')],
       [said('Started it.')],
+      [said('Subagent signed in.')],
       [overflow],
       [said('<summary>Bot summary.</summary>\n<memory>\n## The user\n- Banks at Northbank\n</memory>')],
       [said('Bot carried on.')],
@@ -165,6 +166,7 @@ test('no saved value, typed secret or code reaches the model, a transcript, comp
     const agent = chatEntries(sand, agentId)
     await answer(sand, agentId, agent, codeEntry, codeAnswer, id => ({ session: agentId, id, code: values.agentCode }))
     await waitIdle(sand, sand.sessions.require(agentId), 'agent signed in.')
+    await waitIdle(sand, botChat, 'Subagent signed in.')
     expect(await sand.turns.run(botChat, 'Carry on')).toMatchObject({ text: 'Bot carried on.' })
     codes.push(totpCode(values.totp))
 

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { filesGrep, filesList, filesRead } from '../src/contract'
 
 const model = { id: 'fake', models: ['m'], replies: [] }
-const othersOff = ['bots', 'notifications', 'updates'].map(id => `${id} = false`)
+const othersOff = ['notifications', 'updates'].map(id => `${id} = false`)
 
 const boot = (chosen: string[]) => startSand([model], { config: `[features]\n${[...othersOff, ...chosen].join('\n')}` })
 

@@ -134,8 +134,6 @@ export const createStore = (db: Database, { hooks, busy, closing, projectOf, kno
         title,
         origin: origin ?? null,
       }),
-    bot: (id, cwd) => create({ id, cwd, project: null, kind: 'bot' }),
-    project: (id, project, cwd) => sessions.open(id) ?? create({ id, cwd, project, kind: 'project' }),
     children,
     update(id, patch) {
       const session = sessions.require(id)

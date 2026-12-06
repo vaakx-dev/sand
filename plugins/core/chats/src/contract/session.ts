@@ -2,11 +2,11 @@ import type { Actor } from '@sand/host-hub/contract'
 import type { AppendMeta, Entry } from './entry'
 import type { Message } from './message'
 
-export type ChatKind = 'thread' | 'agent' | 'quick' | 'bot' | 'project'
+export type ChatKind = 'thread' | 'agent' | 'quick'
 
 export type Owner = Actor['owner']
 
-export const ownerOf = (kind: ChatKind): Owner => (kind === 'bot' || kind === 'project' ? kind : 'thread')
+export const ownerOf = (_kind: ChatKind): Owner => 'thread'
 
 export interface SessionInfo {
   id: string
@@ -94,8 +94,6 @@ export interface Sessions {
   thread(cwd: string, options?: NewThread): Session
   quick(): Session
   agent(spec: NewAgent): Session
-  bot(id: string, cwd: string): Session
-  project(id: string, project: string, cwd: string): Session
   children(parent: string): SessionSummary[]
   update(id: string, patch: ChatPatch): Session
   relocate(id: string, relocation: Relocation): Promise<Session>

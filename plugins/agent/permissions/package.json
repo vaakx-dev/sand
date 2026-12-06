@@ -25,8 +25,8 @@
     }
   },
   "dependencies": {
+    "@sand/agents": "workspace:*",
     "@sand/ask": "workspace:*",
-    "@sand/bots": "workspace:*",
     "@sand/chat": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/cli-commands": "workspace:*",
@@ -54,7 +54,6 @@
   "devDependencies": {
     "@sand/harness": "workspace:*",
     "@sand/model": "workspace:*",
-    "@sand/projects": "workspace:*",
     "@sand/replay": "workspace:*"
   }
 }

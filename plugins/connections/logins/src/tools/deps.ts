@@ -1,3 +1,4 @@
+import type { Agents } from '@sand/agents/contract'
 import type { Sessions } from '@sand/chats/contract'
 import type { Computers } from '@sand/computers/contract'
 import type { ConversationRef } from '@sand/engine/contract'
@@ -6,6 +7,7 @@ import type { CodeAnswer, SecretAnswer, Waits } from '../waits'
 
 interface ToolDeps {
   logins: LoginsRuntime
+  agents(): Agents | undefined
   sessions(): Sessions | undefined
   computers(): Computers | undefined
   secrets: Waits<SecretAnswer>

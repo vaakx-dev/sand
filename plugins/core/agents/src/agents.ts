@@ -1,5 +1,5 @@
 import type { LLM } from '@sand/accounts/contract'
-import { type ChatKind, type Entry, type Session, sessionEntry, type Sessions } from '@sand/chats/contract'
+import { type ChatKind, contextLink, type ContextRecord, type Entry, type Prompt, type Session, sessionEntry, type Sessions, type UserContent } from '@sand/chats/contract'
 import { turnHold } from '@sand/engine/contract'
 import type { Ledger } from '@sand/ledger/contract'
 import { createSpend, type Spend } from '@sand/metering'
@@ -59,8 +59,8 @@ const TURN_STATUS_MAP: Record<TurnStatus, AgentStatus> = {
 
 const ROLE_CHAT_KIND: Record<AgentRole, ChatKind> = {
   thread: 'thread',
-  bot: 'bot',
-  project: 'project',
+  bot: 'agent',
+  project: 'agent',
   internal: 'agent',
   sub: 'agent',
 }
@@ -95,6 +95,13 @@ function spendKey({ spent, spentOwn, hold, limit }: AgentSummary): string {
   return JSON.stringify([spent, spentOwn, hold, limit])
 }
 
+function signedPrompt(prompt: Prompt, from: string, label: string): UserContent[] {
+  const record: ContextRecord = { v: 1, id: uuid(), kind: 'thread', label, data: { id: from, sent: true } }
+  const link = contextLink(record)
+  const content: UserContent[] = typeof prompt === 'string' ? [{ type: 'text', text: `${link} ${prompt}` }] : [{ type: 'text', text: link }, ...prompt]
+  return [...content, { type: 'context', records: [record] }]
+}
+
 function toChildSummary(summary: AgentSummary, finishedAt: number | undefined): AgentChildSummary {
   return {
     id: summary.id,
@@ -118,17 +125,8 @@ function toChildSummary(summary: AgentSummary, finishedAt: number | undefined): 
 function createBackingSession(sessions: Sessions, agent: Agent, cwd: string): Session {
   const existing = sessions.open(agent.id)
   if (existing) return existing
-  switch (agent.role) {
-    case 'bot':
-      return sessions.bot(agent.id, cwd)
-    case 'project':
-      return sessions.project(agent.id, agent.id, cwd)
-    case 'thread':
-      return sessions.thread(cwd, { id: agent.id, project: null })
-    case 'internal':
-    case 'sub':
-      return sessions.agent({ id: agent.id, parent: agent.parent, cwd, project: null, title: agent.name })
-  }
+  if (agent.role === 'thread') return sessions.thread(cwd, { id: agent.id, project: null })
+  return sessions.agent({ id: agent.id, parent: agent.parent, cwd, project: null, title: agent.name })
 }
 
 function mergePatch(existing: Agent, patch: AgentUpdatePatch, nextRole: AgentRole, nextParent: string | undefined, now: number): Agent {
@@ -553,16 +551,19 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
         const reason = summary.limit?.reason ?? 'Agent is paused'
         throw new Error(reason)
       }
-      if (options?.from && !service.canMessage(options.from, agentId)) {
-        throw new Error(`Agent ${options.from} cannot message ${agentId}`)
+      const from = options?.from
+      if (from && !service.canMessage(from, agentId)) {
+        throw new Error(`Agent ${from} cannot message ${agentId}`)
       }
-      hops.enter(agentId, options?.from)
+      const sender = from ? summaries.get(from) : undefined
+      const delivered = from ? signedPrompt(prompt, from, sender?.name || sessions.open(from)?.title || 'Agent') : prompt
+      hops.enter(agentId, from)
       try {
         return await turns.send(chatOf(agentId), {
-          prompt,
+          prompt: delivered,
           label: options?.label,
           fresh: options?.fresh,
-          origin: options?.from ? 'agent' : 'user',
+          origin: from ? 'agent' : 'user',
           clientRequestId: options?.clientRequestId ?? uuid(),
         })
       } catch (error) {

@@ -8,11 +8,13 @@ import {
   agentList,
   agentSend,
   agentUpdate,
+  agentWait,
   agents,
   helloAgents,
   MAX_AGENT_HOPS,
   RECENT_CHILDREN_LIMIT,
 } from '@sand/agents/contract'
+import { contextLink, type Message } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
 import { turnChange, type TurnInfo } from '@sand/turns-contract/contract'
 import { afterEach, expect, test } from 'bun:test'
@@ -31,9 +33,9 @@ afterEach(async () => {
   sharedHome = undefined
 })
 
-async function start(home?: string) {
+async function start(home?: string, replies: { type: 'text'; text: string }[][] = []) {
   sand = await startSand(
-    [{ id: 'fake', models: ['m'], replies: [], api: 'anthropic', price: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+    [{ id: 'fake', models: ['m'], replies, api: 'anthropic', price: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } }],
     { home, plugins: ['core/agents'] },
   )
   return sand
@@ -112,7 +114,7 @@ test('promotes roles via agentUpdate and enforces role and parent invariants', a
   const thread = await ask(agentCreate, { role: 'thread', name: 'Draft' })
   const promoted = await ask(agentUpdate, { agentId: thread.id, patch: { role: 'project', group: 'work' } })
   expect(promoted).toMatchObject({ role: 'project', group: 'work' })
-  expect(sessions.open(thread.id)?.kind).toBe('project')
+  expect(sessions.open(thread.id)?.kind).toBe('agent')
 
   const internal = await ask(agentCreate, { role: 'internal', parent: promoted.id, name: 'Builder' })
   const sub = await ask(agentCreate, { role: 'sub', parent: promoted.id, name: 'Helper' })
@@ -192,6 +194,47 @@ test('enforces workplace comms discovery rules per role', async () => {
   await expect(service.send(intB1.id, 'hello', { from: intA1.id })).rejects.toThrow('cannot message')
 })
 
+test('internal agents can list and message same-parent siblings and their parent', async () => {
+  const { ask, askAs, sessions } = await start(undefined, [
+    [{ type: 'text', text: 'Ack from sibling.' }],
+    [{ type: 'text', text: 'Ack from parent.' }],
+    [{ type: 'text', text: 'Ack follow-up.' }],
+  ])
+
+  const projectA = await ask(agentCreate, { role: 'project', name: 'Project A' })
+  const projectB = await ask(agentCreate, { role: 'project', name: 'Project B' })
+  const intA1 = await ask(agentCreate, { role: 'internal', parent: projectA.id, name: 'A1' })
+  const intA2 = await ask(agentCreate, { role: 'internal', parent: projectA.id, name: 'A2' })
+  const intB1 = await ask(agentCreate, { role: 'internal', parent: projectB.id, name: 'B1' })
+
+  const asIntA1 = askAs({ device: 'sand', kind: 'agent', actor: { owner: 'thread', id: intA1.id } })
+
+  const allListed = await asIntA1(agentList, {})
+  expect(allListed.map(agent => agent.id)).toContain(intA2.id)
+  expect(allListed.map(agent => agent.id)).toContain(projectA.id)
+
+  const siblingListed = await asIntA1(agentList, { parent: projectA.id })
+  expect(siblingListed.map(agent => agent.id).sort()).toEqual([intA1.id, intA2.id].sort())
+
+  const toSibling = await asIntA1(agentSend, { agentId: intA2.id, prompt: 'Coordinate on schema' })
+  const siblingResult = await ask(agentWait, { agentId: intA2.id, turn: toSibling.turn })
+  expect(siblingResult.reply).toBe('Ack from sibling.')
+
+  const toParent = await asIntA1(agentSend, { agentId: projectA.id, prompt: 'Status update' })
+  await ask(agentWait, { agentId: projectA.id, turn: toParent.turn })
+  const parentUserTexts = sessions
+    .require(projectA.id)
+    .entries()
+    .filter(entry => entry.type === 'message')
+    .map(entry => entry.data as Message)
+    .filter(message => message.role === 'user')
+    .flatMap(message => message.content)
+    .flatMap(block => (block.type === 'text' ? [block.text] : []))
+  expect(parentUserTexts.some(text => text.includes('Status update'))).toBe(true)
+
+  await expect(asIntA1(agentSend, { agentId: intB1.id, prompt: 'Cross-project' })).rejects.toThrow('cannot message')
+})
+
 test('HopGuard detects cycles, enforces hop limit and clears after completion', () => {
   const guard = new HopGuard(MAX_AGENT_HOPS)
 
@@ -234,4 +277,38 @@ test('rolls child spend into parent while preserving spentOwn and enforces budge
 
   await expect(ask(agentSend, { agentId: project.id, prompt: 'continue' })).rejects.toThrow()
   await expect(ask(agentSend, { agentId: worker.id, prompt: 'continue' })).rejects.toThrow()
+})
+
+test('signs settled agent-to-agent messages with sender context while leaving user messages plain', async () => {
+  const { ask, askAs, sessions } = await start(undefined, [[{ type: 'text', text: 'On it.' }], [{ type: 'text', text: 'Done.' }]])
+
+  const lead = await ask(agentCreate, { role: 'project', name: 'Apollo' })
+  const worker = await ask(agentCreate, { role: 'internal', parent: lead.id, name: 'QA' })
+
+  const asLead = askAs({ device: 'sand', kind: 'agent', actor: { owner: 'project', id: lead.id } })
+  const relayed = await asLead(agentSend, { agentId: worker.id, prompt: 'Check the build' })
+  await ask(agentWait, { agentId: worker.id, turn: relayed.turn })
+
+  const direct = await ask(agentSend, { agentId: worker.id, prompt: 'Status?' })
+  await ask(agentWait, { agentId: worker.id, turn: direct.turn })
+
+  const userMessages = sessions
+    .require(worker.id)
+    .entries()
+    .filter(entry => entry.type === 'message')
+    .map(entry => entry.data as Message)
+    .filter(message => message.role === 'user')
+
+  expect(userMessages).toHaveLength(2)
+
+  const [fromLead, fromUser] = userMessages
+  const contextBlock = fromLead!.content.find(block => block.type === 'context')
+  expect(contextBlock).toBeDefined()
+  const sender = contextBlock?.type === 'context' ? contextBlock.records.find(record => record.data.sent === true) : undefined
+  expect(sender).toMatchObject({ v: 1, kind: 'thread', label: 'Apollo', data: { id: lead.id, sent: true } })
+  const textBlock = fromLead!.content.find(block => block.type === 'text')
+  expect(textBlock?.type === 'text' ? textBlock.text : '').toBe(`${contextLink(sender!)} Check the build`)
+
+  expect(fromUser!.content.some(block => block.type === 'context')).toBe(false)
+  expect(fromUser!.content).toEqual([{ type: 'text', text: 'Status?' }])
 })

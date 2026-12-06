@@ -1,4 +1,5 @@
 import type { LLMRequest } from '@sand/accounts/contract'
+import { agents, isPersistent } from '@sand/agents/contract'
 import { type ChatKind, sessionArchive } from '@sand/chats/contract'
 import { type ConversationRef, engine } from '@sand/engine/contract'
 import { providerThreads, stepSettle } from '@sand/provider-threads/contract'
@@ -29,10 +30,14 @@ export const idleCompact = (ctx: CompactionContext, compactor: Compactor, tracke
     caches.delete(id)
   }
 
-  const shareOf = (kind: ChatKind | undefined) => (kind === 'bot' || kind === 'thread' ? shares()[kind] : undefined)
+  const shareOf = (id: string, kind: ChatKind | undefined) => {
+    const agent = ctx.get(agents)?.get(id)
+    if (agent && isPersistent(agent.role)) return shares().bot
+    return kind === 'thread' ? shares().thread : undefined
+  }
 
   const worthCompacting = (id: string, request: LLMRequest) => {
-    const share = shareOf(request.sessionKind)
+    const share = shareOf(id, request.sessionKind)
     const limit = compactor.budget(request).bounds?.limit
     return !!share && !!limit && tracker.project(id, request) >= limit * share
   }
@@ -57,7 +62,7 @@ export const idleCompact = (ctx: CompactionContext, compactor: Compactor, tracke
   ctx.on(stepSettle, (request, { id }, _turn, { cacheTtlMs, sentAt }) => {
     cancel(id)
     const ttlMs = lifetimeOf(id, request.model, cacheTtlMs)
-    if (!ttlMs || !shareOf(request.sessionKind)) return void caches.delete(id)
+    if (!ttlMs || !shareOf(id, request.sessionKind)) return void caches.delete(id)
     caches.set(id, { model: request.model, ttlMs, sentAt })
   })
   ctx.on(turnEnd, ({ id, owner }) => {

@@ -1,4 +1,4 @@
-import { botChange, botRemove, bots } from '@sand/bots/contract'
+import { agents } from '@sand/agents/contract'
 import { ledger } from '@sand/ledger/contract'
 import { permissions, vetCommand } from '@sand/permissions/contract'
 import { joinDisposers } from '@sand/util'
@@ -7,7 +7,6 @@ import { definePlugin } from 'drydock'
 import { z } from 'zod'
 import { createBook } from './book'
 import { watches } from './contract'
-import { botStateKind } from './kinds/bot-state'
 import { calendar } from './kinds/calendar'
 import { command } from './kinds/command'
 import { jsonApi } from './kinds/json-api'
@@ -32,9 +31,12 @@ export default definePlugin({
     ctx.provide(watches, service)
     registerPushKinds(ctx, service)
     ctx.effect(() => joinDisposers(service.kind(page), service.kind(calendar), service.kind(jsonApi), service.kind(rss)))
-    ctx.watch(bots, found => found && service.kind(botStateKind(found, { change: listener => ctx.on(botChange, listener), remove: listener => ctx.on(botRemove, listener) })))
-    const vet = (subject: string, commandLine: string) =>
-      ctx.get(bots)?.get(subject) ? vetCommand(ctx.get(permissions), { owner: 'bot', id: subject }, commandLine) : 'allow'
+    const vet = (subject: string, commandLine: string) => {
+      const agent = ctx.get(agents)?.get(subject)
+      if (!agent) return 'allow'
+      const owner = agent.role === 'bot' || agent.role === 'project' ? agent.role : 'thread'
+      return vetCommand(ctx.get(permissions), { owner, id: subject }, commandLine)
+    }
     ctx.watch(shellRunner, runner => (runner ? service.kind(command(runner, vet)) : undefined))
   },
 })

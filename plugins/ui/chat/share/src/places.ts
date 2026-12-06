@@ -1,4 +1,4 @@
-import { botName, botRoster, botRoute, type BotStatus, type BotSummary } from '@sand/bots/contract'
+import type { AgentStatus, AgentSummary } from '@sand/agents/contract'
 import type { Destination } from '@sand/composer/contract'
 import { listedThread } from '@sand/threads-home/contract'
 import type { FaceState } from '@sand/ui-kit/contract'
@@ -21,17 +21,22 @@ interface Recent extends Place {
 
 const RECENT_LIMIT = 30
 
-const FACE_STATES: Partial<Record<BotStatus, FaceState>> = { working: 'running', waiting: 'waiting' }
+const FACE_STATES: Partial<Record<AgentStatus, FaceState>> = { working: 'running', waiting: 'waiting' }
 
-const botPlace = (ctx: ShareContext, bot: BotSummary): Recent => ({
-  id: `bot:${bot.id}`,
-  label: botName(bot),
-  meta: 'Bot',
-  at: bot.talked,
-  lead: () => ctx.kit.botFace(bot.id, bot.color, 26, { state: FACE_STATES[bot.status] }),
+const agentLabel = (agent: Pick<AgentSummary, 'name' | 'role'>) =>
+  agent.name || (agent.role === 'project' ? 'New project' : 'New bot')
+
+const isSharedAgent = (agent: AgentSummary) => agent.role === 'bot' || agent.role === 'project'
+
+const agentPlace = (ctx: ShareContext, agent: AgentSummary): Recent => ({
+  id: `agent:${agent.id}`,
+  label: agentLabel(agent),
+  meta: agent.role === 'project' ? 'Project' : 'Bot',
+  at: agent.talked,
+  lead: () => ctx.kit.botFace(agent.id, agent.color, 26, { state: FACE_STATES[agent.status] }),
   open() {
-    ctx.shell.open({ kind: botRoute, id: bot.id, tab: 'chat' })
-    return { conversation: bot.id, device: ctx.threads.get(bot.id)?.device ?? ctx.threads.device() }
+    ctx.shell.open({ kind: 'bot', id: agent.id, tab: 'chat' })
+    return { conversation: agent.id, device: ctx.threads.get(agent.id)?.device ?? ctx.threads.device() }
   },
 })
 
@@ -49,13 +54,12 @@ const threadPlace = (ctx: ShareContext, thread: Thread, row: ShellRow): Recent =
 
 const openThreads = (threads: Thread[]) => threads.filter(thread => listedThread(thread) && thread.info.head && !thread.info.archived)
 
-const threadPlaces = (ctx: ShareContext) =>
+const threadPlaces = (ctx: ShareContext, agentIds: Set<string>) =>
   openThreads(ctx.threads.list()).flatMap(thread => {
+    if (agentIds.has(thread.id)) return []
     const row = ctx.threadRows.row(thread.id)
     return row ? [threadPlace(ctx, thread, row)] : []
   })
-
-const botPlaces = (ctx: ShareContext) => (ctx.get(botRoster)?.list() ?? []).map(bot => botPlace(ctx, bot))
 
 const newThreadPlace = (ctx: ShareContext): Place => {
   const { path, device } = ctx.newThreads.place()
@@ -85,6 +89,10 @@ const recent = <T extends Pick<Recent, 'label' | 'meta' | 'at'>>(places: T[], qu
     .slice(0, RECENT_LIMIT)
 }
 
-const recentPlaces = (ctx: ShareContext, query: string) => recent([...botPlaces(ctx), ...threadPlaces(ctx)], query)
+const recentPlaces = (ctx: ShareContext, agents: AgentSummary[], query: string) => {
+  const listed = agents.filter(isSharedAgent)
+  const agentIds = new Set(listed.map(agent => agent.id))
+  return recent([...listed.map(agent => agentPlace(ctx, agent)), ...threadPlaces(ctx, agentIds)], query)
+}
 
 export { newThreadPlace, recent, recentPlaces, type Place, type Recent }

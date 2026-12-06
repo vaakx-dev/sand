@@ -21,7 +21,6 @@ export interface Matching {
 
 interface SourceRow {
   source: number
-  owner: ChatOwner
   entry: string
   chat: string
   at: number
@@ -33,11 +32,11 @@ type Bindings = Record<string, string | number>
 const SLOTS_PER_MS = 1024
 const CHUNK = 2000
 
-const SOURCE_ROWS = `select e.rowid as source, case c.kind when 'bot' then 'bot' when 'project' then 'project' else 'thread' end as owner, e.id as entry, e.session as chat, e.at as at, e.data as data
+const SOURCE_ROWS = `select e.rowid as source, e.id as entry, e.session as chat, e.at as at, e.data as data
   from entries e join chats c on c.id = e.session
-  where e.rowid > $after and e.rowid <= $upto and e.type = 'message' and c.kind != 'agent' order by e.rowid`
+  where e.rowid > $after and e.rowid <= $upto and e.type = 'message' and (c.kind != 'agent' or c.parent is null) order by e.rowid`
 
-const MIGRATIONS = [
+const SCHEMA = [
   [
     `create virtual table message_search using fts5(text, chat, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2')`,
     `create table message_search_blocks (
@@ -48,18 +47,10 @@ const MIGRATIONS = [
       block integer not null,
       role text not null
     )`,
-    'create index message_search_blocks_chat on message_search_blocks (owner, chat)',
-    'create table message_search_marks (owner text primary key, mark integer not null)',
-  ],
-  [
-    `delete from message_search where rowid in (select rowid from message_search_blocks where owner = 'bot')`,
-    `delete from message_search_blocks where owner = 'bot'`,
-    'drop index message_search_blocks_chat',
     'create index message_search_blocks_chat on message_search_blocks (chat)',
     'create table message_search_mark (id integer primary key check (id = 1), mark integer not null)',
-    `insert into message_search_mark (id, mark) select 1, mark from message_search_marks where owner = 'thread'`,
-    'drop table message_search_marks',
   ],
+  [],
 ]
 
 const INSERT_BLOCK = `insert into message_search_blocks (rowid, owner, chat, entry, block, role)
@@ -72,8 +63,11 @@ const firstSlot = (at: number) => at * SLOTS_PER_MS
 const NEWEST_MATCHES = 's.message_search match $match and s.rowid >= $from and s.rowid < $below order by s.rowid desc'
 
 class Store {
-  constructor(private readonly ledger: Ledger) {
-    ledger.migrate('message-search', MIGRATIONS)
+  constructor(
+    private readonly ledger: Ledger,
+    private readonly ownerOf: (chat: string) => ChatOwner = () => 'thread',
+  ) {
+    ledger.migrate('message-search', SCHEMA)
   }
 
   private get db() {
@@ -96,7 +90,8 @@ class Store {
     this.setMark(Math.min(this.mark(), this.top()))
   }
 
-  private add({ owner, entry, chat, at, data }: SourceRow) {
+  private add({ entry, chat, at, data }: SourceRow) {
+    const owner = this.ownerOf(chat)
     const message: Message = JSON.parse(data)
     const insertBlock = this.db.query<unknown, Bindings>(INSERT_BLOCK)
     const insertText = this.db.query<unknown, Bindings>('insert into message_search (rowid, text, chat) values ($rowid, $text, $chat)')

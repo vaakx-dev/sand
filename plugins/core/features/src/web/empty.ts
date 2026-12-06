@@ -5,7 +5,7 @@ import { derive, div, show } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
 import type { FeatureStore } from './store'
 
-const fillingShell = ['threads', 'bots', 'calendar']
+const fillingShell = ['threads', 'calendar']
 
 const emptyRoute = 'empty'
 

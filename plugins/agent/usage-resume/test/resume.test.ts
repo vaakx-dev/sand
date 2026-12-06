@@ -1,4 +1,4 @@
-import { botCreate } from '@sand/bots/contract'
+import { agentCreate } from '@sand/agents/contract'
 import type { Session } from '@sand/chats/contract'
 import type { TurnEnding } from '@sand/engine/contract'
 import { startSand, type Sand, type SandOptions } from '@sand/harness'
@@ -136,8 +136,8 @@ test('a Claude Code or Codex chat running when sand restarts finishes its step, 
 })
 
 test('a bot out of usage continues at the reset', async () => {
-  sand = await start([[limit(1_500)], [said('Picked up.')]], { plugins: ['bots/bots', 'bots/turns'] })
-  const bot = await sand.ask(botCreate, { name: 'Errands' })
+  sand = await start([[limit(1_500)], [said('Picked up.')]], { plugins: ['core/agents'] })
+  const bot = await sand.ask(agentCreate, { role: 'bot', name: 'Errands' })
   const chat = sand.sessions.require(bot.id)
   sand.app.get(modelSettings)!.change(chat, { model: 'fake/m' })
   await sand.turns.send(chat, { prompt: 'Start', clientRequestId: 'one' })

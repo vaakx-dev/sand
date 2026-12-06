@@ -1,4 +1,4 @@
-import { bots } from '@sand/bots/contract'
+import { agents } from '@sand/agents/contract'
 import { sessions } from '@sand/chats/contract'
 import { computers } from '@sand/computers/contract'
 import { media } from '@sand/media/contract'
@@ -16,7 +16,7 @@ export default definePlugin({
     ctx.effect(() =>
       ctx.tools.group({ name: group, label: 'Computer use', summary: 'see and use browsers and desktops: screenshots, UI elements, clicks and typing', load: 'off' }),
     )
-    const chooser = new Chooser({ computers: ctx.computers, bots: () => ctx.get(bots), sessions: ctx.sessions })
+    const chooser = new Chooser({ computers: ctx.computers, agents: () => ctx.get(agents), sessions: ctx.sessions })
     ctx.effect(() => ctx.tools.register(computerTool(ctx.computers, ctx.media, chooser)))
   },
 })

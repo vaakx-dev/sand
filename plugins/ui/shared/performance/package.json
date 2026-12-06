@@ -14,7 +14,7 @@
     "summary": "Memory and CPU on each PC and the chats using them, beside Usage"
   },
   "dependencies": {
-    "@sand/bots": "workspace:*",
+    "@sand/agents": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/features": "workspace:*",

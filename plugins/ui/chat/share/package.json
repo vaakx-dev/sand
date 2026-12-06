@@ -10,7 +10,7 @@
     "summary": "Share pictures, files and links from other apps into a thread or a bot"
   },
   "dependencies": {
-    "@sand/bots": "workspace:*",
+    "@sand/agents": "workspace:*",
     "@sand/composer": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/keyval": "workspace:*",

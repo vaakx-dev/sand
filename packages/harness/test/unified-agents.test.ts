@@ -29,12 +29,6 @@ interface AnthropicBody {
   tools?: { name: string }[]
 }
 
-const botCreate = request('bot.create', {
-  input: z => z.object({ name: z.string() }),
-  output: type<{ id: string; name: string }>(),
-  callers: 'any',
-})
-
 const contextCompact = request('context.compact', {
   input: z => z.object({ session: z.string(), owner: z.enum(['thread', 'bot', 'project']) }),
   output: type<{ before: number; after: number }>(),
@@ -160,7 +154,7 @@ test('manages unified agent roles, promotion, saved folders, persistence, and ca
 
   const promotedProject = await sand.ask(agentUpdate, { agentId: scratch.id, patch: { role: 'project', group: 'work' } })
   expect(promotedProject).toMatchObject({ role: 'project', group: 'work' })
-  expect(sand.sessions.open(scratch.id)?.kind).toBe('project')
+  expect(sand.sessions.open(scratch.id)?.kind).toBe('agent')
 
   const promotedInternal = await sand.ask(agentUpdate, { agentId: qa.id, patch: { role: 'bot' } })
   expect(promotedInternal.role).toBe('bot')
@@ -275,7 +269,7 @@ test('isolates private per-agent memory, rebriefs via stepPrepare on external ed
   expect(atlasMemory.entries[0]!.text).toBe('Use SQLite for local storage.')
   expect(atlasMemory.entries[0]!.supersedes).toBeTruthy()
 
-  await sand.ask(contextCompact, { session: atlas.id, owner: 'project' })
+  await sand.ask(contextCompact, { session: atlas.id, owner: 'thread' })
   await sand.turns.run(sand.sessions.require(atlas.id), 'Continue after compaction')
 
   const compactionReq = parseBody(sand.requests('fake')[6]!)
@@ -409,7 +403,7 @@ test('enforces workplace comms, top-level notification firewall, no auto-parent 
   await expect(sand.ask(agentSend, { agentId: atlas.id, prompt: 'blocked by budget' })).rejects.toThrow()
 })
 
-test('executes collapsed action-based agent, folder, schedule, and plan tools end-to-end through the tool registry', async () => {
+test('executes collapsed action-based agent, folder, and schedule tools end-to-end through the tool registry', async () => {
   const harborPath = makeTempDir('sand-tool-harbor-')
   sand = await startSand([{ id: 'fake', models: ['m'], replies: [], api: 'anthropic' }], {
     plugins: [
@@ -422,9 +416,6 @@ test('executes collapsed action-based agent, folder, schedule, and plan tools en
       'agent/mcp-server',
       'agent/threads-mcp',
       'agent/projects-mcp',
-      'bots/bots',
-      'bots/turns',
-      'bots/plan',
     ],
   })
 
@@ -519,25 +510,4 @@ test('executes collapsed action-based agent, folder, schedule, and plan tools en
   })
   expect(removedSchedule.isError).toBe(false)
   expect(sand.schedules.list(atlas.id)).toEqual([])
-
-  const bot = await sand.ask(botCreate, { name: 'Lantern' })
-  const botSession = sand.sessions.require(bot.id)
-
-  const wrotePlan = await runRegisteredTool(sand, botSession, 'plan', {
-    action: 'write',
-    text: '## Next\n- Ship release\n- Write notes\n',
-  })
-  expect(wrotePlan).toEqual({ isError: false, text: 'Saved' })
-
-  const readPlan = await runRegisteredTool(sand, botSession, 'plan', { action: 'read' })
-  expect(readPlan).toEqual({ isError: false, text: '## Next\n- Ship release\n- Write notes\n' })
-
-  const editedPlan = await runRegisteredTool(sand, botSession, 'plan', {
-    action: 'write',
-    edits: [{ old_string: '- Ship release', new_string: '- Ship release (done)' }],
-  })
-  expect(editedPlan).toEqual({ isError: false, text: 'Saved' })
-
-  const readUpdatedPlan = await runRegisteredTool(sand, botSession, 'plan', { action: 'read' })
-  expect(readUpdatedPlan.text).toContain('- Ship release (done)')
 })

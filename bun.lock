@@ -265,6 +265,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@sand/accounts": "workspace:*",
+        "@sand/agents": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/composer": "workspace:*",
         "@sand/config": "workspace:*",
@@ -445,7 +446,7 @@
       "name": "@sand/logbook",
       "version": "0.0.0",
       "dependencies": {
-        "@sand/bots": "workspace:*",
+        "@sand/agents": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/devices-contract": "workspace:*",
         "@sand/host-hub": "workspace:*",
@@ -564,7 +565,7 @@
       "name": "@sand/memory-guard",
       "version": "0.0.0",
       "dependencies": {
-        "@sand/bots": "workspace:*",
+        "@sand/agents": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/devices-notify": "workspace:*",
         "@sand/engine": "workspace:*",
@@ -584,7 +585,7 @@
       "name": "@sand/message-search",
       "version": "0.0.0",
       "dependencies": {
-        "@sand/bots": "workspace:*",
+        "@sand/agents": "workspace:*",
         "@sand/chat": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/cli-commands": "workspace:*",
@@ -688,8 +689,8 @@
       "name": "@sand/permissions",
       "version": "0.0.0",
       "dependencies": {
+        "@sand/agents": "workspace:*",
         "@sand/ask": "workspace:*",
-        "@sand/bots": "workspace:*",
         "@sand/chat": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/cli-commands": "workspace:*",
@@ -717,7 +718,30 @@
       "devDependencies": {
         "@sand/harness": "workspace:*",
         "@sand/model": "workspace:*",
-        "@sand/projects": "workspace:*",
+        "@sand/replay": "workspace:*",
+      },
+    },
+    "plugins/agent/plan": {
+      "name": "@sand/agent-plan",
+      "version": "0.0.0",
+      "dependencies": {
+        "@sand/agents": "workspace:*",
+        "@sand/compaction": "workspace:*",
+        "@sand/engine": "workspace:*",
+        "@sand/host-hub": "workspace:*",
+        "@sand/mcp-server": "workspace:*",
+        "@sand/orchestrator": "workspace:*",
+        "@sand/paths": "workspace:*",
+        "@sand/prompt": "workspace:*",
+        "@sand/provider-threads": "workspace:*",
+        "@sand/server": "workspace:*",
+        "@sand/tools": "workspace:*",
+        "@sand/util": "workspace:*",
+        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+        "zod": "^4.6.5",
+      },
+      "devDependencies": {
+        "@sand/harness": "workspace:*",
         "@sand/replay": "workspace:*",
       },
     },
@@ -905,7 +929,7 @@
         "zod": "^4.6.5",
       },
       "devDependencies": {
-        "@sand/bots": "workspace:*",
+        "@sand/agents": "workspace:*",
         "@sand/harness": "workspace:*",
         "@sand/model": "workspace:*",
       },
@@ -996,7 +1020,6 @@
         "@sand/accounts": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/engine": "workspace:*",
-        "@sand/ledger": "workspace:*",
         "@sand/model": "workspace:*",
         "@sand/prompt": "workspace:*",
         "@sand/provider-threads": "workspace:*",
@@ -1070,7 +1093,7 @@
         "zod": "^4.6.5",
       },
       "devDependencies": {
-        "@sand/bots": "workspace:*",
+        "@sand/agents": "workspace:*",
         "@sand/harness": "workspace:*",
         "@sand/host-runtimes": "workspace:*",
         "@sand/replay": "workspace:*",
@@ -1121,8 +1144,8 @@
       "name": "@sand/watches",
       "version": "0.0.0",
       "dependencies": {
+        "@sand/agents": "workspace:*",
         "@sand/boot": "workspace:*",
-        "@sand/bots": "workspace:*",
         "@sand/config": "workspace:*",
         "@sand/github": "workspace:*",
         "@sand/host-gateway": "workspace:*",
@@ -1138,228 +1161,6 @@
       },
       "devDependencies": {
         "@sand/harness": "workspace:*",
-      },
-    },
-    "plugins/bots/bots": {
-      "name": "@sand/bots",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/accounts": "workspace:*",
-        "@sand/chats": "workspace:*",
-        "@sand/devices-notify": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/ledger": "workspace:*",
-        "@sand/metering": "workspace:*",
-        "@sand/model": "workspace:*",
-        "@sand/orchestrator": "workspace:*",
-        "@sand/paths": "workspace:*",
-        "@sand/server": "workspace:*",
-        "@sand/turns-contract": "workspace:*",
-        "@sand/ui-shell": "workspace:*",
-        "@sand/util": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
-      },
-      "devDependencies": {
-        "@sand/harness": "workspace:*",
-      },
-    },
-    "plugins/bots/bridge": {
-      "name": "@sand/bot-bridge",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/agents": "workspace:*",
-        "@sand/bots": "workspace:*",
-        "@sand/chat": "workspace:*",
-        "@sand/chats": "workspace:*",
-        "@sand/composer": "workspace:*",
-        "@sand/context": "workspace:*",
-        "@sand/devices-contract": "workspace:*",
-        "@sand/engine": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/markdown": "workspace:*",
-        "@sand/orchestrator": "workspace:*",
-        "@sand/server": "workspace:*",
-        "@sand/transcript": "workspace:*",
-        "@sand/turns-contract": "workspace:*",
-        "@sand/ui-kit": "workspace:*",
-        "@sand/ui-shell": "workspace:*",
-        "@sand/util": "workspace:*",
-        "@sand/web-client": "workspace:*",
-        "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
-      },
-      "devDependencies": {
-        "@sand/harness": "workspace:*",
-        "@sand/model": "workspace:*",
-        "@sand/replay": "workspace:*",
-      },
-    },
-    "plugins/bots/gist": {
-      "name": "@sand/bot-gist",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/ask": "workspace:*",
-        "@sand/bots": "workspace:*",
-        "@sand/chats": "workspace:*",
-        "@sand/util": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
-      },
-      "devDependencies": {
-        "@sand/harness": "workspace:*",
-        "@sand/model": "workspace:*",
-      },
-    },
-    "plugins/bots/mcp": {
-      "name": "@sand/bots-mcp",
-      "version": "0.0.0",
-      "dependencies": {
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-      },
-    },
-    "plugins/bots/morning": {
-      "name": "@sand/bot-morning",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/bots": "workspace:*",
-        "@sand/chats": "workspace:*",
-        "@sand/schedules": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-      },
-      "devDependencies": {
-        "@sand/harness": "workspace:*",
-      },
-    },
-    "plugins/bots/plan": {
-      "name": "@sand/bot-plan",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/agents": "workspace:*",
-        "@sand/bots": "workspace:*",
-        "@sand/compaction": "workspace:*",
-        "@sand/engine": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/mcp-server": "workspace:*",
-        "@sand/orchestrator": "workspace:*",
-        "@sand/prompt": "workspace:*",
-        "@sand/provider-threads": "workspace:*",
-        "@sand/server": "workspace:*",
-        "@sand/tools": "workspace:*",
-        "@sand/util": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
-      },
-      "devDependencies": {
-        "@sand/harness": "workspace:*",
-        "@sand/replay": "workspace:*",
-      },
-    },
-    "plugins/bots/routines": {
-      "name": "@sand/bot-routines",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/bots": "workspace:*",
-        "@sand/chats": "workspace:*",
-        "@sand/devices-contract": "workspace:*",
-        "@sand/devices-notify": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/permissions": "workspace:*",
-        "@sand/schedules": "workspace:*",
-        "@sand/server": "workspace:*",
-        "@sand/shell": "workspace:*",
-        "@sand/transcript": "workspace:*",
-        "@sand/turns-contract": "workspace:*",
-        "@sand/util": "workspace:*",
-        "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
-      },
-      "devDependencies": {
-        "@sand/engine": "workspace:*",
-        "@sand/harness": "workspace:*",
-        "@sand/replay": "workspace:*",
-      },
-    },
-    "plugins/bots/turns": {
-      "name": "@sand/bot-turns",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/bots": "workspace:*",
-        "@sand/chats": "workspace:*",
-        "@sand/engine": "workspace:*",
-        "@sand/orchestrator": "workspace:*",
-        "@sand/prompt": "workspace:*",
-        "@sand/provider-threads": "workspace:*",
-        "@sand/turns-contract": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-      },
-      "devDependencies": {
-        "@sand/accounts": "workspace:*",
-        "@sand/devices-notify": "workspace:*",
-        "@sand/harness": "workspace:*",
-        "@sand/ledger": "workspace:*",
-        "@sand/replay": "workspace:*",
-        "@sand/tools": "workspace:*",
-        "zod": "^4.6.5",
-      },
-    },
-    "plugins/bots/views": {
-      "name": "@sand/bot-views",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/advanced": "workspace:*",
-        "@sand/agent-schedule": "workspace:*",
-        "@sand/agents": "workspace:*",
-        "@sand/bots": "workspace:*",
-        "@sand/chat": "workspace:*",
-        "@sand/chats": "workspace:*",
-        "@sand/composer": "workspace:*",
-        "@sand/devices-contract": "workspace:*",
-        "@sand/engine": "workspace:*",
-        "@sand/features": "workspace:*",
-        "@sand/folders": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/model": "workspace:*",
-        "@sand/model-picker": "workspace:*",
-        "@sand/palette": "workspace:*",
-        "@sand/reactive": "workspace:*",
-        "@sand/threads-home": "workspace:*",
-        "@sand/toasts": "workspace:*",
-        "@sand/transcript": "workspace:*",
-        "@sand/ui-kit": "workspace:*",
-        "@sand/ui-shell": "workspace:*",
-        "@sand/util": "workspace:*",
-        "@sand/web-client": "workspace:*",
-        "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-      },
-      "devDependencies": {
-        "playwright": "^1.64.1",
-      },
-    },
-    "plugins/bots/watches": {
-      "name": "@sand/bot-watches",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/bots": "workspace:*",
-        "@sand/chats": "workspace:*",
-        "@sand/devices-contract": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/orchestrator": "workspace:*",
-        "@sand/server": "workspace:*",
-        "@sand/transcript": "workspace:*",
-        "@sand/turns-contract": "workspace:*",
-        "@sand/util": "workspace:*",
-        "@sand/watches": "workspace:*",
-        "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
-      },
-      "devDependencies": {
-        "@sand/harness": "workspace:*",
-        "@sand/replay": "workspace:*",
       },
     },
     "plugins/calendar/caldav": {
@@ -1389,7 +1190,6 @@
         "zod": "^4.6.5",
       },
       "devDependencies": {
-        "@sand/bots": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/harness": "workspace:*",
         "@sand/model": "workspace:*",
@@ -1606,7 +1406,7 @@
       "name": "@sand/computer-tools",
       "version": "0.0.0",
       "dependencies": {
-        "@sand/bots": "workspace:*",
+        "@sand/agents": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/computers": "workspace:*",
         "@sand/media": "workspace:*",
@@ -1647,7 +1447,7 @@
       "name": "@sand/logins",
       "version": "0.0.0",
       "dependencies": {
-        "@sand/bots": "workspace:*",
+        "@sand/agents": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/composer": "workspace:*",
         "@sand/computers": "workspace:*",
@@ -1672,7 +1472,6 @@
       "devDependencies": {
         "@sand/harness": "workspace:*",
         "@sand/model": "workspace:*",
-        "@sand/projects": "workspace:*",
         "@sand/replay": "workspace:*",
       },
     },
@@ -1815,7 +1614,6 @@
       },
       "devDependencies": {
         "@sand/accounts": "workspace:*",
-        "@sand/bots": "workspace:*",
         "@sand/calendar": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/computers": "workspace:*",
@@ -2093,7 +1891,6 @@
       "version": "0.0.0",
       "dependencies": {
         "@sand/agents": "workspace:*",
-        "@sand/bots": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/devices-contract": "workspace:*",
         "@sand/devices-identity": "workspace:*",
@@ -2116,7 +1913,6 @@
       },
       "devDependencies": {
         "@sand/harness": "workspace:*",
-        "@sand/projects": "workspace:*",
       },
     },
     "plugins/devices/pairing": {
@@ -2635,104 +2431,36 @@
         "@sand/harness": "workspace:*",
       },
     },
-    "plugins/projects/asks": {
-      "name": "@sand/project-asks",
+    "plugins/ui/agents/views": {
+      "name": "@sand/agent-views",
       "version": "0.0.0",
       "dependencies": {
-        "@sand/chats": "workspace:*",
-        "@sand/devices-notify": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/ledger": "workspace:*",
-        "@sand/orchestrator": "workspace:*",
-        "@sand/projects": "workspace:*",
-        "@sand/server": "workspace:*",
-        "@sand/turns-contract": "workspace:*",
-        "@sand/util": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
-      },
-      "devDependencies": {
+        "@sand/advanced": "workspace:*",
+        "@sand/agent-schedule": "workspace:*",
+        "@sand/agents": "workspace:*",
+        "@sand/chat": "workspace:*",
+        "@sand/composer": "workspace:*",
+        "@sand/devices-contract": "workspace:*",
         "@sand/engine": "workspace:*",
-      },
-    },
-    "plugins/projects/mcp": {
-      "name": "@sand/project-mcp",
-      "version": "0.0.0",
-      "dependencies": {
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-      },
-    },
-    "plugins/projects/projects": {
-      "name": "@sand/projects",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/accounts": "workspace:*",
-        "@sand/chats": "workspace:*",
-        "@sand/engine": "workspace:*",
+        "@sand/features": "workspace:*",
+        "@sand/folders": "workspace:*",
         "@sand/host-hub": "workspace:*",
-        "@sand/ledger": "workspace:*",
-        "@sand/metering": "workspace:*",
         "@sand/model": "workspace:*",
-        "@sand/orchestrator": "workspace:*",
-        "@sand/paths": "workspace:*",
-        "@sand/project": "workspace:*",
-        "@sand/server": "workspace:*",
-        "@sand/tools": "workspace:*",
-        "@sand/turns-contract": "workspace:*",
+        "@sand/model-picker": "workspace:*",
+        "@sand/palette": "workspace:*",
+        "@sand/reactive": "workspace:*",
+        "@sand/threads-home": "workspace:*",
+        "@sand/toasts": "workspace:*",
+        "@sand/transcript": "workspace:*",
+        "@sand/ui-kit": "workspace:*",
+        "@sand/ui-shell": "workspace:*",
         "@sand/util": "workspace:*",
+        "@sand/web-client": "workspace:*",
+        "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
       "devDependencies": {
-        "@sand/harness": "workspace:*",
-      },
-    },
-    "plugins/projects/routines": {
-      "name": "@sand/project-routines",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/chats": "workspace:*",
-        "@sand/devices-notify": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/permissions": "workspace:*",
-        "@sand/projects": "workspace:*",
-        "@sand/schedules": "workspace:*",
-        "@sand/server": "workspace:*",
-        "@sand/shell": "workspace:*",
-        "@sand/turns-contract": "workspace:*",
-        "@sand/util": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
-      },
-    },
-    "plugins/projects/turns": {
-      "name": "@sand/project-turns",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/chats": "workspace:*",
-        "@sand/engine": "workspace:*",
-        "@sand/orchestrator": "workspace:*",
-        "@sand/projects": "workspace:*",
-        "@sand/prompt": "workspace:*",
-        "@sand/provider-threads": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-      },
-    },
-    "plugins/projects/watches": {
-      "name": "@sand/project-watches",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/chats": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/ledger": "workspace:*",
-        "@sand/orchestrator": "workspace:*",
-        "@sand/projects": "workspace:*",
-        "@sand/server": "workspace:*",
-        "@sand/turns-contract": "workspace:*",
-        "@sand/util": "workspace:*",
-        "@sand/watches": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
+        "playwright": "^1.64.1",
       },
     },
     "plugins/ui/chat/chat": {
@@ -2940,7 +2668,7 @@
       "name": "@sand/share",
       "version": "0.0.0",
       "dependencies": {
-        "@sand/bots": "workspace:*",
+        "@sand/agents": "workspace:*",
         "@sand/composer": "workspace:*",
         "@sand/devices-contract": "workspace:*",
         "@sand/keyval": "workspace:*",
@@ -3453,7 +3181,7 @@
       "name": "@sand/panel-plan",
       "version": "0.0.0",
       "dependencies": {
-        "@sand/bot-plan": "workspace:*",
+        "@sand/agent-plan": "workspace:*",
         "@sand/devices-contract": "workspace:*",
         "@sand/markdown": "workspace:*",
         "@sand/panel": "workspace:*",
@@ -3520,7 +3248,7 @@
       "name": "@sand/performance",
       "version": "0.0.0",
       "dependencies": {
-        "@sand/bots": "workspace:*",
+        "@sand/agents": "workspace:*",
         "@sand/chats": "workspace:*",
         "@sand/devices-contract": "workspace:*",
         "@sand/features": "workspace:*",
@@ -3789,7 +3517,11 @@
 
     "@sand/advanced": ["@sand/advanced@workspace:plugins/ui/shared/advanced"],
 
+    "@sand/agent-plan": ["@sand/agent-plan@workspace:plugins/agent/plan"],
+
     "@sand/agent-schedule": ["@sand/agent-schedule@workspace:plugins/agent/schedule"],
+
+    "@sand/agent-views": ["@sand/agent-views@workspace:plugins/ui/agents/views"],
 
     "@sand/agents": ["@sand/agents@workspace:plugins/core/agents"],
 
@@ -3804,26 +3536,6 @@
     "@sand/bench": ["@sand/bench@workspace:apps/bench"],
 
     "@sand/boot": ["@sand/boot@workspace:packages/boot"],
-
-    "@sand/bot-bridge": ["@sand/bot-bridge@workspace:plugins/bots/bridge"],
-
-    "@sand/bot-gist": ["@sand/bot-gist@workspace:plugins/bots/gist"],
-
-    "@sand/bot-morning": ["@sand/bot-morning@workspace:plugins/bots/morning"],
-
-    "@sand/bot-plan": ["@sand/bot-plan@workspace:plugins/bots/plan"],
-
-    "@sand/bot-routines": ["@sand/bot-routines@workspace:plugins/bots/routines"],
-
-    "@sand/bot-turns": ["@sand/bot-turns@workspace:plugins/bots/turns"],
-
-    "@sand/bot-views": ["@sand/bot-views@workspace:plugins/bots/views"],
-
-    "@sand/bot-watches": ["@sand/bot-watches@workspace:plugins/bots/watches"],
-
-    "@sand/bots": ["@sand/bots@workspace:plugins/bots/bots"],
-
-    "@sand/bots-mcp": ["@sand/bots-mcp@workspace:plugins/bots/mcp"],
 
     "@sand/calendar": ["@sand/calendar@workspace:plugins/calendar/calendar"],
 
@@ -4096,18 +3808,6 @@
     "@sand/processes": ["@sand/processes@workspace:plugins/agent/processes"],
 
     "@sand/project": ["@sand/project@workspace:plugins/project"],
-
-    "@sand/project-asks": ["@sand/project-asks@workspace:plugins/projects/asks"],
-
-    "@sand/project-mcp": ["@sand/project-mcp@workspace:plugins/projects/mcp"],
-
-    "@sand/project-routines": ["@sand/project-routines@workspace:plugins/projects/routines"],
-
-    "@sand/project-turns": ["@sand/project-turns@workspace:plugins/projects/turns"],
-
-    "@sand/project-watches": ["@sand/project-watches@workspace:plugins/projects/watches"],
-
-    "@sand/projects": ["@sand/projects@workspace:plugins/projects/projects"],
 
     "@sand/projects-mcp": ["@sand/projects-mcp@workspace:plugins/agent/projects-mcp"],
 

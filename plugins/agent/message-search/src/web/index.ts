@@ -1,9 +1,9 @@
-import { botRoster } from '@sand/bots/contract'
+import { agentChangeWire, agentRemoveWire, agentsChangeWire, helloAgents, type AgentSummary } from '@sand/agents/contract'
 import { threadView } from '@sand/chat/contract'
-import { pcs, wire } from '@sand/devices-contract'
+import { pcs, wire, wireHello } from '@sand/devices-contract'
 import { palette, type Palette, type PalettePage } from '@sand/palette/contract'
 import { shownChats } from '@sand/transcript/contract'
-import { searchWords } from '@sand/util'
+import { joinDisposers, searchWords } from '@sand/util'
 import { definePlugin } from 'drydock'
 import type { Indexing, MessageHit } from '../contract'
 import { chatMatchRows, messageRows, type RowParts } from './rows'
@@ -19,6 +19,21 @@ export default definePlugin({
   inject: { wire, pcs, threadView, shownChats },
   apply(ctx) {
     const search = new MessageSearch(ctx)
+    const known = new Map<string, AgentSummary>()
+    const replace = (list: AgentSummary[]) => {
+      known.clear()
+      for (const agent of list) known.set(agent.id, agent)
+    }
+    const greeted = () => replace(ctx.wire.hello(helloAgents) ?? [])
+    ctx.on(wireHello, greeted)
+    if (ctx.wire.ready()) greeted()
+    ctx.effect(() =>
+      joinDisposers(
+        ctx.wire.on(agentsChangeWire, replace),
+        ctx.wire.on(agentChangeWire, agent => void known.set(agent.id, agent)),
+        ctx.wire.on(agentRemoveWire, id => void known.delete(id)),
+      ),
+    )
 
     const open = ({ chat }: PcChat, { entry, block }: MessageHit, query: string) => {
       ctx.threadView.open(chat)
@@ -27,7 +42,7 @@ export default definePlugin({
 
     const partsFor = (found: Palette, query: string): RowParts => ({
       used: found.used,
-      tint: bot => ctx.get(botRoster)?.find(bot)?.color,
+      tint: id => known.get(id)?.color,
       route: ctx.threadView.route,
       open: (chat, hit) => open(chat, hit, query),
       more: chat => matchesPage(found, chat, query),

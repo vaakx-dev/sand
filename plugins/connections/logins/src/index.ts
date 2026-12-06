@@ -1,3 +1,4 @@
+import { agents } from '@sand/agents/contract'
 import { sessions } from '@sand/chats/contract'
 import { computers } from '@sand/computers/contract'
 import { notify } from '@sand/devices-notify/contract'
@@ -38,8 +39,10 @@ export default definePlugin({
   async apply(ctx, { keychain, bw, bws, op }) {
     await rm(join(ctx.paths.home, 'secrets'), { recursive: true, force: true }).catch(error => ctx.report(error))
     const vault = await openVault<Data>(ctx.paths.home, 'logins', keychain && Bun.env.SAND_KEYCHAIN !== 'off' ? Bun.secrets : undefined)
+    const agentRegistry = () => ctx.get(agents)
     const threads = () => ctx.get(sessions)
-    const title = (conversation: ConversationRef) => ctx.get(orchestrator)?.label(conversation) || threads()?.open(conversation.id)?.title || conversation.id
+    const title = (conversation: ConversationRef) =>
+      agentRegistry()?.get(conversation.id)?.name || ctx.get(orchestrator)?.label(conversation) || threads()?.open(conversation.id)?.title || conversation.id
     const needs = (conversation: ConversationRef, text: string) => {
       const found = ctx.get(orchestrator)
       const acting = found?.actingOf(conversation) ?? conversation
@@ -60,7 +63,7 @@ export default definePlugin({
     }
     const runtime = createLogins(vault, await vault.read(), {
       commands: { bitwarden: bw, 'bitwarden-secrets': bws, '1password': op },
-      responsible: responsibleFor({ sessions: threads, orchestrator: () => ctx.get(orchestrator) }),
+      responsible: responsibleFor({ agents: agentRegistry, sessions: threads, orchestrator: () => ctx.get(orchestrator) }),
       title,
       needs,
       changed: () => ctx.get(server)?.broadcast(loginsWire, runtime.state()),
@@ -76,6 +79,7 @@ export default definePlugin({
 
     const deps: ToolDeps = {
       logins: runtime,
+      agents: agentRegistry,
       sessions: threads,
       computers: () => ctx.get(computers),
       ...asks,

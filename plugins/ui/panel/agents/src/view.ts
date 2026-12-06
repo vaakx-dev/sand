@@ -1,6 +1,6 @@
-import { botColors, freshColor, type AgentChildSummary, type BotColor } from '@sand/agents/contract'
+import { botColors, freshColor, type AgentChildSummary, type AgentStatus, type BotColor } from '@sand/agents/contract'
 import type { Toasts } from '@sand/toasts/contract'
-import type { Kit, MenuSpec } from '@sand/ui-kit/contract'
+import type { FaceState, Kit, MenuSpec } from '@sand/ui-kit/contract'
 import type { Shell } from '@sand/ui-shell/contract'
 import { threadRouteKind } from '@sand/web-client/contract'
 import { derive, div, dynamicChild, show, sig, span, type Sig } from '@vaakx-dev/vrui'
@@ -93,6 +93,8 @@ const createForm = (
   )
 }
 
+const FACE_STATES: Partial<Record<AgentStatus, FaceState>> = { working: 'running', waiting: 'waiting' }
+
 const agentRow = (parts: PanelParts, child: AgentChildSummary) => {
   const { kit, shell, store, toasts, parentId } = parts
   const badge = statusBadgeOf(child.status, child.paused)
@@ -137,7 +139,7 @@ const agentRow = (parts: PanelParts, child: AgentChildSummary) => {
         ...actions.target(menu, open),
       },
       child.role === 'internal'
-        ? kit.monogram(child.initial, child.color, 16)
+        ? kit.botFace(child.id, child.color, 26, { state: FACE_STATES[child.status] })
         : span({ class: 'inline-flex shrink-0 text-neutral-500' }, kit.icon('bot', 'sm')),
       div(
         { class: 'min-w-0 flex-1' },

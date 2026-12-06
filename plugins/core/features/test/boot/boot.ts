@@ -1,5 +1,4 @@
 import { llm } from '@sand/accounts/contract'
-import { bots } from '@sand/bots/contract'
 import { calendars } from '@sand/calendar/contract'
 import { sessions } from '@sand/chats/contract'
 import { computers } from '@sand/computers/contract'
@@ -14,15 +13,15 @@ import { tools } from '@sand/tools/contract'
 import { expect, test } from 'bun:test'
 import type { Service } from 'drydock'
 
-const core = ['threads', 'bots', 'phone', 'pcs', 'notifications', 'updates']
+const core = ['threads', 'phone', 'pcs', 'notifications', 'updates']
 
-const addons = ['git', 'terminal', 'calendar', 'connections', 'logins', 'computers', 'bot-watches', 'logbook', 'guesses', 'stash', 'math', 'mcp', 'outside']
+const addons = ['git', 'terminal', 'calendar', 'connections', 'logins', 'computers', 'logbook', 'guesses', 'stash', 'math', 'mcp', 'outside']
 
 const topLevel = [...core, ...addons]
 
-export const model = { id: 'fake', models: ['m'], replies: [[{ type: 'text' as const, text: 'Hello from the bot' }]] }
+export const model = { id: 'fake', models: ['m'], replies: [[{ type: 'text' as const, text: 'Hello' }]] }
 
-const watched = { sessions, bots, calendars, computers, engine, llm, tools, schedules, connections, gitRepo, gitRunner, htmlPages }
+const watched = { sessions, calendars, computers, engine, llm, tools, schedules, connections, gitRepo, gitRunner, htmlPages }
 
 type Name = keyof typeof watched
 

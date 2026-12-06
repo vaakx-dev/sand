@@ -16,7 +16,7 @@ export const createArchive = ({ sessions, turns, follows }: ArchiveDeps) => {
 
   const archivable = (thread: string) => {
     const session = sessions.open(thread)
-    return session && session.kind !== 'bot' && session.archived === null && allEnded(thread) ? session : undefined
+    return session && session.kind === 'thread' && session.archived === null && allEnded(thread) ? session : undefined
   }
 
   const settle = async (thread: string) => {
