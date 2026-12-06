@@ -1,5 +1,5 @@
 import { type LLMEvent, ProviderTrouble, RequestRejected, StreamStalled } from '@sand/accounts/contract'
-import { type Message, noteBlock, promptContent, textOf, type ToolCallBlock, type ToolResultBlock } from '@sand/chats/contract'
+import { internalNoteBlock, type Message, promptContent, textOf, type ToolCallBlock, type ToolResultBlock } from '@sand/chats/contract'
 import { media } from '@sand/media/contract'
 import { conceal } from '@sand/tools/contract'
 import { sumUsage, tokensOf, usageRecord } from '@sand/usage/contract'
@@ -16,6 +16,9 @@ import type { TurnHooks, TurnRun } from './turn'
 import { createWaiting } from './waiting'
 
 const noticeOrigins = new Set<TurnOrigin>(['job', 'wake', 'routine'])
+const userOrigins = new Set<TurnOrigin>(['user', 'cli', 'print'])
+const USER_EMPTY_REPLY_NUDGE = 'Your last reply was empty. Continue the task or give your answer.'
+const SILENT_ALLOWED_NUDGE = `${USER_EMPTY_REPLY_NUDGE} If you meant to say nothing, end your turn again without writing anything.`
 const troublePausesMs = [1_000, 2_000, 4_000, 8_000]
 const OUTPUT_FLUSH_MS = 2_000
 const MAX_STORED_OUTPUT_CHARS = 2_048
@@ -130,11 +133,13 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
     return taken
   }
 
-  let nudged = noticeOrigins.has(info.origin)
+  const suppressNudge = noticeOrigins.has(info.origin)
+  const nudgeText = userOrigins.has(info.origin) ? USER_EMPTY_REPLY_NUDGE : SILENT_ALLOWED_NUDGE
+  let nudged = suppressNudge
   const nudge = () => {
-    if (nudged) return false
+    if (suppressNudge || nudged) return false
     nudged = true
-    append({ role: 'user', content: [noteBlock('sand', 'Your last reply was empty. Continue the task or give your answer. If you meant to say nothing, end your turn again without writing anything.')] })
+    append({ role: 'user', content: [internalNoteBlock('sand', nudgeText)] })
     return true
   }
 
@@ -147,9 +152,11 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
       run.partial.clear()
       const { message, stopReason } = sent.done
       run.reply = textOf(message.content)
+      if (run.reply.trim()) nudged = false
       return { message, stopReason }
     },
     async tools(calls) {
+      if (calls.length) nudged = false
       for (const call of calls) open.set(call.id, '')
       const messaged = watchMessages(owned, conversation)
       try {
