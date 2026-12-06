@@ -1,6 +1,5 @@
 import { runtimeDrain, runtimeRelease } from '@sand/host-runtimes/contract'
 import { definePlugin } from 'drydock'
-import { z } from 'zod'
 import { resolveAgentContext } from './agent'
 import { attachConversations } from './attach'
 import { type AgentResolver, type Conversation, engine, type Engine, entryViews, type Interruption, type Owner, type SendInput, type SendResult } from './contract'
@@ -25,10 +24,7 @@ export default definePlugin({
   name: 'engine',
   description: 'Runs the turns of every conversation, a thread or a bot: the model replies, the tools it calls run, and it repeats until it is done',
   inject,
-  config: z.object({
-    max_steps: z.number().int().positive().default(200),
-  }),
-  apply(ctx, config) {
+  apply(ctx) {
     ctx.provide(entryViews, createViews())
     const stores = openStores(ctx.ledger)
     const leases = createLeases(ctx, stores.turns)
@@ -51,7 +47,7 @@ export default definePlugin({
       attach(conversations) {
         const { owner } = conversations
         if (attached.has(owner)) throw new Error(`${owner} conversations are already attached`)
-        const found = attachConversations(ctx, { stores, leases, maxSteps: config.max_steps, ready, running, agentOf }, conversations, () => attached.delete(owner))
+        const found = attachConversations(ctx, { stores, leases, ready, running, agentOf }, conversations, () => attached.delete(owner))
         const send = (id: string, input: SendInput) => {
           const conversation = conversations.open(id)
           return conversation && found.runner.send(conversation, input)
