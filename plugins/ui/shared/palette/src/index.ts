@@ -3,7 +3,6 @@ import { lazyValues, owned } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
-import { deferredExtensions } from '@sand/web/contract'
 import { collectScope, disposeAll, effect, sig, untrack } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { palette, visitsOf, type Palette, type PaletteLater, type PalettePage, type PaletteSource } from './contract'
@@ -41,7 +40,6 @@ export default definePlugin({
 
     const host: Palette = {
       open(start = '') {
-        void ctx.get(deferredExtensions)?.load()
         prefetch()
         query = typeof start === 'string' ? start : ''
         stack.set([typeof start === 'string' ? root : start])

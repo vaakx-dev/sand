@@ -9,7 +9,6 @@
   "sand": {
     "feature": "usage",
     "web": "./src/index.ts",
-    "webTier": "defer",
     "label": "Usage",
     "summary": "A Usage page in the sidebar: a limit forecast, plan limits per account and daily cost"
   },

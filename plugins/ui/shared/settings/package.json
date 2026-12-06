@@ -8,7 +8,6 @@
   },
   "sand": {
     "web": "./src/index.ts",
-    "webTier": "defer",
     "label": "Settings",
     "summary": "The settings pages"
   },

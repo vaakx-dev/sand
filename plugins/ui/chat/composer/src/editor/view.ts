@@ -44,13 +44,16 @@ export const createEditor = (parts: EditorParts) => {
   const editorHint = parts.hint()
   const mounted = sig<Mounted | undefined>(undefined)
   const made = () => untrack(() => mounted.get())
+  const early = sig('')
   let focused = false
 
   const mount = (module: Module) => {
     const existing = made()
     if (existing) return existing
     const editor = untrack(() => module.mountEditor({ ...parts, hint: () => editorHint }, parts.text.get()))
+    const typed = untrack(() => early.get())
     mounted.set(editor)
+    if (typed) editor.insert(typed)
     if (focused) editor.focusEnd()
     return editor
   }
@@ -68,62 +71,35 @@ export const createEditor = (parts: EditorParts) => {
     run(editor => editor.focus())
   }
 
-  const standInVersion = sig(0)
-  let standInDirty = false
-
-  const standIn = () =>
-    div(
-      { class: 'grid' },
-      div({
-        class: 'whitespace-pre-wrap outline-none',
-        style: STACKED,
-        contentEditable: 'plaintext-only',
-        role: 'textbox',
-        'aria-label': 'Message',
-        'aria-multiline': 'true',
-        onFocus: wake,
-        onBlur: () => (focused = false),
-        onKeyDown: (event: KeyboardEvent) => {
-          if (parts.keys.keydown(event)) event.preventDefault()
-        },
-        onKeyUp: (event: KeyboardEvent) => {
-          if (parts.keys.keyup(event)) event.preventDefault()
-        },
-        onPaste: (event: ClipboardEvent) => {
-          if (parts.keys.paste(event)) event.preventDefault()
-        },
-        onDrop: (event: DragEvent) => {
-          if (parts.keys.drop(event)) event.preventDefault()
-        },
-        onMount: (field: HTMLElement) =>
-          listen(field, 'input', () => {
-            const text = heldText(field)
-            standInDirty = Boolean(text)
-            parts.text.set(text)
-          }),
-      }),
-      show(
-        () => !parts.text.get(),
-        () => span({ class: 'pointer-events-none text-neutral-500', style: STACKED }, parts.hint()),
-      ),
-    )
-  const node = div(
-    { class: 'text-neutral-100 leading-relaxed' },
-    dynamicChild(
-      () => mounted.get() ?? standInVersion.get(),
-      shown => (typeof shown === 'number' ? standIn() : shown.dom),
+  const standIn = div(
+    { class: 'grid' },
+    div({
+      class: 'whitespace-pre-wrap outline-none',
+      style: STACKED,
+      contentEditable: 'plaintext-only',
+      role: 'textbox',
+      'aria-label': 'Message',
+      'aria-multiline': 'true',
+      onFocus: wake,
+      onBlur: () => (focused = false),
+      onMount: (field: HTMLElement) => listen(field, 'input', () => early.set(heldText(field))),
+    }),
+    show(
+      () => !early.get(),
+      () => span({ class: 'pointer-events-none text-neutral-500', style: STACKED }, parts.hint()),
     ),
   )
+  const node = div(
+    { class: 'text-neutral-100 leading-relaxed' },
+    dynamicChild(mounted, editor => editor?.dom ?? standIn),
+  )
+  if (window.innerWidth >= 600) void loadEditor()
   scoped(() => made()?.destroy())
 
   effect(() => {
     const value = parts.text.get()
     const editor = made()
     if (editor) return editor.show(value)
-    if (!value && standInDirty) {
-      standInDirty = false
-      standInVersion.update(version => version + 1)
-    }
     if (value) run(created => created.show(untrack(() => parts.text.get())))
   })
 
