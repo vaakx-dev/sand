@@ -3,6 +3,7 @@ import { lazyValues, owned } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
+import { deferredExtensions } from '@sand/web/contract'
 import { collectScope, disposeAll, effect, sig, untrack } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { palette, visitsOf, type Palette, type PaletteLater, type PalettePage, type PaletteSource } from './contract'
@@ -22,6 +23,8 @@ export default definePlugin({
   apply(ctx) {
     const sources = new Set<PaletteSource>()
     const laters = new Set<PaletteLater>()
+    const sourcesVersion = sig(0)
+    const bumpSources = () => sourcesVersion.update(version => version + 1)
     const root = rootPage(
       () => [...sources],
       () => [...laters],
@@ -38,6 +41,7 @@ export default definePlugin({
 
     const host: Palette = {
       open(start = '') {
+        void ctx.get(deferredExtensions)?.load()
         prefetch()
         query = typeof start === 'string' ? start : ''
         stack.set([typeof start === 'string' ? root : start])
@@ -45,11 +49,19 @@ export default definePlugin({
       close: () => stack.set([]),
       source(source) {
         sources.add(source)
-        return () => void sources.delete(source)
+        bumpSources()
+        return () => {
+          sources.delete(source)
+          bumpSources()
+        }
       },
       later(source) {
         laters.add(source)
-        return () => void laters.delete(source)
+        bumpSources()
+        return () => {
+          laters.delete(source)
+          bumpSources()
+        }
       },
       items: (page, typed) => merged([...sources].filter(source => source.page === page), typed),
       used: key => visits.used(key),
@@ -68,6 +80,7 @@ export default definePlugin({
       kit: ctx.kit,
       shell: ctx.shell,
       stack,
+      sourcesVersion,
       query: () => query,
       used: host.used,
       fail: (error: unknown) => void toastsOf(ctx).error('Couldn’t finish that', error),

@@ -66,7 +66,10 @@ const shellModel = (kit: Kit, loadDeferred: () => Promise<void> = () => Promise.
     void loadDeferred().then(() => showAsideNow(id, true))
   }
   const open = (route: Route, replace = false) => {
-    if (!routes.items.get().some(spec => spec.kind === route.kind)) void loadDeferred()
+    if (!routes.items.get().some(spec => spec.kind === route.kind)) {
+      void loadDeferred().then(() => history.open(route, replace))
+      return
+    }
     history.open(route, replace)
   }
   const showSheet = (spec: Parameters<typeof layers.showSheet>[0]) => {

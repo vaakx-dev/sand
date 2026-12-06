@@ -9,7 +9,6 @@
   "sand": {
     "feature": "palette",
     "web": "./src/index.ts",
-    "webTier": "defer",
     "label": "Search",
     "summary": "Find threads, projects, models and actions in one place"
   },
@@ -21,6 +20,7 @@
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",
+    "@sand/web": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   }

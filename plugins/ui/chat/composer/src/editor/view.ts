@@ -68,27 +68,51 @@ export const createEditor = (parts: EditorParts) => {
     run(editor => editor.focus())
   }
 
-  const standIn = div(
-    { class: 'grid' },
-    div({
-      class: 'whitespace-pre-wrap outline-none',
-      style: STACKED,
-      contentEditable: 'plaintext-only',
-      role: 'textbox',
-      'aria-label': 'Message',
-      'aria-multiline': 'true',
-      onFocus: wake,
-      onBlur: () => (focused = false),
-      onMount: (field: HTMLElement) => listen(field, 'input', () => parts.text.set(heldText(field))),
-    }),
-    show(
-      () => !parts.text.get(),
-      () => span({ class: 'pointer-events-none text-neutral-500', style: STACKED }, parts.hint()),
-    ),
-  )
+  const standInVersion = sig(0)
+  let standInDirty = false
+
+  const standIn = () =>
+    div(
+      { class: 'grid' },
+      div({
+        class: 'whitespace-pre-wrap outline-none',
+        style: STACKED,
+        contentEditable: 'plaintext-only',
+        role: 'textbox',
+        'aria-label': 'Message',
+        'aria-multiline': 'true',
+        onFocus: wake,
+        onBlur: () => (focused = false),
+        onKeyDown: (event: KeyboardEvent) => {
+          if (parts.keys.keydown(event)) event.preventDefault()
+        },
+        onKeyUp: (event: KeyboardEvent) => {
+          if (parts.keys.keyup(event)) event.preventDefault()
+        },
+        onPaste: (event: ClipboardEvent) => {
+          if (parts.keys.paste(event)) event.preventDefault()
+        },
+        onDrop: (event: DragEvent) => {
+          if (parts.keys.drop(event)) event.preventDefault()
+        },
+        onMount: (field: HTMLElement) =>
+          listen(field, 'input', () => {
+            const text = heldText(field)
+            standInDirty = Boolean(text)
+            parts.text.set(text)
+          }),
+      }),
+      show(
+        () => !parts.text.get(),
+        () => span({ class: 'pointer-events-none text-neutral-500', style: STACKED }, parts.hint()),
+      ),
+    )
   const node = div(
     { class: 'text-neutral-100 leading-relaxed' },
-    dynamicChild(mounted, editor => editor?.dom ?? standIn),
+    dynamicChild(
+      () => mounted.get() ?? standInVersion.get(),
+      shown => (typeof shown === 'number' ? standIn() : shown.dom),
+    ),
   )
   scoped(() => made()?.destroy())
 
@@ -96,6 +120,10 @@ export const createEditor = (parts: EditorParts) => {
     const value = parts.text.get()
     const editor = made()
     if (editor) return editor.show(value)
+    if (!value && standInDirty) {
+      standInDirty = false
+      standInVersion.update(version => version + 1)
+    }
     if (value) run(created => created.show(untrack(() => parts.text.get())))
   })
 
