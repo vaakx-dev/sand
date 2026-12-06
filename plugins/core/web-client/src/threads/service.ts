@@ -8,7 +8,6 @@ import {
 import type { Pcs, Wire } from '@sand/devices-contract'
 import { threadStart, threadUpdate } from '@sand/orchestrator/contract'
 import { uuid } from '@sand/util'
-import { onIdle } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
 import { draftStarted, type DraftTarget, type OpenChat, type Thread, type Threads, threadSelect } from '../contract'
 import { helloOf, onPcHello } from '../greeted'
@@ -24,7 +23,7 @@ export interface ThreadService extends Threads {
 }
 
 export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, hydrate: (id: string) => Promise<void> | undefined): ThreadService => {
-  const { install, load, prefetch } = threadLoader(ctx, wire, store, hydrate)
+  const { install, load } = threadLoader(ctx, wire, store, hydrate)
   const pages = threadPages(wire, store)
   const watches = threadWatches(wire, store, id => void load(id))
 
@@ -86,7 +85,6 @@ export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, 
     refocus(pc)
     const current = store.currentThread()
     if (current?.device === pc && !current.loaded) void load(current.id)
-    onIdle(() => prefetch(pc))
   }
 
   onPcHello(ctx, wire, pcs, greetedBy)

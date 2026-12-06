@@ -1,42 +1,17 @@
-import { collectScope, onRaf, onTimeout } from '@vaakx-dev/vrui'
 import type { Context, Scope } from 'drydock'
-import type { BundledExtension } from 'sand:extensions'
-import { pluginsOffMeta } from '../contract'
+import type { BundledExtension, DeferredLoader } from 'sand:extensions'
+import { deferredExtensions, pluginsOffMeta } from '../contract'
 import { reportStates } from './report'
 
 const pluginsOff = () => new Set(document.querySelector<HTMLMetaElement>(`meta[name="${pluginsOffMeta}"]`)?.content.split(' ') ?? [])
 
-const afterPaint = (ctx: Context, run: () => void) => {
-  let cancel = collectScope(() =>
-    typeof requestAnimationFrame === 'function'
-      ? onRaf(() => {
-          cancel = collectScope(() => onTimeout(run, 0)).value
-        })
-      : onTimeout(run, 0),
-  ).value
-  ctx.effect(() => () => cancel())
+const needsDeferredAtBoot = () => {
+  const params = new URLSearchParams(location.search)
+  const view = params.get('view')
+  return Boolean((view && view !== 'thread') || params.has('panel') || params.has('settings') || params.has('file'))
 }
 
-const mountDeferred = async (ctx: Context, deferred: BundledExtension[], mounted: Map<string, Scope>) => {
-  const loaded = await Promise.all(
-    deferred.map(async extension => {
-      try {
-        const mod = await extension.load!()
-        return { extension, plugin: mod.default }
-      } catch (error) {
-        console.error(`[${extension.id}]`, error)
-        return undefined
-      }
-    }),
-  )
-  for (const item of loaded) {
-    if (!item?.plugin) continue
-    item.extension.plugin = item.plugin
-    mounted.set(item.extension.id, ctx.plugin(item.plugin))
-  }
-}
-
-export const mountExtensions = (ctx: Context, bundled: BundledExtension[]) => {
+export const mountExtensions = (ctx: Context, bundled: BundledExtension[], loadDeferred?: DeferredLoader) => {
   const off = pluginsOff()
   const mounted = new Map<string, Scope>()
   const builtinsFirst = [...bundled.filter(extension => extension.builtin), ...bundled.filter(extension => !extension.builtin)]
@@ -44,8 +19,29 @@ export const mountExtensions = (ctx: Context, bundled: BundledExtension[]) => {
   for (const extension of builtinsFirst) {
     if (off.has(extension.id)) continue
     if (extension.plugin) mounted.set(extension.id, ctx.plugin(extension.plugin))
-    else if (extension.load) deferred.push(extension)
+    else if (extension.defer) deferred.push(extension)
   }
+
+  let loading: Promise<void> | undefined
+  const load = () => {
+    if (!deferred.length || !loadDeferred) return Promise.resolve()
+    loading ??= loadDeferred()
+      .then(({ plugins }) => {
+        for (const extension of deferred) {
+          const plugin = plugins[extension.id]
+          if (!plugin || mounted.has(extension.id)) continue
+          extension.plugin = plugin
+          mounted.set(extension.id, ctx.plugin(plugin))
+        }
+      })
+      .catch(error => {
+        loading = undefined
+        console.error('[deferred-extensions]', error)
+      })
+    return loading
+  }
+
+  ctx.provide(deferredExtensions, { load })
   reportStates(ctx, bundled, mounted)
-  if (deferred.length) afterPaint(ctx, () => void mountDeferred(ctx, deferred, mounted))
+  if (needsDeferredAtBoot()) void load()
 }

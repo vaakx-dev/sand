@@ -5,7 +5,7 @@ import { fileIndex, skillIndex, threadSelect, threadsChange } from '@sand/web-cl
 import { keyval } from '@sand/keyval'
 import { owned, pulse } from '@sand/reactive'
 import { quotedText } from '@sand/util'
-import { listen, onIdle, onMount, sig } from '@vaakx-dev/vrui'
+import { listen, onMount, sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { fileTrigger } from './complete/files'
 import { createTriggers } from './complete/registry'
@@ -17,7 +17,6 @@ import { createSlots } from './dock/slots'
 import { draftSession } from './drafts/session'
 import type { Kept } from './drafts/store'
 import { spacedLink } from './editor/chips/place'
-import { loadEditor } from './editor/view'
 import { createTurnErrors, turnErrorBanner } from './errors/turn'
 import { createHandoff } from './handoff'
 import { createModel } from './model'
@@ -146,6 +145,5 @@ export default definePlugin({
     ctx.provide(drafts, session.drafts)
     ctx.provide(typingService, typing)
     ctx.effect(() => typing.stop)
-    ctx.effect(() => onIdle(() => void loadEditor()))
   },
 })

@@ -1,6 +1,6 @@
 import { div, mount } from '@vaakx-dev/vrui'
 import { createApp, inspectorPlugin, scopeError } from 'drydock'
-import { extensions, problems } from 'sand:extensions'
+import { extensions, loadDeferred, problems } from 'sand:extensions'
 import { mountExtensions } from './extensions'
 import { reloadOnNewBuild } from './reload'
 import { paintPage } from './theme'
@@ -14,6 +14,6 @@ ctx.on(scopeError, (scope, error) => console.error(`[${scope.name}]`, error))
 ctx.plugin(inspectorPlugin)
 paintPage(ctx)
 reloadOnNewBuild(ctx, new URL(import.meta.url).pathname)
-mountExtensions(ctx, extensions)
+mountExtensions(ctx, extensions, loadDeferred)
 for (const problem of problems) console.error(problem)
 Object.assign(window, { sand: ctx })

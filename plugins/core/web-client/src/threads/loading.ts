@@ -1,6 +1,6 @@
 import { ownerOf } from '@sand/chats/contract'
 import { contextGet } from '@sand/compaction/contract'
-import { type OpenedSession, sessionOpen, sessionSince, sessionTails } from '@sand/server/contract'
+import { type OpenedSession, sessionOpen, sessionSince } from '@sand/server/contract'
 import type { Wire } from '@sand/devices-contract'
 import { errorMessage } from '@sand/util'
 import type { Context } from 'drydock'
@@ -11,8 +11,6 @@ import { merge, turnStart } from './path'
 import type { Store } from './store'
 
 const retryDelay = 600
-const prefetchLimit = 20
-const prefetchEntries = 8
 
 const wait = (ms: number) => new Promise<void>(resolve => after(ms, resolve))
 
@@ -98,37 +96,5 @@ export const threadLoader = (ctx: Context, wire: Wire, store: Store, hydrate: (i
     if (thread?.loaded && head && !thread.entries.has(head)) void load(id)
   })
 
-  const prefetch = (device: string) => {
-    const ids = [...store.threads.values()]
-      .filter(
-        thread =>
-          thread.device === device &&
-          thread.id !== store.current &&
-          !thread.loaded &&
-          !thread.cached &&
-          !thread.entries.size &&
-          !thread.cursor &&
-          !thread.info.archived &&
-          thread.info.head !== null,
-      )
-      .sort((a, b) => b.info.updated - a.info.updated)
-      .slice(0, prefetchLimit)
-      .map(thread => thread.id)
-    if (!ids.length) return
-    void wire
-      .call(sessionTails, { sessions: ids, entries: prefetchEntries }, device)
-      .then(tails => {
-        for (const [id, tail] of Object.entries(tails)) {
-          const thread = store.threads.get(id)
-          if (!thread || thread.loaded || thread.entries.size || !tail.entries.length) continue
-          merge(thread, tail.entries)
-          thread.cached = true
-          thread.complete = !tail.partial
-          store.changed(id, false)
-        }
-      })
-      .catch(() => {})
-  }
-
-  return { install, load, prefetch }
+  return { install, load }
 }

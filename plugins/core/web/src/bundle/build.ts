@@ -2,7 +2,7 @@ import type { BuildArtifact, BuildMetafile, BuildOutput } from 'bun'
 import { basename, join } from 'node:path'
 import type { Extension } from '../extensions/discover'
 import { createEncodedCache, type EncodedCache } from './compress'
-import { manifestSource, virtualModules } from './virtual'
+import { deferredSource, manifestSource, virtualModules } from './virtual'
 
 interface Asset {
   type: string
@@ -23,6 +23,8 @@ type Modules = Record<string, string>
 
 const ASSETS = '/assets/'
 
+const COMPILE_ON_LOAD = '//# allFunctionsCalledOnLoad'
+
 const shared = (extensions: Extension[], modules: Modules) => ({
   drydock: Bun.resolveSync('drydock/browser', import.meta.dir),
   '@vaakx-dev/vrui': Bun.resolveSync('@vaakx-dev/vrui', import.meta.dir),
@@ -37,11 +39,12 @@ const compile = async (extensions: Extension[], bundled: Extension[], problems: 
     target: 'browser',
     conditions: ['browser'],
     minify: true,
+    banner: COMPILE_ON_LOAD,
     splitting: true,
     naming: { entry: 'app-[hash].[ext]', chunk: 'chunk-[hash].[ext]' },
     publicPath: ASSETS,
     metafile: true,
-    plugins: [virtualModules(manifestSource(extensions, bundled, problems), shared(extensions, modules))],
+    plugins: [virtualModules({ extensions: manifestSource(extensions, bundled, problems), deferred: deferredSource(bundled) }, shared(extensions, modules))],
     throw: false,
   })
   if (!output.success) return { error: output.logs.map(String).join('\n') }

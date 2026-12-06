@@ -329,10 +329,12 @@ export const chatController = (ctx: ChatContext, id: string) => {
     stop = joinDisposers(
       ctx.threads.watch(id),
       ctx.on(threadChange, changed => {
-        if (changed === id) scheduleRender()
+        if (changed !== id) return
+        if (showing()) scheduleRender()
+        else render()
       }),
       ctx.on(threadsChange, onThreadsChange),
-      ctx.on(outboxChange, scheduleRender),
+      ctx.on(outboxChange, render),
       ctx.on(pcsChange, scheduleRender),
       ctx.on(modelsChange, refresh),
       ctx.watch(composer, found => {
@@ -342,7 +344,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
           const next = sending.get()
           if (next === lastSending) return
           lastSending = next
-          untrack(scheduleRender)
+          untrack(render)
         })
       }),
       effect(() => {
