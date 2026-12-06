@@ -58,7 +58,7 @@ export default definePlugin({
       troubled.add(changes.session)
       ctx
         .get(notify)
-        ?.routeAttention({ owner: 'thread', id: changes.session }, { kind: 'needs', title: ctx.sessions.open(changes.session)?.title ?? 'Thread', text: changes.reason ?? "Couldn't merge" })
+        ?.routeAttention({ agentId: changes.session, role: 'thread' }, { kind: 'needs', title: ctx.sessions.open(changes.session)?.title ?? 'Thread', text: changes.reason ?? "Couldn't merge" })
         .catch(report)
     }
     const tracker = createTracker(deps, changes => {

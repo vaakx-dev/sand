@@ -1,70 +1,64 @@
-import type { Tool } from '@sand/tools/contract'
-import { z } from 'zod'
-import { answerEntry, type AskAnswer, type Login, loginsToolGroup, secretEntry, type SecretRequest } from '../contract'
+import type { ToolContext } from '@sand/tools/contract'
+import { answerEntry, type AskAnswer, type Login, secretEntry, type SecretRequest } from '../contract'
 import { onceLife } from '../service'
 import { siteOf } from '../site'
 import type { SecretAnswer, Unanswered } from '../waits'
 import type { ToolDeps } from './deps'
 
-const answerTimeout = 20 * 60_000
-const settleGrace = 30_000
+interface RequestSecretInput {
+  title: string
+  reason: string
+  placeholder?: string
+  site?: string
+  once: boolean
+}
 
-const input = z.object({
-  title: z.string().trim().min(1).max(100).describe("Card title, which also names the saved login, such as 'GitHub token' or 'Northbank'"),
-  reason: z.string().trim().min(1).max(1000).describe('What it is for and where the user gets it'),
-  placeholder: z.string().trim().min(1).max(100).optional().describe('Hint shown in the empty field, such as ghp_…'),
-  site: z.string().trim().min(1).max(253).optional().describe('For a website login, its domain, like bank.com'),
-  once: z.boolean().describe('True for a one-use code, not saved; false for a password or API key, saved as a login'),
-})
+const SECRET_TIMEOUT_MS = 20 * 60_000
+const SETTLE_GRACE_MS = 30_000
 
-const unanswered: Record<Unanswered, string> = {
+const UNANSWERED: Record<Unanswered, string> = {
   declined: 'The user declined. Go on without it, or ask what to do instead.',
-  timed_out: 'The user did not answer within 20 minutes. Call request_secret again if you still need it.',
+  timed_out: 'The user did not answer within 20 minutes. Call login with action "request_secret" again if you still need it.',
   cancelled: 'Cancelled before the user answered.',
 }
 
-const howTo = ({ id, kind }: Login) =>
-  kind === 'website'
-    ? `Fill it into the sign-in page with login_fill { login: "${id}" }.`
+function howTo({ id, kind }: Login) {
+  return kind === 'website'
+    ? `Fill it into the sign-in page with login { action: "fill", login: "${id}" }.`
     : `Pass it to a Shell command as an environment variable with its logins parameter, e.g. logins: { "API_TOKEN": "${id}" }, and never print it.`
-
-const kept = (login: Login, save: boolean) =>
-  save
-    ? `Saved as login ${login.id}.`
-    : `Held as one-time login ${login.id}: it works for one use in the next ${onceLife / 60_000} minutes, then it is gone. It is not saved.`
-
-const newLogin = (name: string, site: string | undefined, answer: SecretAnswer) => {
-  if (site && 'username' in answer) return { kind: 'website' as const, name, site, username: answer.username, password: answer.password }
-  if (!site && 'value' in answer) return { kind: 'key' as const, name, value: answer.value }
-  throw new Error('The card sent the wrong kind of answer; call request_secret again.')
 }
 
-export const secretTool = (deps: ToolDeps): Tool<typeof input> => ({
-  name: 'request_secret',
-  group: loginsToolGroup,
-  description:
-    "Ask the user in a private card for an API key, token or, with site, a website login, instead of asking in chat; you never see it. It becomes a login for shell's logins parameter or login_fill.",
-  input,
-  effect: 'read',
-  active: conversation => deps.sessions()?.open(conversation.id)?.kind !== 'agent',
-  timeoutMs: answerTimeout + settleGrace,
-  async run({ title, reason, placeholder, site: given, once }, context) {
-    const { conversation, signal } = context
-    const site = given && siteOf(given)
-    const id = Bun.randomUUIDv7()
-    const asked: SecretRequest = { id, title, reason, ...(placeholder && { placeholder }), ...(site && { site }), ...(once && { once }) }
-    conversation.append(secretEntry, asked)
-    const done = context.wait({ kind: 'secret', call: context.call.id, title })
-    deps.needs(conversation, `${title}: ${reason}`)
-    const outcome = await deps.secrets.wait({ session: conversation.id, kind: 'secret', ...asked }, answerTimeout, signal).finally(done)
-    if (outcome.status !== 'answered') {
-      conversation.append(answerEntry, { id, status: outcome.status } satisfies AskAnswer)
-      return unanswered[outcome.status]
-    }
-    const { save } = outcome.answer
-    const entered = newLogin(title, site, outcome.answer)
-    const login = save ? await deps.logins.add(entered, conversation) : deps.logins.hold(entered, conversation)
-    conversation.append(answerEntry, { id, status: save ? 'saved' : 'held', login: login.id } satisfies AskAnswer)
-    return `${kept(login, save)} ${howTo(login)}`
-  },
-})
+function kept(login: Login, save: boolean) {
+  return save
+    ? `Saved as login ${login.id}.`
+    : `Held as one-time login ${login.id}: it works for one use in the next ${onceLife / 60_000} minutes, then it is gone. It is not saved.`
+}
+
+function newLogin(name: string, site: string | undefined, answer: SecretAnswer) {
+  if (site && 'username' in answer) return { kind: 'website' as const, name, site, username: answer.username, password: answer.password }
+  if (!site && 'value' in answer) return { kind: 'key' as const, name, value: answer.value }
+  throw new Error('The card sent the wrong kind of answer; call login with action "request_secret" again.')
+}
+
+async function runRequestSecret(deps: ToolDeps, { title, reason, placeholder, site: given, once }: RequestSecretInput, context: ToolContext) {
+  const { conversation, signal } = context
+  if (deps.sessions()?.open(conversation.id)?.kind === 'agent') throw new Error('Only a thread or bot can request a secret from the user.')
+  const site = given && siteOf(given)
+  const id = Bun.randomUUIDv7()
+  const asked: SecretRequest = { id, title, reason, ...(placeholder && { placeholder }), ...(site && { site }), ...(once && { once }) }
+  conversation.append(secretEntry, asked)
+  const done = context.wait({ kind: 'secret', call: context.call.id, title })
+  deps.needs(conversation, `${title}: ${reason}`)
+  const outcome = await deps.secrets.wait({ session: conversation.id, kind: 'secret', ...asked }, SECRET_TIMEOUT_MS, signal).finally(done)
+  if (outcome.status !== 'answered') {
+    conversation.append(answerEntry, { id, status: outcome.status } satisfies AskAnswer)
+    return UNANSWERED[outcome.status]
+  }
+  const { save } = outcome.answer
+  const entered = newLogin(title, site, outcome.answer)
+  const login = save ? await deps.logins.add(entered, conversation) : deps.logins.hold(entered, conversation)
+  conversation.append(answerEntry, { id, status: save ? 'saved' : 'held', login: login.id } satisfies AskAnswer)
+  return `${kept(login, save)} ${howTo(login)}`
+}
+
+export { runRequestSecret, SECRET_TIMEOUT_MS, SETTLE_GRACE_MS }

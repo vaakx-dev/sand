@@ -1,32 +1,46 @@
-import type { StartedBy } from '@sand/threads-home/contract'
-import type { Thread } from '@sand/web-client/contract'
+import { RECENT_CHILDREN_LIMIT, type AgentChildSummary, type AgentDetails } from '@sand/agents/contract'
+import type { Status } from '@sand/ui-shell/contract'
 
-interface SubagentNode {
-  thread: Thread
-  children: SubagentNode[]
+type ChildrenSnapshot = Pick<AgentDetails, 'activeChildren' | 'recentChildren' | 'childCount'>
+
+interface ChildSections {
+  active: AgentChildSummary[]
+  recent: AgentChildSummary[]
+  total: number
 }
 
-interface SubagentGroups {
-  running: SubagentNode[]
-  finished: Thread[]
+const EMPTY_SECTIONS: ChildSections = { active: [], recent: [], total: 0 }
+
+const childActive = (child: AgentChildSummary) => child.status === 'working' || child.status === 'waiting'
+
+const childStatus = (child: AgentChildSummary): Status => {
+  switch (child.status) {
+    case 'working':
+      return 'running'
+    case 'waiting':
+      return 'waiting'
+    case 'failed':
+      return 'failed'
+    case 'idle':
+      return 'done'
+  }
 }
 
-const FINISHED_SHOWN = 4
+const newestUpdated = (left: AgentChildSummary, right: AgentChildSummary) => right.updated - left.updated
 
-const isActive = (subagent: Thread) => subagent.running || subagent.waiting !== undefined
+const newestFinished = (left: AgentChildSummary, right: AgentChildSummary) =>
+  (right.finishedAt ?? right.updated) - (left.finishedAt ?? left.updated)
 
-const lastFinishedFirst = (a: Thread, b: Thread) => b.info.updated - a.info.updated
-
-const runningTree = (startedBy: StartedBy, owner: string): SubagentNode[] =>
-  startedBy(owner)
-    .filter(isActive)
-    .map(thread => ({ thread, children: runningTree(startedBy, thread.id) }))
-
-const subagentGroups = (startedBy: StartedBy, owner: string): SubagentGroups => {
-  const direct = startedBy(owner)
-  const running = runningTree(startedBy, owner)
-  const finished = direct.filter(subagent => !isActive(subagent)).toSorted(lastFinishedFirst).slice(0, FINISHED_SHOWN)
-  return { running, finished }
+const childSections = (snapshot: ChildrenSnapshot | undefined): ChildSections => {
+  if (!snapshot) return EMPTY_SECTIONS
+  const active = snapshot.activeChildren.toSorted(newestUpdated)
+  const activeIds = new Set(active.map(child => child.id))
+  const recent = snapshot.recentChildren
+    .filter(child => !activeIds.has(child.id))
+    .toSorted(newestFinished)
+    .slice(0, RECENT_CHILDREN_LIMIT)
+  const total = Math.max(snapshot.childCount, active.length + recent.length)
+  return { active, recent, total }
 }
 
-export { subagentGroups, type SubagentGroups, type SubagentNode }
+export { childActive, childSections, childStatus, type ChildSections, type ChildrenSnapshot }

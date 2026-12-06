@@ -29,14 +29,14 @@ const server = Bun.serve({
 const call = (name: string, input: Record<string, unknown>) => ({ type: 'call', name, input }) as const
 
 const script = [
-  call('computer_list', {}),
-  call('computer_act', { computer: 'browser', action: { type: 'open', url: server.url.href } }),
-  call('computer_act', { computer: 'browser', action: { type: 'click', at: { x: 0.25, y: 0.25 } }, screenshot: false }),
-  call('computer_elements', { computer: 'browser', find: 'count' }),
-  call('computer_screenshot', { computer: 'browser' }),
-  call('computer_act', { computer: 'browser', action: { type: 'click', at: { ref: 'nope' } } }),
-  call('computer_act', { computer: 'browser', action: { type: 'click', at: { x: 0.02, y: 0.81 } }, screenshot: false }),
-  call('computer_elements', { computer: 'browser' }),
+  call('computer', { action: 'list' }),
+  call('computer', { action: 'act', computer: 'browser', step: { type: 'open', url: server.url.href } }),
+  call('computer', { action: 'act', computer: 'browser', step: { type: 'click', at: { x: 0.25, y: 0.25 } }, screenshot: false }),
+  call('computer', { action: 'elements', computer: 'browser', find: 'count' }),
+  call('computer', { action: 'screenshot', computer: 'browser' }),
+  call('computer', { action: 'act', computer: 'browser', step: { type: 'click', at: { ref: 'nope' } } }),
+  call('computer', { action: 'act', computer: 'browser', step: { type: 'click', at: { x: 0.02, y: 0.81 } }, screenshot: false }),
+  call('computer', { action: 'elements', computer: 'browser' }),
 ]
 
 let sand: Sand
@@ -68,7 +68,7 @@ describe.skipIf(!(await findBrowser()))('computer tools on a headless browser', 
     const registry = sand.app.get(tools)
     expect(registry?.groups().find(group => group.name === 'computer')).toMatchObject({
       chosen: 'off',
-      tools: ['computer_act', 'computer_elements', 'computer_list', 'computer_read', 'computer_screenshot'],
+      tools: ['computer'],
     })
     await registry?.choose('computer', 'always')
   })

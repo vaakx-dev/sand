@@ -16,15 +16,14 @@ import { tokenTable } from './page/tokens'
 import { capture } from './preview/capture'
 import { visualReplies } from './prompt'
 import { renderStore } from './store'
-import { previewTool } from './tool/preview'
+import { htmlTool } from './tool'
 import { recentPages } from './tool/recent'
-import { renderTool } from './tool/render'
 
 const skillDir = join(import.meta.dir, '..', 'skills', 'html-render')
 
 export default definePlugin({
   name: 'html',
-  description: 'html_render and html_preview: the agent checks HTML pages in a headless browser and shows them inline in the chat, in the app theme',
+  description: 'html tool: the agent checks HTML pages in a headless browser and shows them inline in the chat, in the app theme',
   inject: { tools, cli, media },
   apply(ctx) {
     const store = renderStore(join(ctx.cli.home, 'renders'))
@@ -32,8 +31,7 @@ export default definePlugin({
     const pages: HtmlPages = { columnWidth, maxHeight, prepare, load, preview: capture }
     ctx.provide(htmlPages, pages)
     ctx.effect(() => ctx.tools.group({ name: 'html', label: 'HTML pages', summary: 'check HTML pages (charts, tables, mockups) and show them in the chat', load: 'on-demand' }))
-    ctx.effect(() => ctx.tools.register(renderTool(store, pages, recent, (conversation, artifact) => ctx.emit(artifactSaved, conversation, artifact))))
-    ctx.effect(() => ctx.tools.register(previewTool(pages, ctx.media, recent)))
+    ctx.effect(() => ctx.tools.register(htmlTool(store, pages, ctx.media, recent, (conversation, artifact) => ctx.emit(artifactSaved, conversation, artifact))))
     ctx.on(promptSections, sections => [...sections, visualReplies])
     ctx.watch(serverService, server =>
       server ? joinDisposers(server.handle(htmlPage, ({ render }) => store.read(render)), server.route(hostPath, hostRoute, { public: true })) : undefined,

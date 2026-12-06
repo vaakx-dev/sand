@@ -140,6 +140,28 @@ export const asidePanel = (model: Model) => docked(model, model.openPanel, { cla
 
 export const asideDrawer = (model: Model) => docked(model, model.openDrawer, { class: 'h-64' })
 
+export const phoneCard = (model: Model) =>
+  dynamicChild(model.phoneCard, spec => {
+    if (!spec) return null
+    listen(document, 'keydown', (event: KeyboardEvent) => {
+      if (event.key === 'Escape') model.showAside(spec.id, false)
+    })
+    return div(
+      { class: [model.kit.layer.sticky, 'absolute inset-0 flex flex-col justify-end bg-neutral-950/60'] },
+      div({ class: 'min-h-0 flex-1', onClick: () => model.showAside(spec.id, false) }),
+      div(
+        {
+          'aria-label': spec.label,
+          'data-part': 'aside',
+          class: ['flex max-h-full flex-col rounded-t-2xl bg-neutral-800 p-2 pb-4', model.kit.floatingEdge],
+          style: () => ({ maxHeight: `${Math.max(model.height.get() - 56, 200)}px` }),
+        },
+        asideHead(model, spec, 'card'),
+        spec.render(beside(model)),
+      ),
+    )
+  })
+
 export const asideScreen = (model: Model, spec: Aside) =>
   div(
     { 'aria-label': spec.label, 'data-part': 'aside', class: 'flex min-h-0 min-w-0 flex-1 flex-col bg-neutral-950' },

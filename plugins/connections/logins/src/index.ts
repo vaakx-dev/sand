@@ -16,10 +16,8 @@ import { logins, loginsToolGroup, loginsWire } from './contract'
 import { responsibleFor } from './responsible'
 import { serveLogins } from './serve'
 import { createLogins, type Data } from './service'
-import { codeTool } from './tools/code'
-import { signInGroup, type ToolDeps } from './tools/deps'
-import { fillTool } from './tools/fill'
-import { secretTool } from './tools/secret'
+import { loginTool } from './tools'
+import type { ToolDeps } from './tools/deps'
 import { type CodeAnswer, createWaits, type SecretAnswer } from './waits'
 
 const noticeChars = 180
@@ -42,11 +40,24 @@ export default definePlugin({
     const vault = await openVault<Data>(ctx.paths.home, 'logins', keychain && Bun.env.SAND_KEYCHAIN !== 'off' ? Bun.secrets : undefined)
     const threads = () => ctx.get(sessions)
     const title = (conversation: ConversationRef) => ctx.get(orchestrator)?.label(conversation) || threads()?.open(conversation.id)?.title || conversation.id
-    const needs = (conversation: ConversationRef, text: string) =>
+    const needs = (conversation: ConversationRef, text: string) => {
+      const found = ctx.get(orchestrator)
+      const acting = found?.actingOf(conversation) ?? conversation
+      const hasLead = Boolean(found?.parentOf(acting))
+      const target = hasLead ? acting : conversation
       void ctx
         .get(notify)
-        ?.routeAttention(conversation, { kind: 'needs', title: title(conversation), text: oneLine(text, noticeChars) })
+        ?.routeAttention(
+          { agentId: target.id, role: target.owner },
+          {
+            kind: 'needs',
+            title: title(conversation),
+            text: oneLine(text, noticeChars),
+            ...(hasLead && { leadNote: 'Use login_manage to share a saved login or answer waiting secret and code requests.' }),
+          },
+        )
         .catch(error => ctx.report(error))
+    }
     const runtime = createLogins(vault, await vault.read(), {
       commands: { bitwarden: bw, 'bitwarden-secrets': bws, '1password': op },
       responsible: responsibleFor({ sessions: threads, orchestrator: () => ctx.get(orchestrator) }),
@@ -71,7 +82,6 @@ export default definePlugin({
       needs,
     }
     ctx.effect(() => ctx.tools.group({ name: loginsToolGroup, label: 'Saved logins', summary: "use the user's saved website logins and keys without seeing them", load: 'always' }))
-    ctx.effect(() => ctx.tools.group({ name: signInGroup, label: 'Browser sign-in', summary: "sign in to websites in the browser with the user's saved logins and two-step codes, without seeing them", load: 'on-demand' }))
-    for (const tool of [fillTool(deps), codeTool(deps), secretTool(deps)]) ctx.effect(() => ctx.tools.register(tool))
+    ctx.effect(() => ctx.tools.register(loginTool(deps)))
   },
 })

@@ -114,13 +114,26 @@ export const createStore = (db: Database, { hooks, busy, closing, projectOf, kno
 
   const sessions: Sessions = {
     thread: (cwd, options) =>
-      create({ cwd, project: options?.project === undefined ? projectOf(cwd) : checked(options.project), kind: 'thread' }),
+      create({
+        ...(options?.id && { id: options.id }),
+        cwd,
+        project: options?.project === undefined ? projectOf(cwd) : checked(options.project),
+        kind: 'thread',
+      }),
     quick() {
       const id = Bun.randomUUIDv7()
       return create({ id, cwd: tasks.folder(id), project: null, kind: 'quick' })
     },
-    agent: ({ parent, cwd, project, title, origin }) =>
-      create({ cwd, project: project === undefined ? projectOf(cwd) : checked(project), kind: 'agent', parent: parent ?? null, title, origin: origin ?? null }),
+    agent: ({ id, parent, cwd, project, title, origin }) =>
+      create({
+        ...(id && { id }),
+        cwd,
+        project: project === undefined ? projectOf(cwd) : checked(project),
+        kind: 'agent',
+        parent: parent ?? null,
+        title,
+        origin: origin ?? null,
+      }),
     bot: (id, cwd) => create({ id, cwd, project: null, kind: 'bot' }),
     project: (id, project, cwd) => sessions.open(id) ?? create({ id, cwd, project, kind: 'project' }),
     children,

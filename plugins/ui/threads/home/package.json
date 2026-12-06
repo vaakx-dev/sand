@@ -13,11 +13,13 @@
     "summary": "Your open threads in the sidebar, newest first, and New thread"
   },
   "dependencies": {
+    "@sand/agents": "workspace:*",
     "@sand/changes": "workspace:*",
     "@sand/chat": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/composer": "workspace:*",
     "@sand/devices-contract": "workspace:*",
+    "@sand/folders": "workspace:*",
     "@sand/jobs": "workspace:*",
     "@sand/markdown": "workspace:*",
     "@sand/palette": "workspace:*",

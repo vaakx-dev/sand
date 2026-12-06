@@ -102,17 +102,26 @@ type AgentCreateInput = z.output<ReturnType<typeof agentCreateInput>>
 type AgentUpdatePatch = z.output<ReturnType<typeof agentUpdatePatch>>
 type AgentSendInput = z.output<ReturnType<typeof agentSendInput>>
 
+interface AgentSendOptions {
+  label?: string
+  fresh?: boolean
+  clientRequestId?: string
+  from?: string
+}
+
 interface Agents {
   list(filter?: { role?: AgentRole; parent?: string }): AgentSummary[]
   get(agentId: string): AgentSummary | undefined
   create(input: AgentCreateInput): AgentSummary
   update(agentId: string, patch: AgentUpdatePatch): AgentSummary
   remove(agentId: string): Promise<boolean>
-  send(agentId: string, prompt: Prompt, options?: { label?: string; fresh?: boolean; clientRequestId?: string }): Promise<SendResult>
+  send(agentId: string, prompt: Prompt, options?: AgentSendOptions): Promise<SendResult>
   stop(agentId: string, turn?: string): boolean
   wait(agentId: string, options?: { turn?: string; until?: WaitUntil }, signal?: AbortSignal): Promise<AgentWaitResult>
   children(agentId: string, role?: ChildAgentRole): AgentChildSummary[]
   details(agentId: string): AgentDetails | undefined
+  discover(agentId: string): AgentSummary[]
+  canMessage(fromId: string, toId: string): boolean
 }
 
 const agentRoles = ['thread', 'bot', 'project', 'internal', 'sub'] as const
@@ -124,6 +133,7 @@ const botColors = ['gold', 'sky', 'orange', 'green', 'red', 'grey'] as const
 const agentStatuses = ['idle', 'working', 'waiting', 'failed'] as const
 const agentCaps = capKeys
 const RECENT_CHILDREN_LIMIT = 4
+const MAX_AGENT_HOPS = 5
 
 const agentRoleSchema = schema(z => z.enum(agentRoles))
 const topLevelRoleSchema = schema(z => z.enum(topLevelRoles))
@@ -280,6 +290,7 @@ function freshColor(taken: Pick<Agent, 'color'>[]): BotColor {
 }
 
 export {
+  MAX_AGENT_HOPS,
   RECENT_CHILDREN_LIMIT,
   agentCaps,
   agentChange,
@@ -331,6 +342,7 @@ export {
   type AgentLimit,
   type AgentRole,
   type AgentSendInput,
+  type AgentSendOptions,
   type AgentSettings,
   type AgentStatus,
   type AgentSummary,

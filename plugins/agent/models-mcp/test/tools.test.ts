@@ -1,7 +1,7 @@
 import { startSand, type Sand } from '@sand/harness'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { listTool, priceTool } from '../src/tools'
+import { modelTool } from '../src/tools'
 
 let sand: Sand
 
@@ -11,10 +11,10 @@ beforeAll(async () => {
 
 afterAll(() => sand.stop())
 
-test('model_list lists the models and marks the one the thread uses', async () => {
+test('model list lists the models and marks the one the thread uses', async () => {
   const chat = sand.chat('fake/b')
 
-  const listed = await listTool.run({ thread: chat.id }, { call: sand.ask })
+  const listed = await modelTool.run({ action: 'list', thread: chat.id }, { call: sand.ask })
 
   const [first, second, ...rest] = String(listed).split('\n')
   expect(rest).toEqual([])
@@ -24,12 +24,12 @@ test('model_list lists the models and marks the one the thread uses', async () =
   expect(second).toEndWith('current')
 })
 
-test('model_price_set prices a model at once and keeps the price in sand.toml beside the other settings', async () => {
+test('model set_price prices a model at once and keeps the price in sand.toml beside the other settings', async () => {
   const config = '[plugins.accounts]\nstream_idle_ms = 60000\n\n[plugins.accounts.prices.a]\ninput = 1\noutput = 1\ncache_read = 0\ncache_write = 0\n'
   const configured = await startSand([{ id: 'fake', models: ['a', 'b'], replies: [] }], { config })
   try {
-    await priceTool.run({ model: 'a', input: 3, output: 12, cache_read: 0.3 }, { call: configured.ask })
-    await priceTool.run({ model: 'fake/b', input: 2, output: 8 }, { call: configured.ask })
+    await modelTool.run({ action: 'set_price', model: 'a', input: 3, output: 12, cache_read: 0.3 }, { call: configured.ask })
+    await modelTool.run({ action: 'set_price', model: 'fake/b', input: 2, output: 8 }, { call: configured.ask })
 
     expect(configured.llm.price?.('fake/a')).toEqual({ input: 3, output: 12, cacheRead: 0.3, cacheWrite: 3 })
     expect(configured.llm.price?.('fake/b')).toEqual({ input: 2, output: 8, cacheRead: 2, cacheWrite: 2 })

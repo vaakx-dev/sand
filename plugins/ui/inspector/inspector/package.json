@@ -12,7 +12,6 @@
     "summary": "A card at a chat's top right: where it runs, its branch and changes, helpers and context"
   },
   "dependencies": {
-    "@sand/panel": "workspace:*",
     "@sand/util": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",

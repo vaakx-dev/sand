@@ -1,5 +1,5 @@
 import { type Entry, type Message, promptContent, promptLabel, promptText, type Session, type Sessions } from '@sand/chats/contract'
-import type { Notify } from '@sand/devices-notify/contract'
+import type { Notify, TopLevelAgentRef } from '@sand/devices-notify/contract'
 import type { Actor, InputOf } from '@sand/host-hub/contract'
 import type { Orchestrator, Outgoing } from '@sand/orchestrator/contract'
 import type { ProjectAgent, ProjectAgents } from '@sand/projects/contract'
@@ -95,7 +95,7 @@ const createAsks = (ctx: Context, { store, seal, agents, sessions, turns, orches
       await deliver(lead.id, escalationNotice(link, text, stop, parties, token), `${parties.asker} is stuck`, `escalate:${link.id}`, 'lead')
       return lead.name
     }
-    const source = sender ? { owner: 'project' as const, id: sender.id } : { owner: 'thread' as const, id: link.asker }
+    const source: TopLevelAgentRef = sender ? { agentId: sender.id, role: 'project' } : { agentId: link.asker, role: 'thread' }
     await notify()?.routeAttention(source, { kind: 'needs', title: `${parties.asker} is stuck`, text: stuckText(text, stop, parties) })
     return USER
   }

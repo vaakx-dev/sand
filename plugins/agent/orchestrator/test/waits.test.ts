@@ -9,7 +9,7 @@ let sand: Sand
 
 afterEach(() => sand.stop())
 
-const PLUGINS = ['core/watch', 'agent/shell', 'agent/jobs', 'agent/shell-jobs', 'agent/subagents', 'agent/mcp-server', 'agent/threads-mcp']
+const PLUGINS = ['core/watch', 'core/agents', 'agent/shell', 'agent/jobs', 'agent/shell-jobs', 'agent/subagents', 'agent/mcp-server', 'agent/threads-mcp']
 
 const said = (text: string): Reply => [{ type: 'text', text }]
 
@@ -59,11 +59,11 @@ const interruptedBy = async (chat: Session, entered: Promise<void>) => {
   return results(chat)[0]!
 }
 
-test('a message from the user stops job_wait at once, and the thread reads it in the same turn', async () => {
+test('a message from the user stops job wait at once, and the thread reads it in the same turn', async () => {
   sand = await start([source('parent', [calls('wait_here'), said('Heard you.')])])
   const chat = sand.chat('parent/m')
   const job = await background(chat, 'sleep 60')
-  const entered = waitingTool('job_wait', () => ({ jobs: [job] }))
+  const entered = waitingTool('job', () => ({ action: 'wait', jobs: [job] }))
 
   const waited = await interruptedBy(chat, entered)
 
@@ -71,14 +71,14 @@ test('a message from the user stops job_wait at once, and the thread reads it in
   expect(waited).toContain(`${job} · running`)
   expect(prompts(chat).at(-1)).toBe('Are you there?')
   expect(sand.turns.list(chat)).toHaveLength(1)
-  await use(chat, 'job_stop', { job })
+  await use(chat, 'job', { action: 'stop', job })
 })
 
-test('a notice from a job does not stop job_wait', async () => {
+test('a notice from a job does not stop job wait', async () => {
   sand = await start([source('parent', [calls('wait_here'), said('Done.'), said('Noted.')])])
   const chat = sand.chat('parent/m')
   const job = await background(chat, 'sleep 1')
-  const entered = waitingTool('job_wait', () => ({ jobs: [job] }))
+  const entered = waitingTool('job', () => ({ action: 'wait', jobs: [job] }))
 
   const turn = sand.turns.run(chat, 'Wait for it')
   await entered
@@ -88,50 +88,59 @@ test('a notice from a job does not stop job_wait', async () => {
   expect(results(chat)[0]).toStartWith(`All finished.\n\n${job} · done`)
 })
 
-test('a message from the user stops thread_wait at once, and the thread reads it in the same turn', async () => {
+test('a message from the user stops agent wait at once, and the thread reads it in the same turn', async () => {
   sand = await start([source('parent', [calls('wait_here'), said('Heard you.')]), holding])
-  const other = sand.chat('held/m')
+  const other = sand.sessions.require(sand.agent({ role: 'thread', name: 'Other', model: 'held/m' }).id)
   await sand.turns.send(other, { prompt: 'Take your time', origin: 'user', clientRequestId: 'busy' })
   await until(() => sand.turns.current(other))
   const chat = sand.chat('parent/m')
-  const entered = waitingTool('thread_wait', () => ({ thread: other.id, until: 'end', timeoutSeconds: 3600 }))
+  const entered = waitingTool('agent', () => ({ action: 'wait', agentId: other.id, until: 'end', timeoutSeconds: 3600 }))
 
   const waited = await interruptedBy(chat, entered)
 
-  expect(waited).toStartWith(`Thread ${other.id} is still running`)
+  expect(waited).toStartWith(`Agent ${other.id} is still working.`)
   expect(waited).toContain('Stopped waiting')
   expect(prompts(chat).at(-1)).toBe('Are you there?')
   expect(sand.turns.list(chat)).toHaveLength(1)
 })
 
-test('a thread waiting on one subagent stops waiting when another asks it a question, and answers it in the same turn', async () => {
-  const subagent = (label: string, model: string) => ({ type: 'call' as const, name: 'agent', input: { label, task: 'Paint the fence', does: 'build', background: true, model } })
+test('a thread waiting on one subagent stops waiting when another messages it, and answers it in the same turn', async () => {
+  const subagent = (name: string, model: string) => ({ type: 'call' as const, name: 'agent', input: { action: 'create', role: 'sub', name, prompt: 'Paint the fence', model } })
   sand = await start([
     source('parent', [[subagent('Hold', 'held/m'), subagent('Ask', 'asker/m')], calls('wait_on', { label: 'Hold' }), calls('answer', { label: 'Ask', answer: 'Use blue.' }), said('Thanks.')]),
     holding,
-    source('asker', [calls('gate'), calls('ask_caller', { question: 'Which colour?' }), said('Painted it blue.')]),
+    source('asker', [calls('gate'), calls('ask_parent', { question: 'Which colour?' }), said('Waiting.'), said('Painted it blue.')]),
   ])
-  const parent = sand.chat('parent/m')
-  const child = (label: unknown) => until(() => sand.sessions.children(parent.id).find(row => row.title === label))
+  const parent = sand.sessions.require(sand.agent({ role: 'thread', name: 'Parent', model: 'parent/m' }).id)
+  const child = (label: unknown) => until(() => sand.agents.children(parent.id).find(row => row.name === label))
   const waiting = Promise.withResolvers<void>()
   sand.tool('gate', async () => {
     await waiting.promise
     return 'Go on.'
   })
+  sand.tool('ask_parent', async ({ question }, context) => {
+    await sand.turns.send(parent, { prompt: String(question), origin: 'agent', clientRequestId: context.call.id })
+    return 'Asked.'
+  })
   sand.tool('wait_on', async ({ label }, context) => {
     const { id } = await child(label)
     waiting.resolve()
-    return relay(context, 'thread_wait', { thread: id, until: 'end', timeoutSeconds: 3600 })
+    return relay(context, 'agent', { action: 'wait', agentId: id, until: 'end', timeoutSeconds: 3600 })
   })
-  sand.tool('answer', async ({ label, answer }, context) => relay(context, 'answer_agent', { thread: (await child(label)).id, answer }))
+  sand.tool('answer', async ({ label, answer }, context) => {
+    const { id } = await child(label)
+    await until(() => !sand.turns.current(sand.sessions.require(id)))
+    await relay(context, 'agent', { action: 'send', agentId: id, prompt: String(answer) })
+    return relay(context, 'agent', { action: 'wait', agentId: id, until: 'end', timeoutSeconds: 3600 })
+  })
 
   await sand.turns.run(parent, 'Paint it')
 
   const held = await child('Hold')
   const [, , waited, answered] = results(parent)
-  expect(waited).toStartWith(`Thread ${held.id} is still running`)
+  expect(waited).toStartWith(`Agent ${held.id} is still working.`)
   expect(waited).toContain('Stopped waiting')
-  expect(prompts(parent).some(text => text.includes('<status>asks</status>') && text.includes('Which colour?'))).toBe(true)
-  expect(answered).toStartWith('Painted it blue.')
+  expect(prompts(parent).some(text => text.includes('Which colour?'))).toBe(true)
+  expect(answered).toContain('Painted it blue.')
   expect(sand.turns.list(parent)).toHaveLength(1)
 })

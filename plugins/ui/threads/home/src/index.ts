@@ -1,6 +1,6 @@
 import { draftPlaces } from '@sand/chat/contract'
 import { draftsChange, drafts } from '@sand/composer/contract'
-import { pcs, pcsChange } from '@sand/devices-contract'
+import { pcs, pcsChange, wire } from '@sand/devices-contract'
 import { jobs, jobsChange } from '@sand/jobs/contract'
 import { markdownLinks } from '@sand/markdown/contract'
 import { palette } from '@sand/palette/contract'
@@ -20,15 +20,18 @@ import { chooseDraftPlace, lastPlace, newThread } from './launch/launch'
 import { threadLinks } from './links'
 import { sessionSource } from './palette/source'
 import { wakeTimer } from './snooze/wake'
+import { foldersStore, rolesStore } from './stores'
 
 export default definePlugin({
   name: 'threads-home',
-  description: "Threads in the sidebar grouped Threads, Working, Snoozed and Archived, newest first; New thread opens a new chat in the last project, and its header picks another; New thread in Search; threads and projects in Search; thread links in chats drawn as their sidebar row",
-  inject: { kit, threads, projects, shell },
+  description: "Threads in the sidebar grouped Threads, Working, Snoozed and Archived, newest first; New thread opens a new chat in the last saved folder, and its header picks another; New thread in Search; threads and saved folders in Search; thread links in chats drawn as their sidebar row",
+  inject: { kit, wire, threads, projects, shell },
   apply(ctx) {
     const events = pulse(ctx, [projectsChange, threadsChange, pcsChange, draftsChange, jobsChange], [projects, pcs, drafts, jobs])
+    const folders = foldersStore(ctx, events.bump)
+    const roles = rolesStore(ctx, events.bump)
     const changes = changesModel(ctx)
-    const parts = { ctx, kit: ctx.kit, threads: ctx.threads, projects: ctx.projects, shell: ctx.shell }
+    const parts = { ctx, kit: ctx.kit, wire: ctx.wire, threads: ctx.threads, projects: ctx.projects, shell: ctx.shell, folders, roles }
     const limit = sig(pageSize)
     const more = () => limit.update(shown => shown + pageSize)
     const trail = sig<RowPart[]>([])

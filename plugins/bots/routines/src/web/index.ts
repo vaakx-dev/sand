@@ -1,7 +1,7 @@
 import { botAutomations, type BotAutomation } from '@sand/bots/contract'
 import { wire } from '@sand/devices-contract'
 import { transcript } from '@sand/transcript/contract'
-import { oneLine } from '@sand/util'
+import { joinDisposers, oneLine } from '@sand/util'
 import { definePlugin } from 'drydock'
 import { routineDelete, routinePause, routineRetry, type Routine } from '../contract'
 import { createRoutines } from './store'
@@ -48,6 +48,6 @@ export default definePlugin({
       ],
     })
     ctx.watch(botAutomations, found => found?.source({ id: 'routines', order: 10, list: bot => routines(bot).map(automation) }))
-    ctx.watch(transcript, found => found?.notice('routine', { icon: 'clock' }))
+    ctx.watch(transcript, found => found && joinDisposers(found.notice('routine', { icon: 'clock' }), found.notice('schedule', { icon: 'clock' })))
   },
 })

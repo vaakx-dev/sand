@@ -1,4 +1,5 @@
-import type { Conversation, Conversations, TurnInfo } from './contract'
+import { enrichTurnInfo } from './agent'
+import type { AgentContext, Conversation, Conversations, TurnInfo } from './contract'
 import type { Holds } from './lifecycle/hold'
 import type { Leases } from './lifecycle/lease'
 import type { Stores } from './store'
@@ -20,15 +21,22 @@ export interface Owned<C extends Conversation> {
   leases: Leases
   holds: Holds
   announce: Announce<C>
+  agentOf(conversation: Conversation): AgentContext
 }
 
-export const createAnnounce = <C extends Conversation>(conversations: Conversations<C>, stores: Stores): Announce<C> => {
+export const createAnnounce = <C extends Conversation>(
+  conversations: Conversations<C>,
+  stores: Stores,
+  agentOf: (conversation: Conversation) => AgentContext,
+): Announce<C> => {
   const watchers = new Set<Change>()
   const pendingWatchers = new Set<Queued<C>>()
   return {
     turn(id) {
-      const info = stores.turns.get(conversations.owner, id)
-      if (!info) return
+      const stored = stores.turns.get(conversations.owner, id)
+      if (!stored) return
+      const conversation = conversations.open(stored.conversation)
+      const info = conversation ? enrichTurnInfo(stored, agentOf(conversation)) : stored
       conversations.changed?.(info)
       for (const change of watchers) change(info)
     },

@@ -2,6 +2,7 @@ import { AccountGone, UsageLimited } from '@sand/accounts/contract'
 import { type Message, textOf } from '@sand/chats/contract'
 import { runtime } from '@sand/host-runtimes/contract'
 import { errorMessage, isRecord, joinDisposers } from '@sand/util'
+import { enrichTurnInfo } from '../agent'
 import { type Conversation, Interruption, turnClose, type TurnEnding, type TurnInfo, turnOpen, type TurnResult, type TurnStatus } from '../contract'
 import type { EngineContext } from '../context'
 import { createPartial } from '../loop/partial'
@@ -114,7 +115,8 @@ export const createDriver = <C extends Conversation>(ctx: EngineContext, owned: 
   }
 
   const open = (begun: Begun<C>, external?: AbortSignal): Opened<C> => {
-    const { conversation, info } = begun
+    const { conversation } = begun
+    const info = enrichTurnInfo(begun.info, owned.agentOf(conversation))
     const controller = new AbortController()
     const signal = external ? AbortSignal.any([external, controller.signal]) : controller.signal
     const partial = createPartial(message => stores.turns.partial(info.id, message))
@@ -135,7 +137,8 @@ export const createDriver = <C extends Conversation>(ctx: EngineContext, owned: 
     } finally {
       release()
     }
-    const finished = stores.turns.get(conversations.owner, info.id) ?? info
+    const stored = stores.turns.get(conversations.owner, info.id) ?? info
+    const finished = enrichTurnInfo(stored, owned.agentOf(conversation))
     conversations.ended?.(conversation, result, finished)
     announce.turn(info.id)
     ctx.emit(turnClose, conversation, result, finished)

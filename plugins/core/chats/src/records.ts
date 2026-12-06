@@ -5,6 +5,8 @@ import { chatOf, chatRows, type ChatRow } from './rows'
 export type ChatColumns = ChatPatch & Partial<Pick<SessionInfo, 'cwd' | 'project'>>
 
 const columnOf: Record<keyof ChatColumns, string> = {
+  kind: 'kind',
+  parent: 'parent',
   cwd: 'cwd',
   project: 'project',
   title: 'title',

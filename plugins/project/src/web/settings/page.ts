@@ -1,11 +1,13 @@
 import type { Pulse } from '@sand/reactive'
 import { div } from '@vaakx-dev/vrui'
 import type { ProjectsContext } from '../context'
-import { groupsSections } from './groups'
+import { foldersSection } from './folders'
 import { rootsSection } from './roots'
+import type { SavedFoldersStore } from './store'
 
-export const projectsPage = (ctx: ProjectsContext, changes: Pulse) => {
-  const { contextMenu } = ctx.kit
-  const menu = contextMenu()
-  return div({ class: 'flex flex-col gap-6' }, menu.view(), ...groupsSections(ctx, menu, changes), rootsSection(ctx, changes))
+function savedFoldersPage(ctx: ProjectsContext, store: SavedFoldersStore, changes: Pulse) {
+  const menu = ctx.kit.contextMenu()
+  return div({ class: 'flex flex-col gap-6' }, menu.view(), foldersSection(ctx, store, menu, changes), rootsSection(ctx, store, changes))
 }
+
+export { savedFoldersPage }

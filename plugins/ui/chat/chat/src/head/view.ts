@@ -17,9 +17,9 @@ interface HeadParts {
 }
 
 const parentOf = (ctx: ChatContext, view: ThreadView, id: string): ParentLink | undefined => {
-  const info = ctx.threads.get(id)?.info
-  if (info?.kind !== 'agent' || !info.parent) return undefined
-  return { id: info.parent, title: view.title(info.parent) }
+  const parent = ctx.threads.get(id)?.info.parent
+  if (!parent) return undefined
+  return { id: parent, title: view.title(parent) }
 }
 
 const parentCrumb = (ctx: ChatContext, view: ThreadView, parent: Sig<ParentLink | undefined>) =>

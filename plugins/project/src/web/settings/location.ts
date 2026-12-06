@@ -1,24 +1,28 @@
+import type { SavedFolder } from '@sand/folders/contract'
 import type { ContextMenu } from '@sand/ui-kit/contract'
-import type { ProjectEntry } from '@sand/web-client/contract'
+import { tildeHome } from '@sand/util'
 import { div, span, stopThen } from '@vaakx-dev/vrui'
 import type { ProjectsContext } from '../context'
-import { tildeHome } from '@sand/util'
-import { copySpec } from './specs'
+import { locationSpec } from './specs'
+import type { FolderLocation, SavedFoldersStore } from './store'
 
-const copyMenu = (ctx: ProjectsContext, menu: ContextMenu, entry: ProjectEntry) => {
-  const props = menu.target(() => copySpec(ctx, entry))
+function locationMenu(ctx: ProjectsContext, store: SavedFoldersStore, menu: ContextMenu, folder: SavedFolder, location: FolderLocation) {
+  const props = menu.target(() => locationSpec(ctx, store, folder, location))
   return { ...props, onPointerDown: stopThen(props.onPointerDown), onContextMenu: stopThen(props.onContextMenu) }
 }
 
-const pcLabel = (ctx: ProjectsContext, entry: ProjectEntry, online: boolean) =>
-  ctx.pcs.list().length > 1 ? [ctx.kit.dot(online ? 'success' : 'neutral'), span({ class: 'shrink-0' }, ctx.pcs.name(entry.device))] : []
+function pcLabel(ctx: ProjectsContext, location: FolderLocation, online: boolean) {
+  if (ctx.pcs.list().length <= 1) return []
+  return [ctx.kit.dot(online ? 'success' : 'neutral'), span({ class: 'shrink-0' }, ctx.pcs.name(location.device))]
+}
 
-export const locationLine = (ctx: ProjectsContext, menu: ContextMenu, entry: ProjectEntry) => {
-  const online = ctx.pcs.online(entry.device)
+function locationLine(ctx: ProjectsContext, store: SavedFoldersStore, menu: ContextMenu, folder: SavedFolder, location: FolderLocation) {
+  const online = ctx.pcs.online(location.device)
   return div(
-    { class: ['flex min-w-0 items-center gap-2', !online || entry.missing ? 'text-neutral-500' : ''], ...copyMenu(ctx, menu, entry) },
-    ...pcLabel(ctx, entry, online),
-    span({ class: 'min-w-0 truncate', title: tildeHome(entry.path) }, tildeHome(entry.path)),
-    entry.missing ? span({ class: 'shrink-0 text-warning-400' }, 'Folder missing') : null,
+    { class: ['flex min-w-0 items-center gap-2', !online ? 'text-neutral-500' : ''], ...locationMenu(ctx, store, menu, folder, location) },
+    ...pcLabel(ctx, location, online),
+    span({ class: 'min-w-0 truncate', title: tildeHome(location.path) }, tildeHome(location.path)),
   )
 }
+
+export { locationLine }

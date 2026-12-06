@@ -1,5 +1,9 @@
 import type { Job } from '../contract'
 
-export const group = 'jobs'
+const group = 'jobs'
 
-export const jobLine = (job: Job) => [job.id, job.status, job.label, ...(job.note ? [`note: ${job.note}`] : [])].join(' · ')
+function jobLine(job: Job) {
+  return [job.id, job.status, job.label, ...(job.note ? [`note: ${job.note}`] : [])].join(' · ')
+}
+
+export { group, jobLine }

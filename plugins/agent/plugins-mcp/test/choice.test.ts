@@ -31,7 +31,7 @@ const choice: FeatureChoice = {
   ],
 }
 
-test('addon_list shows add-ons, other features and sources one per line, without their pages', () => {
+test('addon list shows add-ons, other features and sources one per line, without their pages', () => {
   expect(choiceText(choice)).toBe(
     [
       'Add-ons:',

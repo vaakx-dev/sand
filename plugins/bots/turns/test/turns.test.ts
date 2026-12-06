@@ -33,7 +33,6 @@ test('a message to a bot runs a turn in its chat with its name and jobs', async 
   const [first] = requests('fake').map(body => JSON.parse(body))
   const system = first.system[0].text
   expect(system).toStartWith('You are Calendar')
-  expect(system).toContain('## Your job')
   expect(system).toContain('## How you work')
   expect(system).toContain('Keep my calendar.')
   expect(system).toContain('No two events clash.')

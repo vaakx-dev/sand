@@ -40,7 +40,7 @@ export default definePlugin({
       void ctx
         .get(notify)
         ?.routeAttention(
-          { owner: decision.owner, id: decision.conversation },
+          { agentId: decision.conversation, role: decision.owner },
           { kind: 'needs', title: decision.title, text: `Allow ${decision.tool}? ${decision.summary}`, leadNote: `Answer it with permission_answer, question ${decision.id}.` },
         )
         .catch(error => ctx.report(error))

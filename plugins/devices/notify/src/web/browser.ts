@@ -1,9 +1,10 @@
+import type { TopLevelAgentRole } from '@sand/agents/contract'
 import { pushTargetSchema, type Wire } from '@sand/devices-contract'
 import { decodeBase64url } from '@sand/devices-identity'
 import { pageZod } from '@sand/host-hub/contract'
 import { isRecord } from '@sand/util'
 import { listen } from '@vaakx-dev/vrui'
-import { type Notice, notifySubscribe, notifyUnsubscribe } from '../contract'
+import { type Notice, notifySubscribe, notifyUnsubscribe, type TopLevelAgentRef } from '../contract'
 import type { PushChannel, Support } from './channel'
 
 const icon = '/icons/192x192.png'
@@ -47,17 +48,20 @@ export const showNotice = async (notice: Notice) => {
   await registration.showNotification(notice.title, { body: notice.body, tag: notice.tag, icon, data: notice })
 }
 
-export type Target = { thread: string } | { bot: string } | { project: string }
-
-const targetOf = (data: unknown): Target | undefined => {
-  if (!isRecord(data) || !isRecord(data.notice)) return undefined
-  const { thread, bot, project } = data.notice
-  if (typeof thread === 'string') return { thread }
-  if (typeof bot === 'string') return { bot }
-  return typeof project === 'string' ? { project } : undefined
+function parseTopLevelRole(value: unknown): TopLevelAgentRole | undefined {
+  if (value === 'bot' || value === 'project' || value === 'thread') return value
+  return undefined
 }
 
-export const onNoticeOpen = (open: (target: Target) => void) =>
+const targetOf = (data: unknown): TopLevelAgentRef | undefined => {
+  if (!isRecord(data) || !isRecord(data.notice)) return undefined
+  const { agentId, role } = data.notice
+  if (typeof agentId !== 'string' || !agentId) return undefined
+  const parsedRole = parseTopLevelRole(role)
+  return parsedRole ? { agentId, role: parsedRole } : undefined
+}
+
+export const onNoticeOpen = (open: (target: TopLevelAgentRef) => void) =>
   listen<MessageEvent>(navigator.serviceWorker, 'message', event => {
     const target = targetOf(event.data)
     if (target) open(target)

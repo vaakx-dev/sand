@@ -6,7 +6,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { tools } from '../src/tools'
+import { loginManageTool } from '../src/tools'
 
 Bun.env.SAND_KEYCHAIN = 'off'
 
@@ -26,12 +26,16 @@ const call = (name: string, input: Record<string, unknown> = {}): Reply => [{ ty
 
 const said = (text: string): Reply => [{ type: 'text', text }]
 
-const tool = (name: string) => tools.find(found => found.name === name)!
-
 const results = (entries: { type: string; data: unknown }[]) => {
   const blocks = entries.flatMap(entry => (entry.type === 'message' ? (entry.data as Message).content : []))
-  const names = new Map(blocks.flatMap(block => (block.type === 'tool_call' ? [[block.id, block.name] as const] : [])))
-  return Object.fromEntries(blocks.flatMap(block => (block.type === 'tool_result' ? [[names.get(block.callId) ?? '', textOf(block.content)] as const] : [])))
+  const labels = new Map(
+    blocks.flatMap(block => {
+      if (block.type !== 'tool_call') return []
+      const action = typeof block.input === 'object' && block.input && 'action' in block.input ? String(block.input.action) : block.name
+      return [[block.id, action] as const]
+    }),
+  )
+  return Object.fromEntries(blocks.flatMap(block => (block.type === 'tool_result' ? [[labels.get(block.callId) ?? '', textOf(block.content)] as const] : [])))
 }
 
 const leaked = (text: string) => [...Object.values(values), '[secret:'].filter(value => text.includes(value))
@@ -44,9 +48,9 @@ test('a thread adds a login, shares another with itself and lists its access thr
   await first.stop()
 
   const sand = await start([
-    call('login_add', { kind: 'key', name: 'Deploy key', value: values.key }),
-    call('login_change', { id: shop.id, threads: [chat] }),
-    call('login_list'),
+    call('login_manage', { action: 'add', kind: 'key', name: 'Deploy key', value: values.key }),
+    call('login_manage', { action: 'change', id: shop.id, threads: [chat] }),
+    call('login_manage', { action: 'list' }),
     said('Done.'),
   ])
   try {
@@ -54,9 +58,9 @@ test('a thread adds a login, shares another with itself and lists its access thr
     expect(await sand.turns.run(thread, 'Save the deploy key and use the shop login')).toMatchObject({ text: 'Done.' })
 
     const shown = results(thread.path())
-    expect(Object.keys(shown).sort()).toEqual(['login_add', 'login_change', 'login_list'])
-    expect(shown.login_list).toContain(`- ${shop.id}: Shop (website, shop.example) — your access: allowed; shared with threads: ${chat}; bots: none`)
-    expect(shown.login_list).toContain(`: Deploy key (key) — your access: allowed; shared with threads: ${chat}; bots: none`)
+    expect(Object.keys(shown).sort()).toEqual(['add', 'change', 'list'])
+    expect(shown.list).toContain(`- ${shop.id}: Shop (website, shop.example) — your access: allowed; shared with threads: ${chat}; bots: none`)
+    expect(shown.list).toContain(`: Deploy key (key) — your access: allowed; shared with threads: ${chat}; bots: none`)
     expect(Object.values(shown).flatMap(leaked)).toEqual([])
 
     const outside = await sand.askAs({ device: 'outside', kind: 'agent' })(loginsState, {})
@@ -69,7 +73,7 @@ test('a thread adds a login, shares another with itself and lists its access thr
 
 test('an outside agent finds a waiting secret request and answers it; the asking thread gets a login, never the value', async () => {
   home = mkdtempSync(join(tmpdir(), 'sand-logins-mcp-'))
-  const sand = await start([call('request_secret', { title: 'Deploy token', reason: 'To deploy', once: false }), said('Saved.')])
+  const sand = await start([call('login', { action: 'request_secret', title: 'Deploy token', reason: 'To deploy', once: false }), said('Saved.')])
   try {
     const thread = sand.chat('fake/m')
     const ran = sand.turns.run(thread, 'Deploy')
@@ -77,12 +81,12 @@ test('an outside agent finds a waiting secret request and answers it; the asking
     let waiting = ''
     for (let tries = 0; tries < 500 && !waiting.startsWith('- '); tries++) {
       await Bun.sleep(10)
-      waiting = String(await tool('login_waiting').run({}, context))
+      waiting = String(await loginManageTool.run({ action: 'waiting' }, context))
     }
     const [, id] = waiting.match(new RegExp(`^- (\\S+) in ${thread.id}: secret "Deploy token": To deploy$`)) ?? []
     expect(id).toBeDefined()
 
-    await tool('login_answer_secret').run({ session: thread.id, id: id!, save: true, value: values.token }, context)
+    await loginManageTool.run({ action: 'answer_secret', session: thread.id, id: id!, save: true, value: values.token }, context)
     expect(await ran).toMatchObject({ text: 'Saved.' })
 
     const answered = thread.path().find(entry => entry.type === answerEntry)?.data as AskAnswer

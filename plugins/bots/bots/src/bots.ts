@@ -214,7 +214,7 @@ export const createBots = (ctx: Context, { ledger, root, llm, sessions, turns, w
 
   const reached = (bot: BotSummary, limit: BotLimit) => {
     const text = `${limit.reason}. Its work waits until the limit clears or you raise it.`
-    ctx.get(notify)?.routeAttention({ owner: 'bot', id: bot.id }, { kind: 'paused', title: botName(bot), text }).catch(error => ctx.report(error))
+    ctx.get(notify)?.routeAttention({ agentId: bot.id, role: 'bot' }, { kind: 'paused', title: botName(bot), text }).catch(error => ctx.report(error))
   }
 
   const charge = (entry: Entry) => {

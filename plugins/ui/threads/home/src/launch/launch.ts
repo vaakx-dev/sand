@@ -3,11 +3,11 @@ import { chosen } from '../integrations/chosen'
 import { projectPage } from '../palette/projects'
 import { moveDraft, openDraft, type StartParts } from './start'
 
-export const lastPlace = ({ projects, threads }: StartParts) => {
+export const lastPlace = ({ folders, threads }: StartParts) => {
   const last = chosen.get()
   const device = last?.device ?? threads.device()
   const path = last?.path ?? ''
-  const kept = path && projects.groups().some(group => group.locations.some(location => location.device === device && location.path === path && !location.missing))
+  const kept = Boolean(path && folders.active().some(folder => folder.folders[device] === path))
   return { path: kept ? path : '', device }
 }
 

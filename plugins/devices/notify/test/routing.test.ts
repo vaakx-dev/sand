@@ -12,7 +12,7 @@ afterEach(() => {
   home = undefined
 })
 
-const routed = (id: string, title: string): Routed => ({ source: { owner: 'bot', id }, moment: { kind: 'needs', title, text: `${title} needs a login` } })
+const routed = (id: string, title: string): Routed => ({ agentId: id, role: 'bot', moment: { kind: 'needs', title, text: `${title} needs a login` } })
 
 test('a moment with a source waits while no runtime is up, survives a host restart, and goes out in order once a runtime is up', async () => {
   home = mkdtempSync(join(tmpdir(), 'sand-notify-routing-'))
@@ -32,5 +32,5 @@ test('a moment with a source waits while no runtime is up, survives a host resta
 
   await restarted.route(routed('atlas', 'Atlas'))
   await (await loadRouting(home, tell)).flush()
-  expect(told.map(moment => moment.source.id)).toEqual(['docs', 'errands', 'atlas'])
+  expect(told.map(moment => moment.agentId)).toEqual(['docs', 'errands', 'atlas'])
 })

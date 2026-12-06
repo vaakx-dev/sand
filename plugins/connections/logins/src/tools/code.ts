@@ -1,45 +1,38 @@
-import type { Tool, ToolContext } from '@sand/tools/contract'
-import { z } from 'zod'
+import type { ToolContext } from '@sand/tools/contract'
 import { answerEntry, type AskAnswer, codeEntry, type CodeRequest } from '../contract'
 import { type Saved, websiteOf } from '../service'
 import type { Unanswered } from '../waits'
-import { computerInput, fillerOf, loginInput, signInGroup, type ToolDeps } from './deps'
+import { fillerOf, type ToolDeps } from './deps'
 import { filledText } from './fill'
 
-const answerTimeout = 10 * 60_000
-const settleGrace = 30_000
-
-const input = z.object({
-  login: loginInput,
-  prompt: z
-    .string()
-    .trim()
-    .min(1)
-    .max(300)
-    .describe("What the page asks for, like 'Enter the code we texted to ••• 1234'"),
-  ref: z.string().trim().min(1).optional().describe('The ref of the code field from computer_elements, when the page has more than one field'),
-  computer: computerInput,
-})
+interface CodeInput {
+  login: string
+  prompt: string
+  ref?: string
+  computer?: string
+}
 
 type Enter = (code: string) => Promise<string>
 
-const unanswered: Record<Unanswered, string> = {
+const CODE_TIMEOUT_MS = 10 * 60_000
+
+const UNANSWERED: Record<Unanswered, string> = {
   declined: 'The user declined to sign in. Go on without it, or ask what to do instead.',
-  timed_out: 'The user did not answer within 10 minutes. Call login_code again if the page still asks.',
+  timed_out: 'The user did not answer within 10 minutes. Call login with action "code" again if the page still asks.',
   cancelled: 'Cancelled before the user answered.',
 }
 
-const askUser = async (deps: ToolDeps, entry: Saved, site: string, prompt: string, enter: Enter, context: ToolContext) => {
+async function askUser(deps: ToolDeps, entry: Saved, site: string, prompt: string, enter: Enter, context: ToolContext) {
   const { conversation, signal } = context
   const id = Bun.randomUUIDv7()
   const asked: CodeRequest = { id, login: entry.id, name: entry.name, site, prompt }
   conversation.append(codeEntry, asked)
   const done = context.wait({ kind: 'secret', call: context.call.id, title: `Sign in to ${entry.name}` })
   deps.needs(conversation, `Sign in to ${entry.name}: ${prompt}`)
-  const outcome = await deps.codes.wait({ session: conversation.id, kind: 'code', ...asked }, answerTimeout, signal).finally(done)
+  const outcome = await deps.codes.wait({ session: conversation.id, kind: 'code', ...asked }, CODE_TIMEOUT_MS, signal).finally(done)
   if (outcome.status !== 'answered') {
     conversation.append(answerEntry, { id, status: outcome.status, login: entry.id } satisfies AskAnswer)
-    return unanswered[outcome.status]
+    return UNANSWERED[outcome.status]
   }
   const { answer } = outcome
   conversation.append(answerEntry, { id, status: 'code' in answer ? 'filled' : 'approved', login: entry.id } satisfies AskAnswer)
@@ -47,24 +40,16 @@ const askUser = async (deps: ToolDeps, entry: Saved, site: string, prompt: strin
   return 'code' in answer ? enter(answer.code) : 'The user approved the sign-in. Take a screenshot to see where the page went.'
 }
 
-export const codeTool = (deps: ToolDeps): Tool<typeof input> => ({
-  name: 'login_code',
-  group: signInGroup,
-  description:
-    "Get past a sign-in's two-step check in the browser: fills the login's saved authenticator code, or asks the user for it in a private card. You never see the code. Submit the form yourself after.",
-  input,
-  needs: ['computer'],
-  timeoutMs: answerTimeout + settleGrace,
-  act: () => ({ effect: 'read', uses: 'login', summary: 'Get past a two-step check with a saved login' }),
-  async run({ login, prompt, ref, computer }, context) {
-    const entry = deps.logins.find(login)
-    const site = websiteOf(entry)
-    const fill = fillerOf(deps, computer)
-    const enter: Enter = async code => {
-      deps.logins.remember(code, entry.name)
-      return filledText(await fill({ site, code, ...(ref && { ref }) }))
-    }
-    if (!entry.totp) return askUser(deps, entry, site, prompt, enter, context)
-    return enter(await deps.logins.code(login, { conversation: context.conversation, action: 'code', site }))
-  },
-})
+async function runCode(deps: ToolDeps, { login, prompt, ref, computer }: CodeInput, context: ToolContext) {
+  const entry = deps.logins.find(login)
+  const site = websiteOf(entry)
+  const fill = fillerOf(deps, computer)
+  const enter: Enter = async code => {
+    deps.logins.remember(code, entry.name)
+    return filledText(await fill({ site, code, ...(ref && { ref }) }))
+  }
+  if (!entry.totp) return askUser(deps, entry, site, prompt, enter, context)
+  return enter(await deps.logins.code(login, { conversation: context.conversation, action: 'code', site }))
+}
+
+export { runCode }

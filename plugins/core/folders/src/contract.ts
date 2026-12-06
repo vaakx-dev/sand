@@ -104,6 +104,36 @@ const folderRoot = request('folder.root', {
   callers: 'any',
 })
 
+const runtimeFolderList = request('folders.runtime.list', {
+  input: z => z.object({}),
+  output: type<SavedFolderList>(),
+  callers: 'runtime',
+})
+
+const runtimeFolderAdd = request('folders.runtime.add', {
+  input: folderAddInput,
+  output: type<SavedFolder>(),
+  callers: 'runtime',
+})
+
+const runtimeFolderUpdate = request('folders.runtime.update', {
+  input: folderUpdateInput,
+  output: type<SavedFolder>(),
+  callers: 'runtime',
+})
+
+const runtimeFolderRemove = request('folders.runtime.remove', {
+  input: folderRemoveInput,
+  output: type<SavedFolder | RemovedFolder>(),
+  callers: 'runtime',
+})
+
+const runtimeFolderRoot = request('folders.runtime.root', {
+  input: folderRootInput,
+  output: type<{ root: string }>(),
+  callers: 'runtime',
+})
+
 const foldersChangeWire = wireEvent<SavedFolderList>('folders.change')
 const helloFolders = helloField<SavedFolderList>('folders')
 
@@ -121,6 +151,11 @@ export {
   folderUpdateInput,
   foldersChangeWire,
   helloFolders,
+  runtimeFolderAdd,
+  runtimeFolderList,
+  runtimeFolderRemove,
+  runtimeFolderRoot,
+  runtimeFolderUpdate,
   savedFolders,
   type FolderAddInput,
   type FolderRemoveInput,

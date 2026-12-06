@@ -1,8 +1,9 @@
 import { runtimeDrain, runtimeRelease } from '@sand/host-runtimes/contract'
 import { definePlugin } from 'drydock'
 import { z } from 'zod'
+import { resolveAgentContext } from './agent'
 import { attachConversations } from './attach'
-import { type Conversation, engine, type Engine, entryViews, type Interruption, type Owner, type SendInput, type SendResult } from './contract'
+import { type AgentResolver, type Conversation, engine, type Engine, entryViews, type Interruption, type Owner, type SendInput, type SendResult } from './contract'
 import { inject } from './context'
 import { createLeases } from './lifecycle/lease'
 import { openStores } from './store'
@@ -32,6 +33,8 @@ export default definePlugin({
     const stores = openStores(ctx.ledger)
     const leases = createLeases(ctx, stores.turns)
     const attached = new Map<Owner, Attached>()
+    const resolvers: AgentResolver[] = []
+    const agentOf = (conversation: Conversation) => resolveAgentContext(conversation, resolvers)
     const dispatches = ctx.cli.place === 'runtime'
     let draining = false
     let settled = false
@@ -48,7 +51,7 @@ export default definePlugin({
       attach(conversations) {
         const { owner } = conversations
         if (attached.has(owner)) throw new Error(`${owner} conversations are already attached`)
-        const found = attachConversations(ctx, { stores, leases, maxSteps: config.max_steps, ready, running }, conversations, () => attached.delete(owner))
+        const found = attachConversations(ctx, { stores, leases, maxSteps: config.max_steps, ready, running, agentOf }, conversations, () => attached.delete(owner))
         const send = (id: string, input: SendInput) => {
           const conversation = conversations.open(id)
           return conversation && found.runner.send(conversation, input)
@@ -61,6 +64,14 @@ export default definePlugin({
       open: ({ owner, id }) => attached.get(owner)?.open(id),
       send: ({ owner, id }, input) => attached.get(owner)?.send(id, input),
       stop: (id, interruption) => [...attached.values()].map(found => found.stop(id, interruption)).some(Boolean),
+      resolveAgent(resolver) {
+        resolvers.push(resolver)
+        return () => {
+          const index = resolvers.indexOf(resolver)
+          if (index >= 0) resolvers.splice(index, 1)
+        }
+      },
+      agentOf,
     }
 
     if (dispatches) {

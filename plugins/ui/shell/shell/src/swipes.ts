@@ -49,17 +49,15 @@ const coverSwipe = (model: Model, spec: Aside) =>
 
 const coverTo = (model: Model, spec: Aside | undefined) => spec && coverSwipe(model, spec)
 
-const coveredSwipe = (model: Model, cover: Aside, way: Way) => {
-  if (way === dismissWay[model.axisOf(cover)]) return coverSwipe(model, cover)
-  return way === 'left' ? coverTo(model, model.nextRight()) : undefined
-}
+const coveredSwipe = (model: Model, cover: Aside, way: Way) =>
+  way === dismissWay[model.axisOf(cover)] ? coverSwipe(model, cover) : undefined
 
 const openingSwipe = (model: Model, way: Way) => {
   switch (way) {
     case 'right':
       return rightSwipe(model)
     case 'left':
-      return coverTo(model, model.nextRight())
+      return coverTo(model, model.rightPanel.get())
     case 'up':
     case 'down':
       return undefined
@@ -76,7 +74,7 @@ const phoneSwipe = (model: Model, way: Way) => {
 }
 
 export const edgeSwipe = (model: Model, way: Way): Swipe | undefined => {
-  if (model.sheetsShown.get().length) return undefined
+  if (model.sheetsShown.get().length || model.phoneCard.get()) return undefined
   const state = model.state.get()
   if (state === 'drawer') return sideways(way) ? drawerSwipe(model) : undefined
   if (state !== 'phone') return undefined

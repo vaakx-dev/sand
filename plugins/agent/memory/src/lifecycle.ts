@@ -1,18 +1,16 @@
 import { isAbsolute, join, relative } from 'node:path'
-import type { Entry, EntryAction, Trigger } from './contract'
-import { conflictOf, DAY_MS, expired, live, retired, settled, touched } from './entry'
+import type { Entry, Trigger } from './contract'
+import { DAY_MS, conflictOf, expired, live, retired, settled, touched } from './entry'
 import { byCreated } from './markdown'
 
 type Hashes = Map<string, string>
-
-type Settable = Exclude<EntryAction, 'undo'>
-
+type Action = 'keep' | 'drop'
 type Locate = (path: string) => string | undefined
 
 interface Acting {
   entries: Entry[]
   id: string
-  action: Settable
+  action: Action
   now: number
   locate: Locate
 }
@@ -28,24 +26,25 @@ const FADE_DAYS = 14
 const RETIRED_KEPT_DAYS = 30
 const MISSING = 'missing'
 
-const fileHash = async (path: string) => {
+async function fileHash(path: string): Promise<string> {
   const file = Bun.file(path)
   return (await file.exists()) ? Bun.hash(await file.arrayBuffer()).toString(36) : MISSING
 }
 
-const locator =
-  (root: string | undefined): Locate =>
-  path =>
-    isAbsolute(path) ? path : root && join(root, path)
+function locator(root: string | undefined): Locate {
+  return path => (isAbsolute(path) ? path : root && join(root, path))
+}
 
-const storedPath = (root: string | undefined, file: string) => {
+function storedPath(root: string | undefined, file: string): string {
   const inside = root === undefined ? undefined : relative(root, file)
   return inside && !inside.startsWith('..') && !isAbsolute(inside) ? inside.replaceAll('\\', '/') : file
 }
 
-const triggerAt = async (root: string | undefined, file: string): Promise<Trigger> => ({ path: storedPath(root, file), hash: await fileHash(file) })
+async function triggerAt(root: string | undefined, file: string): Promise<Trigger> {
+  return { path: storedPath(root, file), hash: await fileHash(file) }
+}
 
-const hashesOf = async (entries: Entry[], locate: Locate): Promise<Hashes> => {
+async function hashesOf(entries: Entry[], locate: Locate): Promise<Hashes> {
   const paths = [...new Set(entries.flatMap(entry => (entry.trigger && live(entry) ? [entry.trigger.path] : [])))]
   const located = paths.flatMap(path => {
     const file = locate(path)
@@ -54,43 +53,42 @@ const hashesOf = async (entries: Entry[], locate: Locate): Promise<Hashes> => {
   return new Map(await Promise.all(located.map(async ([path, file]) => [path, await fileHash(file)] as const)))
 }
 
-const kept = (entry: Entry, entries: Entry[], now: number) => {
+async function refreshedTrigger(entry: Entry, locate: Locate): Promise<Trigger | null> {
+  const file = entry.trigger && locate(entry.trigger.path)
+  return entry.trigger && file ? { path: entry.trigger.path, hash: await fileHash(file) } : entry.trigger
+}
+
+async function kept(entry: Entry, entries: Entry[], now: number, locate: Locate): Promise<Entry[]> {
   const rival = entries.find(other => other.id !== entry.id && live(other) && (other.id === entry.conflicts || other.id === entry.supersedes))
-  const next = touched({ ...entry, status: 'active', verifiedAt: now, conflicts: null, ...(rival && { supersedes: rival.id }) }, now)
+  const trigger = await refreshedTrigger(entry, locate)
+  const next = touched({ ...entry, status: 'active', verifiedAt: now, trigger, conflicts: null, ...(rival && { supersedes: rival.id }) }, now)
   return rival ? [next, retired(rival, now)] : [next]
 }
 
-const rechecked = async (entry: Entry, now: number, locate: Locate) => {
-  const file = entry.trigger && locate(entry.trigger.path)
-  const trigger = entry.trigger && file ? { path: entry.trigger.path, hash: await fileHash(file) } : entry.trigger
-  return [touched({ ...entry, verifiedAt: now, trigger, status: entry.status === 'stale' ? 'active' : entry.status }, now)]
-}
-
-const acted = async ({ entries, id, action, now, locate }: Acting) => {
+async function acted({ entries, id, action, now, locate }: Acting): Promise<Entry[]> {
   const entry = entries.find(found => found.id === id && live(found))
   if (!entry) throw new Error(`No entry ${id} in this memory`)
-  switch (action) {
-    case 'keep':
-      return kept(entry, entries, now)
-    case 'drop':
-      return [retired(entry, now)]
-    case 'recheck':
-      return rechecked(entry, now, locate)
-  }
+  return action === 'keep' ? kept(entry, entries, now, locate) : [retired(entry, now)]
 }
 
-const faded = (entry: Entry, now: number) => entry.status === 'candidate' && now - entry.created > FADE_DAYS * DAY_MS
+function faded(entry: Entry, now: number): boolean {
+  return entry.status === 'candidate' && now - entry.created > FADE_DAYS * DAY_MS
+}
 
-const fileChanged = ({ trigger }: Entry, hashes: Hashes) => !!trigger && hashes.has(trigger.path) && hashes.get(trigger.path) !== trigger.hash
+function fileChanged({ trigger }: Entry, hashes: Hashes): boolean {
+  return !!trigger && hashes.has(trigger.path) && hashes.get(trigger.path) !== trigger.hash
+}
 
-const outdated = (entry: Entry, now: number, hashes: Hashes) => entry.status === 'active' && (expired(entry, now) || fileChanged(entry, hashes))
+function outdated(entry: Entry, now: number, hashes: Hashes): boolean {
+  return entry.status === 'active' && (expired(entry, now) || fileChanged(entry, hashes))
+}
 
-const current = async (entries: Entry[], now: number, locate: Locate) => {
+async function current(entries: Entry[], now: number, locate: Locate): Promise<Entry[]> {
   const hashes = await hashesOf(entries, locate)
   return entries.map(entry => (outdated(entry, now, hashes) ? { ...entry, status: 'stale' as const } : entry))
 }
 
-const contradicted = (entries: Entry[]) => {
+function contradicted(entries: Entry[]): Entry[] {
   const ordered = byCreated(entries.filter(settled))
   return ordered.flatMap((entry, index) => {
     const rival = entry.conflicts ? undefined : conflictOf(entry, ordered.slice(0, index))
@@ -98,13 +96,13 @@ const contradicted = (entries: Entry[]) => {
   })
 }
 
-const aged = (entry: Entry, now: number, hashes: Hashes): Entry => {
+function aged(entry: Entry, now: number, hashes: Hashes): Entry {
   if (faded(entry, now)) return { ...entry, status: 'retired' }
   if (outdated(entry, now, hashes)) return { ...entry, status: 'stale' }
   return entry
 }
 
-const tidy = (entries: Entry[], now: number, hashes: Hashes): Tidy => {
+function tidy(entries: Entry[], now: number, hashes: Hashes): Tidy {
   const agedEntries = entries.map(entry => aged(entry, now, hashes))
   const flags = new Map(contradicted(agedEntries).map(entry => [entry.id, entry]))
   const next = agedEntries.map(entry => flags.get(entry.id) ?? entry)
@@ -113,6 +111,8 @@ const tidy = (entries: Entry[], now: number, hashes: Hashes): Tidy => {
   return { changed, faded: moved('retired'), staled: moved('stale'), flagged: flags.size }
 }
 
-const purgeBefore = (now: number) => now - RETIRED_KEPT_DAYS * DAY_MS
+function purgeBefore(now: number): number {
+  return now - RETIRED_KEPT_DAYS * DAY_MS
+}
 
-export { acted, current, hashesOf, type Locate, locator, purgeBefore, tidy, triggerAt }
+export { type Action, type Locate, acted, current, hashesOf, locator, purgeBefore, tidy, triggerAt }

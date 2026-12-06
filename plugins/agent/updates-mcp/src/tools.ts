@@ -1,69 +1,65 @@
 import { type UpdateChannel, updatesApply, updatesChannel, updatesCheck, updatesLater, updatesState } from '@sand/host-updates/contract'
-import type { McpGroup, McpTool, McpTools } from '@sand/mcp-server/contract'
+import type { McpGroup, McpTool, McpToolContext, McpTools } from '@sand/mcp-server/contract'
 import { joinDisposers } from '@sand/util'
 import { z } from 'zod'
 import { statusText } from './status'
 
-const group: McpGroup = { name: 'updates', label: 'sand updates', summary: 'see whether a newer sand is out, install it on your PCs and restart into it' }
+type UpdateInput = z.output<typeof updateInput>
 
-const pc = z.string().min(1).optional().describe('Another of your PCs, by name (default: this PC)')
+const ACTIONS = ['status', 'check', 'install', 'later', 'channel'] as const
 
-const onPc = z.object({ pc })
+const READ_ACTIONS = new Set<UpdateInput['action']>(['status', 'check'])
 
-const installInput = onPc.extend({ build: z.string().min(1).describe('The build id to install: the build update_status shows for the newest release') })
+const GROUP: McpGroup = {
+  name: 'updates',
+  label: 'sand updates',
+  summary: 'see whether a newer sand is out, install it on your PCs and restart into it',
+}
 
-const channelInput = onPc.extend({ channel: z.enum(['release', 'nightly', 'dev'] satisfies UpdateChannel[]).describe('release: stable releases; nightly: daily builds; dev: every change') })
+const updateInput = z.object({
+  action: z.enum(ACTIONS).describe('The update operation to perform'),
+  pc: z.string().min(1).optional().describe('Another of your PCs, by name (default: this PC)'),
+  build: z.string().min(1).optional().describe('For install, the build id from status for the newest release'),
+  channel: z.enum(['release', 'nightly', 'dev'] satisfies UpdateChannel[]).optional().describe('For channel: release, nightly, or dev'),
+})
 
-const onOtherPcs = { feature: 'pcs', fields: ['pc' as const] }
+function required<T>(value: T | undefined, field: string): T {
+  if (value === undefined) throw new Error(`Missing required field: ${field}`)
+  return value
+}
 
-const tools = [
-  {
-    name: 'update_status',
-    description: 'See which sand build a PC runs and whether a newer one is out.',
-    input: onPc,
-    parts: [onOtherPcs],
-    access: 'read',
-    group: group.name,
-    run: async (input, { call }) => statusText(await call(updatesState, input), input.pc),
-  } satisfies McpTool<typeof onPc>,
-  {
-    name: 'update_check',
-    description: 'Check GitHub for the newest sand release now.',
-    input: onPc,
-    parts: [onOtherPcs],
-    access: 'read',
-    group: group.name,
-    run: async (input, { call }) => statusText(await call(updatesCheck, input), input.pc),
-  } satisfies McpTool<typeof onPc>,
-  {
-    name: 'update_install',
-    description: 'Install a newer sand build. Running threads carry on through it: each finishes its current step, and the new build picks it up from there. Returns at once; follow it with update_status.',
-    input: installInput,
-    parts: [{ ...onOtherPcs, description: 'Update other PCs before this one, since this PC restarts.' }],
-    access: 'operate',
-    group: group.name,
-    run: async (input, { call }) => statusText(await call(updatesApply, input), input.pc),
-  } satisfies McpTool<typeof installInput>,
-  {
-    name: 'update_later',
-    description: 'Skip the newest release until a newer one is out.',
-    input: onPc,
-    parts: [onOtherPcs],
-    access: 'operate',
-    group: group.name,
-    run: async (input, { call }) => statusText(await call(updatesLater, input), input.pc),
-  } satisfies McpTool<typeof onPc>,
-  {
-    name: 'update_channel',
-    description: 'Choose which releases a PC follows.',
-    input: channelInput,
-    parts: [onOtherPcs],
-    access: 'operate',
-    group: group.name,
-    run: async (input, { call }) => statusText(await call(updatesChannel, input), input.pc),
-  } satisfies McpTool<typeof channelInput>,
-]
+async function runUpdate(input: UpdateInput, { call }: McpToolContext) {
+  switch (input.action) {
+    case 'status':
+      return statusText(await call(updatesState, { pc: input.pc }), input.pc)
+    case 'check':
+      return statusText(await call(updatesCheck, { pc: input.pc }), input.pc)
+    case 'install':
+      return statusText(await call(updatesApply, { pc: input.pc, build: required(input.build, 'build') }), input.pc)
+    case 'later':
+      return statusText(await call(updatesLater, { pc: input.pc }), input.pc)
+    case 'channel':
+      return statusText(await call(updatesChannel, { pc: input.pc, channel: required(input.channel, 'channel') }), input.pc)
+  }
+}
 
-const offerUpdateTools = (registry: McpTools) => joinDisposers(registry.group(group), ...tools.map(tool => registry.register(tool)))
+const updateTool: McpTool<typeof updateInput> = {
+  name: 'update',
+  description: 'Check for, install, skip, or change the release channel for sand updates.',
+  input: updateInput,
+  parts: [
+    {
+      feature: 'pcs',
+      fields: ['pc'],
+      description: 'Targets another PC when pc is set; update other PCs before this one.',
+    },
+  ],
+  access: 'operate',
+  act: ({ action }) => ({ effect: READ_ACTIONS.has(action) ? 'read' : 'run' }),
+  group: GROUP.name,
+  run: runUpdate,
+}
 
-export { offerUpdateTools, tools }
+const offerUpdateTools = (registry: McpTools) => joinDisposers(registry.group(GROUP), registry.register(updateTool))
+
+export { offerUpdateTools, updateTool }

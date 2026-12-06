@@ -1,3 +1,13 @@
-export const projectsItem = { id: 'projects', label: 'Projects', keywords: ['folders', 'repositories', 'add project', 'pin', 'archive', 'rename'] }
+const foldersItem = {
+  id: 'saved-folders',
+  label: 'Saved folders',
+  keywords: ['folders', 'shortcuts', 'paths', 'directories', 'add folder', 'rename'],
+}
 
-export const rootItem = { id: 'project-root', label: 'Where new projects go', keywords: ['folder', 'location', 'path', 'root', 'default folder'] }
+const rootItem = {
+  id: 'folder-root',
+  label: 'Default folder location',
+  keywords: ['folder', 'location', 'path', 'root', 'default folder'],
+}
+
+export { foldersItem, rootItem }

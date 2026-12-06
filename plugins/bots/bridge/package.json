@@ -14,6 +14,7 @@
     "summary": "Lets threads ask your bots, and your bots start and message threads"
   },
   "dependencies": {
+    "@sand/agents": "workspace:*",
     "@sand/bots": "workspace:*",
     "@sand/chat": "workspace:*",
     "@sand/chats": "workspace:*",
@@ -38,7 +39,6 @@
   "devDependencies": {
     "@sand/harness": "workspace:*",
     "@sand/model": "workspace:*",
-    "@sand/replay": "workspace:*",
-    "@sand/tools": "workspace:*"
+    "@sand/replay": "workspace:*"
   }
 }

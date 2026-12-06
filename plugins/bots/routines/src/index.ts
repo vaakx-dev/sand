@@ -6,13 +6,11 @@ import { schedules } from '@sand/schedules/contract'
 import { server } from '@sand/server/contract'
 import { shellRunner } from '@sand/shell/contract'
 import { turns } from '@sand/turns-contract/contract'
-import { mcpTools } from '@sand/mcp-server/contract'
 import { definePlugin } from 'drydock'
 import { runCheck } from './check'
 import { fireRoutine } from './fire'
 import { createRoutines, owner } from './routines'
 import { serveRoutines } from './serve'
-import { offerRoutineTools } from './tools'
 
 export default definePlugin({
   name: 'bot-routines',
@@ -24,14 +22,13 @@ export default definePlugin({
     const job = (id: string) => ctx.get(bots)?.jobs.get(id)
     const bot = (id: string) => ctx.get(bots)?.get(id)
     const tell = (id: string, moment: Moment) => {
-      void ctx.get(notify)?.routeAttention({ owner: 'bot', id }, moment).catch(error => ctx.report(error))
+      void ctx.get(notify)?.routeAttention({ agentId: id, role: 'bot' }, moment).catch(error => ctx.report(error))
     }
     const check = (id: string, command: string, signal: AbortSignal) =>
       runCheck({ runner: ctx.get(shellRunner), vetted: vetCommand(ctx.get(permissions), { owner: 'bot', id }, command) }, command, signal)
     ctx.effect(() => ctx.schedules.handle(owner, fireRoutine({ turns: ctx.turns, chat: id => ctx.sessions.open(id), bot, job, check, lastSaid, tell })))
     ctx.on(botRemove, bot => routines.forget(bot))
     ctx.on(jobRemove, found => routines.forgetJob(found))
-    ctx.watch(mcpTools, found => found && offerRoutineTools(found))
     ctx.watch(server, found => {
       if (found) return serveRoutines(ctx, found, routines)
     })

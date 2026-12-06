@@ -1,112 +1,202 @@
 import {
-  botChangeWire,
-  botCreate,
-  botDelete,
-  botFolderChangeWire,
-  botFolderCreate,
-  botFolderDelete,
-  botFolderRemoveWire,
-  botFolderRename,
-  botMove,
-  botRemoveWire,
-  botUpdate,
-  helloBotFolders,
-  helloBots,
-  jobCreate,
-  jobDelete,
-  jobUpdate,
-  type BotFolder,
-  type BotPatch,
-  type BotSummary,
-  type JobPatch,
-  type NewBot,
-  type NewJob,
-} from '@sand/bots/contract'
+  scheduleAdd,
+  scheduleList,
+  schedulePause,
+  scheduleRemove,
+  scheduleRetry,
+  schedulesChangeWire,
+  type ScheduleAddInput,
+  type ScheduleItem,
+} from '@sand/agent-schedule/contract'
+import {
+  agentChangeWire,
+  agentCreate,
+  agentDelete,
+  agentRemoveWire,
+  agentSend,
+  agentStop,
+  agentUpdate,
+  agentsChangeWire,
+  helloAgents,
+  type AgentCreateInput,
+  type AgentRole,
+  type AgentSendInput,
+  type AgentSummary,
+  type AgentUpdatePatch,
+  type ChildAgentRole,
+} from '@sand/agents/contract'
 import { wireHello } from '@sand/devices-contract'
-import type { HelloField, WireEvent } from '@sand/host-hub/contract'
+import { folderAdd, foldersChangeWire, helloFolders, type FolderAddInput, type SavedFolderList } from '@sand/folders/contract'
 import { owned } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
 import { deviceCache, type DeviceRecords } from '@sand/web-client/contract'
-import { derive, effect, sig } from '@vaakx-dev/vrui'
+import { derive, effect, sig, untrack } from '@vaakx-dev/vrui'
 import type { BotsContext } from './context'
 
-interface Listed {
-  id: string
-  created: number
+function byCreated(list: AgentSummary[]) {
+  return [...list].sort((first, second) => first.created - second.created)
 }
 
-interface ListSource<T> {
-  key: string
-  hello: HelloField<T[]>
-  change: WireEvent<T>
-  remove: WireEvent<string>
+function distinctGroups(list: AgentSummary[]) {
+  const seen = new Set<string>()
+  for (const agent of list) {
+    const label = agent.group?.trim()
+    if (label) seen.add(label)
+  }
+  return [...seen].sort((first, second) => first.localeCompare(second))
 }
 
-const byCreated = <T extends Listed>(list: T[]) => [...list].sort((a, b) => a.created - b.created)
-
-const syncedList = <T extends Listed>(ctx: BotsContext, { key, hello, change, remove }: ListSource<T>) => {
-  const loaded = sig<T[] | undefined>(undefined)
+function agentsSync(ctx: BotsContext) {
+  const loaded = sig<AgentSummary[] | undefined>(undefined)
   const sorted = derive(() => {
     const list = loaded.get()
     return list && byCreated(list)
   })
 
-  const keep = (item: T) => {
-    loaded.update(list => list && [...list.filter(other => other.id !== item.id), item])
+  const keep = (item: AgentSummary) => {
+    loaded.update(list => (list ? [...list.filter(other => other.id !== item.id), item] : [item]))
     return item
   }
+  const replace = (list: AgentSummary[]) => loaded.set(list)
   const drop = (id: string) => loaded.update(list => list?.filter(other => other.id !== id))
 
-  const kept = sig<DeviceRecords<T[]> | undefined>(undefined)
+  const kept = sig<DeviceRecords<AgentSummary[]> | undefined>(undefined)
 
-  const restore = async (records: DeviceRecords<T[]>) => {
-    const list = await records.read(key)
+  const restore = async (records: DeviceRecords<AgentSummary[]>) => {
+    const list = await records.read('list')
     if (list && loaded.get() === undefined) loaded.set(list)
   }
 
   ctx.watch(deviceCache, found => {
-    const records = found?.records<T[]>('bots')
+    const records = found?.records<AgentSummary[]>('agents')
     kept.set(records)
     if (records) void restore(records)
   })
   owned(ctx, () =>
     effect(() => {
       const list = loaded.get()
-      if (list) kept.get()?.write(key, list)
+      if (list) kept.get()?.write('list', list)
     }),
   )
 
-  const greeted = () => loaded.set(ctx.wire.hello(hello) ?? [])
+  const greeted = () => loaded.set(ctx.wire.hello(helloAgents) ?? [])
   ctx.on(wireHello, greeted)
   if (ctx.wire.ready()) greeted()
-  ctx.effect(() => joinDisposers(ctx.wire.on(change, keep), ctx.wire.on(remove, drop)))
-
-  return { list: sorted, find: (id: string) => loaded.get()?.find(item => item.id === id), keep, drop }
-}
-
-export const botStore = (ctx: BotsContext) => {
-  const bots = syncedList<BotSummary>(ctx, { key: 'list', hello: helloBots, change: botChangeWire, remove: botRemoveWire })
-  const folders = syncedList<BotFolder>(ctx, { key: 'folders', hello: helloBotFolders, change: botFolderChangeWire, remove: botFolderRemoveWire })
+  ctx.effect(() => joinDisposers(ctx.wire.on(agentsChangeWire, replace), ctx.wire.on(agentChangeWire, keep), ctx.wire.on(agentRemoveWire, drop)))
 
   return {
-    bots: bots.list,
-    find: bots.find,
-    create: (spec: NewBot) => ctx.wire.call(botCreate, spec).then(bots.keep),
-    update: (bot: string, patch: BotPatch) => ctx.wire.call(botUpdate, { bot, patch }).then(bots.keep),
-    move: (bot: string, folder: string | null) => ctx.wire.call(botMove, { bot, folder }).then(bots.keep),
-    remove: (bot: string) => ctx.wire.call(botDelete, { bot }).then(() => bots.drop(bot)),
-    folders: {
-      list: folders.list,
-      create: (name: string) => ctx.wire.call(botFolderCreate, { name }).then(folders.keep),
-      rename: (folder: string, name: string) => ctx.wire.call(botFolderRename, { folder, name }).then(folders.keep),
-      remove: (folder: string) => ctx.wire.call(botFolderDelete, { folder }).then(() => folders.drop(folder)),
-    },
-    jobs: {
-      create: (bot: string, spec: Omit<NewJob, 'bot'>) => ctx.wire.call(jobCreate, { bot, ...spec }),
-      update: (job: string, patch: JobPatch) => ctx.wire.call(jobUpdate, { job, patch }),
-      remove: (job: string) => ctx.wire.call(jobDelete, { job }),
-    },
+    list: sorted,
+    find: (id: string) => loaded.get()?.find(item => item.id === id),
+    keep,
+    drop,
   }
 }
 
-export type BotStore = ReturnType<typeof botStore>
+function foldersSync(ctx: BotsContext) {
+  const loaded = sig<SavedFolderList | undefined>(undefined)
+  const greeted = () => {
+    const found = ctx.wire.hello(helloFolders)
+    if (found) loaded.set(found)
+  }
+  ctx.on(wireHello, greeted)
+  if (ctx.wire.ready()) greeted()
+  ctx.effect(() => ctx.wire.on(foldersChangeWire, next => loaded.set(next)))
+  return {
+    list: loaded,
+    add: (input: FolderAddInput) => ctx.wire.call(folderAdd, input),
+  }
+}
+
+function schedulesSync(ctx: BotsContext) {
+  const byAgent = sig<ReadonlyMap<string, ScheduleItem[]>>(new Map())
+  const asked = new Set<string>()
+
+  const store = (agentId: string, items: ScheduleItem[]) =>
+    byAgent.update(current => {
+      const next = new Map(current)
+      next.set(agentId, items)
+      return next
+    })
+
+  const refresh = (agentId: string) => {
+    if (!ctx.wire.ready()) return
+    asked.add(agentId)
+    void ctx.wire.call(scheduleList, { agentId }).then(
+      items => store(agentId, items),
+      error => ctx.report(error),
+    )
+  }
+
+  ctx.on(wireHello, () => {
+    for (const agentId of asked) refresh(agentId)
+  })
+  ctx.effect(() => ctx.wire.on(schedulesChangeWire, ([agentId, items]) => store(agentId, items)))
+
+  const upsert = (item: ScheduleItem) => {
+    byAgent.update(current => {
+      const next = new Map(current)
+      const list = next.get(item.agentId) ?? []
+      next.set(item.agentId, [...list.filter(other => other.id !== item.id), item])
+      return next
+    })
+    return item
+  }
+
+  const drop = (id: string) =>
+    byAgent.update(current => {
+      const next = new Map(current)
+      for (const [agentId, items] of next) {
+        if (items.some(item => item.id === id)) next.set(agentId, items.filter(item => item.id !== id))
+      }
+      return next
+    })
+
+  return {
+    list(agentId: string) {
+      if (!asked.has(agentId)) untrack(() => refresh(agentId))
+      return byAgent.get().get(agentId)
+    },
+    add: (input: ScheduleAddInput) => ctx.wire.call(scheduleAdd, input).then(upsert),
+    pause: (id: string, paused: boolean) => ctx.wire.call(schedulePause, { id, paused }).then(upsert),
+    remove: (id: string) =>
+      ctx.wire.call(scheduleRemove, { id }).then(removed => {
+        if (removed) drop(id)
+        return removed
+      }),
+    retry: (id: string) => ctx.wire.call(scheduleRetry, { id }).then(upsert),
+  }
+}
+
+function botStore(ctx: BotsContext) {
+  const agents = agentsSync(ctx)
+  const savedFolders = foldersSync(ctx)
+  const schedules = schedulesSync(ctx)
+
+  const bots = derive(() => agents.list.get()?.filter(agent => agent.role === 'bot'))
+  const projects = derive(() => agents.list.get()?.filter(agent => agent.role === 'project'))
+  const roster = derive(() => agents.list.get()?.filter(agent => agent.role === 'bot' || agent.role === 'project'))
+
+  const byRole = (role: Extract<AgentRole, 'bot' | 'project'>) => (role === 'project' ? projects.get() : bots.get()) ?? []
+
+  return {
+    agents: agents.list,
+    bots,
+    projects,
+    roster,
+    find: agents.find,
+    children: (parentId: string, role?: ChildAgentRole) =>
+      (agents.list.get() ?? []).filter(agent => agent.parent === parentId && (!role || agent.role === role)),
+    groups: (role: Extract<AgentRole, 'bot' | 'project'>) => distinctGroups(byRole(role)),
+    create: (input: AgentCreateInput) => ctx.wire.call(agentCreate, input).then(agents.keep),
+    update: (agentId: string, patch: AgentUpdatePatch) => ctx.wire.call(agentUpdate, { agentId, patch }).then(agents.keep),
+    remove: (agentId: string) => ctx.wire.call(agentDelete, { agentId }).then(() => agents.drop(agentId)),
+    send: (input: AgentSendInput) => ctx.wire.call(agentSend, input),
+    stop: (agentId: string, turn?: string) => ctx.wire.call(agentStop, { agentId, ...(turn && { turn }) }),
+    savedFolders,
+    schedules,
+  }
+}
+
+type BotStore = ReturnType<typeof botStore>
+
+export { botStore, type BotStore }

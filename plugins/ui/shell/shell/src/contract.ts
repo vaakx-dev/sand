@@ -90,6 +90,7 @@ export interface Row {
 
 export interface ShellRow extends Row {
   to: Route
+  folder?: string
   menu?(): MenuAction[]
 }
 

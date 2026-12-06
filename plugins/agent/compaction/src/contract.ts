@@ -71,7 +71,7 @@ export interface Compacted {
   after: number
 }
 
-const chat = (z: Zod) => z.object({ session: z.string(), owner: z.enum(['thread', 'bot']) })
+const chat = (z: Zod) => z.object({ session: z.string(), owner: z.enum(['thread', 'bot', 'project']) })
 
 export const contextGet = request('context.get', { input: chat, output: type<ContextUsage | undefined>(), place: 'thread' })
 

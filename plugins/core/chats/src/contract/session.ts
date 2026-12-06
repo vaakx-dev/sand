@@ -26,9 +26,10 @@ export interface SessionInfo {
   position: number | null
 }
 
-export type ChatPatch = Partial<Pick<SessionInfo, 'title' | 'talked' | 'seen' | 'pinned' | 'archived' | 'snoozed' | 'position'>>
+export type ChatPatch = Partial<Pick<SessionInfo, 'kind' | 'parent' | 'title' | 'talked' | 'seen' | 'pinned' | 'archived' | 'snoozed' | 'position'>>
 
 export interface NewAgent {
+  id?: string
   parent?: string
   cwd: string
   project?: string | null
@@ -37,6 +38,7 @@ export interface NewAgent {
 }
 
 export interface NewThread {
+  id?: string
   project?: string | null
 }
 

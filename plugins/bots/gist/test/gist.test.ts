@@ -24,7 +24,7 @@ test("a finished bot reply gets a one-line gist from a small fast model, shown w
 })
 
 test('while an agent the bot started is working, the gist model is told so, so the line says the bot waits on it and not on the user', async () => {
-  const delegate = { type: 'call', name: 'agent', input: { label: 'Fix it', task: 'Fix the login page', does: 'build', background: true } } as const
+  const delegate = { type: 'call', name: 'spawn_subagent', input: {} } as const
   sand = await startSand(
     [
       { id: 'fake', api: 'anthropic', models: ['m'], replies: [[delegate], [said('Started an agent on the fix. I will report when the change is in.')]] },
@@ -32,6 +32,12 @@ test('while an agent the bot started is working, the gist model is told so, so t
     ],
     { plugins: ['agent/ask', 'bots/bots', 'bots/turns', 'bots/gist', 'agent/subagents', 'core/watch'] },
   )
+  sand.tool('spawn_subagent', async (_input, context) => {
+    const child = sand.sessions.agent({ parent: context.conversation.id, cwd: context.conversation.cwd, title: 'Fix it' })
+    sand.app.get(modelSettings)!.change(child, { model: 'aide/m' })
+    await sand.turns.send(child, { prompt: 'Fix the login page', origin: 'agent', clientRequestId: context.call.id })
+    return `Started ${child.id}.`
+  })
   const bot = await sand.ask(botCreate, { name: 'Fixer' })
   sand.app.get(modelSettings)!.change(sand.sessions.require(bot.id), { model: 'fake/m' })
   await sand.turns.send(sand.sessions.require(bot.id), { prompt: 'Fix the login page', clientRequestId: 'one' })

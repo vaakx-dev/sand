@@ -8,12 +8,31 @@
   },
   "sand": {
     "feature": "folders",
+    "host": "./src/host.ts",
+    "runtime": "./src/runtime.ts",
+    "print": "./src/runtime.ts",
     "label": "Saved folders",
-    "summary": "Saved folder definitions mapped across your PCs"
+    "summary": "Saved folder definitions mapped across your PCs",
+    "features": {
+      "folders": {
+        "label": "Saved folders",
+        "summary": "Saved folder shortcuts mapped across your PCs"
+      }
+    }
   },
   "dependencies": {
+    "@sand/config": "workspace:*",
+    "@sand/devices-contract": "workspace:*",
+    "@sand/devices-identity": "workspace:*",
+    "@sand/host-daemon": "workspace:*",
     "@sand/host-hub": "workspace:*",
+    "@sand/host-runtimes": "workspace:*",
+    "@sand/server": "workspace:*",
+    "@sand/util": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
     "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@sand/harness": "workspace:*"
   }
 }

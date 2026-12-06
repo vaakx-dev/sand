@@ -1,7 +1,10 @@
 import type { Effort } from '@sand/accounts/contract'
-import type { Does } from './does'
+import { service } from 'drydock'
+import { type Does, roleOf } from './does'
+import type { ChildAttribution } from './meta'
+import type { AttributedUsage, SpendTracker } from './spend'
 
-export interface AgentDefinition {
+interface AgentDefinition {
   name: string
   description: string
   prompt?: string
@@ -10,3 +13,8 @@ export interface AgentDefinition {
   effort?: Effort
   does?: Does
 }
+
+const spendTracker = service<SpendTracker>('subagents.spend')
+
+export { roleOf, spendTracker }
+export type { AgentDefinition, AttributedUsage, ChildAttribution, Does, SpendTracker }

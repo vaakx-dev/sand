@@ -5,10 +5,23 @@ import { type Dispose, event, service } from 'drydock'
 
 export type { Owner }
 
+export type ConversationRole = 'thread' | 'bot' | 'project' | 'internal' | 'sub'
+
+export interface AgentContext {
+  role: ConversationRole
+  parent?: string
+  depth?: number
+  ancestors?: string[]
+}
+
+export type AgentResolver = (conversation: Conversation) => AgentContext | undefined
+
 export interface Conversation {
   id: string
   owner: Owner
   cwd: string
+  role?: ConversationRole
+  parent?: string | null
   append(type: string, data: unknown, meta?: AppendMeta): Entry
   path(): Entry[]
   entries(): Entry[]
@@ -57,6 +70,8 @@ export interface TurnInfo {
   id: string
   owner: Owner
   conversation: string
+  role?: ConversationRole
+  parent?: string
   ordinal: number
   status: TurnStatus
   origin: TurnOrigin
@@ -176,6 +191,8 @@ export interface Engine {
   open(conversation: ConversationRef): Conversation | undefined
   send(conversation: ConversationRef, input: SendInput): Promise<SendResult> | undefined
   stop(conversation: string, interruption: Interruption): boolean
+  resolveAgent(resolver: AgentResolver): Dispose
+  agentOf(conversation: Conversation): AgentContext
 }
 
 export const engine = service<Engine>('engine')

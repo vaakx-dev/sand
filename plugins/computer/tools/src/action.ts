@@ -4,7 +4,7 @@ import { z } from 'zod'
 const fraction = z.number().min(0).max(1)
 
 const target = z
-  .union([z.object({ x: fraction, y: fraction }), z.object({ ref: z.string().describe('An element ref from computer_elements.') })])
+  .union([z.object({ x: fraction, y: fraction }), z.object({ ref: z.string().describe('An element ref from computer elements.') })])
   .describe('Where: x and y as fractions 0..1 of the screenshot from the left and top, or the ref of an element.')
 
 const held = z

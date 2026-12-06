@@ -111,7 +111,7 @@ test('background commands outlive a host restart: the new host lists, reads and 
   const site = await serve(old.sand, thread)
   const build = await background(old.sand, thread, `echo compiling; while [ ! -f "${built}" ]; do sleep 0.1; done; echo linked`)
   const ship = await background(old.sand, thread, `while [ ! -f "${finished}" ]; do sleep 0.1; done; echo shipped; touch "${shipped}"`)
-  await use(old.sand, thread, 'job_wait', { jobs: [build], until: 'compiling' })
+  await use(old.sand, thread, 'job', { action: 'wait', jobs: [build], until: 'compiling' })
 
   await restart(old)
   await Bun.write(finished!, '')
@@ -129,7 +129,7 @@ test('background commands outlive a host restart: the new host lists, reads and 
   ])
   expect(await until(() => notified(fresh.sand, carried, ship))).toBe(true)
   expect(notified(fresh.sand, carried, site.job)).toBe(false)
-  expect(await use(fresh.sand, carried, 'job_read', { job: build })).toContain('compiling')
+  expect(await use(fresh.sand, carried, 'job', { action: 'read', job: build })).toContain('compiling')
 
   const ended = new Promise<string>(resolve =>
     fresh.sand.app.on(jobEnd, (job, output) => {
@@ -140,7 +140,7 @@ test('background commands outlive a host restart: the new host lists, reads and 
   expect(await ended).toStartWith('done: compiling\nlinked\n')
   expect(await until(() => notified(fresh.sand, carried, build))).toBe(true)
 
-  await use(fresh.sand, carried, 'job_stop', { job: site.job })
+  await use(fresh.sand, carried, 'job', { action: 'stop', job: site.job })
   expect(await until(async () => !(await answers(site.port)))).toBe(true)
   expect(await until(async () => !(await keeperListens()))).toBe(true)
 })

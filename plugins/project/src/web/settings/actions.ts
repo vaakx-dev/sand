@@ -1,60 +1,65 @@
 import { composer } from '@sand/composer/contract'
+import type { SavedFolder } from '@sand/folders/contract'
 import { picker, type Picker } from '@sand/picker/contract'
 import { settings } from '@sand/settings/contract'
 import type { IconName } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { oneLine } from '@sand/util'
-import { draftRouteKind, type ProjectEntry, type ProjectGroup } from '@sand/web-client/contract'
-import { projectAdd } from '../../contract'
+import { draftRouteKind } from '@sand/web-client/contract'
 import type { ProjectsContext } from '../context'
-import { byRecent } from './places'
+import type { FolderLocation, SavedFoldersStore } from './store'
 
-export interface Entry {
+interface ActionEntry {
   label: string
   icon: IconName
   disabled?: boolean
   run(): void | Promise<unknown>
 }
 
-const rename = async (ctx: ProjectsContext, ask: Picker, group: ProjectGroup) => {
-  const name = oneLine((await ask.input('Rename project', group.name)) ?? '')
-  if (name && name !== group.name) await ctx.projects.rename(group, name)
+function startable(ctx: ProjectsContext, location: FolderLocation) {
+  return ctx.pcs.online(location.device)
 }
 
-export const startable = (ctx: ProjectsContext, entry: ProjectEntry) => !entry.missing && ctx.pcs.online(entry.device)
-
-export const openAt = (ctx: ProjectsContext, entry: Pick<ProjectEntry, 'path' | 'device'>) => {
-  const { id } = ctx.threads.plan({ cwd: entry.path, device: entry.device })
+function openAt(ctx: ProjectsContext, target: FolderLocation) {
+  const { id } = ctx.threads.plan({ cwd: target.path, device: target.device })
   ctx.get(shell)?.open({ kind: draftRouteKind, id })
   ctx.get(settings)?.close()
   ctx.get(composer)?.focus()
 }
 
-const openThread = async (ctx: ProjectsContext, group: ProjectGroup) => {
-  const target = byRecent(group.locations).find(entry => startable(ctx, entry))
-  if (target) await openAt(ctx, target)
+function openFolderThread(ctx: ProjectsContext, store: SavedFoldersStore, folder: SavedFolder) {
+  const target = store.locations(folder).find(location => startable(ctx, location))
+  if (target) openAt(ctx, target)
 }
 
-const renameEntry = (ctx: ProjectsContext, group: ProjectGroup): Entry[] => {
+async function renameFolder(store: SavedFoldersStore, ask: Picker, folder: SavedFolder) {
+  const name = oneLine((await ask.input('Rename folder', folder.name)) ?? '')
+  if (name && name !== folder.name) await store.rename(folder.id, name)
+}
+
+async function addSavedFolder(ctx: ProjectsContext, store: SavedFoldersStore) {
   const ask = ctx.get(picker)
-  return ask ? [{ label: 'Rename…', icon: 'pencil', run: () => rename(ctx, ask, group) }] : []
+  if (!ask) return
+  const path = oneLine((await ask.input('Add saved folder', '')) ?? '')
+  if (!path) return
+  await store.add({ folder: path })
 }
 
-export const projectEntries = (ctx: ProjectsContext, group: ProjectGroup): Entry[] => [
-  { label: 'New thread', icon: 'message', disabled: !group.locations.some(entry => startable(ctx, entry)), run: () => openThread(ctx, group) },
-  ...renameEntry(ctx, group),
-]
-
-const lacksCopy = (ctx: ProjectsContext, group: ProjectGroup) => ctx.pcs.list().some(pc => !group.locations.some(entry => entry.device === pc.id))
-
-export const bringEntry = (ctx: ProjectsContext, group: ProjectGroup): Entry[] => {
-  const adder = ctx.get(projectAdd)
-  return adder && lacksCopy(ctx, group) ? [{ label: 'Add to another PC…', icon: 'plus', run: () => adder.open({ project: group.id, added: () => {} }) }] : []
+function folderEntries(ctx: ProjectsContext, store: SavedFoldersStore, folder: SavedFolder): ActionEntry[] {
+  const ask = ctx.get(picker)
+  const canStart = store.locations(folder).some(location => startable(ctx, location))
+  return [
+    { label: 'New thread', icon: 'message', disabled: !canStart, run: () => openFolderThread(ctx, store, folder) },
+    ...(ask ? [{ label: 'Rename…', icon: 'pencil' as const, run: () => renameFolder(store, ask, folder) }] : []),
+  ]
 }
 
-export const copyEntries = (ctx: ProjectsContext, group: ProjectGroup): Entry[] =>
-  group.locations.map(entry => ({
-    label: `Forget copy on ${ctx.pcs.name(entry.device)}`,
+function removeLocationEntries(ctx: ProjectsContext, store: SavedFoldersStore, folder: SavedFolder): ActionEntry[] {
+  return store.locations(folder).map(location => ({
+    label: `Remove from ${ctx.pcs.name(location.device)}`,
     icon: 'x',
-    run: () => ctx.projects.removeCopy(entry),
+    run: () => store.remove(folder.id, location.device),
   }))
+}
+
+export { addSavedFolder, folderEntries, openAt, removeLocationEntries, startable, type ActionEntry }

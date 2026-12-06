@@ -1,20 +1,25 @@
+import { agentUpdate } from '@sand/agents/contract'
 import { threadRoute } from '@sand/chat/contract'
 import type { Drafts } from '@sand/composer/contract'
+import type { Wire } from '@sand/devices-contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { MenuAction, Shell } from '@sand/ui-shell/contract'
 import type { Projects, Thread, Threads } from '@sand/web-client/contract'
 import type { Context } from 'drydock'
 import { copyPathAction } from '../contract'
 import { snoozeAction } from '../snooze/actions'
+import type { RolesStore } from '../stores'
 import { attempt } from './failure'
 import { canRename, renameThread } from './rename'
 
 export interface MenuParts {
   ctx: Context
   kit: Kit
+  wire: Wire
   threads: Threads
   projects: Projects
   shell: Shell
+  roles: RolesStore
 }
 
 const remove = async ({ threads, shell }: MenuParts, thread: Thread) => {
@@ -48,6 +53,31 @@ const organiseActions = ({ ctx, threads }: MenuParts, thread: Thread): MenuActio
   ]
 }
 
+const promoteActions = (parts: MenuParts, thread: Thread): MenuAction[] => [
+  {
+    id: 'promote-bot',
+    group: 'role',
+    label: 'Promote to Bot',
+    icon: 'bot',
+    run: () =>
+      attempt(parts.ctx, "Couldn't promote to Bot", async () => {
+        await parts.wire.call(agentUpdate, { agentId: thread.id, patch: { role: 'bot' } })
+        parts.shell.open({ kind: 'bot', id: thread.id })
+      }),
+  },
+  {
+    id: 'promote-project',
+    group: 'role',
+    label: 'Promote to Project',
+    icon: 'folder',
+    run: () =>
+      attempt(parts.ctx, "Couldn't promote to Project", async () => {
+        await parts.wire.call(agentUpdate, { agentId: thread.id, patch: { role: 'project' } })
+        parts.shell.open({ kind: 'bot', id: thread.id })
+      }),
+  },
+]
+
 const copyActions = ({ kit, shell }: MenuParts, thread: Thread): MenuAction[] => [
   { id: 'copy-link', group: 'copy', label: 'Copy link', icon: 'link', run: () => kit.copyText(shell.link({ kind: threadRoute, id: thread.id })) },
   copyPathAction(kit, thread.info.cwd),
@@ -66,7 +96,7 @@ const deleteAction = (parts: MenuParts, thread: Thread): MenuAction => ({
 export const threadMenu = (parts: MenuParts, id: string): MenuAction[] => {
   const thread = parts.threads.get(id)
   if (!thread || thread.info.kind === 'agent') return []
-  const actions = [...openActions(parts, thread), ...organiseActions(parts, thread), ...copyActions(parts, thread)]
+  const actions = [...openActions(parts, thread), ...organiseActions(parts, thread), ...promoteActions(parts, thread), ...copyActions(parts, thread)]
   return thread.running ? actions : [...actions, deleteAction(parts, thread)]
 }
 

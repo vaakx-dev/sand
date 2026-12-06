@@ -1,26 +1,42 @@
-import { botName, type BotSummary } from '@sand/bots/contract'
+import type { AgentSummary, TopLevelAgentRole } from '@sand/agents/contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
 import { div, dynamicChild, list, show, sig, span } from '@vaakx-dev/vrui'
-import { deleteAction } from '../actions'
-import { saveBot, type Parts } from '../parts'
+import { deleteAction, switchRole } from '../actions'
+import { saveAgent, type Parts } from '../parts'
+import { agentName } from '../work'
 import { advancedBlock } from './advanced'
+import { foldersBlock } from './folders'
+import { internalsBlock } from './internals'
 import { modelField, UNSET_SETTINGS } from './model'
+import { schedulesBlock } from './schedules'
 
-type Bot = () => BotSummary | undefined
+type AgentRef = () => AgentSummary | undefined
 
-const nameOf = (bot: Bot) => botName(bot() ?? { name: '' })
+const ROLE_CHOICES: { value: TopLevelAgentRole; label: string }[] = [
+  { value: 'thread', label: 'Thread' },
+  { value: 'bot', label: 'Bot' },
+  { value: 'project', label: 'Project' },
+]
 
-const nameField = (parts: Parts, id: string, bot: Bot) => {
+function nameOf(agent: AgentRef) {
+  return agentName(agent() ?? {})
+}
+
+function isTopLevel(role: AgentSummary['role'] | undefined): role is TopLevelAgentRole {
+  return role === 'thread' || role === 'bot' || role === 'project'
+}
+
+function nameField(parts: Parts, id: string, agent: AgentRef) {
   const { kit } = parts.ctx
   const editing = sig(false)
   const draft = sig('')
   const save = () => {
     const name = draft.get().trim()
     editing.set(false)
-    if (name && name !== bot()?.name) void parts.toasts.attempt('Couldn’t rename the bot', () => parts.store.update(id, { name }))
+    if (name && name !== agent()?.name) void parts.toasts.attempt('Couldn’t rename', () => parts.store.update(id, { name }))
   }
   const start = () => {
-    draft.set(bot()?.name ?? '')
+    draft.set(agent()?.name ?? '')
     editing.set(true)
   }
   return dynamicChild(editing, open =>
@@ -37,34 +53,79 @@ const nameField = (parts: Parts, id: string, bot: Bot) => {
             if (event.key === 'Escape') editing.set(false)
           },
         })
-      : kit.plainButton({ title: 'Rename', class: 'min-w-0 rounded-sm', onClick: start }, kit.sheetTitle(() => nameOf(bot))),
+      : kit.plainButton({ title: 'Rename', class: 'min-w-0 rounded-sm', onClick: start }, kit.sheetTitle(() => nameOf(agent))),
   )
 }
 
-const folderBlock = (parts: Parts, id: string, bot: Bot) => {
+function roleBlock(parts: Parts, agent: AgentRef, close: () => void) {
   const { kit } = parts.ctx
-  const folders = () => parts.store.folders.list.get() ?? []
-  const move = (folder: string | null) => void parts.toasts.attempt(`Couldn’t move ${nameOf(bot)}`, () => parts.store.move(id, folder))
-  const choices = () => [{ value: null, label: 'No folder' }, ...folders().map(folder => ({ value: folder.id, label: folder.name }))]
+  const pick = (role: TopLevelAgentRole) => {
+    const current = agent()
+    if (!current || current.role === role) return
+    void switchRole(parts, current, role).then(() => {
+      if (role === 'thread') close()
+    })
+  }
   return show(
-    () => folders().length > 0,
-    () => kit.pageSection({ title: 'Folder' }, dynamicChild(choices, shown => kit.segmented<string | null>(shown, () => bot()?.folderId ?? null, move, { label: 'Folder' }))),
+    () => isTopLevel(agent()?.role),
+    () =>
+      kit.pageSection(
+        { title: 'Role' },
+        kit.segmented<TopLevelAgentRole>(
+          ROLE_CHOICES,
+          () => {
+            const role = agent()?.role
+            return isTopLevel(role) ? role : 'bot'
+          },
+          pick,
+          { label: 'Role' },
+        ),
+      ),
   )
 }
 
-const foot = (parts: Parts, id: string, bot: Bot, close: () => void) => {
+function groupBlock(parts: Parts, id: string, agent: AgentRef) {
   const { kit } = parts.ctx
-  const paused = () => bot()?.paused ?? false
-  const pause = () => void parts.toasts.attempt(`Couldn’t ${paused() ? 'resume' : 'pause'} ${nameOf(bot)}`, () => parts.store.update(id, { paused: !paused() }))
-  const remove = deleteAction(parts, id, nameOf(bot))
+  const draft = sig(agent()?.group ?? '')
+  const commit = () => {
+    const next = draft.get().trim() || null
+    const current = agent()?.group?.trim() || null
+    if (next !== current) void parts.toasts.attempt('Couldn’t update folder', () => parts.store.update(id, { group: next }))
+  }
+  return show(
+    () => agent()?.role === 'bot' || agent()?.role === 'project',
+    () =>
+      kit.field(
+        { label: 'Sidebar folder' },
+        kit.textInput({
+          bindValue: draft,
+          maxLength: 60,
+          placeholder: 'Optional folder name',
+          onBlur: commit,
+          onKeyDown: event => {
+            if (event.key === 'Enter') commit()
+          },
+        }),
+      ),
+  )
+}
+
+function foot(parts: Parts, id: string, agent: AgentRef, close: () => void) {
+  const { kit } = parts.ctx
+  const paused = () => agent()?.paused ?? false
+  const pause = () =>
+    void parts.toasts.attempt(`Couldn’t ${paused() ? 'resume' : 'pause'} ${nameOf(agent)}`, () =>
+      parts.store.update(id, { paused: !paused() }),
+    )
+  const remove = deleteAction(parts, id, nameOf(agent))
   return div(
     { class: 'flex w-full items-center gap-2' },
-    kit.secondaryAction({ size: 'sm', onClick: pause }, () => (paused() ? `Resume ${nameOf(bot)}` : `Pause ${nameOf(bot)}`)),
+    kit.secondaryAction({ size: 'sm', onClick: pause }, () => (paused() ? `Resume ${nameOf(agent)}` : `Pause ${nameOf(agent)}`)),
     span({ class: 'flex-1' }),
     kit.confirmButton({
       action: {
         ...remove,
-        label: 'Delete bot',
+        label: 'Delete',
         run: async () => {
           await remove.run()
           close()
@@ -74,20 +135,24 @@ const foot = (parts: Parts, id: string, bot: Bot, close: () => void) => {
   )
 }
 
-const profileSheet = (parts: Parts, id: string): SheetSpec => {
-  const bot = () => parts.store.find(id)
+function profileSheet(parts: Parts, id: string): SheetSpec {
+  const agent = () => parts.store.find(id)
   return {
-    label: `${nameOf(bot)} profile`,
-    head: () => div({ class: 'flex min-w-0 flex-1 items-center gap-3' }, nameField(parts, id, bot)),
-    body: () =>
+    label: `${nameOf(agent)} profile`,
+    head: () => div({ class: 'flex min-w-0 flex-1 items-center gap-3' }, nameField(parts, id, agent)),
+    body: close =>
       div(
         { class: 'flex flex-col gap-6 pt-2' },
-        modelField(parts, () => bot() ?? UNSET_SETTINGS, saveBot(parts, id)),
-        folderBlock(parts, id, bot),
-        advancedBlock(parts, id, bot),
+        roleBlock(parts, agent, close),
+        groupBlock(parts, id, agent),
+        modelField(parts, () => agent() ?? UNSET_SETTINGS, saveAgent(parts, id)),
+        foldersBlock(parts, id, () => agent()?.folders ?? []),
+        internalsBlock(parts, id, () => agent()?.role, close),
+        schedulesBlock(parts, id),
+        advancedBlock(parts, id, agent),
         list(parts.sections.items, section => section.id, section => section.get().render(id), div({ class: 'flex flex-col gap-6' })),
       ),
-    foot: close => foot(parts, id, bot, close),
+    foot: close => foot(parts, id, agent, close),
   }
 }
 

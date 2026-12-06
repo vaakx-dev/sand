@@ -1,25 +1,32 @@
-import { botName, type BotSummary } from '@sand/bots/contract'
+import { botName } from '@sand/bots/contract'
 import type { Trigger, TriggerItem } from '@sand/composer/contract'
 import { matching, uuid } from '@sand/util'
 import { botKind } from '../contract'
-import type { Roster } from './roster'
+import type { Roster, RosterAgent } from './roster'
 
 interface BotItem extends TriggerItem {
-  bot: BotSummary
+  bot: RosterAgent
+}
+
+function descriptionOf(agent: RosterAgent) {
+  const jobs = agent.jobs?.map(job => job.title).join(', ').slice(0, 80)
+  if (jobs) return jobs
+  if (agent.group) return agent.group
+  return agent.role === 'project' ? 'Project' : 'Bot'
 }
 
 export const botTrigger = (roster: Roster): Trigger<BotItem> => ({
   char: '@',
   label: 'bots',
   items(query) {
-    const bots = roster.list()
+    const agents = roster.list()
     return matching(
-      bots.map(botName),
+      agents.map(botName),
       query,
       true,
     ).map((index): BotItem => {
-      const bot = bots[index]!
-      return { label: botName(bot), description: bot.jobs.map(job => job.title).join(', ').slice(0, 80) || 'Bot', icon: 'bot', bot }
+      const bot = agents[index]!
+      return { label: botName(bot), description: descriptionOf(bot), icon: bot.role === 'project' ? 'folder' : 'bot', bot }
     })
   },
   accept: ({ bot }) => ({ v: 1, id: uuid(), kind: botKind, label: botName(bot), data: { id: bot.id } }),

@@ -1,0 +1,23 @@
+{
+  "name": "@sand/panel-agents",
+  "version": "0.0.0",
+  "description": "The side panel's Agents tab: lists internal and sub-agents for a bot or project",
+  "type": "module",
+  "sand": {
+    "feature": "agents-tab",
+    "web": "./src/index.ts",
+    "label": "Agents tab",
+    "summary": "Lists internal and sub-agents for a bot or project"
+  },
+  "dependencies": {
+    "@sand/agents": "workspace:*",
+    "@sand/devices-contract": "workspace:*",
+    "@sand/panel": "workspace:*",
+    "@sand/toasts": "workspace:*",
+    "@sand/ui-kit": "workspace:*",
+    "@sand/ui-shell": "workspace:*",
+    "@sand/web-client": "workspace:*",
+    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+  }
+}

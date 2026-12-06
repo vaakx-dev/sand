@@ -1,26 +1,23 @@
 import type { Filled } from '@sand/computers/contract'
-import type { Tool } from '@sand/tools/contract'
-import { z } from 'zod'
+import type { ToolContext } from '@sand/tools/contract'
 import { websiteOf } from '../service'
-import { computerInput, fillerOf, loginInput, signInGroup, type ToolDeps } from './deps'
+import { fillerOf, type ToolDeps } from './deps'
 
-const input = z.object({ login: loginInput, computer: computerInput })
+interface FillInput {
+  login: string
+  computer?: string
+}
 
-export const filledText = (filled: Filled[]) => (filled.length ? `Filled ${filled.join(' and ')}.` : 'Found no field to fill on this page.')
+function filledText(filled: Filled[]) {
+  return filled.length ? `Filled ${filled.join(' and ')}.` : 'Found no field to fill on this page.'
+}
 
-export const fillTool = (deps: ToolDeps): Tool<typeof input> => ({
-  name: 'login_fill',
-  group: signInGroup,
-  description:
-    "Fill a saved login's username and password into the sign-in form open in the browser, on the login's site; you never see them. Submit it yourself, then use login_code if it asks for a code.",
-  input,
-  needs: ['computer'],
-  act: () => ({ effect: 'read', uses: 'login', summary: 'Fill a saved login into the browser' }),
-  async run({ login, computer }, { conversation }) {
-    const site = websiteOf(deps.logins.find(login))
-    const fill = fillerOf(deps, computer)
-    const values = await deps.logins.service.use(login, { conversation, action: 'fill', site })
-    if (values.kind === 'key') throw new Error(`${login} holds a key, not a website login`)
-    return filledText(await fill({ site, username: values.username, password: values.password }))
-  },
-})
+async function runFill(deps: ToolDeps, { login, computer }: FillInput, { conversation }: ToolContext) {
+  const site = websiteOf(deps.logins.find(login))
+  const fill = fillerOf(deps, computer)
+  const values = await deps.logins.service.use(login, { conversation, action: 'fill', site })
+  if (values.kind === 'key') throw new Error(`${login} holds a key, not a website login`)
+  return filledText(await fill({ site, username: values.username, password: values.password }))
+}
+
+export { filledText, runFill }

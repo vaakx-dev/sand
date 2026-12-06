@@ -18,7 +18,7 @@ interface Target {
 
 const ids: Record<Exclude<ChosenComputer, `pc:${string}`>, string> = { own: 'browser', 'this-pc': 'desktop' }
 
-const unnamed = 'Name a computer from computer_list; this chat then keeps using it.'
+const unnamed = 'Name a computer from computer list; this chat then keeps using it.'
 
 const isPc = (computer: ChosenComputer): computer is `pc:${string}` => computer.startsWith('pc:')
 
@@ -38,7 +38,7 @@ class Chooser {
   target(given: string | undefined, conversation: Conversation): Target {
     const id = given ?? this.named.get(conversation.id) ?? this.fallback(conversation)
     const computer = this.sources.computers.get(id)
-    if (!computer) throw new Error(`No computer "${id}". Call computer_list for the ids.`)
+    if (!computer) throw new Error(`No computer "${id}". Call computer with action "list" for the ids.`)
     if (given) this.named.set(conversation.id, given)
     return { id, computer }
   }

@@ -6,7 +6,6 @@ import { orchestrator, threadStop, workingChange } from '@sand/orchestrator/cont
 import type { Reply } from '@sand/replay/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 
 let sand: Sand
 let box: Sand | undefined
@@ -18,7 +17,11 @@ afterEach(async () => {
 
 const HOLD: Reply = [{ type: 'hold' }]
 
-const delegate = (input: Record<string, unknown> = {}): Reply => [{ type: 'call', name: 'agent', input: { label: 'Dig', task: 'Dig into it', does: 'build', background: true, ...input } }]
+const createChild = (role: 'internal' | 'sub', name: string, model: string): Reply => [
+  { type: 'call', name: 'agent', input: { action: 'create', role, name, prompt: 'Dig into it', model } },
+]
+
+const spawnRemote = (pc: string): Reply => [{ type: 'call', name: 'spawn_remote', input: { pc, folder: tmpdir() } }]
 
 const said = (text: string): Reply => [{ type: 'text', text }]
 
@@ -39,14 +42,13 @@ const holdForever = (parent: Session) =>
 test("a starter's work counts only its own running subagents and background commands, not theirs", async () => {
   sand = await startSand(
     [
-      { id: 'parent', models: ['m'], replies: [delegate(), [{ type: 'text', text: 'Started it.' }]], api: 'anthropic' },
-      { id: 'child', models: ['m'], replies: [delegate({ agent: 'grand' }), HOLD], api: 'anthropic' },
+      { id: 'parent', models: ['m'], replies: [createChild('internal', 'Child', 'child/m'), [{ type: 'text', text: 'Started it.' }]], api: 'anthropic' },
+      { id: 'child', models: ['m'], replies: [createChild('sub', 'Grand', 'grand/m'), HOLD], api: 'anthropic' },
       { id: 'grand', models: ['m'], replies: [HOLD], api: 'anthropic' },
     ],
-    { plugins: ['core/watch', 'agent/subagents', 'agent/jobs'], options: { model: { subagent: { model: 'child/m' } } } },
+    { plugins: ['core/watch', 'core/agents', 'agent/subagents', 'agent/jobs', 'agent/mcp-server', 'agent/threads-mcp'] },
   )
-  await Bun.write(join(sand.home, 'agents', 'grand.md'), '---\ndescription: Goes deeper.\nmodel: grand/m\n---\nGo deeper.')
-  const parent = sand.chat('parent/m')
+  const parent = sand.sessions.require(sand.agent({ role: 'bot', name: 'Parent', model: 'parent/m' }).id)
   await sand.turns.run(parent, 'Go')
   const child = await until(() => sand.sessions.children(parent.id)[0])
   const grandchild = await until(() => sand.sessions.children(child.id)[0])
@@ -59,17 +61,33 @@ test("a starter's work counts only its own running subagents and background comm
   expect(working.background).toEqual([job.started])
 })
 
+const registerSpawnRemote = (instance: Sand) => {
+  instance.tool('spawn_remote', async ({ pc, folder }, context) => {
+    const sent = await instance.app.get(orchestrator)!.start({
+      prompt: 'Dig into it',
+      cwd: String(folder),
+      origin: 'agent',
+      clientRequestId: context.call.id,
+      from: { owner: context.conversation.owner, id: context.conversation.id },
+      subagent: { call: context.call.id, limits: { depth: 1 }, pc: String(pc) },
+    })
+    return `Started ${sent.thread}.`
+  })
+}
+
 test('a subagent on another PC counts as working, live, while it sits idle waiting on its own subagent, until that one stops', async () => {
   sand = await startSand(
     [
       { id: 'child', models: ['m'], replies: [HOLD], api: 'anthropic' },
-      { id: 'parent', models: ['m'], replies: [delegate({ pc: 'box', folder: tmpdir() }), said('Started it.'), said('Noted.')], api: 'anthropic' },
+      { id: 'parent', models: ['m'], replies: [spawnRemote('box'), said('Started it.'), said('Noted.')], api: 'anthropic' },
     ],
     { plugins: ['core/watch', 'agent/subagents'] },
   )
-  box = await startSand([{ id: 'child', models: ['m'], replies: [delegate({ pc: 'home', folder: tmpdir() }), said('Started it.'), said('Noted.')], api: 'anthropic' }], {
+  box = await startSand([{ id: 'child', models: ['m'], replies: [spawnRemote('home'), said('Started it.'), said('Noted.')], api: 'anthropic' }], {
     plugins: ['core/watch', 'agent/subagents'],
   })
+  registerSpawnRemote(sand)
+  registerSpawnRemote(box)
   pairPcs(sand, box)
   const parent = sand.chat('parent/m')
   const working = () => sand.app.get(orchestrator)!.working(parent.id).subagents

@@ -1,118 +1,177 @@
-import { threadOwners } from '@sand/chat/contract'
-import { owned, pulse } from '@sand/reactive'
-import { copyPathAction, startedAgents, threadRows } from '@sand/threads-home/contract'
+import {
+  agentChangeWire,
+  agentDetails,
+  agentRemoveWire,
+  agentsChangeWire,
+  agentStop,
+  helloAgents,
+  type AgentChildSummary,
+  type AgentSummary,
+} from '@sand/agents/contract'
+import { wireHello, type Wire } from '@sand/devices-contract'
+import { panel } from '@sand/panel/contract'
 import type { Kit, MenuSpec } from '@sand/ui-kit/contract'
-import { type Row, shell, type Subject } from '@sand/ui-shell/contract'
-import { threadRouteKind, threadsChange, type Thread, type Threads, type Turns } from '@sand/web-client/contract'
-import { derive, div, list, show, type Sig } from '@vaakx-dev/vrui'
+import { shell, type Row, type Subject } from '@sand/ui-shell/contract'
+import { threadRouteKind } from '@sand/web-client/contract'
+import { derive, div, list, show, sig } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
 import { helperLine, stopAction, type Line } from './line'
-import { subagentGroups, type SubagentNode } from './listed'
+import { childActive, childSections, childStatus, type ChildrenSnapshot } from './listed'
 
 interface SubagentParts {
   kit: Kit
-  threads: Threads
-  turns: Turns
+  wire: Wire
 }
 
-const titleOf = (subagent: Thread) => subagent.info.title || 'Subagent'
-
-const startOf = (subagent: Thread) => subagent.started ?? subagent.info.created
-
-const placeIn = (owner: Subject['owner'], row: Row) => (owner !== 'thread' ? row.place : undefined)
-
-const fallbackRow = (subagent: Thread): Row => ({
-  id: subagent.id,
-  label: titleOf(subagent),
-  ...(subagent.waiting ? { status: 'waiting' } : subagent.running ? { status: 'running' } : {}),
-  at: subagent.running ? startOf(subagent) : subagent.info.updated,
+const snapshotOf = ({ activeChildren, recentChildren, childCount }: ChildrenSnapshot): ChildrenSnapshot => ({
+  activeChildren,
+  recentChildren,
+  childCount,
 })
 
-const subagentsOf = (ctx: Context, { kit, threads, turns }: SubagentParts) => {
-  const changes = pulse(ctx, [threadsChange], [threadRows, threadOwners])
-  const startedBy = owned(ctx, () => changes.read(() => startedAgents(threads.list(), ctx.get(threadOwners))))
-  const groupsIn = (owner: string) => subagentGroups(startedBy.get(), owner)
+const subagentsOf = (ctx: Context, { kit, wire }: SubagentParts) => {
+  const snapshots = sig(new Map<string, ChildrenSnapshot>())
+  const loading = new Set<string>()
 
-  const open = (subagent: Thread) => ctx.get(shell)?.open({ kind: threadRouteKind, id: subagent.id })
-
-  const rowOf = (subagent: Thread): Row => {
-    changes.version.get()
-    return ctx.get(threadRows)?.row(subagent.id) ?? fallbackRow(subagent)
+  const putAll = (agents: AgentSummary[]) => {
+    const next = new Map<string, ChildrenSnapshot>()
+    for (const agent of agents) next.set(agent.id, snapshotOf(agent))
+    snapshots.set(next)
   }
 
-  const listedRowOf = (owner: Subject['owner'], subagent: Thread): Row => {
-    const row = rowOf(subagent)
-    const status = subagent.waiting ? 'waiting' : subagent.running ? 'running' : row.status
-    return { ...row, status, place: placeIn(owner, row) }
+  const putOne = (agentId: string, snapshot: ChildrenSnapshot) => {
+    snapshots.update(current => {
+      const next = new Map(current)
+      next.set(agentId, snapshotOf(snapshot))
+      return next
+    })
   }
 
-  const menuOf = (subagent: Thread): MenuSpec => ({
-    title: titleOf(subagent),
+  const dropOne = (agentId: string) => {
+    snapshots.update(current => {
+      if (!current.has(agentId)) return current
+      const next = new Map(current)
+      next.delete(agentId)
+      return next
+    })
+  }
+
+  const syncFromHello = () => {
+    const found = wire.hello(helloAgents)
+    if (found) putAll(found)
+  }
+
+  const fetchDetails = (agentId: string) => {
+    if (!wire.ready() || loading.has(agentId)) return
+    loading.add(agentId)
+    void wire.call(agentDetails, { agentId }).then(
+      found => {
+        loading.delete(agentId)
+        if (found) putOne(agentId, found)
+      },
+      error => {
+        loading.delete(agentId)
+        ctx.report(error)
+      },
+    )
+  }
+
+  syncFromHello()
+  ctx.on(wireHello, () => {
+    loading.clear()
+    syncFromHello()
+  })
+  ctx.effect(() => wire.on(agentsChangeWire, putAll))
+  ctx.effect(() => wire.on(agentChangeWire, agent => putOne(agent.id, agent)))
+  ctx.effect(() => wire.on(agentRemoveWire, dropOne))
+
+  const sectionsFor = (agentId: string) => {
+    const found = snapshots.get().get(agentId)
+    if (!found) fetchDetails(agentId)
+    return childSections(found)
+  }
+
+  const openPanel = () => ctx.get(panel)?.show('agents')
+
+  const openChild = (child: AgentChildSummary) => ctx.get(shell)?.open({ kind: threadRouteKind, id: child.id })
+
+  const rowOf = (child: AgentChildSummary): Row => ({
+    id: child.id,
+    label: child.name,
+    ...(child.role === 'internal' && {
+      lead: () => kit.monogram(child.initial, child.color, 16),
+      end: 'Internal',
+    }),
+    status: childStatus(child),
+    at: child.finishedAt ?? child.updated,
+  })
+
+  const menuOf = (child: AgentChildSummary): MenuSpec => ({
+    title: child.name,
     actions: [
-      copyPathAction(kit, subagent.info.cwd),
-      { id: 'copy-id', group: 'copy', label: 'Copy ID', icon: 'copy', run: () => kit.copyText(subagent.id) },
-      ...(subagent.running ? [stopAction(() => void turns.stop(subagent.id))] : []),
+      { id: 'copy-id', group: 'copy', label: 'Copy ID', icon: 'copy', run: () => kit.copyText(child.id) },
+      ...(childActive(child) ? [stopAction(() => void wire.call(agentStop, { agentId: child.id }))] : []),
     ],
   })
 
-  const lineOf = (owner: () => Subject['owner'], current: () => Thread): Line => ({
-    row: () => listedRowOf(owner(), current()),
+  const lineOf = (current: () => AgentChildSummary): Line => ({
+    row: () => rowOf(current()),
     menu: () => menuOf(current()),
-    open: () => open(current()),
+    open: () => openChild(current()),
   })
 
-  const treeNode = (owner: () => Subject['owner'], node: Sig<SubagentNode>): HTMLElement =>
-    div(
-      { class: 'flex min-w-0 flex-col' },
-      helperLine(kit, lineOf(owner, () => node.get().thread)),
-      show(
-        () => node.get().children.length > 0,
-        () =>
-          list(
-            derive(() => node.get().children),
-            child => child.thread.id,
-            child => treeNode(owner, child),
-            div({ class: 'ml-3 flex min-w-0 flex-col gap-px border-l border-neutral-700/70 pl-1.5' }),
-          ),
-      ),
-    )
-
   const render = (subject: () => Subject) => {
-    const groups = derive(() => groupsIn(subject().session))
-    const running = derive(() => groups.get().running)
-    const finished = derive(() => groups.get().finished)
-    const owner = () => subject().owner
+    const sections = derive(() => sectionsFor(subject().session))
+    const active = derive(() => sections.get().active)
+    const recent = derive(() => sections.get().recent)
+    const total = derive(() => sections.get().total)
     return div(
       { class: 'flex min-w-0 flex-col' },
       show(
-        () => running.get().length > 0,
+        () => active.get().length > 0,
         () =>
           div(
             { class: 'flex min-w-0 flex-col' },
-            kit.cardCaption('Subagents'),
+            kit.cardCaption('Agents'),
             list(
-              running,
-              node => node.thread.id,
-              node => treeNode(owner, node),
-              div({ class: 'flex min-w-0 flex-col gap-1.5' }),
+              active,
+              child => child.id,
+              child => helperLine(kit, lineOf(() => child.get())),
+              div({ class: 'flex min-w-0 flex-col gap-px' }),
             ),
           ),
       ),
       show(
-        () => running.get().length > 0 && finished.get().length > 0,
+        () => active.get().length > 0 && recent.get().length > 0,
         () => kit.cardRule(),
       ),
       show(
-        () => finished.get().length > 0,
+        () => recent.get().length > 0,
         () =>
           div(
             { class: 'flex min-w-0 flex-col' },
-            kit.cardCaption('Finished'),
+            kit.cardCaption('Recent'),
             list(
-              finished,
-              subagent => subagent.id,
-              subagent => helperLine(kit, lineOf(owner, () => subagent.get())),
+              recent,
+              child => child.id,
+              child => helperLine(kit, lineOf(() => child.get())),
               div({ class: 'flex min-w-0 flex-col gap-px' }),
+            ),
+          ),
+      ),
+      show(
+        () => total.get() > 0 && Boolean(ctx.get(panel)),
+        () =>
+          div(
+            { class: 'flex min-w-0 flex-col' },
+            kit.cardRule(),
+            kit.cardItem(
+              {
+                lead: kit.icon('users', 'sm'),
+                end: () => String(total.get()),
+                onClick: openPanel,
+              },
+              'All agents',
             ),
           ),
       ),
@@ -120,8 +179,8 @@ const subagentsOf = (ctx: Context, { kit, threads, turns }: SubagentParts) => {
   }
 
   const shows = (subject: Subject) => {
-    const { running, finished } = groupsIn(subject.session)
-    return running.length > 0 || finished.length > 0
+    const { active, recent, total } = sectionsFor(subject.session)
+    return active.length > 0 || recent.length > 0 || total > 0
   }
 
   return { shows, render }

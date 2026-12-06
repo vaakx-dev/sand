@@ -182,15 +182,15 @@ test('a thread fills, enters codes and passes keys from Bitwarden, Secrets Manag
   const logins = { TOKEN: picked.deploy.id, API: picked.weather.id, NOTE: picked.build.id, USER: `${picked.harbor.id}/username` }
   const sand = await start(
     [
-      [call('login_fill', { login: picked.harbor.id })],
-      [call('login_code', { login: picked.harbor.id, prompt: 'Enter the code from your app' })],
-      [call('login_fill', { login: picked.lighthouse.id })],
-      [call('login_code', { login: picked.lighthouse.id, prompt: 'Enter the code from your app' })],
+      [call('login', { action: 'fill', login: picked.harbor.id })],
+      [call('login', { action: 'code', login: picked.harbor.id, prompt: 'Enter the code from your app' })],
+      [call('login', { action: 'fill', login: picked.lighthouse.id })],
+      [call('login', { action: 'code', login: picked.lighthouse.id, prompt: 'Enter the code from your app' })],
       [call('shell', { command: `bun ${join(work, 'print.ts').replaceAll('\\', '/')}`, logins })],
       [call('fails')],
       [call('page')],
       [said('Signed in.')],
-      [call('login_fill', { login: picked.harbor.id })],
+      [call('login', { action: 'fill', login: picked.harbor.id })],
       [said('Bitwarden is locked.')],
     ],
     options,
@@ -225,7 +225,7 @@ test('a thread fills, enters codes and passes keys from Bitwarden, Secrets Manag
     expect(resultText(entries, 'fails')).toContain('Rejected [secret: DEPLOY_TOKEN] and [secret: Weather API] for [secret: Lighthouse]:[secret: Lighthouse]')
     expect(resultText(entries, 'page')).toContain('"code":"[secret: Harbor Mail]"')
     expect(resultText(entries, 'page')).toContain('"code":"[secret: Lighthouse]"')
-    expect(resultText(entries, 'login_fill')).toContain('Bitwarden is locked: unlock it in Settings → Logins')
+    expect(resultText(entries, 'login')).toContain('Bitwarden is locked: unlock it in Settings → Logins')
     expect(leaksInText(JSON.stringify(entries), Object.values(codes), values)).toEqual([])
     expect(sand.requests('fake').flatMap(body => leaksInText(body, Object.values(codes), values))).toEqual([])
     expect((await leaksIn(home, values)).found).toEqual([])

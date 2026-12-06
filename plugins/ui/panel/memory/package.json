@@ -1,28 +1,22 @@
 {
   "name": "@sand/panel-memory",
   "version": "0.0.0",
-  "description": "Unified typed memory UI for projects: shown in the right sidebar for project chats and leads, and provided as a service for the Project screen Memory tab",
+  "description": "Private per-agent Note memory UI shown in the right panel for bots, projects, and internal agents",
   "type": "module",
-  "exports": {
-    "./contract": "./src/contract.ts"
-  },
   "sand": {
     "feature": "memory-tab",
     "web": "./src/index.ts",
     "label": "Memory tab",
-    "summary": "Shows a project's typed memory entries, where you can add, edit, confirm and undo them"
+    "summary": "Shows an agent's private memory note, where you can add, edit, keep and drop entries"
   },
   "dependencies": {
     "@sand/devices-contract": "workspace:*",
     "@sand/features": "workspace:*",
     "@sand/memory": "workspace:*",
     "@sand/panel": "workspace:*",
-    "@sand/project-memory": "workspace:*",
-    "@sand/reactive": "workspace:*",
     "@sand/toasts": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
-    "@sand/web-client": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   }

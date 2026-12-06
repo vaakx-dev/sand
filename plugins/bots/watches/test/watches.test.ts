@@ -1,11 +1,9 @@
-import { botWatchCreate, botWatchList, botWatchRemove } from '@sand/bot-watches/contract'
+import { botWatchCreate, botWatchKinds, botWatchList, botWatchRemove } from '@sand/bot-watches/contract'
 import { botCreate, botDelete, botList, botUpdate } from '@sand/bots/contract'
 import { type Message, textOf } from '@sand/chats/contract'
-import type { Conversation } from '@sand/engine/contract'
 import { startSand, type Sand } from '@sand/harness'
 import { until } from '@sand/harness/until'
 import type { Reply } from '@sand/replay/contract'
-import { tools } from '@sand/tools/contract'
 import { type Change, watches } from '@sand/watches/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { z } from 'zod'
@@ -20,7 +18,7 @@ const emitters = new Map<string, (change: Change) => void>()
 
 const start = async (replies: Reply[]) => {
   sand = await startSand([{ id: 'fake', models: ['b'], replies, api: 'anthropic' }], {
-    plugins: ['automation/watches', 'agent/mcp-server', 'bots/bots', 'bots/turns', 'bots/watches'],
+    plugins: ['automation/watches', 'bots/bots', 'bots/turns', 'bots/watches'],
     options: { watches: { debounce_ms: 20, retry_ms: 100 } },
   })
   sand.app.get(watches)!.kind({
@@ -35,26 +33,6 @@ const start = async (replies: Reply[]) => {
     },
   })
   return sand
-}
-
-const asBot = (bot: string): Conversation => ({
-  id: bot,
-  owner: 'bot',
-  cwd: sand.home,
-  append() {
-    throw new Error('Tests only read this conversation')
-  },
-  path: () => [],
-  entries: () => [],
-})
-
-const use = async (bot: string, name: string, input: Record<string, unknown>) => {
-  const conversation = asBot(bot)
-  const call = { type: 'tool_call', id: `${name}-${Bun.randomUUIDv7()}`, name, input } as const
-  const result = await sand.app.get(tools)!.run(call, { cwd: conversation.cwd, signal: new AbortController().signal, conversation, turn: 'test', progress() {}, wait: () => () => {}, messaged: new AbortController().signal })
-  const text = textOf(result.content)
-  if (result.isError) throw new Error(text)
-  return text
 }
 
 const userTexts = async (bot: string) =>
@@ -83,21 +61,18 @@ test('a change to what a bot watches wakes it with the change and its instructio
   expect(await sand.ask(botWatchList, { bot: bot.id })).toEqual([])
 })
 
-test('a bot listens through its tools, and its watches go when it does', async () => {
+test('a bot lists watch kinds, creates and removes watches, and its watches go when it does', async () => {
   await start([])
   const bot = await sand.ask(botCreate, { name: 'Docs' })
 
-  expect(await use(bot.id, 'watch_kinds', {})).toContain('- fake (Fake feed): A feed the test changes by hand\n  - feed (string)')
-  const made = await use(bot.id, 'watch_create', { label: 'Docs feed', instructions: 'Note what changed in the docs', watch: { kind: 'fake', feed: 'docs' } })
-  const [, id = ''] = new RegExp(`^Made watch (\\S+) "Docs feed" for bot ${bot.id}: Fake feed docs\\n`).exec(made) ?? []
-  await until(async () => (await use(bot.id, 'watch_list', {})).includes(`\n  url: https://hooks.test/${id}\n`))
-  expect(await use(bot.id, 'watch_list', {})).toBe(
-    `- ${id} "Docs feed" for bot ${bot.id}: Fake feed docs\n  url: https://hooks.test/${id}\n  Instructions: Note what changed in the docs`,
-  )
-  expect(await use(bot.id, 'watch_remove', { id })).toBe(`Removed watch ${id}.`)
-  expect(await use(bot.id, 'watch_list', {})).toBe('No watches.')
+  const kinds = await sand.ask(botWatchKinds, {})
+  expect(kinds).toContainEqual(expect.objectContaining({ kind: 'fake', label: 'Fake feed', description: 'A feed the test changes by hand' }))
+  const made = await sand.ask(botWatchCreate, { bot: bot.id, label: 'Docs feed', instructions: 'Note what changed in the docs', kind: 'fake', input: { feed: 'docs' } })
+  await until(async () => (await sand.ask(botWatchList, { bot: bot.id }))[0]?.info?.url === `https://hooks.test/${made.id}`)
+  expect(await sand.ask(botWatchRemove, { watch: made.id })).toBe(true)
+  expect(await sand.ask(botWatchList, { bot: bot.id })).toEqual([])
 
-  await use(bot.id, 'watch_create', { label: 'Docs feed', instructions: 'Note what changed in the docs', watch: { kind: 'fake', feed: 'docs' } })
+  await sand.ask(botWatchCreate, { bot: bot.id, label: 'Docs feed', instructions: 'Note what changed in the docs', kind: 'fake', input: { feed: 'docs' } })
   await sand.ask(botDelete, { bot: bot.id })
   expect(sand.app.get(watches)!.list('bots', bot.id)).toEqual([])
 })

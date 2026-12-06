@@ -1,4 +1,7 @@
+import { agentUpdate } from '@sand/agents/contract'
+import { wire } from '@sand/devices-contract'
 import { picker } from '@sand/picker/contract'
+import { toastsOf } from '@sand/toasts/contract'
 import type { MenuAction, Shell } from '@sand/ui-shell/contract'
 import { oneLine } from '@sand/util'
 import type { ChatContext } from '../context'
@@ -22,13 +25,32 @@ const removeThread = async (ctx: ChatContext, shell: Shell, id: string) => {
   shell.land({ forget: { kind: threadRoute, id } })
 }
 
+function promoteActions(ctx: ChatContext, shell: Shell, id: string): MenuAction[] {
+  const link = ctx.get(wire)
+  if (!link) return []
+  const toasts = toastsOf(ctx)
+  const promote = (role: 'bot' | 'project', label: string, icon: string): MenuAction => ({
+    id: `promote-${role}`,
+    group: 'role',
+    label,
+    icon,
+    run: () =>
+      toasts.attempt(`Couldn't ${label.toLowerCase()}`, async () => {
+        await link.call(agentUpdate, { agentId: id, patch: { role } })
+        shell.open({ kind: 'bot', id })
+      }),
+  })
+  return [promote('bot', 'Promote to Bot', 'bot'), promote('project', 'Promote to Project', 'folder')]
+}
+
 export const threadActions = (ctx: ChatContext, { shell, view }: MenuParts, id: string): MenuAction[] => {
   const thread = ctx.threads.get(id)
   if (!thread) return []
   const rename: MenuAction[] = ctx.get(picker) ? [{ id: 'rename', label: 'Rename…', icon: 'pencil', run: () => renameThread(ctx, id) }] : []
+  const promote: MenuAction[] = thread.info.parent || thread.info.kind === 'agent' ? [] : promoteActions(ctx, shell, id)
   const remove: MenuAction[] = thread.running
     ? []
     : [{ id: 'delete', group: 'danger', label: 'Delete', icon: 'trash', danger: true, confirm: `Delete “${view.title(id)}”? This can’t be undone.`, run: () => removeThread(ctx, shell, id) }]
   const shared = ctx.shownChats.actions().map(({ id: action, label, icon, run }): MenuAction => ({ id: action, label, icon, run: () => run(id) }))
-  return [...shared, ...rename, { id: 'copy-link', label: 'Copy link', icon: 'link', run: () => ctx.kit.copyText(shell.link({ kind: threadRoute, id })) }, ...remove]
+  return [...shared, ...rename, ...promote, { id: 'copy-link', label: 'Copy link', icon: 'link', run: () => ctx.kit.copyText(shell.link({ kind: threadRoute, id })) }, ...remove]
 }

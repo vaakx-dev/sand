@@ -1,7 +1,7 @@
 import { connections } from '@sand/connections/contract'
 import { startSand, type Sand } from '@sand/harness'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { clientTool, listTool, removeTool, saveTool, startTool } from '../src/tools'
+import { connectionTool } from '../src/tools'
 
 const password = 'app-pass-agent'
 const clientSecret = 'client-secret-agent'
@@ -41,11 +41,11 @@ afterAll(() => sand.stop())
 const agent = () => ({ call: sand.askAs({ device: 'sand', kind: 'agent', actor: { owner: 'bot', id: 'helper' } }) })
 
 test('an agent connects and disconnects accounts, and never gets a password or client secret back', async () => {
-  const unset = await listTool.run({}, agent())
-  const saved = await saveTool.run({ kind: 'pass', values: { user: 'bo', password } }, agent())
-  const configured = await clientTool.run({ kind: 'web', id: 'client-1', secret: clientSecret }, agent())
-  const started = await startTool.run({ kind: 'web' }, agent())
-  const listed = String(await listTool.run({}, agent()))
+  const unset = await connectionTool.run({ action: 'list' }, agent())
+  const saved = await connectionTool.run({ action: 'save', kind: 'pass', values: { user: 'bo', password } }, agent())
+  const configured = await connectionTool.run({ action: 'set_client', kind: 'web', id: 'client-1', secret: clientSecret }, agent())
+  const started = await connectionTool.run({ action: 'start', kind: 'web' }, agent())
+  const listed = String(await connectionTool.run({ action: 'list' }, agent()))
   const account = listed.match(/^- (\S+) pass: bo@pass$/m)?.[1] ?? ''
 
   expect(unset).toContain('- web Web: OAuth, needs a client\n  Setup, from https://example.com/how-to:\n  Make a desktop client.')
@@ -58,7 +58,7 @@ test('an agent connects and disconnects accounts, and never gets a password or c
     expect(answer).not.toContain(clientSecret)
   }
 
-  await removeTool.run({ account }, agent())
+  await connectionTool.run({ action: 'remove', account }, agent())
 
-  expect(await listTool.run({}, agent())).toStartWith('No accounts connected.')
+  expect(await connectionTool.run({ action: 'list' }, agent())).toStartWith('No accounts connected.')
 })

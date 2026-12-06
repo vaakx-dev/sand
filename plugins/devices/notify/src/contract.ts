@@ -57,6 +57,7 @@ interface Routed extends TopLevelAgentRef {
 
 interface Notify {
   routeAttention(source: TopLevelAgentRef | undefined, moment: Moment): Promise<void>
+  escalate?(input: EscalationInput): Promise<NeedsYouItem | undefined>
 }
 
 const momentKinds = ['needs', 'finished', 'failed', 'routine', 'paused'] as const
@@ -110,6 +111,24 @@ const noticeSchema = schema(z =>
   }),
 )
 
+const escalationInputSchema = schema(z =>
+  z.object({
+    agentId: z.string().min(1),
+    role: topLevelRoleSchema(z),
+    reason: escalationReasonSchema(z),
+    title: z.string(),
+    text: z.string(),
+    call: z.string().min(1).optional(),
+    fromChildId: z.string().min(1).optional(),
+  }),
+)
+
+const needsYouAdd = request('needsYou.add', {
+  input: escalationInputSchema,
+  output: type<NeedsYouItem>(),
+  callers: 'runtime',
+})
+
 const needsYouList = request('needsYou.list', {
   input: z => z.object({}),
   output: type<NeedsYouItem[]>(),
@@ -145,6 +164,7 @@ function isUserVisibleEscalation(role: AgentRole): role is TopLevelAgentRole {
 }
 
 export {
+  escalationInputSchema,
   escalationReasonSchema,
   escalationReasons,
   helloMomentsOff,
@@ -155,6 +175,7 @@ export {
   momentKindSchema,
   momentKinds,
   moments,
+  needsYouAdd,
   needsYouChangeWire,
   needsYouDismiss,
   needsYouItemSchema,

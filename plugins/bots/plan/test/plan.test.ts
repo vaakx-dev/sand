@@ -42,8 +42,13 @@ const talk = async (bot: string, prompt: string) => {
 
 const swap = (old_string: string, new_string: string) => ({ old_string, new_string })
 
-test('a bot sees its plan in every request, edits one item through its tool, and sees the user edit it on its next step', async () => {
-  const changes = await start([use('bot_plan_edit', { edits: [swap('- Ask about dates\n', flights)] }), said('Planned.'), said('Booked.')])
+test('a bot sees its plan in every request, reads and writes it through the plan tool, and sees external edits on its next step', async () => {
+  const changes = await start([
+    use('plan', { action: 'read' }),
+    use('plan', { action: 'write', edits: [swap('- Ask about dates\n', flights)] }),
+    said('Planned.'),
+    said('Booked.'),
+  ])
   const bot = await sand.ask(botCreate, { name: 'Travel' })
   await sand.ask(planEdit, { bot: bot.id, text: '- Ask about dates\n- Book the hotel\n' })
 
@@ -55,9 +60,17 @@ test('a bot sees its plan in every request, edits one item through its tool, and
   await sand.ask(planEdit, { bot: bot.id, edits: [swap('comparing fares', 'booked, window seats')] })
   await talk(bot.id, 'Did you get window seats?')
   const bodies = sand.requests('fake').map(body => JSON.parse(body))
-  expect(bodies[0].tools.map((tool: { name: string }) => tool.name)).toContain('bot_plan_edit')
+  expect(bodies[0].tools.map((tool: { name: string }) => tool.name)).toContain('plan')
   expect(JSON.stringify(bodies[0].system)).toContain('Ask about dates')
-  expect(JSON.stringify(bodies[2].system)).toContain('booked, window seats')
+  expect(JSON.stringify(bodies[3].system)).toContain('booked, window seats')
+})
+
+test('a thread is not offered the plan tool', async () => {
+  await start([said('Hi.')])
+  const thread = sand.chat('fake/b')
+  await sand.turns.run(thread, 'Hello')
+  const [first] = sand.requests('fake').map(body => JSON.parse(body))
+  expect((first.tools ?? []).map((tool: { name: string }) => tool.name)).not.toContain('plan')
 })
 
 test('targeted edits change only the lines they name, and a missing or repeated old_string changes nothing', async () => {

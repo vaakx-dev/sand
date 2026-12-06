@@ -9,7 +9,7 @@ import type { Meta } from './meta'
 
 const recursive = new Set(['agent'])
 
-const unrestricted = new Set(['history_read', 'ask_caller', 'answer_agent'])
+const unrestricted = new Set(['history_read'])
 
 const FINDER_EFFECTS: ReadonlySet<Effect> = new Set(['read', 'run'])
 

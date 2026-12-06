@@ -1,55 +1,75 @@
-import type { BotSummary } from '@sand/bots/contract'
+import type { AgentRole, AgentSummary } from '@sand/agents/contract'
 import type { FaceState } from '@sand/ui-kit/contract'
 import type { Status } from '@sand/ui-shell/contract'
 import { plural } from '@sand/util'
 import type { Thread } from '@sand/web-client/contract'
 
-type BotChat = Pick<Thread, 'waiting' | 'childWaiting'>
+type AgentChat = Pick<Thread, 'waiting' | 'childWaiting'>
 
-const replyStart = (bot: BotSummary) => (bot.status === 'working' && bot.last ? [bot.last.at] : [])
-
-const starts = (bot: BotSummary) => [...replyStart(bot), ...bot.subagents, ...bot.background]
-
-const working = (bot: BotSummary) => bot.status === 'working' || bot.subagents.length > 0 || bot.background.length > 0
-
-const workingSince = (bot: BotSummary) => {
-  const found = starts(bot)
-  return found.length ? Math.min(...found) : undefined
+function agentName(agent: { name?: string; role?: AgentRole }) {
+  const trimmed = agent.name?.trim()
+  if (trimmed) return trimmed
+  if (agent.role === 'project') return 'Project'
+  if (agent.role === 'internal') return 'Internal agent'
+  return 'Bot'
 }
 
-const waiting = (bot: BotSummary, chat?: BotChat) =>
-  bot.status === 'waiting' || Boolean(chat?.waiting || chat?.childWaiting) || bot.jobs.some(job => job.status === 'needs')
-
-const botStatus = (bot: BotSummary, chat?: BotChat): Status | undefined => {
-  if (waiting(bot, chat)) return 'waiting'
-  return working(bot) ? 'running' : undefined
+function workingChildren(agent: AgentSummary) {
+  return agent.activeChildren.filter(child => child.status === 'working')
 }
 
-const faceStateOf = (bot: BotSummary, chat?: BotChat): FaceState | undefined => {
-  const status = botStatus(bot, chat)
+function waitingChild(agent: AgentSummary) {
+  return agent.activeChildren.find(child => child.status === 'waiting')
+}
+
+function replyStart(agent: AgentSummary) {
+  return agent.status === 'working' && agent.last ? [agent.last.at] : []
+}
+
+function childStarts(agent: AgentSummary) {
+  return workingChildren(agent).map(child => child.updated || child.created)
+}
+
+function working(agent: AgentSummary) {
+  return agent.status === 'working' || workingChildren(agent).length > 0
+}
+
+function workingSince(agent: AgentSummary) {
+  const starts = [...replyStart(agent), ...childStarts(agent)]
+  return starts.length ? Math.min(...starts) : undefined
+}
+
+function waiting(agent: AgentSummary, chat?: AgentChat) {
+  return agent.status === 'waiting' || Boolean(chat?.waiting || chat?.childWaiting) || Boolean(waitingChild(agent))
+}
+
+function botStatus(agent: AgentSummary, chat?: AgentChat): Status | undefined {
+  if (waiting(agent, chat)) return 'waiting'
+  return working(agent) ? 'running' : undefined
+}
+
+function faceStateOf(agent: AgentSummary, chat?: AgentChat): FaceState | undefined {
+  const status = botStatus(agent, chat)
   return status === 'running' || status === 'waiting' ? status : undefined
 }
 
-const lastText = (bot: BotSummary) => (bot.last?.gist ?? bot.last?.text)?.trim() || undefined
-
-const jobsText = (bot: BotSummary) => (bot.background.length ? `${plural(bot.background.length, 'job')} working` : undefined)
-
-const ownLine = (bot: BotSummary) => {
-  const jobs = jobsText(bot)
-  if (jobs) return jobs
-  if (bot.status === 'working') return 'Working'
-  if (bot.status === 'failed') return 'Failed'
-  return lastText(bot)
+function lastText(agent: AgentSummary) {
+  return (agent.last?.gist ?? agent.last?.text)?.trim() || undefined
 }
 
-const statusLine = (bot: BotSummary) => {
-  const asking = bot.jobs.find(job => job.status === 'needs')
-  return asking ? `${asking.title} needs you` : ownLine(bot)
+function statusLine(agent: AgentSummary) {
+  const asking = waitingChild(agent)
+  if (asking) return `${asking.name} needs you`
+  const busy = workingChildren(agent).length
+  if (busy) return `${plural(busy, 'agent')} working`
+  if (agent.status === 'working') return 'Working'
+  if (agent.status === 'failed') return 'Failed'
+  return lastText(agent)
 }
 
-const heldText = ({ hold, limit }: Pick<BotSummary, 'hold' | 'limit'>) => {
+function heldText({ hold, limit }: Pick<AgentSummary, 'hold' | 'limit'>) {
   if (hold === 'paused') return 'Paused'
   return limit?.stops ? 'At limit' : undefined
 }
 
-export { botStatus, faceStateOf, heldText, statusLine, working, workingSince }
+export { agentName, botStatus, faceStateOf, heldText, statusLine, working, workingSince }

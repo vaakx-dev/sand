@@ -1,11 +1,16 @@
 import { llm, llmModels } from '@sand/accounts/contract'
+import { agentSchedules } from '@sand/agent-schedule/contract'
+import { type AgentCreateInput, type AgentSummary, agents } from '@sand/agents/contract'
 import { inSandbox } from '@sand/boot'
 import { sessions, type Session } from '@sand/chats/contract'
 import { cli, pluginProblems, sandConfig, setTomlValues } from '@sand/config/contract'
+import { notify } from '@sand/devices-notify/contract'
+import { savedFolders } from '@sand/folders/contract'
 import type { RouteCaller } from '@sand/host-gateway/contract'
 import { type Caller, createHandlers, type HelloField, type Request, type WireEvent } from '@sand/host-hub/contract'
 import { hostChannel, runtime } from '@sand/host-runtimes/contract'
 import { media } from '@sand/media/contract'
+import { memory } from '@sand/memory/contract'
 import { modelSettings } from '@sand/model/contract'
 import { type LocalCopy, type ProjectFiles, projectFiles } from '@sand/project/contract'
 import { replayRequests, type Source } from '@sand/replay/contract'
@@ -18,6 +23,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
+import { foldersStub, type TestFolder } from './folders'
 import type { TestHost } from './host'
 import { Plugins, type PluginOptions } from './plugins'
 import { userAuthFile, userPlugins } from './user'
@@ -111,7 +117,7 @@ const copiesStub = (projects: TestProject[]): ProjectFiles => ({
   name: project => projects.find(copy => copy.project === project)?.name,
 })
 
-const boot = async (app: Context, home: string, models: Models, { plugins: extra = [], options = {}, projects = [], sections = {}, config }: SandOptions) => {
+const boot = async (app: Context, home: string, models: Models, { plugins: extra = [], options = {}, projects = [], folders = [], sections = {}, config }: SandOptions) => {
   if (models.replay) await Bun.write(join(home, 'auth.json'), JSON.stringify(signedIn(models.replay)))
   const places = (models.replay ?? []).flatMap(({ id, of, label = id }) => (of ? [{ id, plan: of, name: label }] : []))
   if (places.length) await Bun.write(join(home, 'apps', 'accounts.json'), JSON.stringify(places))
@@ -120,6 +126,7 @@ const boot = async (app: Context, home: string, models: Models, { plugins: extra
   app.provide(cli, { place: 'runtime', home, cwd: home, builtins, safe: config === undefined, sandbox: inSandbox(home), args: [], exit() {} })
   if (config === undefined) {
     app.provide(projectFiles, copiesStub(projects))
+    if (!extra.includes('core/folders')) app.provide(savedFolders, foldersStub(home, folders))
     const path = join(home, 'sand.toml')
     app.provide(sandConfig, { path, section: name => sections[name], set: (table, values) => setTomlValues(path, table, values) })
   }
@@ -166,6 +173,7 @@ export interface SandOptions {
   plugins?: string[]
   options?: PluginOptions
   projects?: TestProject[]
+  folders?: TestFolder[]
   sections?: Record<string, unknown>
   config?: string
   host?: TestHost
@@ -211,11 +219,29 @@ const start = async (models: Models, options: SandOptions) => {
     get media() {
       return need(app, media)
     },
+    get agents() {
+      return need(app, agents)
+    },
+    get folders() {
+      return need(app, savedFolders)
+    },
+    get memory() {
+      return need(app, memory)
+    },
+    get schedules() {
+      return need(app, agentSchedules)
+    },
+    get notify() {
+      return need(app, notify)
+    },
     problems: () => pluginProblems(app),
     chat(model: string): Session {
       const session = need(app, sessions).thread(home)
       need(app, modelSettings).change(session, { model })
       return session
+    },
+    agent(input: AgentCreateInput): AgentSummary {
+      return need(app, agents).create(input)
     },
     requests: (source: string) => need(app, replayRequests).bodies(source),
     native: (source: string) => need(app, replayRequests).native(source),
@@ -240,5 +266,6 @@ export const startLiveSand = (models: string[], options: SandOptions = {}) => st
 
 export type Sand = Awaited<ReturnType<typeof startSand>>
 
+export { type TestFolder } from './folders'
 export { startHost, type TestHost } from './host'
 export { pairPcs } from './pcs'

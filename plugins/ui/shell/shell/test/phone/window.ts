@@ -154,43 +154,34 @@ describe.each(phones)('on a $name', size => {
     expect(samples.at(-1)).toEqual([0, 0])
   })
 
-  test('a swipe left covers the chat with the details, then the side panel, and each swipe right steps back to the same chat', async () => {
+  test('a swipe left covers the chat with the side panel, and a swipe right steps back to the same chat', async () => {
     const { page } = phone
     await openPlain()
     await scrollChat(page, 300)
     const scrolled = await chatScroll(page)
     await swipe(phone, [size.width - 60, mid()], [size.width - 110, mid()])
-    expect(await cover(page, 'Fixture details', false)).toBe(false)
-    await swipe(phone, [size.width - 60, mid()], [30, mid()])
-    expect(await cover(page, 'Fixture details', true)).toBe(true)
-    expect(await screen(page)).toBe('fixture/plain')
+    expect(await cover(page, 'Fixture panel', false)).toBe(false)
     await swipe(phone, [size.width - 60, mid()], [30, mid()])
     expect(await cover(page, 'Fixture panel', true)).toBe(true)
+    expect(await screen(page)).toBe('fixture/plain')
     await swipe(phone, [60, mid()], [size.width - 30, mid()])
     expect(await cover(page, 'Fixture panel', false)).toBe(false)
-    expect(await cover(page, 'Fixture details', true)).toBe(true)
-    await swipe(phone, [60, mid()], [size.width - 30, mid()])
-    expect(await cover(page, 'Fixture details', false)).toBe(false)
     expect(await drawer(page)).toBe(false)
     expect(await chatScroll(page)).toBe(scrolled)
   })
 
-  test('Close steps back to whatever was showing before a cover opened', async () => {
+  test('Details opens as a non-competing card and Close returns to the chat', async () => {
     const { page } = phone
     await openPlain()
     await tap(page, 'Fixture panel')
     expect(await cover(page, 'Fixture panel', true)).toBe(true)
     await tap(page, 'Close Fixture panel')
     expect(await cover(page, 'Fixture panel', false)).toBe(false)
-    expect(await cover(page, 'Fixture details')).toBe(false)
     await tap(page, 'Fixture details')
-    expect(await cover(page, 'Fixture details', true)).toBe(true)
-    await page.evaluate(() => window.sand.get<Shell>({ id: 'shell' })?.showAside('fixture-panel', true))
-    expect(await cover(page, 'Fixture panel', true)).toBe(true)
-    await tap(page, 'Close Fixture panel')
-    expect(await cover(page, 'Fixture details', true)).toBe(true)
+    const card = page.locator('div[aria-label="Fixture details"]')
+    await card.waitFor()
     await tap(page, 'Close Fixture details')
-    expect(await cover(page, 'Fixture details', false)).toBe(false)
+    expect(await until(() => card.count(), count => count === 0)).toBe(0)
     expect(await screen(page)).toBe('fixture/plain')
   })
 

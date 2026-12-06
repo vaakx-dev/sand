@@ -1,0 +1,101 @@
+import type { SavedFolder } from '@sand/folders/contract'
+import { derive, div, list, show, sig } from '@vaakx-dev/vrui'
+import type { Parts } from '../parts'
+
+interface FolderChecklistOptions {
+  selected(): string[]
+  toggle(folderId: string): void
+  onAdded?(folder: SavedFolder): void
+}
+
+function folderPath(folder: SavedFolder, device: string | undefined) {
+  if (device && folder.folders[device]) return folder.folders[device]
+  return Object.values(folder.folders)[0] ?? ''
+}
+
+function addFolderBar(parts: Parts, onAdded?: (folder: SavedFolder) => void) {
+  const { kit } = parts.ctx
+  const path = sig('')
+  const adding = sig(false)
+
+  const submit = async () => {
+    const trimmed = path.get().trim()
+    if (!trimmed || adding.get()) return
+    adding.set(true)
+    try {
+      const created = await parts.toasts.attempt('Couldn’t add folder', () => parts.store.savedFolders.add({ folder: trimmed }))
+      if (created) {
+        path.set('')
+        onAdded?.(created)
+      }
+    } finally {
+      adding.set(false)
+    }
+  }
+
+  return div(
+    { class: 'flex items-center gap-2' },
+    kit.textInput({
+      bindValue: path,
+      placeholder: 'Add folder path…',
+      'aria-label': 'Add folder path',
+      class: 'flex-1',
+      onKeyDown: event => {
+        if (event.key === 'Enter') void submit()
+      },
+    }),
+    kit.secondaryAction(
+      { size: 'sm', disabled: () => !path.get().trim() || adding.get(), onClick: () => void submit() },
+      () => (adding.get() ? 'Adding…' : 'Add'),
+    ),
+  )
+}
+
+function folderChecklist(parts: Parts, { selected, toggle, onAdded }: FolderChecklistOptions) {
+  const { kit } = parts.ctx
+  const available = derive(() => (parts.store.savedFolders.list.get()?.folders ?? []).filter(folder => !folder.archived))
+  const device = () => parts.store.savedFolders.list.get()?.device
+
+  return div(
+    { class: 'flex flex-col gap-2' },
+    show(
+      () => available.get().length > 0,
+      () =>
+        list(
+          available,
+          folder => folder.id,
+          folder =>
+            kit.checkRow({
+              surface: 'raised',
+              title: () => folder.get().name,
+              meta: () => folderPath(folder.get(), device()),
+              checked: () => selected().includes(folder.get().id),
+              onToggle: () => toggle(folder.get().id),
+            }),
+          div({ class: '-mx-2 flex flex-col' }),
+        ),
+    ),
+    show(
+      () => available.get().length === 0,
+      () => kit.secondaryText('No saved folders yet.'),
+    ),
+    addFolderBar(parts, onAdded),
+  )
+}
+
+function foldersBlock(parts: Parts, id: string, selected: () => string[]) {
+  const toggle = (folderId: string) => {
+    const current = selected()
+    const next = current.includes(folderId) ? current.filter(item => item !== folderId) : [...current, folderId]
+    void parts.toasts.attempt('Couldn’t update folders', () => parts.store.update(id, { folders: next }))
+  }
+  const onAdded = (folder: SavedFolder) => {
+    const current = selected()
+    if (!current.includes(folder.id)) {
+      void parts.toasts.attempt('Couldn’t update folders', () => parts.store.update(id, { folders: [...current, folder.id] }))
+    }
+  }
+  return parts.ctx.kit.pageSection({ title: 'Saved folders' }, folderChecklist(parts, { selected, toggle, onAdded }))
+}
+
+export { folderChecklist, foldersBlock }
