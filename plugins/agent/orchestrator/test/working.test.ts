@@ -18,7 +18,7 @@ afterEach(async () => {
 const HOLD: Reply = [{ type: 'hold' }]
 
 const createChild = (role: 'internal' | 'sub', name: string, model: string): Reply => [
-  { type: 'call', name: 'agent', input: { action: 'create', role, name, prompt: 'Dig into it', model } },
+  { type: 'call', name: 'agent', input: { action: 'create', role, name, prompt: 'Dig into it', model, notify: false } },
 ]
 
 const spawnRemote = (pc: string): Reply => [{ type: 'call', name: 'spawn_remote', input: { pc, folder: tmpdir() } }]

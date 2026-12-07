@@ -6,7 +6,7 @@ const WORKER_MS = 6000
 
 const delegate = (text: string, name: string, model: string): Reply => ({
   text,
-  call: { name: 'agent', input: { action: 'create', role: 'sub', name, prompt: `${name}: find why the build is flaky`, model } },
+  call: { name: 'agent', input: { action: 'create', role: 'sub', name, prompt: `${name}: find why the build is flaky`, model, notify: false } },
 })
 
 let sand: Awaited<ReturnType<typeof startSandbox>>

@@ -44,6 +44,7 @@ test('unified agent tool creates, sends, waits, lists, updates role, stops, dele
       name: 'Ping',
       model: 'fake/m',
       prompt: 'ping',
+      notify: false,
       clientRequestId: 'once',
     }),
   )
@@ -74,7 +75,7 @@ test('unified agent tool creates, sends, waits, lists, updates role, stops, dele
   expect(promoted).toContain(`Updated agent ${agentId} [bot] "Helper": idle`)
   expect(promoted).toContain('spent $0.00 of $25.00')
 
-  const sent = String(await run('agent', { action: 'send', agentId, prompt: 'again' }))
+  const sent = String(await run('agent', { action: 'send', agentId, prompt: 'again', notify: false }))
   expect(sent).toStartWith(`Agent ${agentId} started turn `)
   expect(await run('agent', { action: 'wait', agentId })).toBe(`Agent ${agentId} is idle.\n\nsecond reply`)
 
@@ -126,7 +127,9 @@ test('normalizes notify on create and send and emits agentNotify only when targe
     expect(notifications[0]).toMatchObject({ requestId: 'req-create-true', thread: childTrue, targets: [callerId] })
     expect(notifications[0]?.turn).toBeTruthy()
 
-    await createChild('NotifyOmitted')
+    await expect(createChild('NotifyOmitted')).rejects.toThrow('notify is required when sending a prompt')
+    expect(String(await runWith(local, 'agent', { action: 'list' }, caller))).not.toContain('NotifyOmitted')
+
     await createChild('NotifyFalse', false)
     expect(notifications).toHaveLength(1)
 
@@ -160,7 +163,7 @@ test('normalizes notify on create and send and emits agentNotify only when targe
     expect(notifications[3]).toMatchObject({ requestId: 'req-send-true', thread: childTrue, targets: [callerId] })
 
     await sendAndWait(false)
-    await sendAndWait(undefined)
+    await expect(sendAndWait(undefined)).rejects.toThrow('notify is required when sending a prompt')
     expect(notifications).toHaveLength(4)
   } finally {
     await local.stop()
@@ -176,7 +179,7 @@ test('agent wait has no default timeout, supports explicit timeoutSeconds, and p
     { plugins: ['core/agents', 'agent/mcp-server', 'agent/threads-mcp'] },
   )
   try {
-    const slowOut = String(await runWith(local, 'agent', { action: 'create', role: 'thread', name: 'Slow', model: 'slow/m', prompt: 'go' }))
+    const slowOut = String(await runWith(local, 'agent', { action: 'create', role: 'thread', name: 'Slow', model: 'slow/m', prompt: 'go', notify: false }))
     const [, slowId = ''] = /^Created agent (\S+) \[thread\]/.exec(slowOut) ?? []
 
     const tool = threadTools.find(each => each.name === 'agent')!
@@ -190,7 +193,7 @@ test('agent wait has no default timeout, supports explicit timeoutSeconds, and p
     expect(waited).toBe(`Agent ${slowId} is idle.\n\nslow reply`)
     expect(callOptions).toEqual([{ timeout: Infinity }])
 
-    const heldOut = String(await runWith(local, 'agent', { action: 'create', role: 'thread', name: 'Held', model: 'held/m', prompt: 'stay' }))
+    const heldOut = String(await runWith(local, 'agent', { action: 'create', role: 'thread', name: 'Held', model: 'held/m', prompt: 'stay', notify: false }))
     const [, heldId = ''] = /^Created agent (\S+) \[thread\]/.exec(heldOut) ?? []
 
     const timedOut = String(await runWith(local, 'agent', { action: 'wait', agentId: heldId, timeoutSeconds: 1 }))
@@ -300,9 +303,9 @@ test('agent wait cleans up cleanly on signal abort and messaged interrupt', asyn
     { plugins: ['core/agents', 'agent/mcp-server', 'agent/threads-mcp'] },
   )
   try {
-    const out1 = String(await runWith(local, 'agent', { action: 'create', role: 'thread', name: 'Held1', model: 'held/m', prompt: 'stay' }))
+    const out1 = String(await runWith(local, 'agent', { action: 'create', role: 'thread', name: 'Held1', model: 'held/m', prompt: 'stay', notify: false }))
     const [, id1 = ''] = /^Created agent (\S+) \[thread\]/.exec(out1) ?? []
-    const out2 = String(await runWith(local, 'agent', { action: 'create', role: 'thread', name: 'Held2', model: 'held/m', prompt: 'stay' }))
+    const out2 = String(await runWith(local, 'agent', { action: 'create', role: 'thread', name: 'Held2', model: 'held/m', prompt: 'stay', notify: false }))
     const [, id2 = ''] = /^Created agent (\S+) \[thread\]/.exec(out2) ?? []
 
     const tool = threadTools.find(each => each.name === 'agent')!

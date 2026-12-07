@@ -144,7 +144,7 @@ test('a thread waiting on its subagent gets the reply from the wait, not as a no
 
 test('reading a busy thread says what it does now, though its history shows only the prompt; an idle one reads clean', async () => {
   const HOLD: Reply = [{ type: 'hold' }]
-  const spawnChild: Reply = [{ type: 'call', name: 'agent', input: { action: 'create', role: 'sub', name: 'Dig', prompt: 'Dig into it', model: 'child/m' } }]
+  const spawnChild: Reply = [{ type: 'call', name: 'agent', input: { action: 'create', role: 'sub', name: 'Dig', prompt: 'Dig into it', model: 'child/m', notify: false } }]
   const waitChild: Reply = [{ type: 'call', name: 'wait_child', input: {} }]
   sand = await startSand(
     [
