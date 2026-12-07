@@ -17,15 +17,24 @@ import { userMessage } from './rows/user'
 import { errorBody, outputText, truncatedNote } from './tools/notes'
 import { toolSteps } from './tools/steps'
 
+const DEFERRED_ENTRIES: Record<string, string> = {
+  'html-render': 'chat',
+  'theme-trial': 'workspace',
+  'dev-server-link': 'inspector',
+}
+
 export const createParts = (ctx: TranscriptContext, registry: RendererRegistry, images: Images, flash: Flash): TranscriptParts => {
   const custom = (type: string) => Boolean(registry.entryRenderer(type))
-  const loadChat = () => void ctx.get(deferredExtensions)?.load('chat')
+  const loadEntry = (type: string) => {
+    const group = DEFERRED_ENTRIES[type]
+    if (group) void ctx.get(deferredExtensions)?.load(group)
+  }
   const describe: DescribeSettings = settings => ctx.get(models)?.summary(settings)
   const chip = drawChip(ctx)
   const open = openContext(ctx)
   return {
     version: registry.version,
-    settled: (source, path) => settledItems(source, path, custom, describe, loadChat),
+    settled: (source, path) => settledItems(source, path, custom, describe, loadEntry),
     items: liveItems,
     prompt: (entry, parts) => userItems(entry, parts, true, custom),
     rows(surface) {
