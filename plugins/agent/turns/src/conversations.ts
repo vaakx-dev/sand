@@ -9,6 +9,7 @@ import {
   turnChange,
   turnEnd,
   type TurnInfo,
+  turnLost,
   turnPending,
   turnPrompt,
   turnReady,
@@ -47,7 +48,10 @@ export const sessionConversations = (ctx: TurnsContext): Conversations<Session> 
       unseen(session)
       ctx.emit(turnEnd, session, result, turnOf(info))
     },
-    lost: unseen,
+    lost(session, info) {
+      unseen(session)
+      ctx.emit(turnLost, session, turnOf(info))
+    },
     changed: info => ctx.emit(turnChange, turnOf(info)),
     queued: session => ctx.emit(turnPending, session),
     streamed: (event, session) => ctx.emit(llmEvent, event, session),

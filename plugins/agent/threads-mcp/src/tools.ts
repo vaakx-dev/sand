@@ -260,7 +260,7 @@ function createAgentTool(getOrchestrator?: () => Orchestrator | undefined): McpT
   return {
     name: 'agent',
     description:
-      'List, create, message, update, stop, delete, or wait for agents. Do not use action "wait" in normal bot or project agent work: start child agents and reply to the user right away with what you kicked off and their links instead of blocking.',
+      'List, create, message, update, stop, delete, or wait for agents. Do not use action "wait" in normal bot or project agent work: start child agents and reply to the user right away with what you kicked off and their links instead of blocking. Child agents report back to their parent automatically via their final reply; do not call action "send" to your parent.',
     input: agentInput,
     access: 'operate',
     act: ({ action }) => ({ effect: READ_ACTIONS.has(action) ? 'read' : 'run', uses: 'agents' }),

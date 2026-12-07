@@ -95,6 +95,10 @@ function openAssignments(ledger: Ledger) {
   const clearBatch = ledger.db.query('delete from agent_batches where parent_id = $parentId')
   const parentsOfThread = ledger.db.query<{ parent_id: string }, { thread: string }>('select parent_id from agent_batches where thread = $thread')
   const removeBatchMember = ledger.db.query('delete from agent_batches where thread = $thread')
+  const removeParentBatchMember = ledger.db.query('delete from agent_batches where parent_id = $parentId and thread = $thread')
+  const removeDeliveredResult = ledger.db.query(
+    'delete from agent_batches where parent_id = $parentId and thread = $thread and active = 0 and turn_id = $turnId',
+  )
 
   return {
     get(thread: string): Assignment | undefined {
@@ -134,6 +138,14 @@ function openAssignments(ledger: Ledger) {
     },
     deleteBatch(parentId: string) {
       clearBatch.run({ parentId })
+    },
+    removeBatchMember(parentId: string, thread: string) {
+      removeParentBatchMember.run({ parentId, thread })
+    },
+    deleteDeliveredResults(parentId: string, delivered: Array<{ thread: string; turnId: string }>) {
+      ledger.tx(() => {
+        for (const { thread, turnId } of delivered) removeDeliveredResult.run({ parentId, thread, turnId })
+      })
     },
     removeThread(thread: string): string[] {
       return ledger.tx(() => {
