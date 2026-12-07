@@ -59,7 +59,11 @@ const isPoint = (value: unknown): value is Point =>
 
 const isFactor = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
 
-const isWebUrl = (url: unknown): url is string => typeof url === 'string' && /^https?:\/\//i.test(url)
+const isWebUrl = (url: unknown): url is string => {
+  if (typeof url !== 'string') return false
+  const parsed = URL.parse(url)
+  return Boolean(parsed && /^https?:$/.test(parsed.protocol) && parsed.origin !== window.location.origin)
+}
 
 const clickedIn = (frame: HTMLIFrameElement) => document.activeElement === frame && navigator.userActivation?.isActive !== false
 
