@@ -2,7 +2,7 @@ import { derive, div, section, show } from '@vaakx-dev/vrui'
 import { bar } from './bar'
 import type { Route } from './contract'
 import type { Model } from './model'
-import { asideDrawer, asidePanel, asideToggles } from './aside'
+import { asideCard, asideDrawer, asidePanel, asideToggles } from './aside'
 import type { Built } from './screens'
 
 const fill = 'flex min-h-0 min-w-0 flex-1 flex-col'
@@ -40,8 +40,9 @@ export const deskFrames = (model: Model, built: Built) =>
         built.column ? div({ class: 'flex min-w-0 flex-1' }, div({ class: [model.kit.bodyColumn, 'flex'] }, built.head)) : built.head,
         asideToggles(model, model.toggleAsides),
       ),
-      div({ class: fill }, built.main),
+      div({ class: () => [fill, model.roomy.get() ? 'pr-80' : ''] }, built.main),
       asideDrawer(model),
+      asideCard(model),
     ),
     asidePanel(model),
   )

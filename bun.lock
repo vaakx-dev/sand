@@ -2408,7 +2408,6 @@
         "@sand/model": "workspace:*",
         "@sand/model-picker": "workspace:*",
         "@sand/palette": "workspace:*",
-        "@sand/panel": "workspace:*",
         "@sand/panel-plan": "workspace:*",
         "@sand/reactive": "workspace:*",
         "@sand/threads-home": "workspace:*",
@@ -2896,7 +2895,6 @@
       "name": "@sand/inspector",
       "version": "0.0.0",
       "dependencies": {
-        "@sand/panel": "workspace:*",
         "@sand/ui-kit": "workspace:*",
         "@sand/ui-shell": "workspace:*",
         "@sand/util": "workspace:*",
@@ -2910,7 +2908,7 @@
       "dependencies": {
         "@sand/inspector": "workspace:*",
         "@sand/model-panel": "workspace:*",
-        "@sand/panel": "workspace:*",
+        "@sand/ui-shell": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
       },
     },

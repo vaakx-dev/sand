@@ -4,7 +4,6 @@ import { freshEntry } from '@sand/engine/contract'
 import { featureState } from '@sand/features/contract'
 import { inspector } from '@sand/inspector/contract'
 import { palette, visitsOf, type PaletteItem } from '@sand/palette/contract'
-import { panel } from '@sand/panel/contract'
 import { tasksPanel } from '@sand/panel-plan/contract'
 import { owned, pulse } from '@sand/reactive'
 import { wakeTimer } from '@sand/threads-home/contract'
@@ -80,9 +79,7 @@ export default definePlugin({
       profile(agentId) {
         const current = ctx.shell.current()
         if (current.kind !== agentRoute || current.id !== agentId) ctx.shell.open({ kind: agentRoute, id: agentId })
-        const details = ctx.get(panel)
-        if (details) details.show('info')
-        else ctx.shell.showAside('panel', true)
+        ctx.shell.showAside('inspector', true)
       },
       create: options => sheet.open(({ newBotSheet }) => newBotSheet(parts, options)),
     }

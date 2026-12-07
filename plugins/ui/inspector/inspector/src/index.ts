@@ -1,15 +1,16 @@
-import { panel } from '@sand/panel/contract'
 import { kit } from '@sand/ui-kit/contract'
-import type { Subject } from '@sand/ui-shell/contract'
+import { shell, type Route, type Subject } from '@sand/ui-shell/contract'
 import { byOrder } from '@sand/util'
 import { derive, div, dynamicChild, list, sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { inspector, type InspectorRow } from './contract'
 
+const keyOf = (subject: Subject | undefined) => (subject ? [subject.session, subject.device, subject.cwd ?? ''].join('|') : '')
+
 export default definePlugin({
   name: 'inspector',
-  description: "The Details panel's Info tab: rows about where and how a thread or agent runs",
-  inject: { kit, panel },
+  description: "A small card at a chat's top right with rows about where and how its thread runs",
+  inject: { kit, shell },
   apply(ctx) {
     const rows = sig<InspectorRow[]>([])
     const shownRows = (subject: Subject) => rows.get().filter(row => row.shows(subject)).toSorted(byOrder)
@@ -38,14 +39,30 @@ export default definePlugin({
         div({ class: 'flex min-w-0 flex-col' }),
       )
 
+    const card = (route: () => Route) => {
+      const subjectNow = () => ctx.shell.subjectOf(route())
+      return dynamicChild(
+        derive(() => keyOf(subjectNow())),
+        key => {
+          const first = key ? subjectNow() : undefined
+          if (!first) return null
+          return rowsView(() => subjectNow() ?? first)
+        },
+      )
+    }
+
     ctx.effect(() =>
-      ctx.panel.tab({
-        id: 'info',
-        label: 'Info',
+      ctx.shell.aside({
+        id: 'inspector',
+        kind: 'card',
+        label: 'Details',
         icon: 'info',
-        order: 0,
-        shows: subject => shownRows(subject).length > 0,
-        render: subject => div({ class: 'flex min-w-0 flex-col p-2' }, rowsView(subject)),
+        order: 10,
+        shows: route => {
+          const subject = ctx.shell.subjectOf(route)
+          return subject !== undefined && shownRows(subject).length > 0
+        },
+        render: route => div({ class: 'scrollbars-thin flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain' }, card(route)),
       }),
     )
 

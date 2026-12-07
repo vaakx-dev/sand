@@ -1,5 +1,6 @@
 import { derive, div, dynamicChild, list, type Sig } from '@vaakx-dev/vrui'
 import { screenKey } from './address'
+import { phoneCard } from './aside'
 import { asideCovers } from './cover'
 import { dismissDrawer, scrim } from './drawer'
 import { phoneFrame } from './frames'
@@ -32,6 +33,7 @@ export const phoneView = (model: Model) => {
     { class: 'relative flex min-h-0 min-w-0 flex-1 flex-col', style: { overflow: 'clip' } },
     list(model.frames, keyOf, frameView(model), div({ class: 'relative isolate flex min-h-0 min-w-0 flex-1 flex-col', inert: () => model.covered.get() })),
     asideCovers(model),
+    phoneCard(model),
     scrim(model),
     phoneSidebar(model),
   )

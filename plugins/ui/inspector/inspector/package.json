@@ -1,19 +1,18 @@
 {
   "name": "@sand/inspector",
   "version": "0.0.0",
-  "description": "The Details panel's Info tab: rows about where and how a thread or agent runs",
+  "description": "A small card at a chat's top right with rows about where and how its thread runs",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"
   },
   "sand": {
     "web": "./src/index.ts",
-    "webTier": "defer:panel",
-    "label": "Info tab",
-    "summary": "Shows where a thread or agent runs, its model, context and settings in the Details panel"
+    "webTier": "defer:inspector",
+    "label": "Inspector",
+    "summary": "A card at a chat's top right: where it runs, its branch and changes, helpers and context"
   },
   "dependencies": {
-    "@sand/panel": "workspace:*",
     "@sand/util": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",

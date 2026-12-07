@@ -74,7 +74,7 @@ const phoneSwipe = (model: Model, way: Way) => {
 }
 
 export const edgeSwipe = (model: Model, way: Way): Swipe | undefined => {
-  if (model.sheetsShown.get().length) return undefined
+  if (model.sheetsShown.get().length || model.phoneCard.get()) return undefined
   const state = model.state.get()
   if (state === 'drawer') return sideways(way) ? drawerSwipe(model) : undefined
   if (state !== 'phone') return undefined

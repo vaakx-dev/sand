@@ -34,12 +34,16 @@ afterAll(async () => {
   await sand?.stop()
 })
 
-test('a bot opens directly on its tab-free chat with Details and a Memory tab in the unified panel', async () => {
+test('a bot opens directly on its tab-free chat with floating Details and a Memory tab in the Side panel', async () => {
   await openBot(page, sand.seeded.idle)
   await page.getByRole('textbox').first().waitFor()
   expect(await page.getByRole('radiogroup', { name: 'View' }).count()).toBe(0)
-  await page.getByRole('button', { name: 'Details', exact: true }).first().click()
-  const aside = page.locator('[data-part="aside"][aria-label="Details"]')
+  const details = page.locator('[data-part="aside"][aria-label="Details"]')
+  await details.waitFor()
+  await details.getByRole('radiogroup', { name: 'Role' }).waitFor()
+  expect(await details.getByText('Internal bots').count()).toBe(0)
+  await page.getByRole('button', { name: 'Side panel', exact: true }).first().click()
+  const aside = page.locator('[data-part="aside"][aria-label="Side panel"]')
   await aside.getByRole('tab', { name: 'Memory', exact: true }).waitFor()
   await aside.getByRole('tab', { name: 'Memory', exact: true }).click()
   await aside.getByRole('button', { name: 'Add memory' }).waitFor()
@@ -47,8 +51,8 @@ test('a bot opens directly on its tab-free chat with Details and a Memory tab in
 
 test('a bot with a routine lists it under Schedules in the Tasks tab', async () => {
   await openBot(page, sand.seeded.reminder)
-  const aside = page.locator('[data-part="aside"][aria-label="Details"]')
-  if (!(await aside.isVisible())) await page.getByRole('button', { name: 'Details', exact: true }).first().click()
+  const aside = page.locator('[data-part="aside"][aria-label="Side panel"]')
+  if (!(await aside.isVisible())) await page.getByRole('button', { name: 'Side panel', exact: true }).first().click()
   await aside.getByRole('tab', { name: 'Tasks', exact: true }).click()
   await aside.getByText('Water the plants').first().waitFor()
 }, 30_000)

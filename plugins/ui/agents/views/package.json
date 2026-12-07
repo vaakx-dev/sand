@@ -25,7 +25,6 @@
     "@sand/model": "workspace:*",
     "@sand/model-picker": "workspace:*",
     "@sand/palette": "workspace:*",
-    "@sand/panel": "workspace:*",
     "@sand/panel-plan": "workspace:*",
     "@sand/reactive": "workspace:*",
     "@sand/threads-home": "workspace:*",

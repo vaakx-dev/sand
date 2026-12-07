@@ -26,17 +26,17 @@ afterAll(async () => {
   await sand?.stop()
 })
 
-const panelShown = (page: import('playwright').Page) =>
+const asideShown = (page: import('playwright').Page) =>
   page.evaluate(() => {
-    const panel = document.querySelector('div[aria-label="Fixture panel"]')
-    return Boolean(panel && panel.getBoundingClientRect().width > 0)
+    const card = document.querySelector('div[aria-label="Fixture details"]')
+    return Boolean(card && card.getBoundingClientRect().width > 0)
   })
 
 const roomFor = (page: import('playwright').Page) =>
   page.evaluate(() => {
     const field = [...document.querySelectorAll('textarea[aria-label="Message"]')].find(node => node.getBoundingClientRect().width > 0)
-    const panel = document.querySelector('div[aria-label="Fixture panel"]')
-    return Boolean(field && panel && field.getBoundingClientRect().right <= panel.getBoundingClientRect().left)
+    const card = document.querySelector('div[aria-label="Fixture details"]')
+    return Boolean(field && card && field.getBoundingClientRect().right <= card.getBoundingClientRect().left)
   })
 
 describe('at 736 wide', () => {
@@ -48,15 +48,15 @@ describe('at 736 wide', () => {
   }, 30_000)
   afterAll(() => phone.page.close())
 
-  test('opening the panel collapses the sidebar into a drawer and closing restores it', async () => {
+  test('the card floats over the screen and keeps the sidebar', async () => {
     const { page } = phone
-    await page.evaluate(() => window.sand.get<Shell>({ id: 'shell' })?.showAside('fixture-panel', true))
-    expect(await until(() => panelShown(page), shown => shown === true)).toBe(true)
-    expect(await until(() => state(page), shown => shown === 'drawer')).toBe('drawer')
-    expect(await roomFor(page)).toBe(true)
-    await page.evaluate(() => window.sand.get<Shell>({ id: 'shell' })?.showAside('fixture-panel', false))
-    expect(await until(() => panelShown(page), shown => shown === false)).toBe(false)
-    expect(await until(() => state(page), shown => shown === 'wide')).toBe('wide')
+    await page.evaluate(() => window.sand.get<Shell>({ id: 'shell' })?.showAside('fixture-aside', true))
+    expect(await until(() => asideShown(page), shown => shown === true)).toBe(true)
+    expect(await state(page)).toBe('wide')
+    expect(await drawer(page, true)).toBe(true)
+    expect(await roomFor(page)).toBe(false)
+    await page.evaluate(() => window.sand.get<Shell>({ id: 'shell' })?.showAside('fixture-aside', false))
+    expect(await until(() => asideShown(page), shown => shown === false)).toBe(false)
   })
 
   test('swipes pull the drawer open and push it shut', async () => {
@@ -72,20 +72,20 @@ describe('at 736 wide', () => {
 })
 
 describe('at 1280 wide', () => {
-  test('the header button shows and hides the panel beside the chat, and the choice survives a reload', async () => {
+  test('the header button shows and hides the card, a roomy screen makes room for it, and the choice survives a reload', async () => {
     const { page } = await openAt(context, `${origin}/?view=fixture&id=plain`, { width: 1280, height: 800 })
-    if (await panelShown(page)) await tap(page, 'Fixture panel')
-    expect(await until(() => panelShown(page), shown => shown === false)).toBe(false)
-    await tap(page, 'Fixture panel')
-    expect(await until(() => panelShown(page), shown => shown === true)).toBe(true)
+    if (await asideShown(page)) await tap(page, 'Fixture details')
+    expect(await until(() => asideShown(page), shown => shown === false)).toBe(false)
+    await tap(page, 'Fixture details')
+    expect(await until(() => asideShown(page), shown => shown === true)).toBe(true)
     expect(await roomFor(page)).toBe(true)
     await page.reload()
     await page.getByText('Fixture plain').waitFor()
-    expect(await until(() => panelShown(page), shown => shown === true)).toBe(true)
-    await tap(page, 'Fixture panel')
-    expect(await until(() => panelShown(page), shown => shown === false)).toBe(false)
+    expect(await until(() => asideShown(page), shown => shown === true)).toBe(true)
+    await tap(page, 'Fixture details')
+    expect(await until(() => asideShown(page), shown => shown === false)).toBe(false)
     await page.goto(origin)
-    expect(await page.getByRole('button', { name: 'Fixture panel' }).count()).toBe(0)
+    expect(await page.getByRole('button', { name: 'Fixture details' }).count()).toBe(0)
     await page.close()
   })
 
