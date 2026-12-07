@@ -66,7 +66,7 @@
       },
       "memory-tab": {
         "label": "Memory tab",
-        "summary": "A bot's memory and notes, or the shared memory of a thread's project, live and editable",
+        "summary": "Private memory for a bot, project, or internal agent, live and editable",
         "parent": "side-panel"
       },
       "agents-tab": {
@@ -131,8 +131,8 @@
       "memory": {
         "kind": "capability",
         "label": "Memory",
-        "summary": "Memory that lasts across conversations, for threads and bots",
-        "stops": "Threads and bots don't remember anything from one conversation to the next.",
+        "summary": "Private memory that lasts across conversations, for bots, projects, and internal agents",
+        "stops": "Bots, projects, and internal agents don't remember anything from one conversation to the next.",
         "needs": [
           "engine"
         ]

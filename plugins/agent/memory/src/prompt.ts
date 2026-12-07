@@ -12,7 +12,8 @@ const PROMPT_LIMIT = 10_000
 const SOFT_LIMIT = 8_000
 const FOOTER_ROOM = 400
 const OWN_KINDS: EntryKind[] = ['rule', 'decision', 'pointer', 'observation']
-const HEADING = '## Your memory\n\nYours alone, across all your conversations.\n\n'
+const HEADING =
+  '## Your memory\n\nYours alone, across all your conversations. Save durable preferences, decisions, rules, and gotchas that would cause problems if forgotten in a month; drop or supersede entries as soon as they stop being true.\n\n'
 const SECTION_END = /\n<\/memory>/
 
 function groupsOf(entries: Entry[], now: number): Group[] {

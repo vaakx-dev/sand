@@ -27,18 +27,24 @@ const OUTCOME_WORDS: Record<Outcome, string> = {
   reinforced: 'Already known; reinforced',
 }
 
-const description = 'Save, search, confirm, or drop lasting private memory entries that carry across conversations.'
+const description =
+  'Manage lasting private memory that carries across conversations. Save durable information that will still matter in a month (user preferences, taste calls, product/architecture decisions, recurring workflow rules, non-obvious environment gotchas). Never save code facts or task-local state a tool call can look up. Drop or supersede entries as soon as they become stale or wrong.'
 
 const input = z.object({
-  action: z.enum(['save', 'search', 'drop', 'keep']),
-  kind: z.enum(entryKinds).optional(),
-  topic: z.string().max(40).optional(),
-  text: z.string().max(ENTRY_LIMIT).optional(),
+  action: z
+    .enum(['save', 'search', 'drop', 'keep'])
+    .describe('save: add or edit an entry; search: find entries by text; drop: remove a stale or wrong entry; keep: confirm a candidate or stale entry is still true'),
+  kind: z
+    .enum(entryKinds)
+    .optional()
+    .describe('Entry kind for save: rule (recurring workflow/style rule or user preference), decision (product/architecture call), pointer (where something non-obvious lives), observation (durable environment gotcha or pattern)'),
+  topic: z.string().max(40).optional().describe('Short 1-3 word label for save (max 40 chars)'),
+  text: z.string().max(ENTRY_LIMIT).optional().describe('Concise, durable statement for save (max 500 chars); no task-local state or code facts'),
   id: z.string().optional().describe('An entry to edit with save, to drop, or to keep'),
   supersedes: z.string().optional().describe('An entry the saved one replaces'),
   ttl_days: z.number().int().positive().optional().describe('Days until it needs checking again'),
   file: z.string().optional().describe('A file it describes; it goes stale when the file changes'),
-  query: z.string().optional(),
+  query: z.string().optional().describe('Search terms for search'),
 })
 
 type Input = z.output<typeof input>
