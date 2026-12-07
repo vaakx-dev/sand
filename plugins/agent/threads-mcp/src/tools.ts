@@ -9,6 +9,7 @@ import {
   agentUpdate,
   type AgentUpdatePatch,
   agentWait,
+  type AgentWaitResult,
   botColorSchema,
   computerSchema,
   isChildRole,
@@ -22,14 +23,12 @@ import { messagedNote } from '@sand/tools/contract'
 import { oneLine } from '@sand/util'
 import { isAbsolute, resolve } from 'node:path'
 import { z } from 'zod'
-import { agentLine, agentsText, compactText, sendText, stopText, waitText } from './text'
+import { agentLine, agentsText, compactText, sendText, stopText, waitResultsText } from './text'
 
 type AgentInput = z.output<typeof agentInput>
 
 const ACTIONS = ['list', 'create', 'send', 'update', 'stop', 'delete', 'wait'] as const
 const READ_ACTIONS = new Set<AgentInput['action']>(['list', 'wait'])
-const DEFAULT_WAIT_SECONDS = 600
-const MOST_WAIT_SECONDS = 3600
 const LINK_TITLE_LENGTH = 60
 
 const group: McpGroup = {
@@ -41,6 +40,7 @@ const group: McpGroup = {
 const agentInput = z.object({
   action: z.enum(ACTIONS).describe('The agent operation to perform'),
   agentId: z.string().min(1).optional().describe('Target agent id (defaults to yourself on update)'),
+  agentIds: z.array(z.string().min(1)).min(1).optional().describe('Target agent ids for waiting on multiple agents'),
   role: agentRoleSchema(z).optional().describe('Agent role (filter on list, required on create, or change role on update)'),
   parent: z.string().min(1).optional().describe('Parent agent id (filter on list, or parent for child roles on create)'),
   name: z.string().trim().min(1).max(60).optional().describe('Agent display name'),
@@ -76,7 +76,8 @@ const agentInput = z.object({
   clientRequestId: z.string().min(1).optional().describe('Unique idempotency key for send'),
   turn: z.string().min(1).optional().describe('Turn id for stop or wait'),
   until: z.enum(['end', 'attention']).optional().describe('Wait until done (end) or also when waiting on the user (attention)'),
-  timeoutSeconds: z.number().int().min(0).max(MOST_WAIT_SECONDS).optional().describe(`Seconds to wait before returning (default ${DEFAULT_WAIT_SECONDS})`),
+  mode: z.enum(['any', 'all']).optional().describe('Wait mode when multiple agents are given: any (return on first completion) or all (default, wait for all)'),
+  timeoutSeconds: z.number().int().positive().optional().describe('Optional wait timeout in seconds; omit to wait indefinitely'),
 })
 
 const compactInput = z.object({
@@ -181,53 +182,90 @@ async function sendToAgent(input: AgentInput, { call, here, actor }: McpToolCont
   return sendText(agentId, sent)
 }
 
-function raceSignal<Value>(promise: Promise<Value>, signal: AbortSignal | undefined): Promise<Value | undefined> {
-  if (!signal) return promise
-  if (signal.aborted) {
-    promise.catch(() => {})
-    return Promise.resolve(undefined)
-  }
-  return new Promise((resolvePromise, rejectPromise) => {
-    const onAbort = () => {
-      promise.catch(() => {})
-      resolvePromise(undefined)
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-    promise.then(
-      value => {
-        signal.removeEventListener('abort', onAbort)
-        resolvePromise(value)
-      },
-      error => {
-        signal.removeEventListener('abort', onAbort)
-        rejectPromise(error)
-      },
-    )
-  })
+function waitTargetIds({ agentId, agentIds }: Pick<AgentInput, 'agentId' | 'agentIds'>): string[] {
+  const unique = [...new Set([...(agentId ? [agentId] : []), ...(agentIds ?? [])])]
+  if (!unique.length) throw new Error('Missing required field: agentId')
+  return unique
 }
 
-async function waitForAgent(input: AgentInput, context: McpToolContext, getOrchestrator?: () => Orchestrator | undefined) {
-  const agentId = required(input.agentId, 'agentId')
-  const timeout = (input.timeoutSeconds ?? DEFAULT_WAIT_SECONDS) * 1000
-  const wait = () => {
-    const pending = context.call(
+function duringWaits<Value>(
+  orchestrator: Orchestrator | undefined,
+  actor: McpToolContext['actor'],
+  ids: readonly string[],
+  work: () => Promise<Value>,
+): Promise<Value> {
+  if (!orchestrator || !actor || !ids.length) return work()
+  const [head, ...rest] = ids
+  return orchestrator.duringWait(actor, head!, () => duringWaits(orchestrator, actor, rest, work))
+}
+
+async function awaitTargets(
+  ids: readonly string[],
+  mode: 'any' | 'all',
+  input: AgentInput,
+  context: McpToolContext,
+  timeoutMs: number | undefined,
+): Promise<Map<string, AgentWaitResult>> {
+  const settled = new Map<string, AgentWaitResult>()
+  const signal = waitSignal(context)
+  if (signal?.aborted) return settled
+
+  const calls = ids.map(agentId =>
+    context.call(
       agentWait,
       {
         agentId,
         ...(input.turn && { turn: input.turn }),
         ...(input.until && { until: input.until }),
+        ...(timeoutMs !== undefined && { timeoutMs }),
       },
-      { timeout },
-    )
-    return raceSignal(pending, waitSignal(context))
-  }
-  const activeOrchestrator = getOrchestrator?.()
-  const result = activeOrchestrator && context.actor ? await activeOrchestrator.duringWait(context.actor, agentId, wait) : await wait()
-  if (!result) {
-    if (context.messaged?.aborted) return `Agent ${agentId} is still working.\n${messagedNote}`
-    throw context.signal?.reason ?? new Error('Aborted')
-  }
-  const text = waitText(result)
+      { timeout: Infinity },
+    ),
+  )
+
+  return new Promise<Map<string, AgentWaitResult>>((resolvePromise, rejectPromise) => {
+    let finished = false
+    let timer: Timer | undefined
+
+    const finish = (outcome: () => void) => {
+      if (finished) return
+      finished = true
+      if (timer !== undefined) clearTimeout(timer)
+      signal?.removeEventListener('abort', onStop)
+      outcome()
+    }
+
+    const onStop = () => finish(() => resolvePromise(settled))
+
+    signal?.addEventListener('abort', onStop, { once: true })
+    if (timeoutMs !== undefined) timer = setTimeout(onStop, timeoutMs)
+
+    for (let index = 0; index < ids.length; index++) {
+      const agentId = ids[index]!
+      calls[index]!.then(
+        result => {
+          if (finished) return
+          settled.set(agentId, result)
+          if (mode === 'any' || settled.size === ids.length) {
+            finish(() => resolvePromise(settled))
+          }
+        },
+        error => {
+          if (finished) return
+          finish(() => rejectPromise(error))
+        },
+      )
+    }
+  })
+}
+
+async function waitForAgent(input: AgentInput, context: McpToolContext, getOrchestrator?: () => Orchestrator | undefined) {
+  const ids = waitTargetIds(input)
+  const mode = input.mode ?? 'all'
+  const timeoutMs = input.timeoutSeconds === undefined ? undefined : input.timeoutSeconds * 1000
+  const settled = await duringWaits(getOrchestrator?.(), context.actor, ids, () => awaitTargets(ids, mode, input, context, timeoutMs))
+  if (context.signal?.aborted) throw context.signal.reason ?? new Error('Aborted')
+  const text = waitResultsText(ids, settled)
   return context.messaged?.aborted ? `${text}\n${messagedNote}` : text
 }
 

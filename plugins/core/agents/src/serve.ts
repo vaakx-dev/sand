@@ -34,7 +34,7 @@ function serveAgents(ctx: Context, service: Agents) {
         service.send(agentId, prompt, { label, fresh, clientRequestId, from: caller.actor?.id, notify }),
       ),
       found.handle(agentStop, ({ agentId, turn }) => service.stop(agentId, turn)),
-      found.handle(agentWait, ({ agentId, turn, until }) => service.wait(agentId, { turn, until })),
+      found.handle(agentWait, ({ agentId, turn, until, timeoutMs }) => service.wait(agentId, { turn, until, timeoutMs })),
       found.handle(agentChildren, ({ agentId, role }) => service.children(agentId, role)),
       found.handle(agentDetails, ({ agentId }) => service.details(agentId)),
       ctx.on(agentChange, agent => found.broadcast(agentChangeWire, agent)),

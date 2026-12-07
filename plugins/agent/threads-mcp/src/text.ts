@@ -60,8 +60,14 @@ function waitText({ agentId, status, waiting, reply, error }: AgentWaitResult) {
   return reply ? `Agent ${agentId} is ${status}.\n\n${reply}` : `Agent ${agentId} is ${status}.`
 }
 
+function waitResultsText(ids: readonly string[], results: ReadonlyMap<string, AgentWaitResult>) {
+  const finished = ids.filter(id => results.has(id)).map(id => waitText(results.get(id)!))
+  const pending = ids.filter(id => !results.has(id)).map(id => `Agent ${id} is still working.`)
+  return [...finished, ...pending].join('\n\n')
+}
+
 function compactText({ before, after }: Compacted) {
   return `Compacted from ${before.toLocaleString('en')} to ${after.toLocaleString('en')} tokens.`
 }
 
-export { agentLine, agentsText, compactText, sendText, stopText, waitText }
+export { agentLine, agentsText, compactText, sendText, stopText, waitResultsText, waitText }

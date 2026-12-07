@@ -144,7 +144,7 @@ interface Agents {
   remove(agentId: string): Promise<boolean>
   send(agentId: string, prompt: Prompt, options?: AgentSendOptions): Promise<SendResult>
   stop(agentId: string, turn?: string): boolean
-  wait(agentId: string, options?: { turn?: string; until?: WaitUntil }, signal?: AbortSignal): Promise<AgentWaitResult>
+  wait(agentId: string, options?: { turn?: string; until?: WaitUntil; timeoutMs?: number }, signal?: AbortSignal): Promise<AgentWaitResult>
   children(agentId: string, role?: ChildAgentRole): AgentChildSummary[]
   details(agentId: string): AgentDetails | undefined
   discover(agentId: string): AgentSummary[]
@@ -220,6 +220,7 @@ const agentWaitInput = schema(z =>
     agentId: z.string().min(1),
     turn: z.string().min(1).optional(),
     until: z.enum(['end', 'attention']).optional(),
+    timeoutMs: z.number().int().positive().optional(),
   }),
 )
 
