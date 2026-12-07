@@ -1,13 +1,12 @@
 import { isRecord } from '@sand/util'
-import { contractFor } from '../find'
+import type { Discovered } from '../find'
 
 const serviceIds = (module: unknown) =>
   Object.values(isRecord(module) ? module : {}).flatMap(value =>
     isRecord(value) && value.kind === 'service' && typeof value.id === 'string' ? [value.id] : [],
   )
 
-const declaredBy = async (dir: string) => {
-  const contract = await contractFor(dir)
+const declaredBy = async (contract: string | undefined) => {
   if (!contract) return []
   try {
     return serviceIds(await import(contract))
@@ -16,8 +15,8 @@ const declaredBy = async (dir: string) => {
   }
 }
 
-export const serviceOwners = async (plugins: Iterable<readonly [string, string]>) => {
+export const serviceOwners = async (plugins: Iterable<Pick<Discovered, 'id' | 'contract'>>) => {
   const listed = [...plugins]
-  const declared = await Promise.all(listed.map(([, dir]) => declaredBy(dir)))
-  return new Map(listed.flatMap(([plugin], index) => declared[index]!.map(service => [service, plugin] as const)))
+  const declared = await Promise.all(listed.map(({ contract }) => declaredBy(contract)))
+  return new Map(listed.flatMap(({ id }, index) => declared[index]!.map(service => [service, id] as const)))
 }
