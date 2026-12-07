@@ -100,12 +100,7 @@ function discoverTargets(agent: AgentSummary, all: AgentSummary[]): AgentSummary
     return uniqueById([...(parent ? [parent] : []), ...siblings, ...ownChildren], agent.id)
   }
 
-  if (agent.role === 'project') {
-    const projects = all.filter(other => other.role === 'project' && !other.parent)
-    return uniqueById([...projects, ...ownChildren], agent.id)
-  }
-
-  if (agent.role === 'bot') {
+  if (agent.role === 'project' || agent.role === 'bot') {
     const peers = all.filter(other => (other.role === 'bot' || other.role === 'project') && !other.parent)
     return uniqueById([...peers, ...ownChildren], agent.id)
   }
