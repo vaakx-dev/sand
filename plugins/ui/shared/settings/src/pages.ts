@@ -62,9 +62,11 @@ export const pageStore = ({ report, forget }: StoreParts) => {
     return () => {}
   }
 
+  const find = (query: string) => pages.get().find(page => matches(page, query))
+
   const pick = (query?: string) => {
     const all = pages.get()
-    return (query ? all.find(page => matches(page, query)) : undefined) ?? all.find(page => page.id === last) ?? all[0]
+    return (query ? find(query) : undefined) ?? all.find(page => page.id === last) ?? all[0]
   }
 
   const itemsOf = (page: SettingsPage) => [...(page.items ?? []), ...sectionsOf(page.id).flatMap(section => section.items ?? [])]
@@ -103,6 +105,7 @@ export const pageStore = ({ report, forget }: StoreParts) => {
     pages,
     sectionsOf,
     target,
+    find,
     pick,
     shown: (id: string | undefined, phone: boolean) => (phone && !id ? undefined : pick(id)),
     search,

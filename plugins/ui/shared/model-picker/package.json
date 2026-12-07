@@ -9,7 +9,7 @@
   "sand": {
     "feature": "models",
     "web": "./src/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:chat",
     "label": "Model picker",
     "summary": "One panel to pick a model, effort and fast mode, used by the composer and settings"
   },

@@ -23,7 +23,7 @@ export const chatImages = (ctx: TranscriptContext) => {
           if (viewer) return viewer.open(thread, block)
           void ctx
             .get(deferredExtensions)
-            ?.load()
+            ?.load('chat')
             .then(() => ctx.get(imageViewer)?.open(thread, block))
         }
       : undefined

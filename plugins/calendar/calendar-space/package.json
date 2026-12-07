@@ -6,6 +6,7 @@
   "sand": {
     "feature": "calendar",
     "web": "./src/index.ts",
+    "webTier": "defer:calendar",
     "label": "Calendar space",
     "summary": "Your calendar in the sidebar: agenda, week, quick add and event details"
   },

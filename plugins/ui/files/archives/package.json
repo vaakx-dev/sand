@@ -6,7 +6,7 @@
   "sand": {
     "feature": "file-archives",
     "web": "./src/web/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:files",
     "label": "Archives",
     "summary": "Zip, tar and gzip archives",
     "features": {

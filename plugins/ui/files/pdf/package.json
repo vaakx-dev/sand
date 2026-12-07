@@ -7,7 +7,7 @@
     "feature": "file-pdf",
     "runtime": "./src/runtime/index.ts",
     "web": "./src/web/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:files",
     "label": "PDF",
     "summary": "PDF documents",
     "features": {

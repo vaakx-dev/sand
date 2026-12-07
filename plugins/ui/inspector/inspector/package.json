@@ -8,7 +8,7 @@
   },
   "sand": {
     "web": "./src/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:inspector",
     "label": "Inspector",
     "summary": "A card at a chat's top right: where it runs, its branch and changes, helpers and context"
   },

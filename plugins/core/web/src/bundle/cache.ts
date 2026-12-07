@@ -16,7 +16,7 @@ interface CacheKeyInput {
   build: string
   extensions: Extension[]
   modules: Modules
-  virtual: { extensions: string; deferred: string }
+  virtual: { extensions: string; deferred: Record<string, string> }
 }
 
 type Slice = [offset: number, length: number]

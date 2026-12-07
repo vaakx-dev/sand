@@ -11,7 +11,7 @@
     "runtime": "./src/index.ts",
     "print": "./src/index.ts",
     "web": "./src/web/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:chat",
     "label": "HTML pages",
     "summary": "Shows pages the agent builds, like charts, tables and mockups, inline in the chat"
   },

@@ -9,6 +9,7 @@
   "sand": {
     "runtime": "./src/serve.ts",
     "web": "./src/index.ts",
+    "webTier": "defer:settings",
     "label": "Plugins page",
     "summary": "Browse and customise plugins, see which failed to load, restore past versions and review plugin changes from your other PCs"
   },

@@ -6,6 +6,7 @@
   "sand": {
     "feature": "updates",
     "web": "./src/index.ts",
+    "webTier": "defer:workspace",
     "label": "Sand updates",
     "summary": "Shows what a newer sand changes and updates every PC, with an Updates page in Settings"
   },

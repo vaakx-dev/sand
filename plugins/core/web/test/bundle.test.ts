@@ -42,6 +42,37 @@ test('the page loads the entry and its shared chunks up front, and code imported
   expect(upFront).not.toContain(holding('lazy-marker')[0])
 })
 
+test('deferred extensions split into separate chunks per group and stay out of the upfront entry', async () => {
+  const make = async (id: string, marker: string, defer?: string) => {
+    const dir = mkdtempSync(join(tmpdir(), `sand-web-${id}-`))
+    roots.push(dir)
+    await Bun.write(join(dir, 'index.ts'), `export default { name: ${JSON.stringify(id)}, apply() { console.log(${JSON.stringify(marker)}) } }`)
+    return { id, dir, entry: join(dir, 'index.ts'), modules: {}, builtin: true, ...(defer && { defer }) }
+  }
+
+  const built = await bundle(
+    [
+      await make('eager-probe', 'EAGER_GROUP_MARKER'),
+      await make('settings-probe', 'SETTINGS_GROUP_MARKER', 'settings'),
+      await make('files-probe', 'FILES_GROUP_MARKER', 'files'),
+    ],
+    {},
+  )
+  const upFront = [built.entry, ...built.preload]
+  const holding = (marker: string) => [...built.assets].filter(([, asset]) => text(asset.body).includes(marker)).map(([path]) => path)
+
+  const eagerPaths = holding('EAGER_GROUP_MARKER')
+  const settingsPaths = holding('SETTINGS_GROUP_MARKER')
+  const filesPaths = holding('FILES_GROUP_MARKER')
+
+  expect(eagerPaths.every(path => upFront.includes(path))).toBe(true)
+  expect(settingsPaths).toHaveLength(1)
+  expect(filesPaths).toHaveLength(1)
+  expect(upFront).not.toContain(settingsPaths[0])
+  expect(upFront).not.toContain(filesPaths[0])
+  expect(settingsPaths[0]).not.toBe(filesPaths[0])
+})
+
 test('lazy chunks compress on demand for the requested encoding and reuse the cached result', async () => {
   const built = await bundle([await extension()], {})
   const lazyPath = [...built.assets.keys()].find(path => path !== built.entry && !built.preload.includes(path))!

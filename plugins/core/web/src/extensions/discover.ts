@@ -9,7 +9,7 @@ export interface Extension {
   entry: string
   modules: Record<string, string>
   builtin: boolean
-  defer?: boolean
+  defer?: string
   addon?: string
   label?: string
   summary?: string
@@ -33,15 +33,25 @@ const modulesOf = (dir: string, name: unknown, exports: unknown): Record<string,
 
 const idOf = (dir: string, named: boolean, name: string | undefined) => (named && name ? name.replace(/^@sand\//, '') : basename(dir))
 
+const deferGroupOf = (tier: unknown): string | undefined => {
+  if (tier === 'defer') return 'workspace'
+  if (typeof tier === 'string' && tier.startsWith('defer:')) {
+    const group = tier.slice('defer:'.length).trim()
+    return group || 'workspace'
+  }
+  return undefined
+}
+
 const webManifest = async (dir: string) => {
   try {
     const { name, exports, sand } = (await Bun.file(join(dir, 'package.json')).json()) ?? {}
+    const defer = deferGroupOf(sand?.webTier)
     return typeof sand?.web === 'string'
       ? {
           name: text(name),
           entry: resolve(dir, sand.web),
           modules: modulesOf(dir, name, exports),
-          ...(sand.webTier === 'defer' && { defer: true }),
+          ...(defer && { defer }),
           label: text(sand.label),
           summary: text(sand.summary),
         }

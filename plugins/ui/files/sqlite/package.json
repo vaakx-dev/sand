@@ -7,7 +7,7 @@
     "feature": "file-sqlite",
     "runtime": "./src/runtime/index.ts",
     "web": "./src/web/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:files",
     "label": "SQLite",
     "summary": "SQLite databases",
     "features": {
