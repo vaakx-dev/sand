@@ -11,8 +11,6 @@ const FIRST_SENTENCE = /^.+?[.!?](?=\s|$)/
 const PROMPT =
   "Don't answer or act on this message. Write the message the user is most likely to send next in this chat, worded as they would type it, in under 20 words. Reply with only that message and use no tools. If no next message is clear, reply with nothing."
 
-const userFacing = (request: LLMRequest) => request.sessionKind !== 'agent'
-
 const asked = (request: LLMRequest): LLMRequest => ({
   ...request,
   messages: [...request.messages, { role: 'user', content: [{ type: 'text', text: PROMPT }] }],
@@ -57,7 +55,6 @@ const replyTo = async (llm: LLM, request: LLMRequest, signal: AbortSignal) => {
 }
 
 export const guessNext = async (llm: LLM, conversation: Conversation, request: LLMRequest, signal: AbortSignal) => {
-  if (!userFacing(request)) return ''
   const reply = await replyTo(llm, asked(request), signal)
   conversation.append('usage', usageRecord(llm.provider?.(request.model), request.model, reply.usage, reply.source))
   if (reply.stopReason === 'tool_use') {

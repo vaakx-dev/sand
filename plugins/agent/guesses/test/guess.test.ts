@@ -98,6 +98,84 @@ test('offers Continue locally when a turn stops at max_tokens without calling th
   expect(sand!.requests('cut')).toHaveLength(1)
 })
 
+test('unified agent chats with project and bot roles generate guesses on end_turn and max_tokens', async () => {
+  sand = await startSand(
+    [
+      {
+        id: 'u',
+        api: 'anthropic',
+        models: ['m'],
+        replies: [
+          [said('Project reply.')],
+          [said('Next for project')],
+          [said('Bot reply.')],
+          [said('Next for bot')],
+          [said('Cut project'), { type: 'stop', reason: 'max_tokens' }],
+          [said('Cut bot'), { type: 'stop', reason: 'max_tokens' }],
+        ],
+      },
+    ],
+    { plugins: ['core/agents', 'agent/guesses'] },
+  )
+
+  const project = sand.agent({ role: 'project', name: 'Project', model: 'u/m' })
+  const bot = sand.agent({ role: 'bot', name: 'Bot', model: 'u/m' })
+  const projectSession = sand.sessions.require(project.id)
+  const botSession = sand.sessions.require(bot.id)
+  expect(projectSession.kind).toBe('agent')
+  expect(botSession.kind).toBe('agent')
+
+  const projectGuess = sand.heard(guessChange)
+  await sand.turns.run(projectSession, 'plan the release')
+  expect(await projectGuess).toEqual([project.id, { turn: expect.any(String), text: 'Next for project' }])
+
+  const botGuess = sand.heard(guessChange)
+  await sand.turns.run(botSession, 'check status')
+  expect(await botGuess).toEqual([bot.id, { turn: expect.any(String), text: 'Next for bot' }])
+
+  await sand.turns.run(projectSession, 'write full changelog')
+  expect(await sand.ask(guessRead, { session: project.id })).toEqual({ turn: expect.any(String), text: 'Continue' })
+
+  await sand.turns.run(botSession, 'dump everything')
+  expect(await sand.ask(guessRead, { session: bot.id })).toEqual({ turn: expect.any(String), text: 'Continue' })
+  expect(sand.requests('u')).toHaveLength(6)
+})
+
+test('internal and sub agents skip guesses on both end_turn and max_tokens', async () => {
+  sand = await startSand(
+    [
+      {
+        id: 'bg',
+        api: 'anthropic',
+        models: ['m'],
+        replies: [
+          [said('Internal done.')],
+          [said('Internal cut.'), { type: 'stop', reason: 'max_tokens' }],
+          [said('Sub done.')],
+          [said('Sub cut.'), { type: 'stop', reason: 'max_tokens' }],
+        ],
+      },
+    ],
+    { plugins: ['core/agents', 'agent/guesses'] },
+  )
+
+  const project = sand.agent({ role: 'project', name: 'Project', model: 'bg/m' })
+  const internal = sand.agent({ role: 'internal', parent: project.id, name: 'Worker', model: 'bg/m' })
+  const sub = sand.agent({ role: 'sub', parent: internal.id, name: 'Helper', model: 'bg/m' })
+  const internalSession = sand.sessions.require(internal.id)
+  const subSession = sand.sessions.require(sub.id)
+
+  await sand.turns.run(internalSession, 'run task 1')
+  await sand.turns.run(internalSession, 'run task 2')
+  await sand.turns.run(subSession, 'run subtask 1')
+  await sand.turns.run(subSession, 'run subtask 2')
+  await Bun.sleep(50)
+
+  expect(await sand.ask(guessRead, { session: internal.id })).toBeNull()
+  expect(await sand.ask(guessRead, { session: sub.id })).toBeNull()
+  expect(sand.requests('bg')).toHaveLength(4)
+})
+
 test('in-flight guessRead does not overwrite a newer guessChange or reset', async () => {
   const reads: Array<PromiseWithResolvers<Guess | null>> = []
   let onChange: ((payload: [string, Guess | null]) => void) | undefined
