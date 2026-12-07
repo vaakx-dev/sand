@@ -30,6 +30,8 @@ type AgentInput = z.output<typeof agentInput>
 const ACTIONS = ['list', 'create', 'send', 'update', 'stop', 'delete', 'wait'] as const
 const READ_ACTIONS = new Set<AgentInput['action']>(['list', 'wait'])
 const LINK_TITLE_LENGTH = 60
+const NOTIFY_REQUIRED_MESSAGE =
+  'notify is required when sending a prompt (no default). Explicitly pass false for no callback, true to notify yourself, or one or more target agent ids.'
 
 const group: McpGroup = {
   name: 'agents',
@@ -72,12 +74,17 @@ const agentInput = z.object({
   notify: z
     .union([z.boolean(), z.string().min(1), z.array(z.string().min(1))])
     .optional()
-    .describe('Notify when the turn finishes: true for yourself, or one or more agent ids; omit or false for no callback'),
+    .describe('Required when sending a prompt (action "send", or "create" with prompt); no default. Pass false for no callback, true to notify yourself, or one or more agent ids.'),
   clientRequestId: z.string().min(1).optional().describe('Unique idempotency key for send'),
   turn: z.string().min(1).optional().describe('Turn id for stop or wait'),
   until: z.enum(['end', 'attention']).optional().describe('Wait until done (end) or also when waiting on the user (attention)'),
   mode: z.enum(['any', 'all']).optional().describe('Wait mode when multiple agents are given: any (return on first completion) or all (default, wait for all)'),
   timeoutSeconds: z.number().int().positive().optional().describe('Optional wait timeout in seconds; omit to wait indefinitely'),
+}).superRefine((data, ctx) => {
+  const sendsPrompt = data.action === 'send' || (data.action === 'create' && data.prompt !== undefined)
+  if (sendsPrompt && data.notify === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['notify'], message: NOTIFY_REQUIRED_MESSAGE })
+  }
 })
 
 const compactInput = z.object({
@@ -315,7 +322,7 @@ function createAgentTool(getOrchestrator?: () => Orchestrator | undefined): McpT
   return {
     name: 'agent',
     description:
-      'List, create, message, update, stop, delete, or wait for agents. Do not use action "wait" in normal bot or project agent work: start child agents and reply to the user right away with what you kicked off and their links instead of blocking. Pass notify when you want the final reply delivered back; child agents should not call action "send" to their parent.',
+      'List, create, message, update, stop, delete, or wait for agents. Do not use action "wait" in normal bot or project agent work: start child agents and reply to the user right away with what you kicked off and their links instead of blocking. Always pass notify explicitly on action "send" and on action "create" with a prompt (no default: false for no callback, true for yourself, or target agent ids); child agents should not call action "send" to their parent.',
     input: agentInput,
     access: 'operate',
     act: ({ action }) => ({ effect: READ_ACTIONS.has(action) ? 'read' : 'run', uses: 'agents' }),

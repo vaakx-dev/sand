@@ -45,7 +45,7 @@ const use = async (name: string, input: Record<string, unknown>) => {
 test("a bot's agent adds an event to the calendar and reads its agenda back", async () => {
   const { ask } = await start(
     [
-      [{ type: 'call', name: 'agent', input: { action: 'create', role: 'sub', name: 'Book lunch', model: 'aide/m', prompt: 'Put lunch with Ana on the calendar and read the day back' } }],
+      [{ type: 'call', name: 'agent', input: { action: 'create', role: 'sub', name: 'Book lunch', model: 'aide/m', prompt: 'Put lunch with Ana on the calendar and read the day back', notify: false } }],
       [{ type: 'text', text: 'Started it.' }],
     ],
     [
