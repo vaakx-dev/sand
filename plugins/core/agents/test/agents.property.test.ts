@@ -32,7 +32,7 @@ interface FakeSessionRecord {
 
 function createHarness() {
   const app = createApp()
-  const db = new Database(':memory:')
+  const db = new Database(':memory:', { strict: true })
   for (const statement of schema[0]!) db.run(statement)
 
   const ledger: Ledger = {
