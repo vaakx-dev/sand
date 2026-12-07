@@ -65,11 +65,12 @@ function scheduleRow(parts: Parts, item: () => ScheduleItem) {
     { class: 'contents' },
     kit.listRow({
       surface: 'raised',
+      class: 'ui-row',
       ...menu.target(spec, event => menu.openBelow(event, spec)),
       'aria-haspopup': 'menu',
       lead: dynamicChild(iconKind, icon => kit.icon(icon, 'sm')),
       title: span({ class: () => (item().paused ? 'text-neutral-400' : '') }, () => item().name),
-      meta: span({ class: () => (scheduleError(item()) ? kit.toneText.danger : '') }, () => scheduleMeta(item())),
+      meta: span({ class: () => ['ui-metric', scheduleError(item()) ? kit.toneText.danger : ''] }, () => scheduleMeta(item())),
     }),
     menu.view(),
   )
@@ -105,7 +106,7 @@ function addRoutineForm(parts: Parts, agentId: string, done: () => void) {
   }
 
   return div(
-    { class: 'flex flex-col gap-3 rounded-lg border border-neutral-800 p-3' },
+    { class: 'ui-panel flex flex-col gap-3 p-3' },
     kit.field({ label: 'Name' }, kit.textInput({ bindValue: name, maxLength: 60, placeholder: 'Morning check-in' })),
     kit.field({ label: 'Cron schedule' }, kit.textInput({ bindValue: repeat, placeholder: '0 9 * * 1-5' })),
     kit.field({ label: 'Instructions' }, kit.textArea({ bindValue: instructions, rows: 2, placeholder: 'Summarize what changed overnight.' })),
@@ -126,11 +127,13 @@ function schedulesBlock(parts: Parts, agentId: string) {
   const items = derive(() => parts.store.schedules.list(agentId) ?? [])
   const adding = sig(false)
 
-  return kit.pageSection(
-    {
-      title: 'Schedules & watches',
-      action: kit.secondaryAction({ size: 'sm', onClick: () => adding.update(open => !open) }, () => (adding.get() ? 'Close' : 'Add routine')),
-    },
+  return div(
+    { class: 'flex min-w-0 flex-col gap-2' },
+    div(
+      { class: 'flex min-w-0 items-center justify-between gap-2' },
+      span({ class: 'ui-section-head text-neutral-400' }, 'Schedules & watches'),
+      kit.secondaryAction({ size: 'sm', onClick: () => adding.update(open => !open) }, () => (adding.get() ? 'Close' : 'Add routine')),
+    ),
     show(adding, () => addRoutineForm(parts, agentId, () => adding.set(false))),
     show(
       () => items.get().length > 0,
@@ -139,7 +142,7 @@ function schedulesBlock(parts: Parts, agentId: string) {
           items,
           item => item.id,
           item => scheduleRow(parts, () => item.get()),
-          div({ class: '-mx-2 flex flex-col' }),
+          div({ class: '-mx-2 flex flex-col gap-1' }),
         ),
     ),
     show(

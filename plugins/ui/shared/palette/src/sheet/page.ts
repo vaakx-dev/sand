@@ -1,5 +1,5 @@
 import type { ContextMenu, Kit } from '@sand/ui-kit/contract'
-import { derive, div, dynamicChild, keys, list, show, untrack } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, h2, keys, list, show, untrack } from '@vaakx-dev/vrui'
 import { cardView, reviewView } from './card'
 import type { PageModel } from './model'
 import { rowView } from './row'
@@ -43,7 +43,7 @@ const results = (kit: Kit, model: PageModel, menu: ContextMenu) =>
     entry => entry.key,
     entry => {
       const first = untrack(() => entry.get())
-      if ('group' in first) return kit.sectionHeading(first.group)
+      if ('group' in first) return h2({ class: 'ui-section-head px-2 pt-4 pb-2 text-neutral-400 first:pt-2' }, first.group)
       const position = entry.map(current => ('position' in current ? current.position : -1))
       return rowView(kit, first.item, position, model, menu)
     },

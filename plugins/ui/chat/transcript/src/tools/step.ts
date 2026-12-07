@@ -10,7 +10,7 @@ const states: Record<ToolStatus, StepState> = { pending: 'running', running: 'ru
 
 const runningTime = (started: number) => {
   const now = clock()
-  return span({ class: 'shrink-0' }, () => ranText(started, now.get()))
+  return span({ class: 'ui-metric shrink-0' }, () => ranText(started, now.get()))
 }
 
 const countTone = (part: string) => {
@@ -114,7 +114,7 @@ export const toolStep = (
       ],
       title: label,
       meta: span(
-        { class: 'ml-auto flex max-w-1/2 shrink-0 gap-2 pl-2 text-xs text-neutral-500 tabular-nums' },
+        { class: 'ui-metric ml-auto flex max-w-1/2 shrink-0 gap-2 pl-2 text-xs text-neutral-500' },
         dynamicChild(
           shown.map(value => value.badge),
           badgeView,

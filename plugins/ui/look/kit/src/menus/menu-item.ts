@@ -31,7 +31,7 @@ export const pointerSize = () => {
   return (): MenuSize => (fine.get() ? 'sm' : 'md')
 }
 
-const menuFill = surfaceFill('raised')
+const menuFill = surfaceFill('group')
 
 export const menuItem = ({ size = pointerSize(), tone, active = false, icon: glyph, class: extra, ...props }: MenuItemProps, ...children: Child[]) => {
   const text = tone === 'danger' ? idleText.danger : idleText.normal
@@ -39,7 +39,7 @@ export const menuItem = ({ size = pointerSize(), tone, active = false, icon: gly
     {
       ...props,
       class: [
-        'gap-3 rounded-md ring-inset transition-colors',
+        'ui-control gap-3 ring-inset transition-colors',
         () => menuSizes[read(size)],
         text,
         menuFill.hover,

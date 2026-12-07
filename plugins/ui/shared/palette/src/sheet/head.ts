@@ -12,11 +12,11 @@ const backButton = (kit: Kit, model: PageModel) => (model.nested ? kit.backButto
 
 const pageLabel = ({ sheetTitle }: Kit, { page }: PageModel) => span({ class: 'flex max-w-40 shrink-0', title: page.title }, sheetTitle(page.title))
 
-const fieldProps = ({ page, text, fills, searching }: PageModel): Props<HTMLInputElement> => ({
+const fieldProps = ({ page, text, fills, searching }: PageModel, extra?: string): Props<HTMLInputElement> => ({
   placeholder: page.field?.placeholder ?? page.placeholder ?? 'Search',
   'aria-label': page.title,
   bindValue: text,
-  class: page.field && page.field.kind !== 'text' && 'font-mono',
+  class: [extra, page.field && page.field.kind !== 'text' && 'font-mono'],
   onMount: node =>
     effect(() => {
       fills.get()
@@ -34,7 +34,7 @@ const submitButton = ({ delayed, primaryAction, spinner }: Kit, { busy, action, 
 const formParts = (kit: Kit, model: PageModel) => {
   const back = backButton(kit, model)
   if (model.page.review) return [back, kit.sheetTitle(model.page.title)]
-  return [back, pageLabel(kit, model), kit.textInput(fieldProps(model)), submitButton(kit, model)]
+  return [back, pageLabel(kit, model), kit.textInput(fieldProps(model, 'ui-input')), submitButton(kit, model)]
 }
 
 export const formHead = (kit: Kit, model: PageModel) => span({ class: 'flex min-w-0 flex-1 items-center gap-2' }, ...formParts(kit, model))
@@ -51,9 +51,12 @@ const searchButton = ({ icon, iconButton }: Kit, model: PageModel) => {
   return iconButton({ title: label, 'aria-label': label, surface: 'raised', class: 'sm:hidden', onClick: () => model.searching.set(true) }, icon('search', 'md'))
 }
 
+const searchTrough = (kit: Kit, model: PageModel) =>
+  div({ class: 'ui-input flex min-w-0 flex-1 items-center px-3' }, kit.searchLine(fieldProps(model)))
+
 const listHead = (kit: Kit, model: PageModel) => [
   div(
-    { class: () => [model.searching.get() ? 'hidden sm:flex' : 'flex', 'min-h-12 items-center gap-2 sm:min-h-0 sm:pt-3'] },
+    { class: () => [model.searching.get() ? 'hidden sm:flex' : 'flex', 'min-h-10 items-center gap-2 pb-2 sm:min-h-0'] },
     backButton(kit, model),
     kit.sheetTitle(model.page.title),
     show(
@@ -63,7 +66,7 @@ const listHead = (kit: Kit, model: PageModel) => [
   ),
   div(
     { class: () => [model.searching.get() ? 'flex' : 'hidden sm:flex', 'items-center gap-2'] },
-    kit.searchLine(fieldProps(model)),
+    searchTrough(kit, model),
     cancelButton(kit, () => stopSearching(model)),
   ),
 ]
@@ -73,10 +76,10 @@ const searchHead = (kit: Kit, model: PageModel) => [
     { class: 'flex items-center gap-2' },
     backButton(kit, model),
     model.nested ? pageLabel(kit, model) : null,
-    kit.searchLine(fieldProps(model)),
+    searchTrough(kit, model),
     cancelButton(kit, () => model.nav.close()),
   ),
 ]
 
 export const paletteHead = (kit: Kit, model: PageModel) =>
-  div({ class: 'flex shrink-0 flex-col border-b border-neutral-700 px-4 sm:pt-1' }, ...(model.page.browse ? listHead(kit, model) : searchHead(kit, model)))
+  div({ class: 'flex shrink-0 flex-col bg-neutral-950 px-3 pt-3 pb-2' }, ...(model.page.browse ? listHead(kit, model) : searchHead(kit, model)))

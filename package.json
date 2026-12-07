@@ -103,7 +103,22 @@
       "face-spin",
       "face-sway",
       "face-twinkle",
-      "left"
+      "left",
+      "ui-control",
+      "ui-divider-list",
+      "ui-input",
+      "ui-metric",
+      "ui-panel",
+      "ui-pill",
+      "ui-row",
+      "ui-section-head",
+      "ui-section-meta",
+      "ui-segment-active",
+      "ui-segmented",
+      "ui-status-dot",
+      "ui-switch",
+      "ui-switch-thumb",
+      "ui-tile"
     ],
     "shades": {
       "text-neutral": [100, 200, 400, 500, 600, 900],

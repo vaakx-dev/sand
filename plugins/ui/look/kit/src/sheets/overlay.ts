@@ -24,8 +24,8 @@ export const overlay = backdrop('items-end pt-12 sm:items-start sm:justify-cente
 export const screenOverlay = backdrop('pt-safe sm:items-start sm:justify-center sm:px-3 sm:pt-20 sm:pb-3')
 
 const phoneFrames = {
-  sheet: 'max-h-full rounded-t-xl bg-neutral-800 animate-rise',
-  screen: 'h-full bg-neutral-900 animate-fade sm:h-auto sm:max-h-full sm:bg-neutral-800',
+  sheet: 'max-h-full bg-neutral-950 animate-rise',
+  screen: 'h-full bg-neutral-900 animate-fade sm:h-auto sm:max-h-full sm:bg-neutral-950',
 }
 
 const dragDown = (close: () => void) => {
@@ -63,7 +63,7 @@ export const sheet = ({ size = 'lg', phone = 'sheet', grab, class: extra, ...pro
       'data-part': 'sheet',
       ...(drag && { style: drag.style }),
       ...props,
-      class: ['flex w-full flex-col overflow-hidden pb-safe sm:rounded-xl sm:pb-0 sm:animate-none', phoneFrames[phone], floatingEdge, sheetWidths[size], extra],
+      class: ['ui-panel flex w-full flex-col overflow-hidden pb-safe sm:pb-0 sm:animate-none', phoneFrames[phone], floatingEdge, sheetWidths[size], extra],
     },
     drag?.handle ?? null,
     ...children,

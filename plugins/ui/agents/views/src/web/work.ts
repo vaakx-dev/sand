@@ -18,10 +18,10 @@ interface ActivityChip {
   tone: ActivityTone
 }
 
-const CHIP_TONES: Record<ActivityTone, string> = {
-  info: 'bg-info-950 text-info-400',
-  success: 'bg-success-950 text-success-400',
-  warning: 'bg-warning-950 text-warning-400',
+const CHIP_DOTS: Record<ActivityTone, string> = {
+  info: 'bg-neutral-100',
+  success: 'bg-neutral-100',
+  warning: 'bg-neutral-600',
 }
 
 function agentName(agent: { name?: string; role?: AgentRole }) {
@@ -121,7 +121,8 @@ function activityChips(agent: AgentSummary): ActivityChip[] {
 
 function activityChipView(kit: Kit, chip: ActivityChip): HTMLElement {
   return span(
-    { class: ['inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-px text-xs leading-none whitespace-nowrap', CHIP_TONES[chip.tone]] },
+    { class: 'ui-pill ui-metric inline-flex shrink-0 items-center gap-1.5 bg-neutral-800 px-1.5 py-1 text-xs leading-none whitespace-nowrap text-neutral-400' },
+    span({ class: ['ui-status-dot shrink-0', CHIP_DOTS[chip.tone]] }),
     kit.icon(chip.icon, 'xs'),
     chip.label,
   )

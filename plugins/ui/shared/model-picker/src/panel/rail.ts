@@ -19,6 +19,7 @@ const railButton = ({ iconButton, withDot }: Kit, entry: Entry, view: View, unse
     {
       role: 'tab',
       surface: 'raised',
+      class: 'ui-pill aria-selected:bg-neutral-800 aria-selected:text-neutral-100',
       'data-focus': `tab:${entry.id}`,
       title: entry.title,
       'aria-label': entry.title,

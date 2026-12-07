@@ -1,7 +1,7 @@
 import type { SettingsGroup, SettingsPage } from './contract'
 import { onIntent } from '@sand/reactive'
 import type { Kit } from '@sand/ui-kit/contract'
-import { derive, div, dynamicChild, keys, list, nav, show, sig, span, type Child, type Derive, type Sig } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, h2, keys, list, nav, show, sig, span, type Child, type Derive, type Sig } from '@vaakx-dev/vrui'
 import { groupOf, groups, type Found, type PageStore } from './pages'
 
 export interface ListParts {
@@ -28,7 +28,7 @@ const pageButton = (kit: Kit, page: Sig<SettingsPage>, { store, current, choose,
       active,
       'aria-current': () => (active() ? 'page' : 'false'),
       size: phone ? 'lg' : 'md',
-      class: 'group w-full shrink-0',
+      class: 'ui-row group w-full shrink-0',
       onClick: () => choose(page.get().id),
       ...onIntent(() => prefetch(page.get())),
     },
@@ -47,7 +47,7 @@ const groupView = (kit: Kit, title: string | undefined, pages: Sig<SettingsPage[
     () =>
       div(
         { class: 'flex flex-col' },
-        title ? kit.sectionHeading(title) : null,
+        title ? h2({ class: 'ui-section-head px-2 pt-3 pb-1 text-neutral-400 first:pt-2' }, title) : null,
         list(pages, page => page.id, page => pageButton(kit, page, parts), div({ class: 'flex flex-col gap-px' })),
       ),
   )
@@ -62,7 +62,7 @@ const resultButton = (kit: Kit, found: Sig<Found>, { choose, prefetch, phone }: 
   kit.navButton(
     {
       size: phone ? 'lg' : 'md',
-      class: 'group h-auto w-full shrink-0 py-1.5',
+      class: 'ui-row group h-auto w-full shrink-0 py-1.5',
       onClick: () => choose(found.get().page.id, found.get().item),
       ...onIntent(() => prefetch(found.get().page)),
     },

@@ -79,7 +79,7 @@ const scrolled = (look: SheetLook, model: PageModel, body: HTMLElement) =>
     : div({ class: () => ['flex min-h-0 flex-col overflow-y-auto overscroll-contain px-2 pb-2', look === 'list' && model.searching.get() && 'h-screen sm:h-auto'] }, body)
 
 const waitingLine = ({ metaLine }: Kit, model: PageModel) =>
-  div({ class: 'flex h-8 shrink-0 items-center px-4', 'aria-live': 'polite' }, metaLine(() => model.late.waiting.get()))
+  div({ class: 'ui-section-meta flex h-8 shrink-0 items-center px-4 text-neutral-500', 'aria-live': 'polite' }, metaLine(() => model.late.waiting.get()))
 
 const content = (kit: Kit, look: SheetLook, model: PageModel) => {
   const list = scrolled(look, model, pageBody(kit, model))

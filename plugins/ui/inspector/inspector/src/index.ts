@@ -33,7 +33,7 @@ export default definePlugin({
               derive(() => entry.get().rows),
               row => row.id,
               row => row.get().render(subject),
-              div({ class: 'flex min-w-0 flex-col' }),
+              div({ class: 'flex min-w-0 flex-col gap-1' }),
             ),
           ),
         div({ class: 'flex min-w-0 flex-col' }),

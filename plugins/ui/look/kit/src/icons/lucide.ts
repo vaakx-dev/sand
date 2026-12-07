@@ -246,4 +246,4 @@ const known = (name: string) => {
   return node ?? CircleHelp
 }
 
-export const icon = (name: IconName, size: AnyIconSize = 'md', fill = false) => lucideIcon(known(name), { size, strokeWidth: 1.8, fill })
+export const icon = (name: IconName, size: AnyIconSize = 'md', fill = false) => lucideIcon(known(name), { size, strokeWidth: 1.75, fill })

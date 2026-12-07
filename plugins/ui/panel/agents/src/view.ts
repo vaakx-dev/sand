@@ -53,41 +53,44 @@ const createForm = (
   }
 
   return div(
-    {
-      'data-part': 'agent-add-form',
-      class: 'mb-3 flex flex-col gap-2 rounded-xl border border-neutral-800 bg-neutral-900/60 p-3',
-      onKeyDown,
-    },
-    kit.textInput({
-      bindValue: name,
-      maxLength: 60,
-      placeholder: 'Internal agent name',
-      'aria-label': 'Internal agent name',
-      'data-input': 'new-agent-name',
-    }),
+    { class: 'mb-3' },
     div(
-      { class: 'flex flex-wrap gap-1' },
-      ...botColors.map(choice =>
-        kit.chipButton(
-          {
-            active: () => color.get() === choice,
-            onClick: () => color.set(choice),
-          },
-          choice,
+      {
+        'data-part': 'agent-add-form',
+        class: 'ui-panel flex flex-col gap-2 p-3',
+        onKeyDown,
+      },
+      kit.textInput({
+        bindValue: name,
+        maxLength: 60,
+        placeholder: 'Internal agent name',
+        'aria-label': 'Internal agent name',
+        'data-input': 'new-agent-name',
+      }),
+      div(
+        { class: 'flex flex-wrap gap-1' },
+        ...botColors.map(choice =>
+          kit.chipButton(
+            {
+              active: () => color.get() === choice,
+              onClick: () => color.set(choice),
+            },
+            choice,
+          ),
         ),
       ),
-    ),
-    div(
-      { class: 'flex items-center justify-end gap-1.5' },
-      kit.quietButton({ size: 'sm', onClick: onDone }, 'Cancel'),
-      kit.primaryAction(
-        {
-          size: 'sm',
-          disabled: () => busy.get() || !name.get().trim(),
-          'data-action': 'create-agent',
-          onClick: () => void submit(),
-        },
-        'Add',
+      div(
+        { class: 'flex items-center justify-end gap-1.5' },
+        kit.quietButton({ size: 'sm', onClick: onDone }, 'Cancel'),
+        kit.primaryAction(
+          {
+            size: 'sm',
+            disabled: () => busy.get() || !name.get().trim(),
+            'data-action': 'create-agent',
+            onClick: () => void submit(),
+          },
+          'Add',
+        ),
       ),
     ),
   )
@@ -99,15 +102,19 @@ const DEPTH_PAD: Record<number, string> = {
   3: 'pl-8',
 }
 
+const agentRowButton = (kit: Kit, { class: extra, ...props }: Parameters<Kit['rowButton']>[0], ...children: Parameters<Kit['rowButton']> extends [unknown, ...infer R] ? R : never) =>
+  kit.rowButton({ ...props, class: ['ui-row min-w-0 items-center gap-2 px-2 py-1.5 hover:bg-neutral-800', extra] }, ...children)
+
 const descendantRow = ({ kit, shell }: PanelParts, { item, depth }: DescendantRow) => {
   const badge = statusBadgeOf(item.waiting ? 'waiting' : item.status, false)
   return div(
     { class: ['ml-4 border-l border-neutral-800', DEPTH_PAD[depth] ?? 'pl-2'] },
-    kit.rowButton(
+    agentRowButton(
+      kit,
       {
         'data-agent-id': item.id,
         'data-descendant-of': item.parent,
-        class: 'w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1 hover:bg-neutral-900',
+        class: 'w-full',
         onClick: () => shell.open({ kind: threadRouteKind, id: item.id }),
       },
       span({ class: 'inline-flex shrink-0 text-neutral-500' }, kit.icon('bot', 'xs')),
@@ -155,10 +162,11 @@ const agentRow = (parts: PanelParts, child: AgentChildSummary) => {
 
   const row = div(
     { class: 'flex min-w-0 flex-nowrap items-center gap-1' },
-    kit.rowButton(
+    agentRowButton(
+      kit,
       {
         'data-agent-id': child.id,
-        class: 'min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-neutral-900',
+        class: 'flex-1',
         ...actions.target(menu, open),
       },
       child.role === 'internal'
@@ -171,7 +179,7 @@ const agentRow = (parts: PanelParts, child: AgentChildSummary) => {
           ? div({ class: 'truncate text-xs text-neutral-500' }, child.last.text)
           : null,
       ),
-      active ? kit.badge(badge.tone, badge.label) : kit.metaLine(kit.age(child.finishedAt ?? child.updated)),
+      active ? kit.badge(badge.tone, badge.label) : kit.metaLine(span({ class: 'ui-metric' }, kit.age(child.finishedAt ?? child.updated))),
     ),
     actions.button(menu, { size: 'sm' }),
     actions.view(),
@@ -227,9 +235,13 @@ const groupSection = (
   if (!items.length) return null
   return div(
     { 'data-agents-section': key, class: 'flex min-w-0 flex-col' },
-    parts.kit.groupHeading(title),
     div(
-      { class: 'flex min-w-0 flex-col gap-px' },
+      { class: 'flex min-w-0 items-center justify-between gap-2 px-2 pt-3 pb-2' },
+      span({ class: 'ui-section-head text-neutral-400' }, title),
+      span({ class: 'ui-section-meta ui-metric text-neutral-500' }, String(items.length)),
+    ),
+    div(
+      { class: 'flex min-w-0 flex-col gap-1' },
       ...items.map(child => agentRow(parts, child)),
     ),
   )

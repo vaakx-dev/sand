@@ -42,8 +42,9 @@ function nameBlock(parts: Parts, id: string, agent: AgentRef) {
     draft.set(agent()?.name ?? '')
     editing.set(true)
   }
-  return kit.field(
-    { label: 'Name' },
+  return div(
+    { class: 'flex min-w-0 flex-col gap-2' },
+    div({ class: 'ui-section-head text-neutral-400' }, 'Name'),
     dynamicChild(editing, open =>
       open
         ? kit.textInput({
@@ -57,7 +58,7 @@ function nameBlock(parts: Parts, id: string, agent: AgentRef) {
               if (event.key === 'Escape') editing.set(false)
             },
           })
-        : kit.plainButton({ title: 'Rename', class: 'min-w-0 rounded-sm text-left text-sm font-medium text-neutral-100', onClick: start }, () => nameOf(agent)),
+        : kit.plainButton({ title: 'Rename', class: 'ui-row -mx-2 min-w-0 px-2 py-1.5 text-left text-sm font-medium text-neutral-100 hover:bg-neutral-800', onClick: start }, () => nameOf(agent)),
     ),
   )
 }
@@ -72,8 +73,9 @@ function roleBlock(parts: Parts, agent: AgentRef) {
   return show(
     () => isTopLevel(agent()?.role),
     () =>
-      kit.pageSection(
-        { title: 'Role' },
+      div(
+        { class: 'flex min-w-0 flex-col gap-2' },
+        div({ class: 'ui-section-head text-neutral-400' }, 'Role'),
         kit.segmented<TopLevelAgentRole>(
           ROLE_CHOICES,
           () => {
@@ -81,7 +83,7 @@ function roleBlock(parts: Parts, agent: AgentRef) {
             return isTopLevel(role) ? role : 'bot'
           },
           pick,
-          { label: 'Role' },
+          { label: 'Role', fill: true },
         ),
       ),
   )
@@ -98,12 +100,14 @@ function groupBlock(parts: Parts, id: string, agent: AgentRef) {
   return show(
     () => agent()?.role === 'bot' || agent()?.role === 'project',
     () =>
-      kit.field(
-        { label: 'Sidebar folder' },
+      div(
+        { class: 'flex min-w-0 flex-col gap-2' },
+        div({ class: 'ui-section-head text-neutral-400' }, 'Sidebar folder'),
         kit.textInput({
           bindValue: draft,
           maxLength: 60,
           placeholder: 'Optional folder name',
+          'aria-label': 'Sidebar folder',
           onBlur: commit,
           onKeyDown: event => {
             if (event.key === 'Enter') commit()
@@ -123,7 +127,7 @@ function actionsBlock(parts: Parts, id: string, agent: AgentRef) {
   const remove = deleteAction(parts, id, nameOf(agent))
   return div(
     { class: 'flex w-full items-center gap-2 pt-1' },
-    kit.secondaryAction({ size: 'sm', onClick: pause }, () => (paused() ? 'Resume' : 'Pause')),
+    kit.secondaryAction({ onClick: pause }, () => (paused() ? 'Resume' : 'Pause')),
     span({ class: 'flex-1' }),
     kit.confirmButton({ action: { ...remove, label: 'Delete' } }),
   )

@@ -32,7 +32,7 @@ export const readout = ({ metaLine }: Kit, forecast: Forecast, hovered: Sig<numb
     return at > forecast.now ? `${timeText(point().at)} · forecast` : timeText(point().at)
   }
   return div(
-    { class: 'flex min-w-0 tabular-nums', 'aria-live': 'polite' },
+    { class: 'ui-metric flex min-w-0', 'aria-live': 'polite' },
     metaLine(when, ' · ', span({ class: 'font-medium text-neutral-100' }, () => `${percent(point().left)} left`)),
   )
 }
@@ -71,7 +71,7 @@ export const forecastChart = (kit: Kit, label: string, forecast: Forecast, color
     },
     [
       levels.map(level => gridLine(width, toY(level))),
-      outAt ? rect({ x: toX(outAt), y: 0, width: toX(backAt) - toX(outAt), height, fill: colorVar('warning', 500), fillOpacity: 0.12 }) : null,
+      outAt ? rect({ x: toX(outAt), y: 0, width: toX(backAt) - toX(outAt), height, fill: colorVar('neutral', 600), fillOpacity: 0.16 }) : null,
       path({ d: trace(forecast.pace), fill: 'none', stroke: colorVar('neutral', 500), strokeDasharray: DASH, vectorEffect: 'non-scaling-stroke' }),
       path({ d: `${trace(forecast.past)} L${toX(now)},${height} L0,${height} Z`, fill: color, fillOpacity: 0.08 }),
       path({ d: band, fill: color, fillOpacity: 0.08 }),
@@ -82,7 +82,7 @@ export const forecastChart = (kit: Kit, label: string, forecast: Forecast, color
     ],
     [
       tag(kit, 'Now', at(now), toX(now) / width > nowFlip ? '-translate-x-full pr-1' : 'translate-x-1'),
-      outAt ? div({ class: 'pointer-events-none absolute bottom-0 h-2 w-2 -translate-x-1/2 translate-y-1/2 rounded-full bg-warning-400', style: { left: at(outAt) } }) : null,
+      outAt ? div({ class: 'ui-status-dot pointer-events-none absolute bottom-0 -translate-x-1/2 translate-y-1/2 bg-accent-500', style: { left: at(outAt) } }) : null,
       show(
         () => hovered.get() !== undefined,
         () =>

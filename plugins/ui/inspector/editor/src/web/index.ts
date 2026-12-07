@@ -55,7 +55,7 @@ export default definePlugin({
             menuClass: 'right-1 left-8 w-auto',
             trigger: (press, isOpen) =>
               ctx.kit.cardItem(
-                { ...press, 'aria-expanded': () => String(isOpen.get()), lead: ctx.kit.icon('external', 'sm'), menu: true },
+                { ...press, 'aria-expanded': () => String(isOpen.get()), lead: ctx.kit.icon('external', 'sm'), menu: true, class: 'ui-row' },
                 () => `Open in ${current()?.label ?? ''}`,
               ),
             items: close =>

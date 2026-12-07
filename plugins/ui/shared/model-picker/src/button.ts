@@ -42,7 +42,7 @@ export const pickerButton = (picker: Picker, target: PickerTarget, { label, look
     div(
       { class: 'flex min-w-0 flex-col' },
       trigger(pressOpens(open, () => open.update(value => !value))),
-      show(open, () => div({ class: 'flex min-w-0 flex-col px-1 pb-1' }, panel())),
+      show(open, () => div({ class: 'ui-panel mt-2 flex min-w-0 flex-col bg-neutral-950 p-2' }, panel())),
     )
 
   const node = look === 'row' ? inline(row) : popup(field)

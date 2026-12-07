@@ -17,7 +17,6 @@ const appList = (model: Model, screenNav: Derive<Nav | undefined>) => {
     div(
       { class: 'relative flex min-h-0 flex-1 flex-col' },
       scroller({ class: '-mx-2' }, groupList(model, menu, { phone: false })),
-      model.kit.scrollFade('z-10'),
     ),
     quietNavList(model, false),
     footRow(model, false),
@@ -37,7 +36,7 @@ const screenList = (model: Model, { label, body }: Nav) => {
 const phoneList = (model: Model) => {
   const menu = model.kit.contextMenu()
   return div(
-    { class: 'flex min-h-0 flex-1 flex-col bg-neutral-950' },
+    { class: 'flex min-h-0 flex-1 flex-col' },
     div({ class: 'flex h-12 shrink-0 items-center justify-between px-2' }, brand(model, true), model.kit.closeButton({ title: 'Hide the sidebar', onClick: () => model.setDrawer(false) })),
     scroller(
       { class: 'overscroll-contain', style: { scrollbarWidth: 'none' } },
@@ -74,7 +73,7 @@ export const sidebar = (model: Model, screen: Derive<Built | undefined>) => {
     {
       'aria-label': 'Sidebar',
       'data-part': 'sidebar',
-      class: () => ['flex h-full shrink-0 flex-col bg-neutral-950 px-2 py-2', drawerLook(model)],
+      class: () => ['flex h-full shrink-0 flex-col border-r border-neutral-800 px-2 py-2', drawerLook(model)],
       style: () => ({ width: '18rem', ...drawerOffset(model) }),
     },
     appList(model, screenNav),

@@ -4,6 +4,7 @@ import { derive, div, dynamicChild, list, show, sig, span, type Derive, type Sig
 import type { Gauge } from '../../data/gauges'
 import type { Plan } from '../../data/pool'
 import { type Tone, toneOf } from '../../look'
+import { usageSection } from '../section'
 import { accountList } from './accounts'
 import { whenText } from './pace'
 import { framed, windowRow } from './row'
@@ -31,7 +32,7 @@ const resetText = ({ plan, resetAt }: Gauge, tone: Tone) => {
 
 const planHead = (kit: Kit, plan: Sig<Plan>, open: Sig<boolean>) =>
   div(
-    { class: 'flex flex-wrap items-center gap-x-4 gap-y-1' },
+    { class: 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1' },
     span(
       { class: 'flex items-center gap-2' },
       dynamicChild(() => plan.get().provider, provider => kit.modelLogo(provider, 16)),
@@ -39,19 +40,19 @@ const planHead = (kit: Kit, plan: Sig<Plan>, open: Sig<boolean>) =>
     ),
     dynamicChild(
       () => pooled(plan.get()),
-      many => (many ? kit.expandToggle(open, () => placesOf(plan.get())) : kit.metaLine(() => soleLine(plan.get().accounts))),
+      many => (many ? kit.expandToggle(open, () => placesOf(plan.get())) : span({ class: 'ui-section-meta text-neutral-500' }, () => soleLine(plan.get().accounts))),
     ),
   )
 
-const gaugeRow = (gauge: Gauge, first: boolean) => {
+const gaugeRow = (gauge: Gauge) => {
   const tone = toneOf(gauge.state, gauge.forecast?.outAt)
-  return windowRow({ label: gauge.window.label, state: gauge.state, tone, when: resetText(gauge, tone) }, first)
+  return windowRow({ label: gauge.window.label, state: gauge.state, tone, when: resetText(gauge, tone) })
 }
 
 const unreported = (plan: Plan) =>
   framed(span({ class: 'px-3 py-2 text-sm text-neutral-500' }, `${plan.label} doesn’t report its usage limits, so sand can’t show them.`))
 
-const limitRows = (plan: Plan, gauges: Gauge[]) => (gauges.length ? framed(gauges.map((gauge, index) => gaugeRow(gauge, index === 0))) : unreported(plan))
+const limitRows = (plan: Plan, gauges: Gauge[]) => (gauges.length ? framed(gauges.map(gauge => gaugeRow(gauge))) : unreported(plan))
 
 const planBlock = (kit: Kit, plan: Sig<Plan>, { gauges, now }: PlansProps) => {
   const open = sig(false)
@@ -66,9 +67,10 @@ const planBlock = (kit: Kit, plan: Sig<Plan>, { gauges, now }: PlansProps) => {
 
 export const plansSection = (kit: Kit, props: PlansProps) => {
   const { plans } = props
-  return kit.pageSection(
-    { title: 'Plans' },
+  return usageSection(
+    'Plans',
+    null,
     show(() => !plans.get().length, () => kit.emptyState({ text: 'No plans signed in.' })),
-    list(plans, plan => plan.kind, plan => planBlock(kit, plan, props), div({ class: 'flex flex-col gap-6' })),
+    list(plans, plan => plan.kind, plan => planBlock(kit, plan, props), div({ class: 'flex flex-col gap-5' })),
   )
 }

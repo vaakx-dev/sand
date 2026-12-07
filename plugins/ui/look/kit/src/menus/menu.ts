@@ -11,7 +11,7 @@ export const popover = (close: () => void, { class: extra, onMount: mounted, fla
     {
       role: 'menu',
       ...props,
-      class: [layer.menu, 'absolute flex min-w-48 flex-col rounded-lg bg-neutral-800 p-1 animate-fade', !flat && floatingEdge, extra],
+      class: [layer.menu, 'ui-panel absolute flex min-w-48 flex-col bg-neutral-950 p-1.5 animate-fade', !flat && floatingEdge, extra],
       onMount: node => {
         const stops = [dismissible(node, close), onPressOutside(node, close)]
         const unmount = mounted?.(node)

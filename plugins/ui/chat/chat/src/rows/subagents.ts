@@ -46,7 +46,7 @@ const waitingRow = (kit: Kit, summary: WaitingSummary, openDetails: () => void):
     button(
       {
         type: 'button',
-        class: 'chat-row mb-3 flex min-w-0 items-center gap-2 rounded-md text-left text-xs leading-6 text-neutral-500 transition-colors hover:text-neutral-200 touch:leading-8',
+        class: 'chat-row ui-pill mb-3 flex min-w-0 items-center gap-2 text-left text-xs leading-6 text-neutral-500 transition-colors hover:text-neutral-200 touch:leading-8',
         onClick: openDetails,
       },
       span(

@@ -4,7 +4,7 @@ import { icon } from '../icons/lucide'
 
 const inputSizes = { sm: 'h-8 text-sm', md: 'h-12 text-base' }
 
-const fieldLook = 'w-full min-w-0 rounded-lg bg-neutral-950 px-3 text-neutral-100 outline-none ring-1 ring-neutral-700 placeholder:text-neutral-500 focus-visible:ring-accent-800'
+const fieldLook = 'ui-input w-full min-w-0 px-3 text-neutral-100 outline-none placeholder:text-neutral-500'
 
 export type TextAreaProps = Props<HTMLTextAreaElement> & { bindValue: Sig<string>; rows?: number }
 
@@ -35,7 +35,7 @@ const searchInput = ({ class: extra, ...props }: Props<HTMLInputElement>, size?:
 
 export const searchField = (props: Props<HTMLInputElement>) =>
   label(
-    { class: 'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-neutral-950 px-3 text-neutral-500 ring-1 ring-neutral-700 focus-visible-within:ring-accent-800' },
+    { class: 'ui-input flex h-8 min-w-0 flex-1 items-center gap-2 px-3 text-neutral-500' },
     icon('search', 'md'),
     searchInput(props, 'md:text-sm'),
   )

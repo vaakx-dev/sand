@@ -49,9 +49,9 @@ export const performancePage = (kit: Kit, model: Model) => {
   const open = sig<ReadonlySet<string>>(new Set())
   scoped(model.open())
   return div(
-    { class: 'min-h-0 flex-1 overflow-auto overscroll-contain' },
+    { class: 'min-h-0 flex-1 overflow-auto overscroll-contain bg-neutral-900' },
     div(
-      { class: 'mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-4 pb-12 sm:px-6' },
+      { class: 'mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-4 pb-12 sm:px-6' },
       div({ class: 'flex flex-wrap items-center gap-4' }, guardSwitch(kit, model), rangeChoice(kit, model)),
       dynamicChild(
         derive(() => model.seen()),

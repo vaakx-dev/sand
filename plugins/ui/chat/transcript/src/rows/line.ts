@@ -34,7 +34,7 @@ export const stepLine = ({ rowButton }: Kit, { mark, label, title = '', meta, ac
       rowButton(
         {
           'aria-expanded': () => String(read(expanded)),
-          class: 'min-h-6 flex-1 gap-2 rounded-sm text-sm text-neutral-400 transition-colors hover:text-neutral-100 aria-expanded:text-neutral-100',
+          class: 'ui-pill min-h-6 flex-1 gap-2 text-sm text-neutral-400 transition-colors hover:text-neutral-100 aria-expanded:text-neutral-100',
           title,
           onClick: onToggle,
         },

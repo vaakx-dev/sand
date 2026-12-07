@@ -31,7 +31,7 @@ export const pcFilter = (kit: Kit, model: UsageModel) => {
           secondaryAction({ ...press, title: 'Show spend from', class: 'max-w-40' }, span({ class: 'truncate' }, () => shownName(model)), icon('down', 'sm')),
         items: close => [
           pcItem(kit, model, allPcs, close, span({ class: 'min-w-0 flex-1' }, 'All PCs')),
-          ...model.pcs.get().map(pc => pcItem(kit, model, pc.id, close, dot(pc.online ? 'success' : 'neutral'), pcName(pc))),
+          ...model.pcs.get().map(pc => pcItem(kit, model, pc.id, close, dot(pc.online ? 'accent' : 'neutral'), pcName(pc))),
         ],
       }),
   )

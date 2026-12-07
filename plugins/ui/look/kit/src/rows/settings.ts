@@ -16,18 +16,18 @@ export interface SegmentedOptions {
   class?: ClassValue
 }
 
-const picked = 'bg-neutral-700 text-neutral-100'
+const picked = 'ui-segment-active'
 
 export const segmented = <T>(choices: Choice<T>[], active: MaybeReactive<T | undefined>, choose: (value: T) => void, { label, fill = false, class: extra }: SegmentedOptions = {}) =>
   div(
     {
-      class: ['flex flex-wrap rounded-lg bg-neutral-950 p-px', extra],
+      class: ['ui-control ui-segmented flex min-h-8 flex-wrap items-center gap-px', extra],
       role: 'radiogroup',
       ...(label && { 'aria-label': label }),
     },
     choices.map(choice =>
       controlButton(
-        ['gap-1.5 text-xs font-medium text-neutral-500 hover:text-neutral-100', () => (read(active) === choice.value ? picked : '')],
+        ['gap-1.5 text-xs font-medium text-neutral-400 hover:text-neutral-100', () => (read(active) === choice.value ? picked : '')],
         {
           size: 'sm',
           role: 'radio',

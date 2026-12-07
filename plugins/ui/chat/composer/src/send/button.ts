@@ -15,9 +15,9 @@ const titles: Record<Look, string> = {
   stop: 'Stop',
 }
 
-const fill = 'bg-neutral-100 text-neutral-900'
+const fill = 'bg-accent-500 text-accent-950 hover:bg-accent-400'
 
-const idle = `cursor-default opacity-40 ${fill}`
+const idle = 'cursor-default bg-neutral-800 text-neutral-500'
 
 const tones: Record<Look, string> = {
   off: idle,

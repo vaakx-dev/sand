@@ -152,7 +152,7 @@ export const workRow = ({ current = false, large = false, surface = 'page', clas
     {
       'aria-current': () => (read(current) ? 'page' : 'false'),
       ...props,
-      class: ['group items-start rounded-md px-2 py-2 transition-colors', large ? 'min-h-10' : 'min-h-8', placeLook(current, surface), extra],
+      class: ['ui-row group items-start px-2 py-2 transition-colors', large ? 'min-h-10' : 'min-h-8', placeLook(current, surface), extra],
     },
     body,
   )

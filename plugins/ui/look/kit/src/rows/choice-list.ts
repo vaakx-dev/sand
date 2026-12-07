@@ -19,7 +19,7 @@ const choiceRow = <T>(choice: ListChoice<T>, chosen: () => boolean, choose: (val
       'aria-checked': () => String(chosen()),
       ...(choice.title && { title: choice.title }),
       ...(choice.disabled && { disabled: true }),
-      class: ['h-8 gap-2 rounded-md px-2 text-sm transition-colors', placeLook(chosen)],
+      class: ['ui-control h-8 gap-2 px-2 text-sm transition-colors', placeLook(chosen)],
       onClick: () => choose(choice.value),
     },
     span({ class: 'min-w-0 flex-1 truncate' }, choice.label),

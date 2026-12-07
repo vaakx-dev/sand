@@ -32,16 +32,16 @@ const modelList = (usage: ThreadUsage, shade: Shades) =>
         { class: 'flex items-center gap-2' },
         swatch(shade(model)),
         span({ class: 'min-w-0 truncate text-neutral-200' }, modelName(model)),
-        span({ class: 'ml-auto text-neutral-500 tabular-nums' }, usageCost(model)),
+        span({ class: 'ui-metric ml-auto text-neutral-500' }, usageCost(model)),
       ),
     ),
-    div({ class: 'pt-1 text-neutral-500' }, totalsLine(usage)),
+    div({ class: 'ui-metric pt-1 text-neutral-500' }, totalsLine(usage)),
   )
 
 export const usageCard = (kit: Kit, usage: ThreadUsage, open: Sig<boolean>) => {
   const shade = modelShades(kit, usage.models)
   return kit.cardFold(
-    { open, label: 'This thread', value: span({ class: 'font-medium text-neutral-100 tabular-nums' }, usageCost(usage.total)) },
+    { open, label: 'This thread', value: span({ class: 'ui-metric font-medium text-neutral-100' }, usageCost(usage.total)) },
     shareBar(usage.models, shade),
     () => modelList(usage, shade),
   )

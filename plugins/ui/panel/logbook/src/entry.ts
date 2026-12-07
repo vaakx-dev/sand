@@ -56,7 +56,7 @@ const editForm = (parts: EntryParts, entry: Entry) => {
       .finally(() => saving.set(false))
   }
   return form(
-    { class: 'flex flex-col gap-3', onSubmit: preventThen(save) },
+    { class: 'ui-panel flex flex-col gap-3 p-3', onSubmit: preventThen(save) },
     kit.field({ label: 'Title' }, kit.textInput({ bindValue: title, maxLength: titleLimit, onMount: node => node.focus() })),
     kit.field({ label: 'Details' }, kit.textArea({ bindValue: details, rows: 6, maxLength: detailsLimit })),
     kit.field({ label: 'Tags', hint: 'Separate tags with commas' }, kit.textInput({ bindValue: tags })),
@@ -138,7 +138,12 @@ const entryView = (parts: EntryParts, entry: Sig<Entry>) => {
   const mode = derive(() => (parts.focus.get()?.id === entry.get().id ? parts.focus.get()?.mode : undefined))
   const open = () => mode.get() !== undefined
   return div(
-    { class: 'px-2 py-2' },
+    {
+      class: () => [
+        'transition-colors',
+        mode.get() === 'edit' ? 'py-1' : 'ui-row px-2 py-2 hover:bg-neutral-800',
+      ],
+    },
     dynamicChild(
       derive(() => mode.get() === 'edit'),
       editing => (editing ? editForm(parts, untrack(() => entry.get())) : dynamicChild(entry, current => readView(parts, current, open))),

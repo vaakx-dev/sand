@@ -3,7 +3,7 @@ import { pulse } from '@sand/reactive'
 import { copyPathAction } from '@sand/threads-home/contract'
 import type { Kit, MenuSpec } from '@sand/ui-kit/contract'
 import type { MenuAction, Row, Subject } from '@sand/ui-shell/contract'
-import { derive, div, list, type Sig } from '@vaakx-dev/vrui'
+import { derive, div, list, span, type Sig } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
 
 const keyOf = (job: WireJob) => job.id
@@ -28,7 +28,7 @@ const commandLine = (kit: Kit, row: () => Row, menu: () => MenuSpec) => {
   return div(
     { class: 'flex min-w-0 flex-nowrap items-center gap-1' },
     kit.workRow(
-      { surface: 'raised', class: 'min-w-0 flex-1 items-center py-1', ...actions.target(menu, event => actions.openBelow(event, menu)) },
+      { surface: 'raised', class: 'ui-row min-w-0 flex-1 items-center py-1', ...actions.target(menu, event => actions.openBelow(event, menu)) },
       kit.rowBody(row, { form: 'line' }),
     ),
     actions.button(menu, { size: 'sm' }),
@@ -58,9 +58,13 @@ const commandsOf = (ctx: Context, kit: Kit) => {
   const render = (subject: () => Subject) => {
     const listed = derive(() => runningIn(subject()))
     return div(
-      { class: 'flex min-w-0 flex-col' },
-      kit.cardCaption('Background commands'),
-      list(listed, keyOf, (job: Sig<WireJob>) => commandLine(kit, () => rowOf(job.get()), () => menuOf(job.get())), div({ class: 'flex min-w-0 flex-col' })),
+      { class: 'flex min-w-0 flex-col gap-2' },
+      div(
+        { class: 'flex min-w-0 items-center justify-between gap-2' },
+        span({ class: 'ui-section-head text-neutral-400' }, 'Background commands'),
+        span({ class: 'ui-section-meta ui-metric text-neutral-500' }, () => String(listed.get().length)),
+      ),
+      list(listed, keyOf, (job: Sig<WireJob>) => commandLine(kit, () => rowOf(job.get()), () => menuOf(job.get())), div({ class: '-mx-2 flex min-w-0 flex-col gap-1' })),
     )
   }
 

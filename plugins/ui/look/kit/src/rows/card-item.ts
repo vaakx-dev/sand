@@ -11,8 +11,8 @@ export type CardItemProps = Props<HTMLButtonElement> & {
 }
 
 const itemLook = (pressable: boolean) => [
-  'flex w-full min-w-0 items-center gap-3 rounded-lg px-2 text-left text-sm text-neutral-100',
-  pressable ? 'hover:bg-neutral-700' : '',
+  'ui-row flex w-full min-w-0 items-center gap-3 px-2 text-left text-sm text-neutral-100',
+  pressable ? 'hover:bg-neutral-800' : '',
 ]
 
 const itemHeight = () => {
@@ -32,7 +32,7 @@ export const cardItem = ({ lead, end, menu = false, mono = false, class: extra, 
   return plainButton({ ...props, class: () => [itemLook(true), height(), extra] }, ...parts)
 }
 
-export const cardRule = () => div({ role: 'separator', class: 'mx-2 my-1 h-px bg-neutral-700' })
+export const cardRule = () => div({ role: 'separator', class: 'mx-2 my-1 h-px bg-neutral-800' })
 
 export const cardCaption = (...children: Child[]) => div({ class: 'flex min-w-0 items-center px-2 pt-1.5 pb-1 text-xs text-neutral-500' }, ...children)
 
@@ -44,7 +44,7 @@ export interface CardFoldProps {
 
 export const cardFold = ({ open, label, value }: CardFoldProps, summary: Child, detail: () => HTMLElement) =>
   div(
-    { class: 'rounded-lg hover:bg-neutral-700' },
+    { class: 'ui-row hover:bg-neutral-800' },
     plainButton(
       { class: 'group flex w-full flex-col gap-2 p-2 text-left', 'aria-expanded': () => String(open.get()), onClick: () => open.update(shown => !shown) },
       div(
