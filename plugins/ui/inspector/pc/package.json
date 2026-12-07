@@ -5,7 +5,7 @@
   "type": "module",
   "sand": {
     "web": "./src/index.ts",
-    "webTier": "defer:panel",
+    "webTier": "defer:inspector",
     "label": "PC row",
     "summary": "Shows the PC and folder a thread runs in"
   },

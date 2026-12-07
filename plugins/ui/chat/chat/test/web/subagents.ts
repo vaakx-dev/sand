@@ -42,7 +42,7 @@ test('a thread whose turn ended shows it is waiting on its subagent while that s
   expect(await page.locator('[data-part="sidebar"]').getByText('Lead').count()).toBe(0)
 
   await waiting.click()
-  const aside = page.locator('[data-part="aside"][aria-label="Details"]')
+  const aside = page.locator('[data-part="aside"][aria-label="Side panel"]')
   await aside.getByText('Running', { exact: true }).waitFor()
   await aside.getByText('Lead').waitFor()
 

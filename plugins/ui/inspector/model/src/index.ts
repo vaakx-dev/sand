@@ -1,14 +1,14 @@
 import { inspector } from '@sand/inspector/contract'
 import { modelButton, modelTargets } from '@sand/model-panel/contract'
-import { panel } from '@sand/panel/contract'
+import { shell } from '@sand/ui-shell/contract'
 import { definePlugin } from 'drydock'
 
 export default definePlugin({
   name: 'inspector-model',
   description: "The inspector's model row: the model and effort a thread or bot runs with, opening the model picker",
-  inject: { inspector, modelButton, modelTargets, panel },
+  inject: { inspector, modelButton, modelTargets, shell },
   apply(ctx) {
-    ctx.effect(() => ctx.modelButton.reveal(() => ctx.panel.show('info')))
+    ctx.effect(() => ctx.modelButton.reveal(() => ctx.shell.showAside('inspector', true)))
     ctx.effect(() =>
       ctx.inspector.row({
         id: 'model',

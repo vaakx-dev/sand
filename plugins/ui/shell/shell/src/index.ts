@@ -17,7 +17,7 @@ import { edgeSwipe } from './swipes'
 import { fitArea, keyboardArea } from './viewport'
 import type { Registry } from './registry'
 
-const DESKTOP_GROUPS = ['workspace', 'calendar', 'git', 'chat', 'panel'] as const
+const DESKTOP_GROUPS = ['workspace', 'calendar', 'git', 'chat', 'panel', 'inspector'] as const
 const DRAWER_GROUPS = ['workspace', 'calendar', 'git'] as const
 
 const placed = (places: Registry<Placed>, into: HTMLElement) =>
