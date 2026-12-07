@@ -38,7 +38,7 @@ export const deskFrames = (model: Model, built: Built) =>
         ),
         backButton(model, built),
         built.column ? div({ class: 'flex min-w-0 flex-1' }, div({ class: [model.kit.bodyColumn, 'flex'] }, built.head)) : built.head,
-        asideToggles(model, model.shownAsides),
+        asideToggles(model, model.toggleAsides),
       ),
       div({ class: () => [fill, model.roomy.get() ? 'pr-80' : ''] }, built.main),
       asideDrawer(model),
@@ -50,6 +50,6 @@ export const deskFrames = (model: Model, built: Built) =>
 export const phoneFrame = (model: Model, built: Built | undefined, route: () => Route) =>
   section(
     { 'data-part': 'main', class: fill },
-    bar('border-b border-neutral-800', leadButton(model, built), built?.head ?? div({ class: 'flex-1' }), asideToggles(model, derive(() => model.asidesOf(route())))),
+    bar('border-b border-neutral-800', leadButton(model, built), built?.head ?? div({ class: 'flex-1' }), asideToggles(model, derive(() => model.toggleAsidesOf(route())))),
     div({ class: fill }, built?.main ?? null),
   )

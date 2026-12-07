@@ -2,11 +2,11 @@ import { derive, div, dynamicChild, list, listen, span, type Derive } from '@vaa
 import { bar } from './bar'
 import type { Aside, SubjectProjects } from './contract'
 import { PANEL_WIDTH } from './layout'
-import type { Model } from './model'
+import type { AsideToggle, Model } from './model'
 
 type Surface = 'card' | 'panel'
 
-export const asideToggles = (model: Model, asides: Derive<Aside[]>) => {
+export const asideToggles = (model: Model, asides: Derive<AsideToggle[]>) => {
   const { icon, iconButton } = model.kit
   return list(
     asides,

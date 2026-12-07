@@ -16,7 +16,7 @@ interface Placed {
 const PHONE_WIDTH = 600
 
 const ROUTE_GROUPS: Record<string, string | readonly string[]> = {
-  settings: 'settings',
+  settings: ['settings', 'chat'],
   usage: 'usage',
   calendar: 'calendar',
 }
@@ -27,6 +27,13 @@ const ASIDE_GROUPS: Record<string, string | readonly string[]> = {
   terminal: 'panel',
   stash: 'chat',
 }
+
+type AsideToggle = Pick<Aside, 'id' | 'kind' | 'label' | 'icon' | 'order'>
+
+const DEFERRED_ASIDES: readonly AsideToggle[] = [
+  { id: 'inspector', kind: 'card', label: 'Details', icon: 'info', order: 10 },
+  { id: 'panel', kind: 'panel', label: 'Side panel', icon: 'panel', order: 20 },
+]
 
 const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[]) => Promise<void> = () => Promise.resolve()) => {
   const navs = registry<NavItem>()
@@ -44,7 +51,15 @@ const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[])
   const layers = layerStack()
   const history = routeHistory({ kit, routes, phone, layers })
   const asidesOf = (route: Route) => asides.items.get().filter(spec => spec.shows(route))
+  const toggleAsidesOf = (route: Route): AsideToggle[] => {
+    const shown: AsideToggle[] = asidesOf(route)
+    if (!history.subjectOf(route)) return shown
+    const registered = new Set(asides.items.get().map(spec => spec.id))
+    const pending = DEFERRED_ASIDES.filter(spec => !registered.has(spec.id))
+    return pending.length ? [...shown, ...pending].toSorted((left, right) => (left.order ?? 0) - (right.order ?? 0)) : shown
+  }
   const shownAsides = derive(() => asidesOf(history.current.get()))
+  const toggleAsides = derive(() => toggleAsidesOf(history.current.get()))
   const layout = shellLayout({ width, height, phone, current: history.current, screen: history.screen, shownAsides })
   const slides = shellSlides({ layers, width, phone, state: layout.state, shownAsides })
   const phoneCardFor = sig<{ id: string; route: string } | undefined>(undefined)
@@ -55,7 +70,7 @@ const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[])
     return shownAsides.get().find(spec => spec.kind === 'card' && spec.id === open.id)
   })
 
-  const asideShown = (spec: Aside) => {
+  const asideShown = (spec: Pick<Aside, 'id' | 'kind'>) => {
     if (!phone.get()) return layout.shownOnDesk(spec)
     return spec.kind === 'card' ? phoneCard.get()?.id === spec.id : slides.coverId.get() === spec.id
   }
@@ -121,6 +136,8 @@ const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[])
     dismissSheet: layers.dismissSheet,
     shownAsides,
     asidesOf,
+    toggleAsides,
+    toggleAsidesOf,
     asideShown,
     showAside,
     foldOpen: (key: string, fold: Fold) => toggledFolds.get().includes(key) !== (fold === 'open'),
@@ -132,4 +149,4 @@ const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[])
 
 type Model = ReturnType<typeof shellModel>
 
-export { shellModel, type Model, type Placed }
+export { shellModel, type AsideToggle, type Model, type Placed }

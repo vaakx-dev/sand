@@ -54,7 +54,7 @@ const shellLayout = ({ width, height, phone, current, screen, shownAsides }: Lay
   const setCardOpen = (show: boolean) => (floats.get() ? cardsOpen : popsOpen).update(all => ({ ...all, [threadKey.get()]: show }))
 
   const opened: Record<AsideKind, typeof openCard> = { card: openCard, panel: openPanel, drawer: openDrawer }
-  const openFor = (spec: Aside) => (spec.kind === 'card' && !floats.get() ? openPop : opened[spec.kind])
+  const openFor = (spec: Pick<Aside, 'id' | 'kind'>) => (spec.kind === 'card' && !floats.get() ? openPop : opened[spec.kind])
 
   return {
     state,
@@ -63,7 +63,7 @@ const shellLayout = ({ width, height, phone, current, screen, shownAsides }: Lay
     openPanel,
     openDrawer,
     roomy: derive(() => Boolean(openCard.get())),
-    shownOnDesk: (spec: Aside) => openFor(spec).get()?.id === spec.id,
+    shownOnDesk: (spec: Pick<Aside, 'id' | 'kind'>) => openFor(spec).get()?.id === spec.id,
     showOnDesk(spec: Aside, show: boolean) {
       if (spec.kind === 'card') return setCardOpen(show)
       picked[spec.kind].set(show ? spec.id : '')

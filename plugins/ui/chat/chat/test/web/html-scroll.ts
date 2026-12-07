@@ -106,9 +106,6 @@ for (const { name, options, touch } of sizes) {
       const page = await context.newPage()
       page.setDefaultTimeout(15_000)
       await page.goto(thread)
-      if (touch) {
-        await page.evaluate(() => window.sand?.get<{ load(group?: string): Promise<void> }>({ id: 'deferredExtensions' })?.load('chat'))
-      }
       const frame = page.locator('iframe[aria-label="Tall Report"]')
       await frame.waitFor({ state: 'visible' })
       await page.frameLocator('iframe[aria-label="Tall Report"]').getByText('Report row 1:').waitFor({ state: 'visible' })
@@ -130,6 +127,13 @@ for (const { name, options, touch } of sizes) {
 
       expect(await settledFromEnd(page)).toBeGreaterThan(80)
       await expect(page.getByRole('button', { name: 'Jump to latest' }).isVisible()).resolves.toBe(true)
+      if (touch) {
+        await page.getByRole('button', { name: 'Details' }).click()
+        await page.locator('[data-part="aside"][aria-label="Details"]').waitFor({ state: 'visible' })
+        await page.getByRole('button', { name: 'Close Details' }).click()
+        await page.getByRole('button', { name: 'Side panel' }).click()
+        await page.locator('[data-part="aside"][aria-label="Side panel"]').waitFor({ state: 'visible' })
+      }
       await context.close()
     }, 60_000)
   })
