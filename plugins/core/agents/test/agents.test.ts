@@ -539,14 +539,13 @@ test('tracks a direct background job on an otherwise idle agent and clears it wh
   const broadcasts: AgentSummary[] = []
   hear(agentChangeWire, summary => broadcasts.push(summary))
 
-  let finishJob!: () => void
   jobs.start({
     parent: sessions.require(bot.id),
     label: 'Watch logs',
     command: 'tail -f app.log',
     cwd: tmpdir(),
     started: 30_000,
-    work: () => new Promise<string>(resolve => { finishJob = () => resolve('done') }),
+    work: () => new Promise<string>(() => {}),
     outlives: () => false,
     read: () => '',
     output: () => '',
@@ -560,7 +559,7 @@ test('tracks a direct background job on an otherwise idle agent and clears it wh
   expect(broadcasts.some(item => item.id === bot.id && item.activeJobs === 1 && item.busySince === 30_000)).toBe(true)
 
   broadcasts.length = 0
-  finishJob()
+  jobs.stopAll(bot.id)
   await Bun.sleep(10)
 
   const idle = await ask(agentGet, { agentId: bot.id })
