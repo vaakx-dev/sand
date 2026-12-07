@@ -1,9 +1,10 @@
-import { bundle, type Bundle, extensionProblem, type Modules } from '../bundle/build'
+import { bundle, type Bundle, type BundleCacheOptions, extensionProblem, type Modules } from '../bundle/build'
 import type { Extension } from './discover'
 
 export interface SiteOptions {
   find(): Promise<Extension[]>
   modules: Modules
+  cache?: BundleCacheOptions
   report(problem: string): void
   fault(addon: string, error: string): void
 }
@@ -21,7 +22,7 @@ const reportProblems = (extensions: Extension[], built: Bundle, { report, fault 
 
 export const createSite = async (options: SiteOptions) => {
   const extensions = await options.find()
-  const built = await bundle(extensions, options.modules)
+  const built = await bundle(extensions, options.modules, options.cache)
   reportProblems(extensions, built, options)
 
   return {

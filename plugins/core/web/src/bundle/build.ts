@@ -1,6 +1,7 @@
 import type { BuildArtifact, BuildMetafile, BuildOutput } from 'bun'
 import { basename, join } from 'node:path'
 import type { Extension } from '../extensions/discover'
+import { cacheKey, readCachedBundle, writeCachedBundle, type BundleCacheOptions } from './cache'
 import { createEncodedCache, type EncodedCache } from './compress'
 import { deferredSource, manifestSource, virtualModules } from './virtual'
 
@@ -33,7 +34,13 @@ const shared = (extensions: Extension[], modules: Modules) => ({
   ...Object.fromEntries([...extensions].sort((a, b) => Number(b.builtin) - Number(a.builtin)).flatMap(extension => Object.entries(extension.modules))),
 })
 
-const compile = async (extensions: Extension[], bundled: Extension[], problems: string[], modules: Modules) => {
+const compile = async (
+  extensions: Extension[],
+  bundled: Extension[],
+  problems: string[],
+  resolvedModules: Modules,
+  virtual = { extensions: manifestSource(extensions, bundled, problems), deferred: deferredSource(bundled) },
+) => {
   const output = await Bun.build({
     entrypoints: [join(import.meta.dir, '..', 'boot', 'index.ts')],
     target: 'browser',
@@ -44,7 +51,7 @@ const compile = async (extensions: Extension[], bundled: Extension[], problems: 
     naming: { entry: 'app-[hash].[ext]', chunk: 'chunk-[hash].[ext]' },
     publicPath: ASSETS,
     metafile: true,
-    plugins: [virtualModules({ extensions: manifestSource(extensions, bundled, problems), deferred: deferredSource(bundled) }, shared(extensions, modules))],
+    plugins: [virtualModules(virtual, resolvedModules)],
     throw: false,
   })
   if (!output.success) return { error: output.logs.map(String).join('\n') }
@@ -85,8 +92,8 @@ const pack = async ({ outputs, metafile }: BuildOutput) => {
 
 const extensionProblem = (id: string, error: string) => `Couldn't build the web extension ${id}:\n${error}`
 
-const withoutBroken = async (extensions: Extension[], modules: Modules, error: string | undefined): Promise<Bundle> => {
-  const alone = await Promise.all(extensions.map(extension => compile(extensions, [extension], [], modules)))
+const withoutBroken = async (extensions: Extension[], resolvedModules: Modules, error: string | undefined): Promise<Bundle> => {
+  const alone = await Promise.all(extensions.map(extension => compile(extensions, [extension], [], resolvedModules)))
   const failed: Record<string, string> = {}
   extensions.forEach(({ id }, index) => {
     const result = alone[index]!
@@ -97,15 +104,24 @@ const withoutBroken = async (extensions: Extension[], modules: Modules, error: s
     ? [...broken].map(id => extensionProblem(id, failed[id] ?? ''))
     : [`Couldn't build the web extensions:\n${error}`]
   const kept = extensions.filter(extension => !broken.has(extension.id) && (broken.size > 0 || extension.builtin))
-  const safe = await compile(extensions, kept, problems, modules)
+  const safe = await compile(extensions, kept, problems, resolvedModules)
   if (!safe.output) throw new Error(`${problems.join('\n\n')}\n\nThe remaining extensions also failed:\n${safe.error}`)
   return { ...(await pack(safe.output)), bundled: safe.bundled, problems, failed }
 }
 
-const bundle = async (extensions: Extension[], modules: Modules): Promise<Bundle> => {
-  const full = await compile(extensions, extensions, [], modules)
-  if (!full.output) return withoutBroken(extensions, modules, full.error)
-  return { ...(await pack(full.output)), bundled: full.bundled, problems: [], failed: {} }
+const bundle = async (extensions: Extension[], modules: Modules, cache?: BundleCacheOptions): Promise<Bundle> => {
+  const resolvedModules = shared(extensions, modules)
+  const virtual = { extensions: manifestSource(extensions, extensions, []), deferred: deferredSource(extensions) }
+  const key = cache ? cacheKey({ build: cache.build, extensions, modules: resolvedModules, virtual }) : undefined
+  if (cache && key) {
+    const cached = await readCachedBundle(cache, key)
+    if (cached) return cached
+  }
+  const full = await compile(extensions, extensions, [], resolvedModules, virtual)
+  if (!full.output) return withoutBroken(extensions, resolvedModules, full.error)
+  const built: Bundle = { ...(await pack(full.output)), bundled: full.bundled, problems: [], failed: {} }
+  if (cache && key) await writeCachedBundle(cache, key, built, Object.keys(full.output.metafile!.inputs))
+  return built
 }
 
-export { ASSETS, bundle, extensionProblem, type Asset, type Bundle, type Modules }
+export { ASSETS, bundle, extensionProblem, type Asset, type Bundle, type BundleCacheOptions, type Modules }
