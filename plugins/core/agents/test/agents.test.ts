@@ -7,6 +7,7 @@ import {
   agentDetails,
   agentGet,
   agentList,
+  agentNotify,
   agentSend,
   agentUpdate,
   agentWait,
@@ -14,6 +15,7 @@ import {
   helloAgents,
   MAX_AGENT_HOPS,
   RECENT_CHILDREN_LIMIT,
+  type AgentNotify,
   type AgentSummary,
 } from '@sand/agents/contract'
 import { contextLink, type Message } from '@sand/chats/contract'
@@ -566,4 +568,35 @@ test('tracks a direct background job on an otherwise idle agent and clears it wh
   expect(idle?.activeJobs).toBeUndefined()
   expect(idle?.busySince).toBeUndefined()
   expect(broadcasts.some(item => item.id === bot.id && item.activeJobs === undefined && item.busySince === undefined)).toBe(true)
+})
+
+test('emits agentNotify with deduplicated targets on agentSend when notify is provided', async () => {
+  const { ask, app } = await start(undefined, [[{ type: 'text', text: 'first' }], [{ type: 'text', text: 'second' }]])
+  const notifications: AgentNotify[] = []
+  app.on(agentNotify, registration => {
+    notifications.push(registration)
+  })
+
+  const worker = await ask(agentCreate, { role: 'bot', name: 'Worker' })
+
+  const withNotify = await ask(agentSend, {
+    agentId: worker.id,
+    prompt: 'do task',
+    clientRequestId: 'req-1',
+    notify: ['a', 'b', 'a'],
+  })
+  await ask(agentWait, { agentId: worker.id, turn: withNotify.turn })
+
+  expect(notifications).toEqual([
+    {
+      requestId: 'req-1',
+      thread: worker.id,
+      targets: ['a', 'b'],
+      turn: withNotify.turn,
+    },
+  ])
+
+  const withoutNotify = await ask(agentSend, { agentId: worker.id, prompt: 'quiet task' })
+  await ask(agentWait, { agentId: worker.id, turn: withoutNotify.turn })
+  expect(notifications).toHaveLength(1)
 })

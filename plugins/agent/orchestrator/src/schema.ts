@@ -13,4 +13,9 @@ export const schema = [
     'create table agent_assignments (thread text primary key, kind text not null, reply_owner text not null, reply_id text not null, reply_pc text, parent_owner text, parent_id text, updated_at integer not null)',
     'create table agent_batches (parent_id text not null, parent_owner text not null, thread text not null, active integer not null default 1, report text, quiet integer not null default 0, turn_id text, primary key (parent_id, thread))',
   ],
+  [
+    'drop table if exists agent_assignments',
+    'drop table if exists agent_batches',
+    'create table turn_callbacks (request_id text not null, thread text not null, turn_id text, target_owner text not null, target_id text not null, target_pc text, created_at integer not null, primary key (request_id, target_id))',
+  ],
 ]

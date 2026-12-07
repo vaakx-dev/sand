@@ -1,6 +1,6 @@
 import type { LLM } from '@sand/accounts/contract'
 import { type ChatKind, type Entry, type Session, sessionEntry, sessionRemove, type Sessions, signedPrompt } from '@sand/chats/contract'
-import { turnHold, type WaitReason } from '@sand/engine/contract'
+import { turnHold, type SendResult, type WaitReason } from '@sand/engine/contract'
 import { backgroundJobs, jobEnd, jobStart, type BackgroundJobs, type Job } from '@sand/jobs/contract'
 import type { Ledger } from '@sand/ledger/contract'
 import { createSpend, type Spend } from '@sand/metering'
@@ -17,6 +17,7 @@ import {
   type AgentChildSummary,
   type AgentCreateInput,
   type AgentDetails,
+  type AgentNotify,
   type AgentRole,
   type AgentSendOptions,
   type AgentSettings,
@@ -25,6 +26,7 @@ import {
   type AgentUpdatePatch,
   type AgentWaitResult,
   agentChange,
+  agentNotify,
   agentRemove,
   type Agents,
   type ChildAgentRole,
@@ -110,6 +112,11 @@ function withSpend({ hold: _hold, limit: _limit, ...summary }: AgentSummary, spe
 
 function spendKey({ spent, spentOwn, hold, limit }: AgentSummary): string {
   return JSON.stringify([spent, spentOwn, hold, limit])
+}
+
+function notifyRegistration(agentId: string, clientRequestId: string, targets: string[], sent: SendResult): AgentNotify {
+  if (sent.disposition === 'queued') return { requestId: sent.pending, thread: agentId, targets }
+  return { requestId: clientRequestId, thread: agentId, targets, ...(sent.turn && { turn: sent.turn }) }
 }
 
 function toChildSummary(
@@ -840,16 +847,20 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       }
       const sender = from ? summaries.get(from) : undefined
       const delivered = from ? signedPrompt(prompt, { kind: 'thread', id: from, label: sender?.name || sessions.open(from)?.title || 'Agent' }) : prompt
+      const clientRequestId = options?.clientRequestId ?? uuid()
+      const targets = options?.notify ? [...new Set(options.notify.filter(Boolean))] : []
       hops.enter(agentId, from)
       try {
         await pendingDirs.get(agentId)
-        return await turns.send(chatOf(agentId), {
+        const sent = await turns.send(chatOf(agentId), {
           prompt: delivered,
           label: options?.label,
           fresh: options?.fresh,
           origin: from ? 'agent' : 'user',
-          clientRequestId: options?.clientRequestId ?? uuid(),
+          clientRequestId,
         })
+        if (targets.length > 0) ctx.emit(agentNotify, notifyRegistration(agentId, clientRequestId, targets, sent))
+        return sent
       } catch (error) {
         if (!turns.current(chatOf(agentId))) hops.clear(agentId)
         throw error

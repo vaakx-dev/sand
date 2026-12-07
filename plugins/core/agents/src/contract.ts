@@ -126,6 +126,14 @@ interface AgentSendOptions {
   fresh?: boolean
   clientRequestId?: string
   from?: string
+  notify?: string[]
+}
+
+interface AgentNotify {
+  requestId: string
+  thread: string
+  targets: string[]
+  turn?: string
 }
 
 interface Agents {
@@ -203,6 +211,7 @@ const agentSendInput = schema(z =>
     label: z.string().trim().min(1).optional(),
     fresh: z.boolean().optional(),
     clientRequestId: z.string().min(1).optional(),
+    notify: z.array(z.string().min(1)).optional(),
   }),
 )
 
@@ -301,6 +310,7 @@ interface AgentLimits {
 const agents = service<Agents>('agents')
 const agentLimits = service<AgentLimits>('agentLimits')
 const agentChange = event<(agent: AgentSummary) => void>('agent.change')
+const agentNotify = event<(registration: AgentNotify) => void>('agent.notify')
 const agentRemove = event<(id: string) => void>('agent.remove')
 
 function isTopLevel(role: AgentRole): role is TopLevelAgentRole {
@@ -338,6 +348,7 @@ export {
   agentGet,
   agentLimits,
   agentList,
+  agentNotify,
   agentRemove,
   agentRemoveWire,
   agentRoleSchema,
@@ -379,6 +390,7 @@ export {
   type AgentLimit,
   type AgentLimits,
   type AgentMeta,
+  type AgentNotify,
   type AgentRole,
   type AgentSendInput,
   type AgentSendOptions,

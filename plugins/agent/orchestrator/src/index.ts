@@ -3,7 +3,7 @@ import type { ConversationRef, Owner } from '@sand/engine/contract'
 import { definePlugin } from 'drydock'
 import { inject } from './context'
 import { createAnswer } from './answer'
-import { openAssignments } from './assignments'
+import { openCallbacks } from './callbacks'
 import { createAsk } from './ask'
 import { type Orchestrator, orchestrator, threadForward } from './contract'
 import { findThread } from './find'
@@ -34,13 +34,13 @@ export default definePlugin({
   apply(ctx) {
     ctx.ledger.migrate('orchestrator', schema)
     const starters = openStarters(ctx.ledger)
-    const assignments = openAssignments(ctx.ledger)
+    const callbacks = openCallbacks(ctx.ledger)
     const waits = createWaits()
     const answered = new Set<string>()
     const owners = createOwners(ctx)
     const hierarchy = createHierarchy(ctx, starters)
     const pcs = createPcs(ctx)
-    const start = createStart(ctx, openReceipts(ctx.ledger), starters, owners, pcs)
+    const start = createStart(ctx, openReceipts(ctx.ledger), starters, callbacks, owners, pcs)
     const outbox = openOutbox(ctx.ledger)
     const named = ({ owner, id }: ConversationRef): Partial<Record<Owner, string>> => ({ [owner]: id })
     const working = createWorking(ctx, starters)
@@ -78,7 +78,7 @@ export default definePlugin({
     }
     ctx.provide(orchestrator, threads)
     const stopped = new Set<string>()
-    const sendAway = createAway(ctx, pcs, reportFinished(ctx, { starters, assignments, waits, owners, stopped, answered, outbox }))
+    const sendAway = createAway(ctx, pcs, reportFinished(ctx, { callbacks, waits, owners, stopped, answered, outbox }))
     stopSubagents(ctx, starters, sendAway, stopped)
     archiveSubagents(ctx, starters, sendAway)
     removeSubagents(ctx, starters, sendAway)
