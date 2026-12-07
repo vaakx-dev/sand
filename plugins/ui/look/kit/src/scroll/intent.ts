@@ -1,20 +1,57 @@
 import { listen } from '@vaakx-dev/vrui'
 
-type Way = 'up' | 'down'
+type ScrollWay = 'up' | 'down'
+
+interface ScrollInputOptions {
+  keyTarget?: EventTarget
+  allowKey?: (event: KeyboardEvent) => boolean
+}
 
 const INTENT_MS = 500
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home'])
 const SCROLL_KEYS = new Set([...UP_KEYS, 'ArrowDown', 'PageDown', 'End', ' '])
+const SCROLL_INTENT_EVENT = 'sand:scroll-intent'
 
-const keyWay = ({ key, shiftKey }: KeyboardEvent): Way => (UP_KEYS.has(key) || (key === ' ' && shiftKey) ? 'up' : 'down')
+const keyWay = ({ key, shiftKey }: KeyboardEvent): ScrollWay => (UP_KEYS.has(key) || (key === ' ' && shiftKey) ? 'up' : 'down')
 
-export const scrollIntent = (scroller: HTMLElement) => {
-  let inputAt = -Infinity
-  let way: Way = 'down'
-  let holding = false
+function watchScrollWay(target: EventTarget, onWay: (way: ScrollWay) => void, { keyTarget = target, allowKey = () => true }: ScrollInputOptions = {}) {
   let touchY = 0
 
-  const toward = (next: Way) => {
+  const touched = ({ touches }: TouchEvent) => {
+    touchY = touches[0]?.clientY ?? touchY
+  }
+
+  const dragged = (event: TouchEvent) => {
+    const before = touchY
+    touched(event)
+    if (touchY !== before) onWay(touchY > before ? 'up' : 'down')
+  }
+
+  listen(
+    target,
+    'wheel',
+    (event: WheelEvent) => {
+      if (!event.ctrlKey && event.deltaY !== 0) onWay(event.deltaY < 0 ? 'up' : 'down')
+    },
+    { passive: true },
+  )
+  listen(target, 'touchstart', touched, { passive: true })
+  listen(target, 'touchmove', dragged, { passive: true })
+  listen(keyTarget, 'keydown', (event: KeyboardEvent) => {
+    if (SCROLL_KEYS.has(event.key) && allowKey(event)) onWay(keyWay(event))
+  })
+}
+
+function reportScrollIntent(target: EventTarget, way: ScrollWay) {
+  target.dispatchEvent(new CustomEvent<ScrollWay>(SCROLL_INTENT_EVENT, { bubbles: true, detail: way }))
+}
+
+function scrollIntent(scroller: HTMLElement) {
+  let inputAt = -Infinity
+  let way: ScrollWay = 'down'
+  let holding = false
+
+  const toward = (next: ScrollWay) => {
     inputAt = performance.now()
     way = next
   }
@@ -30,31 +67,18 @@ export const scrollIntent = (scroller: HTMLElement) => {
     toward('up')
   }
 
-  const touched = ({ touches }: TouchEvent) => {
-    touchY = touches[0]?.clientY ?? touchY
-  }
+  const scrollsHere = ({ target }: KeyboardEvent) => target === document.body || (target instanceof Node && scroller.contains(target))
 
-  const dragged = (event: TouchEvent) => {
-    const before = touchY
-    touched(event)
-    toward(touchY > before ? 'up' : 'down')
-  }
-
-  const scrollsHere = ({ key, target }: KeyboardEvent) =>
-    SCROLL_KEYS.has(key) && (target === document.body || (target instanceof Node && scroller.contains(target)))
-
-  listen(scroller, 'wheel', (event: WheelEvent) => toward(event.deltaY < 0 ? 'up' : 'down'), { passive: true })
-  listen(scroller, 'touchstart', touched, { passive: true })
-  listen(scroller, 'touchmove', dragged, { passive: true })
+  watchScrollWay(scroller, toward, { keyTarget: document, allowKey: scrollsHere })
+  listen(scroller, SCROLL_INTENT_EVENT, (event: CustomEvent<ScrollWay>) => toward(event.detail))
   listen(scroller, 'pointerdown', press)
   listen(document, 'pointerup', release)
   listen(document, 'pointercancel', release)
-  listen(document, 'keydown', (event: KeyboardEvent) => {
-    if (scrollsHere(event)) toward(keyWay(event))
-  })
 
   return {
     raising: () => holding || (way === 'up' && performance.now() - inputAt < INTENT_MS),
     intend: () => toward('up'),
   }
 }
+
+export { reportScrollIntent, scrollIntent, watchScrollWay, type ScrollWay }

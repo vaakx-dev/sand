@@ -1,6 +1,7 @@
 import { forwardImages } from './images'
 import { forwardKeys } from './keys'
 import { forwardLinks } from './links'
+import { relayScroll } from './scroll'
 import { reportSize } from './size'
 import { relaySwipes } from './swipe'
 import { followTheme } from './theme'
@@ -11,6 +12,7 @@ if (window.parent !== window) {
   forwardImages()
   forwardKeys()
   forwardLinks()
+  relayScroll()
   reportSize()
   relaySwipes()
   relayZoom()

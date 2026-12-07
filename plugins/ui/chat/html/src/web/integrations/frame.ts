@@ -1,11 +1,12 @@
 import type { Swipe, Way } from '@sand/ui-shell/contract'
-import type { Point, ZoomTarget } from '@sand/ui-kit/contract'
+import { reportScrollIntent, type Point, type ZoomTarget } from '@sand/ui-kit/contract'
 import { el, listen, type Props } from '@vaakx-dev/vrui'
 import {
   hostContext,
   openImage,
   openLink,
   pressKey,
+  scrollIntent,
   shortcutKeys,
   showPage,
   sizeChanged,
@@ -115,6 +116,10 @@ export const listenToFrame = (frame: HTMLIFrameElement, events: FrameEvents) => 
     }
     if (message.method === zoomToggle && isPoint(params.at)) {
       events.zoom?.toggle(params.at)
+      return
+    }
+    if (message.method === scrollIntent && (params.way === 'up' || params.way === 'down')) {
+      reportScrollIntent(frame, params.way)
       return
     }
     if (!clickedIn(frame)) return
