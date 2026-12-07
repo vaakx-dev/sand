@@ -1,9 +1,14 @@
 import { llm } from '@sand/accounts/contract'
-import { ledger } from '@sand/ledger/contract'
 import { cli } from '@sand/config/contract'
+import { ledger } from '@sand/ledger/contract'
+import { modelSettings } from '@sand/model/contract'
+import { context } from '@sand/prompt/contract'
 import { tools } from '@sand/tools/contract'
 import type { Context } from 'drydock'
 
-export const inject = { llm, tools, ledger, cli }
+const inject = { llm, tools, ledger, cli, modelSettings, context }
 
-export type EngineContext = Context<typeof inject>
+type EngineContext = Context<typeof inject>
+
+export { inject }
+export type { EngineContext }

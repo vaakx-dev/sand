@@ -23,12 +23,14 @@ function isActiveStatus(status: AgentStatus): boolean {
   return status === 'working' || status === 'waiting'
 }
 
-function validateParentAllowsChild(parent: Agent, childRole: AgentRole): void {
+type RoleNode = Pick<Agent, 'id' | 'role' | 'parent'>
+
+function validateParentAllowsChild(parent: RoleNode, childRole: AgentRole): void {
   if (parent.role === 'sub') throw new Error(`Subagent ${parent.id} cannot own children`)
   if (childRole === 'internal' && parent.role === 'thread') throw new Error(`Thread ${parent.id} cannot own internal agents`)
 }
 
-function validateCreateRole(role: AgentRole, parentId: string | undefined, roster: ReadonlyMap<string, Agent>): void {
+function validateCreateRole(role: AgentRole, parentId: string | undefined, roster: ReadonlyMap<string, RoleNode>): void {
   if (isTopLevel(role)) {
     if (parentId !== undefined) throw new Error(`Top-level role "${role}" cannot have a parent`)
     return
@@ -39,7 +41,7 @@ function validateCreateRole(role: AgentRole, parentId: string | undefined, roste
   validateParentAllowsChild(parent, role)
 }
 
-function validateRoleTransition(current: Agent, nextRole: AgentRole, roster: ReadonlyMap<string, Agent>): RoleTransition {
+function validateRoleTransition(current: RoleNode, nextRole: AgentRole, roster: ReadonlyMap<string, RoleNode>): RoleTransition {
   const directChildren = [...roster.values()].filter(other => other.parent === current.id)
   if (nextRole === 'sub' && directChildren.length > 0) throw new Error(`Agent ${current.id} cannot become a subagent while owning children`)
   if (nextRole === 'thread' && directChildren.some(child => child.role === 'internal')) {

@@ -1,63 +1,70 @@
-import { type Entry, type Message, promptContent, type UserContent } from '@sand/chats/contract'
-import type { Selection } from '@sand/model/contract'
-import { type Conversation, type Conversations, freshEntry, type PendingItem, type TurnInfo, turnContent, type TurnOrigin } from '../contract'
+import type { Selection } from '@sand/accounts/contract'
+import { type Entry, type Message, promptContent, type Session, sessions, type UserContent } from '@sand/chats/contract'
 import type { EngineContext } from '../context'
+import { freshEntry, type PendingItem, type TurnInfo, type TurnOrigin, turnPrompt } from '../contract'
 import type { Resumption } from '../loop/turn'
 import type { Owned } from '../owned'
 
-export interface Opening<C extends Conversation> {
-  conversation: C
+interface Opening {
+  session: Session
   user: Message
   selection: Selection
   origin: TurnOrigin
   fresh: boolean
 }
 
-export type Asked = Pick<PendingItem, 'prompt' | 'origin' | 'fresh'>
+type Asked = Pick<PendingItem, 'prompt' | 'origin' | 'fresh'>
 
-export interface Started<C extends Conversation> {
-  conversation: C
+interface Started {
+  session: Session
   info: TurnInfo
   entry: Entry
   user: Message
 }
 
-export interface Resumed<C extends Conversation> extends Resumption {
-  conversation: C
+interface Resumed extends Resumption {
+  session: Session
   info: TurnInfo
 }
 
-export type Begun<C extends Conversation> = Started<C> | Resumed<C>
+type Begun = Started | Resumed
 
-export const expand = async <C extends Conversation>(ctx: EngineContext, conversations: Conversations<C>, content: UserContent[], conversation: C) =>
-  ctx.waterfall(turnContent, (await conversations.prompt?.(content, conversation)) ?? content, conversation)
+async function expand(ctx: EngineContext, content: UserContent[], session: Session): Promise<UserContent[]> {
+  if (session.archived !== null) ctx.get(sessions)?.update(session.id, { archived: null })
+  return ctx.waterfall(turnPrompt, content, session)
+}
 
-export const createOpener = <C extends Conversation>(ctx: EngineContext, { conversations, stores, leases }: Owned<C>) => ({
-  async prepare(conversation: C, { prompt, origin, fresh }: Asked): Promise<Opening<C>> {
-    const selection = conversations.select(conversation)
-    if (!selection) throw new Error('Pick a model')
-    const user: Message = { role: 'user', content: await expand(ctx, conversations, promptContent(prompt), conversation) }
-    return { conversation, user, selection, origin, fresh }
-  },
-  open({ conversation, user, selection, origin, fresh }: Opening<C>, queued?: Pick<PendingItem, 'id' | 'at'>): Started<C> {
-    const id = Bun.randomUUIDv7()
-    const started = Date.now()
-    const at = queued?.at ?? started
-    if (fresh) conversation.append(freshEntry, null, { at })
-    const entry = conversation.append('message', user, { turn: id, at })
-    const info = stores.turns.open({
-      id,
-      conversation: conversation.id,
-      origin,
-      selection,
-      prompt: entry.id,
-      holder: leases.holder,
-      lease: leases.until(),
-      started,
-      ...(queued && { pending: queued.id }),
-    })
-    return { conversation, info, entry, user }
-  },
-})
+function createOpener(ctx: EngineContext, { stores, leases }: Owned) {
+  return {
+    async prepare(session: Session, { prompt, origin, fresh }: Asked): Promise<Opening> {
+      const selection = ctx.modelSettings.select(session)
+      if (!selection) throw new Error('Pick a model')
+      const user: Message = { role: 'user', content: await expand(ctx, promptContent(prompt), session) }
+      return { session, user, selection, origin, fresh }
+    },
+    open({ session, user, selection, origin, fresh }: Opening, queued?: Pick<PendingItem, 'id' | 'at'>): Started {
+      const id = Bun.randomUUIDv7()
+      const started = Date.now()
+      const at = queued?.at ?? started
+      if (fresh) session.append(freshEntry, null, { at })
+      const entry = session.append('message', user, { turn: id, at })
+      const info = stores.turns.open({
+        id,
+        session: session.id,
+        origin,
+        selection,
+        prompt: entry.id,
+        holder: leases.holder,
+        lease: leases.until(),
+        started,
+        ...(queued && { pending: queued.id }),
+      })
+      return { session, info, entry, user }
+    },
+  }
+}
 
-export type Opener<C extends Conversation> = ReturnType<typeof createOpener<C>>
+type Opener = ReturnType<typeof createOpener>
+
+export { createOpener, expand }
+export type { Asked, Begun, Opener, Opening, Resumed, Started }

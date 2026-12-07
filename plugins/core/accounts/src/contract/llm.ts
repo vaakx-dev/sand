@@ -1,7 +1,7 @@
 import type { Block, ChatKind, Message, StopReason } from '@sand/chats/contract'
 import type { LiveEvent } from './live'
 import type { AccountKind } from './login'
-import type { Billing, Effort, LimitWindow, ModelInfo, ModelPrice, ProviderInfo, SourceRef } from './models'
+import type { Billing, Effort, LimitWindow, ModelInfo, ModelPrice, ProviderInfo, SourceRef, Speed } from './models'
 import type { ContextReport, PastTurn, Usage } from './usage'
 
 export interface ToolSpec {
@@ -11,8 +11,6 @@ export interface ToolSpec {
   secret?: string[]
   deferred?: { found: boolean }
 }
-
-export type Speed = 'normal' | 'fast'
 
 export interface EffortLevel {
   id: Effort

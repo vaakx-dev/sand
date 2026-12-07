@@ -1,4 +1,4 @@
-import type { WaitReason } from '@sand/turns-contract/contract'
+import type { WaitReason } from '@sand/engine/contract'
 import type { Route } from '@sand/ui-shell/contract'
 import { draftRouteKind } from '@sand/web-client/contract'
 import type { Child } from '@vaakx-dev/vrui'

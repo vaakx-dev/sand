@@ -1,7 +1,7 @@
 import { promptLabel } from '@sand/chats/contract'
 import type { Wire } from '@sand/devices-contract'
 import { type PendingAction, threadPending, threadStop } from '@sand/orchestrator/contract'
-import type { SendResult } from '@sand/turns-contract/contract'
+import type { SendResult } from '@sand/engine/contract'
 import type { OutboxItem, Turns } from '../contract'
 import type { createOutbox } from '../outbox/outbox'
 import type { Store } from './store'

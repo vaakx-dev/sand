@@ -1,11 +1,10 @@
 import type { AgentRole, Agents, AgentSummary } from '@sand/agents/contract'
 import type { Session, Sessions } from '@sand/chats/contract'
-import type { Conversation, Engine, SendInput } from '@sand/engine/contract'
+import type { Conversation, SendInput, Turns } from '@sand/engine/contract'
 import { startHost, startSand, type Sand, type TestHost } from '@sand/harness'
 import { until } from '@sand/harness/until'
 import { hub } from '@sand/host-hub/contract'
 import type { HostChannel } from '@sand/host-runtimes/contract'
-import type { Turns } from '@sand/turns-contract/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -89,19 +88,16 @@ function harness(records: AgentSummary[], sessionList: Session[]) {
     get: (id: string) => byId.get(id),
   } as unknown as Agents
 
-  const engine = {
-    agentOf: (conversation: Conversation) => {
-      const found = byId.get(conversation.id)
-      if (found) return { role: found.role, ...(found.parent && { parent: found.parent }) }
-      return { role: conversation.role ?? 'thread', ...(conversation.parent && { parent: conversation.parent }) }
-    },
-  } as unknown as Engine
-
   const sessions = {
     open: (id: string) => sessionsById.get(id),
   } as unknown as Sessions
 
   const turns = {
+    agentOf: (conversation: Conversation) => {
+      const found = byId.get(conversation.id)
+      if (found) return { role: found.role, ...(found.parent && { parent: found.parent }) }
+      return { role: conversation.role ?? 'thread', ...(conversation.parent && { parent: conversation.parent }) }
+    },
     send: async (session: Session, input: SendInput) => {
       sent.push({ to: session.id, input })
       return { disposition: 'started' as const, turn: 'turn-1' }
@@ -111,7 +107,6 @@ function harness(records: AgentSummary[], sessionList: Session[]) {
   const attention = createAttention({
     host,
     agents: () => agents,
-    engine: () => engine,
     orchestrator: () => undefined,
     sessions: () => sessions,
     turns: () => turns,

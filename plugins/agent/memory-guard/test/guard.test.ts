@@ -1,5 +1,5 @@
 import { textOf, type ToolResultBlock } from '@sand/chats/contract'
-import { engine } from '@sand/engine/contract'
+import { turns } from '@sand/engine/contract'
 import { startSand, type Sand } from '@sand/harness'
 import { backgroundJobs, type JobSpec } from '@sand/jobs/contract'
 import { afterEach, expect, test } from 'bun:test'
@@ -70,7 +70,7 @@ test('first OOM kill wakes an idle chat with a background job, repeat kill withi
   )
   const chat = sand.chat('fake/m')
   const jobs = sand.app.get(backgroundJobs)!
-  const eng = sand.app.get(engine)!
+  const eng = sand.app.get(turns)!
   let clock = 1_000_000
   const stopChat = createChatStopper({ now: () => clock })
   const memory = { freeBytes: 100 * 1024 * 1024, totalBytes: 16 * 1024 * 1024 * 1024 }

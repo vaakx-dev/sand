@@ -1,6 +1,6 @@
 import { helloJobs } from '@sand/jobs/contract'
 import { helloDelta, helloRemoved, helloSessions, helloSync } from '@sand/server/contract'
-import { helloTurns, type TurnInfo } from '@sand/turns-contract/contract'
+import { helloTurns, type TurnInfo } from '@sand/engine/contract'
 import type { Thread } from '../contract'
 import type { HelloRead } from '../greeted'
 import { clearTurn } from './live'

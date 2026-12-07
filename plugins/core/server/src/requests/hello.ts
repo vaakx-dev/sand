@@ -10,7 +10,7 @@ import {
   type InputOf,
   type hello,
 } from '@sand/host-hub/contract'
-import { turnEnd, turnStart } from '@sand/turns-contract/contract'
+import { turnEnd, turnStart } from '@sand/engine/contract'
 import { errorMessage } from '@sand/util'
 import { helloDelta, helloRemoved, helloSessions, helloStarted, helloSync } from '../contract/hello'
 import type { HelloOptions, HelloValue } from '../contract/server'

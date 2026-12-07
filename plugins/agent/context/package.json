@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@sand/chats": "workspace:*",
-    "@sand/turns-contract": "workspace:*",
+    "@sand/engine": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",

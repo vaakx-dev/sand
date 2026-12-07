@@ -4,7 +4,7 @@ import { paths } from '@sand/paths/contract'
 import { server } from '@sand/server/contract'
 import { tools } from '@sand/tools/contract'
 import { joinDisposers } from '@sand/util'
-import { turnClose, type Conversation } from '@sand/engine/contract'
+import { turnEnd, type Conversation } from '@sand/engine/contract'
 import { definePlugin } from 'drydock'
 import { join } from 'node:path'
 import { helloTheme, themeAct, themeChanged, themeDecide, themeExchange, themeTrialEntry, type ThemeTrialEntry } from '../contract'
@@ -49,7 +49,7 @@ export default definePlugin({
     )
     const cards = new Map<string, ThemeTrialEntry>()
     const showCard = (conversation: Conversation, entry: ThemeTrialEntry) => cards.set(conversation.id, entry)
-    ctx.on(turnClose, conversation => {
+    ctx.on(turnEnd, conversation => {
       const entry = cards.get(conversation.id)
       if (!entry) return
       cards.delete(conversation.id)

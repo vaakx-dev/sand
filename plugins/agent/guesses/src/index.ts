@@ -1,5 +1,5 @@
 import { llm } from '@sand/accounts/contract'
-import { type Conversation, turnClose, turnOpen, type TurnInfo } from '@sand/engine/contract'
+import { type Conversation, turnEnd, type TurnInfo, turnStart } from '@sand/engine/contract'
 import { providerThreads } from '@sand/provider-threads/contract'
 import { server } from '@sand/server/contract'
 import { errorMessage } from '@sand/util'
@@ -63,8 +63,8 @@ export default definePlugin({
       return role !== 'internal' && role !== 'sub'
     }
 
-    ctx.on(turnOpen, conversation => forget(conversation.id))
-    ctx.on(turnClose, (conversation, result, turn) => {
+    ctx.on(turnStart, conversation => forget(conversation.id))
+    ctx.on(turnEnd, (conversation, result, turn) => {
       if (!userFacing(conversation, turn)) return
       if (result.stopReason === 'end_turn') start(conversation, turn)
       else if (result.stopReason === 'max_tokens') publish(conversation.id, { turn: turn.id, text: CONTINUE_GUESS })

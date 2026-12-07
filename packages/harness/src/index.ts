@@ -16,7 +16,7 @@ import { type LocalCopy, type ProjectFiles, projectFiles } from '@sand/project/c
 import { replayRequests, type Source } from '@sand/replay/contract'
 import { type HelloValue, type RouteHandler, server } from '@sand/server/contract'
 import { type ToolContext, tools } from '@sand/tools/contract'
-import { turns } from '@sand/turns-contract/contract'
+import { turns } from '@sand/engine/contract'
 import { type Context, createApp, scopeError, type ContextCore, type Service } from 'drydock'
 import { removeFolder } from '@sand/util/fs'
 import { mkdtempSync } from 'node:fs'
@@ -30,7 +30,7 @@ import { userAuthFile, userPlugins } from './user'
 
 const builtins = resolve(import.meta.dir, '..', '..', '..', 'plugins')
 
-const plugins = ['core/paths', 'core/media', 'core/ledger', 'core/chats', 'core/accounts', 'agent/tools', 'agent/prompt', 'agent/compaction', 'agent/provider-threads', 'agent/engine', 'agent/turns', 'agent/model', 'agent/orchestrator']
+const plugins = ['core/paths', 'core/media', 'core/ledger', 'core/chats', 'core/accounts', 'agent/tools', 'agent/prompt', 'agent/compaction', 'agent/model', 'agent/engine', 'agent/provider-threads', 'agent/orchestrator']
 
 const liveSources = ['core/claude-code', 'core/codex']
 

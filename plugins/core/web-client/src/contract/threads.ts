@@ -1,6 +1,6 @@
 import type { ContextUsage } from '@sand/compaction/contract'
 import type { LiveBlock } from '@sand/accounts/contract'
-import type { PendingItem, TurnResult, WaitReason } from '@sand/turns-contract/contract'
+import type { PendingItem, TurnResult, WaitReason } from '@sand/engine/contract'
 import type { Branch, Entry, Prompt, SessionSummary, ToolCallBlock, ToolResultBlock } from '@sand/chats/contract'
 import type { SessionSettings } from '@sand/model/contract'
 import type { InputOf } from '@sand/host-hub/contract'

@@ -1,5 +1,5 @@
 import type { CompactionRecord } from '@sand/compaction/contract'
-import type { TurnEnding } from '@sand/turns-contract/contract'
+import type { TurnEnding } from '@sand/engine/contract'
 import type { SessionSettings } from '@sand/model/contract'
 import type { Item, NoticeTone, Owner, Settled } from '../contract'
 import { type Entry, feedbackLine, hasToolResult, isInternalFeedback, type Message, type ToolCallBlock, type UserPart, userParts } from '@sand/chats/contract'

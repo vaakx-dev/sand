@@ -1,10 +1,10 @@
 import { AccountGone, UsageLimited } from '@sand/accounts/contract'
-import { type Message, textOf } from '@sand/chats/contract'
+import { type Message, type Session, sessions, textOf } from '@sand/chats/contract'
 import { runtime } from '@sand/host-runtimes/contract'
 import { errorMessage, isRecord, joinDisposers } from '@sand/util'
 import { enrichTurnInfo } from '../agent'
-import { type Conversation, Interruption, turnClose, type TurnEnding, type TurnInfo, turnOpen, type TurnResult, type TurnStatus } from '../contract'
 import type { EngineContext } from '../context'
+import { Interruption, turnEnd, type TurnEnding, type TurnInfo, turnReady, type TurnResult, turnStart, type TurnStatus } from '../contract'
 import { createPartial } from '../loop/partial'
 import { runReact } from '../loop/react'
 import { createHooks } from '../loop/step'
@@ -39,13 +39,13 @@ interface Outcome {
   handed?: true
 }
 
-interface Opened<C extends Conversation> {
-  run: TurnRun<C>
+interface Opened {
+  run: TurnRun
   hooks: TurnHooks
   release(): void
 }
 
-const resultOf = <C extends Conversation>(run: TurnRun<C>, { stopReason, failure, cause }: Outcome): TurnResult => {
+const resultOf = (run: TurnRun, { stopReason, failure, cause }: Outcome): TurnResult => {
   const detail = failure && detailOf(failure.error)
   const resetsAt = failure?.error instanceof UsageLimited ? failure.error.resetsAt : undefined
   const error = failure ? errorMessage(failure.error) : (cause ?? unfinished[stopReason])
@@ -70,21 +70,21 @@ const stopReasonOf = (error: unknown): TurnResult['stopReason'] => {
 
 const failed = (error: unknown): Outcome => ({ stopReason: stopReasonOf(error), failure: { error } })
 
-export interface Driven {
+interface Driven {
   result: TurnResult
   failure?: { error: unknown }
 }
 
-interface DriverOptions<C extends Conversation> {
-  ended(conversation: C): void
+interface DriverOptions {
+  ended(session: Session): void
 }
 
-export const createDriver = <C extends Conversation>(ctx: EngineContext, owned: Owned<C>, { ended }: DriverOptions<C>) => {
-  const { conversations, stores, leases, announce } = owned
+function createDriver(ctx: EngineContext, owned: Owned, { ended }: DriverOptions) {
+  const { stores, leases, announce } = owned
 
-  const react = async ({ run, hooks }: Opened<C>, begun: Begun<C>, leaving: () => boolean): Promise<Outcome> => {
+  const react = async ({ run, hooks }: Opened, begun: Begun, leaving: () => boolean): Promise<Outcome> => {
     try {
-      if ('entry' in begun) await conversations.ready?.(begun.entry, run.conversation, run.signal)
+      if ('entry' in begun) await ctx.waterfall(turnReady, begun.entry, run.session, run.signal)
       run.signal.throwIfAborted()
       return await runReact({ signal: run.signal, hooks, leaving }, 'calls' in begun ? begun : undefined)
     } catch (error) {
@@ -92,43 +92,45 @@ export const createDriver = <C extends Conversation>(ctx: EngineContext, owned: 
     }
   }
 
-  const close = (run: TurnRun<C>, result: TurnResult, partial: Message | undefined) =>
+  const close = (run: TurnRun, result: TurnResult, partial: Message | undefined) =>
     ctx.ledger.tx(() => {
-      const { conversation, info } = run
+      const { session, info } = run
       const ending: TurnEnding = { stopReason: result.stopReason, ...(result.error && { error: result.error }), ...(result.resetsAt && { resetsAt: result.resetsAt }) }
       const status = statuses[result.stopReason] ?? 'completed'
       if (!stores.turns.finish(info.id, leases.holder, { ...ending, status, ...(result.detail && { detail: result.detail }) })) return false
       const turn = { turn: info.id }
-      if (partial) conversation.append('message', partial, turn)
-      if (result.stopReason !== 'end_turn') conversation.append('turn-ending', ending, turn)
-      return stores.pending.settle(conversation.id, holdings[result.stopReason] ?? 'none')
+      if (partial) session.append('message', partial, turn)
+      if (result.stopReason !== 'end_turn') session.append('turn-ending', ending, turn)
+      return stores.pending.settle(session.id, holdings[result.stopReason] ?? 'none')
     })
 
-  const end = (run: TurnRun<C>, outcome: Outcome) => {
+  const end = (run: TurnRun, outcome: Outcome) => {
     const partial = run.partial.message()
     if (partial) run.reply = textOf(partial.content)
     const result = resultOf(run, outcome)
-    if (close(run, result, partial)) announce.pending(run.conversation)
+    if (close(run, result, partial)) announce.pending(run.session)
     return result
   }
 
-  const open = (begun: Begun<C>, external?: AbortSignal): Opened<C> => {
-    const { conversation } = begun
-    const info = enrichTurnInfo(begun.info, owned.agentOf(conversation))
+  const open = (begun: Begun, external?: AbortSignal): Opened => {
+    const { session } = begun
+    const info = enrichTurnInfo(begun.info, owned.agentOf(session))
     const controller = new AbortController()
     const signal = external ? AbortSignal.any([external, controller.signal]) : controller.signal
     const partial = createPartial(message => stores.turns.partial(info.id, message))
-    const run: TurnRun<C> = { info, conversation, signal, partial, usage: info.usage, reply: '', steps: info.step }
+    const run: TurnRun = { info, session, signal, partial, usage: info.usage, reply: '', steps: info.step }
     const hooks = createHooks(ctx, owned, run)
     const release = joinDisposers(leases.hold(info.id, controller), ctx.busy(), ctx.effect(() => run.partial.stop))
-    if ('user' in begun) conversations.started?.(conversation, begun.user, info)
+    if ('user' in begun) {
+      if (info.origin === 'user') ctx.get(sessions)?.update(session.id, { talked: info.started })
+      ctx.emit(turnStart, session, begun.user, info)
+    }
     announce.turn(info.id)
-    ctx.emit(turnOpen, conversation, info)
     return { run, hooks, release }
   }
 
-  const finish = ({ run, release }: Opened<C>, outcome: Outcome): Driven => {
-    const { conversation, info } = run
+  const finish = ({ run, release }: Opened, outcome: Outcome): Driven => {
+    const { session, info } = run
     let result: TurnResult
     try {
       result = end(run, outcome)
@@ -136,28 +138,28 @@ export const createDriver = <C extends Conversation>(ctx: EngineContext, owned: 
       release()
     }
     const stored = stores.turns.get(info.id) ?? info
-    const finished = enrichTurnInfo(stored, owned.agentOf(conversation))
-    conversations.ended?.(conversation, result, finished)
+    const finished = enrichTurnInfo(stored, owned.agentOf(session))
+    ctx.get(sessions)?.update(session.id, { seen: false })
+    ctx.emit(turnEnd, session, result, finished)
     announce.turn(info.id)
-    ctx.emit(turnClose, conversation, result, finished)
-    ended(conversation)
+    ended(session)
     return { result, ...(outcome.failure && { failure: outcome.failure }) }
   }
 
   const resumesMidTurn = ({ selection }: TurnInfo) => !ctx.llm.caps?.(selection.model).native
 
-  const handOff = (opened: Opened<C>) => {
-    const { conversation, info } = opened.run
+  const handOff = (opened: Opened) => {
+    const { session, info } = opened.run
     if (!resumesMidTurn(info)) return void finish(opened, { stopReason: 'reloaded' })
     if (!stores.turns.handOver(info.id, leases.holder)) return void finish(opened, { stopReason: 'interrupted' })
     opened.release()
     announce.turn(info.id)
-    ctx.get(runtime)?.handed(conversation.id)
+    ctx.get(runtime)?.handed(session.id)
   }
 
   const keep = () => false
 
-  const detached = async (begun: Begun<C>) => {
+  const detached = async (begun: Begun) => {
     const opened = open(begun)
     const outcome = await react(opened, begun, leases.leaving)
     if (outcome.handed) handOff(opened)
@@ -165,14 +167,17 @@ export const createDriver = <C extends Conversation>(ctx: EngineContext, owned: 
   }
 
   return {
-    async run(begun: Begun<C>, signal?: AbortSignal) {
+    async run(begun: Begun, signal?: AbortSignal) {
       const opened = open(begun, signal)
       return finish(opened, await react(opened, begun, keep))
     },
-    start(begun: Begun<C>) {
+    start(begun: Begun) {
       detached(begun).catch(error => ctx.report(error))
     },
   }
 }
 
-export type Drive<C extends Conversation> = ReturnType<typeof createDriver<C>>
+type Drive = ReturnType<typeof createDriver>
+
+export { createDriver }
+export type { Drive, Driven }

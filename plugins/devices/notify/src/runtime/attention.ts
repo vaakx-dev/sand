@@ -1,16 +1,14 @@
 import { type AgentRole, type Agents, isTopLevel } from '@sand/agents/contract'
 import { notificationText, type Sessions, threadLinkNote } from '@sand/chats/contract'
-import type { Engine } from '@sand/engine/contract'
+import type { Turns } from '@sand/engine/contract'
 import type { HostChannel } from '@sand/host-runtimes/contract'
 import type { Orchestrator } from '@sand/orchestrator/contract'
-import type { Turns } from '@sand/turns-contract/contract'
 import { uuid } from '@sand/util'
 import { type Moment, moments, type Notify, notifySend, type Push, type TopLevelAgentRef } from '../contract'
 
 interface AttentionDeps {
   host: Pick<HostChannel, 'call'>
   agents?(): Agents | undefined
-  engine?(): Engine | undefined
   orchestrator(): Orchestrator | undefined
   sessions(): Sessions | undefined
   turns(): Turns | undefined
@@ -48,7 +46,7 @@ function escalationText(target: LeadTarget, moment: Moment) {
   })
 }
 
-function createAttention({ host, agents, engine, orchestrator, sessions, turns }: AttentionDeps): AttentionService {
+function createAttention({ host, agents, orchestrator, sessions, turns }: AttentionDeps): AttentionService {
   function nameOf(id: string) {
     const listed = agents?.()?.get(id)?.name
     if (listed) return listed
@@ -62,7 +60,7 @@ function createAttention({ host, agents, engine, orchestrator, sessions, turns }
     if (listed) return listed.role
     const session = sessions()?.open(agentId)
     if (session) {
-      const resolved = engine?.()?.agentOf(session)
+      const resolved = turns()?.agentOf(session)
       if (resolved) return resolved.role
       if (session.kind === 'agent') return 'sub'
     }

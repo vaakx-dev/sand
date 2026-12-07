@@ -1,7 +1,7 @@
 import type { Session } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
 import type { Source } from '@sand/replay/contract'
-import type { SendResult } from '@sand/turns-contract/contract'
+import type { SendResult } from '@sand/engine/contract'
 import { afterEach, expect, test } from 'bun:test'
 
 let sand: Sand

@@ -1,7 +1,7 @@
 import { agents } from '@sand/agents/contract'
 import { type Session, sessions } from '@sand/chats/contract'
 import { notify } from '@sand/devices-notify/contract'
-import { type Engine, Interruption } from '@sand/engine/contract'
+import { Interruption, type Turns } from '@sand/engine/contract'
 import { backgroundJobs } from '@sand/jobs/contract'
 import type { Memory } from '@sand/machine'
 import type { ChatMemory } from '@sand/processes/contract'
@@ -51,13 +51,13 @@ export const createChatStopper = ({ windowMs = WAKE_WINDOW_MS, now = Date.now }:
     return recent.length
   }
 
-  return (ctx: Context, engine: Engine, chat: ChatMemory, memory: Memory) => {
+  return (ctx: Context, turns: Turns, chat: ChatMemory, memory: Memory) => {
     const kills = recordKill(chat.conversation)
     const wake = kills === 1
     const baseNote = noteOf(chat, memory)
     const note = wake ? baseNote : `${baseNote} ${SUPPRESSED_NOTE}`
     const interruption = new Interruption(OUT_OF_MEMORY, note)
-    engine.stop(chat.conversation, interruption)
+    turns.stop(chat.conversation, interruption)
     const jobs = ctx.get(backgroundJobs)
     if (wake) jobs?.failAll(chat.conversation, note)
     else jobs?.stopAll(chat.conversation, note)

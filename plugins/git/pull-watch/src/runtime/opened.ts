@@ -1,6 +1,6 @@
 import type { Session, ToolResultBlock } from '@sand/chats/contract'
 import { type GitHub, type PullRef, pullRefOf } from '@sand/github/contract'
-import type { Turns } from '@sand/turns-contract/contract'
+import type { Turns } from '@sand/engine/contract'
 import type { Follows } from './follows'
 
 export interface OpenedDeps {

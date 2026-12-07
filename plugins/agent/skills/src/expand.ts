@@ -1,5 +1,5 @@
 import type { TextBlock, UserContent } from '@sand/chats/contract'
-import { type Conversation, turnContent } from '@sand/engine/contract'
+import { type Conversation, turnPrompt } from '@sand/engine/contract'
 import type { Skill } from './contract'
 import type { Context } from 'drydock'
 
@@ -14,7 +14,7 @@ const mentions = (content: UserContent[]) =>
   new Set(content.flatMap(block => (block.type === 'text' ? [...(block.typed ?? block.text).matchAll(mention)].map(match => match[1]!) : [])))
 
 export const expandMentions = (ctx: Context, skillsOf: (conversation: Conversation) => Promise<Skill[]>) =>
-  ctx.on(turnContent, async (content, conversation) => {
+  ctx.on(turnPrompt, async (content, conversation) => {
     const names = [...mentions(content)]
     if (!names.length) return content
     const list = await skillsOf(conversation)

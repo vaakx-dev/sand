@@ -1,9 +1,8 @@
 import { agents, isTopLevel } from '@sand/agents/contract'
 import { sessions } from '@sand/chats/contract'
-import { engine } from '@sand/engine/contract'
+import { turnEnd, turns } from '@sand/engine/contract'
 import { hostChannel } from '@sand/host-runtimes/contract'
 import { orchestrator } from '@sand/orchestrator/contract'
-import { turnEnd, turns } from '@sand/turns-contract/contract'
 import { definePlugin } from 'drydock'
 import { notify, notifyRoute } from '../contract'
 import { createAttention } from './attention'
@@ -18,7 +17,6 @@ export default definePlugin({
     const attention = createAttention({
       host: ctx.hostChannel,
       agents: () => ctx.get(agents),
-      engine: () => ctx.get(engine),
       orchestrator: () => ctx.get(orchestrator),
       sessions: () => ctx.get(sessions),
       turns: () => ctx.get(turns),
@@ -27,7 +25,7 @@ export default definePlugin({
     ctx.on(turnEnd, (session, result) => {
       const moment = turnMoment(session, result)
       if (!moment) return
-      const resolved = ctx.get(engine)?.agentOf(session)
+      const resolved = ctx.get(turns)?.agentOf(session)
       const role = resolved?.role ?? ctx.get(agents)?.get(session.id)?.role ?? 'thread'
       if (!isTopLevel(role)) return
       attention.routeAgent({ agentId: session.id, role }, moment).catch(report)

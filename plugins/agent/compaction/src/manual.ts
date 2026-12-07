@@ -1,15 +1,15 @@
-import { engine, turnClose, turnOpen } from '@sand/engine/contract'
+import { turnEnd, turns, turnStart } from '@sand/engine/contract'
 import { providerThreads } from '@sand/provider-threads/contract'
 import type { CompactionContext, Compactor } from './compact'
 import type { Compacted } from './contract'
 
 export const manualCompact = (ctx: CompactionContext, compactor: Compactor) => {
   const running = new Set<string>()
-  ctx.on(turnOpen, conversation => void running.add(conversation.id))
-  ctx.on(turnClose, conversation => void running.delete(conversation.id))
+  ctx.on(turnStart, conversation => void running.add(conversation.id))
+  ctx.on(turnEnd, conversation => void running.delete(conversation.id))
 
   return async (id: string): Promise<Compacted> => {
-    const conversation = ctx.get(engine)?.open(id)
+    const conversation = ctx.get(turns)?.open(id)
     if (!conversation) throw new Error(`No conversation ${id} here`)
     if (running.has(id)) throw new Error("It's in the middle of a turn. Compact it once the turn ends.")
     const request = await ctx.get(providerThreads)?.view(conversation)

@@ -1,7 +1,7 @@
 import { agents, isTopLevel } from '@sand/agents/contract'
 import { sessions } from '@sand/chats/contract'
 import { notify } from '@sand/devices-notify/contract'
-import { engine } from '@sand/engine/contract'
+import { turns } from '@sand/engine/contract'
 import { runtimeDrain } from '@sand/host-runtimes/contract'
 import { ledger } from '@sand/ledger/contract'
 import { orchestrator } from '@sand/orchestrator/contract'
@@ -27,7 +27,7 @@ export default definePlugin({
   name: 'permissions',
   description:
     'Permission modes for threads and bots: off, ask (asks the user before risky calls, with saved rules and a deadline) and auto (a mid-size model decides what would have asked); stricter defaults for threads a bot starts, and a log of every decision',
-  inject: { ledger, tools, engine },
+  inject: { ledger, tools, turns },
   apply(ctx) {
     const stores = openStores(ctx.ledger)
     const scopes = createScopes(stores, { orchestrator: () => ctx.get(orchestrator), agents: () => ctx.get(agents) })
@@ -54,7 +54,7 @@ export default definePlugin({
       stores,
       scopes,
       questions,
-      engine: ctx.engine,
+      turns: ctx.turns,
       tx: ctx.ledger.tx,
       title,
       questionsChanged,

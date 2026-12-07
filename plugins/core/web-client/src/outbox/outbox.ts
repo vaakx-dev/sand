@@ -1,5 +1,5 @@
 import { isPcUnavailable } from '@sand/devices-contract'
-import type { SendResult } from '@sand/turns-contract/contract'
+import type { SendResult } from '@sand/engine/contract'
 import { errorMessage } from '@sand/util'
 import type { Outbox, OutboxItem } from '../contract'
 import { after } from '../detached'

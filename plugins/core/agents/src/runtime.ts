@@ -1,11 +1,10 @@
 import { llm } from '@sand/accounts/contract'
 import { sessions } from '@sand/chats/contract'
-import { engine } from '@sand/engine/contract'
+import { turns } from '@sand/engine/contract'
 import { ledger } from '@sand/ledger/contract'
 import { DEFAULT_CAPS } from '@sand/metering'
 import { modelSettings } from '@sand/model/contract'
 import { paths } from '@sand/paths/contract'
-import { turns } from '@sand/turns-contract/contract'
 import { definePlugin } from 'drydock'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -53,8 +52,8 @@ export default definePlugin({
     const limits = createLimits(meta, config.max_depth, resolve)
     ctx.provide(agents, service)
     ctx.provide(agentLimits, limits)
-    ctx.watch(engine, found =>
-      found?.resolveAgent(conversation => {
+    ctx.effect(() =>
+      ctx.turns.resolveAgent(conversation => {
         const agent = service.get(conversation.id)
         return agent && { role: agent.role, ...(agent.parent && { parent: agent.parent }) }
       }),

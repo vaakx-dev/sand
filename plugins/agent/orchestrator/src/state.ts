@@ -1,5 +1,5 @@
 import { type Message, type Session, textOf } from '@sand/chats/contract'
-import { turnChange, turnPending, type TurnInfo, type WaitUntil } from '@sand/turns-contract/contract'
+import { turnChange, turnPending, type TurnInfo, type WaitUntil } from '@sand/engine/contract'
 import type { OrchestratorContext } from './context'
 import { settled, type ThreadState, type ThreadStatus } from './contract'
 

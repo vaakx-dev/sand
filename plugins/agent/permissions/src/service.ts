@@ -1,4 +1,4 @@
-import type { Engine } from '@sand/engine/contract'
+import type { Turns } from '@sand/engine/contract'
 import type { Answer, Decider, Decision, ModeState, Permissions } from './contract'
 import { homedir } from 'node:os'
 import { decide } from './decide'
@@ -10,7 +10,7 @@ export interface ServiceDeps {
   stores: Stores
   scopes: Scopes
   questions: Questions
-  engine: Engine
+  turns: Turns
   tx<T>(fn: () => T): T
   title(conversation: string): string
   questionsChanged(): void
@@ -33,7 +33,7 @@ export const createService = (deps: ServiceDeps): Service => {
   const { stores, scopes, questions } = deps
 
   const live = ({ turn }: Decision) => {
-    const info = deps.engine.turn(turn)
+    const info = deps.turns.get(turn)
     return info !== undefined && info.ended === undefined
   }
 
@@ -56,8 +56,10 @@ export const createService = (deps: ServiceDeps): Service => {
       if (!done) throw new Error('This call was already answered')
       return { done, rule }
     })
-    if (settled.done.late === 'allowed')
-      void deps.engine.send(decision.conversation, { prompt: lateNote(decision), origin: 'wake', clientRequestId: `permission-late-${decision.id}` })?.catch(() => {})
+    if (settled.done.late === 'allowed') {
+      const session = deps.turns.open(decision.conversation)
+      if (session) void deps.turns.send(session, { prompt: lateNote(decision), origin: 'wake', clientRequestId: `permission-late-${decision.id}` }).catch(() => {})
+    }
     return settled
   }
 

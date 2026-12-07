@@ -1,5 +1,5 @@
 import type { Session } from '@sand/chats/contract'
-import type { TurnResult, Turns } from '@sand/turns-contract/contract'
+import type { TurnResult, Turns } from '@sand/engine/contract'
 import { errorMessage } from '@sand/util'
 import type { WorktreeDeps } from '../deps'
 import { repoAt } from '../repo/local'

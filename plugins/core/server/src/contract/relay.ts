@@ -1,7 +1,7 @@
 import type { LiveBlock } from '@sand/accounts/contract'
 import type { Entry, SessionInfo } from '@sand/chats/contract'
 import type { SettingsState } from '@sand/model/contract'
-import type { PendingItem } from '@sand/turns-contract/contract'
+import type { PendingItem } from '@sand/engine/contract'
 
 export interface Mark {
   turn: string

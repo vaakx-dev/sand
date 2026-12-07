@@ -10,7 +10,7 @@ import {
   turnEndWire,
   turnPendingWire,
   turnStartWire,
-} from '@sand/turns-contract/contract'
+} from '@sand/engine/contract'
 import type { Wire, WireListen } from '@sand/devices-contract'
 import { joinDisposers } from '@sand/util'
 import type { Thread } from '../contract'

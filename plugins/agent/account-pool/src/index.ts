@@ -1,6 +1,6 @@
 import { type LimitWindow, llm, type LLM, type ModelInfo, unavailable, windowsBySource } from '@sand/accounts/contract'
 import type { Session } from '@sand/chats/contract'
-import { turns } from '@sand/turns-contract/contract'
+import { turns } from '@sand/engine/contract'
 import { accountKey, type History, historyOf, historyQuery, usageReader } from '@sand/usage/contract'
 import { definePlugin } from 'drydock'
 import { accountPool, type Placement } from './contract'

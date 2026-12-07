@@ -1,7 +1,7 @@
 import { type AgentNotify, agentNotify, agentRemove } from '@sand/agents/contract'
 import { type Message, type Session, sessionRemove } from '@sand/chats/contract'
 import type { Ledger } from '@sand/ledger/contract'
-import { turnEnd, type TurnInfo, turnLost, type TurnOrigin, type TurnResult, turnStart } from '@sand/turns-contract/contract'
+import { turnEnd, type TurnInfo, turnLost, type TurnOrigin, type TurnResult, turnStart } from '@sand/engine/contract'
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { openCallbacks } from '../src/callbacks'

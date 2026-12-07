@@ -1,17 +1,9 @@
 import { server, sessionOpened } from '@sand/server/contract'
-import {
-  helloTurns,
-  turnChange,
-  turnChangeWire,
-  type TurnInfo,
-  turnPending,
-  turnPendingWire,
-  type Turns,
-} from '@sand/turns-contract/contract'
 import { joinDisposers } from '@sand/util'
-import type { TurnsContext } from './context'
+import type { EngineContext } from './context'
+import { helloTurns, turnChange, turnChangeWire, type TurnInfo, turnPending, turnPendingWire, type Turns } from './contract'
 
-export const serveTurns = (ctx: TurnsContext, service: Turns, live: () => TurnInfo[]) => {
+function serveTurns(ctx: EngineContext, service: Turns, live: () => TurnInfo[]) {
   const byChat = () => Object.fromEntries(live().map(info => [info.session, info]))
 
   ctx.on(sessionOpened, (opened, chat) => ({ ...opened, pending: service.pending(chat) }))
@@ -24,3 +16,5 @@ export const serveTurns = (ctx: TurnsContext, service: Turns, live: () => TurnIn
     )
   })
 }
+
+export { serveTurns }

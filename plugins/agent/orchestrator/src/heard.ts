@@ -1,5 +1,5 @@
 import type { PendingItem } from '@sand/engine/contract'
-import { turnPending } from '@sand/turns-contract/contract'
+import { turnPending } from '@sand/engine/contract'
 import type { OrchestratorContext } from './context'
 
 const pendingFor = (ctx: OrchestratorContext, by: string) => {

@@ -1,5 +1,5 @@
 import { notificationText, type Sessions } from '@sand/chats/contract'
-import type { Turns } from '@sand/turns-contract/contract'
+import type { Turns } from '@sand/engine/contract'
 import { timestamp } from '@sand/util'
 import type { Change, Handler, Watch } from '@sand/watches/contract'
 import { PULL_NOTICE } from '../contract'

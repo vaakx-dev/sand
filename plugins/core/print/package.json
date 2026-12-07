@@ -14,9 +14,9 @@
     "@sand/chats": "workspace:*",
     "@sand/compaction": "workspace:*",
     "@sand/config": "workspace:*",
+    "@sand/engine": "workspace:*",
     "@sand/html": "workspace:*",
     "@sand/orchestrator": "workspace:*",
-    "@sand/turns-contract": "workspace:*",
     "@sand/usage": "workspace:*",
     "@sand/util": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"

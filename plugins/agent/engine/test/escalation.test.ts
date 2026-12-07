@@ -1,7 +1,7 @@
 import { startSand, type Sand } from '@sand/harness'
 import type { Reply } from '@sand/replay/contract'
 import { afterEach, expect, test } from 'bun:test'
-import { engine, turnClose, type AgentContext, type TurnInfo } from '../src/contract'
+import { turns, turnEnd, type AgentContext, type TurnInfo } from '../src/contract'
 
 let sand: Sand | undefined
 
@@ -16,7 +16,7 @@ const done: Reply = [{ type: 'text', text: 'Done.' }]
 async function startWithWaitTool(replies: Reply[]) {
   sand = await startSand([{ id: 'fake', models: ['m'], replies, api: 'anthropic' }])
   const closed: TurnInfo[] = []
-  sand.app.on(turnClose, (_conversation, _result, turn) => {
+  sand.app.on(turnEnd, (_conversation, _result, turn) => {
     closed.push(turn)
   })
   sand.tool('ask', (_input, context) => {
@@ -25,7 +25,7 @@ async function startWithWaitTool(replies: Reply[]) {
     return 'approved'
   })
   const children = new Map<string, AgentContext>()
-  sand.app.get(engine)!.resolveAgent(conversation => children.get(conversation.id))
+  sand.app.get(turns)!.resolveAgent(conversation => children.get(conversation.id))
   const childChat = (role: 'sub' | 'internal', parent: string) => {
     const chat = sand!.chat('fake/m')
     children.set(chat.id, { role, parent })

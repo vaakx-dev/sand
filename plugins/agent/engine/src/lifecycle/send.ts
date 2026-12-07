@@ -1,22 +1,22 @@
-import { type Prompt, promptContent, promptLabel } from '@sand/chats/contract'
-import type { Conversation, PendingItem, Priority, SendInput, SendResult, TurnInfo } from '../contract'
+import { type Prompt, promptContent, promptLabel, type Session } from '@sand/chats/contract'
 import type { EngineContext } from '../context'
+import type { PendingItem, Priority, SendInput, SendResult, TurnInfo } from '../contract'
 import type { Owned } from '../owned'
 import type { Drive } from './run'
 import type { Opener, Opening, Started } from './start'
 
-type Routed<C extends Conversation> = { result: SendResult } & (
+type Routed = { result: SendResult } & (
   | { kind: 'repeat' }
-  | { kind: 'started'; started: Started<C> }
+  | { kind: 'started'; started: Started }
   | { kind: 'pending'; running?: TurnInfo }
 )
 
 type Waiting = Pick<PendingItem, 'prompt' | 'label' | 'origin' | 'priority' | 'fresh'>
 
-export interface SendDeps<C extends Conversation> {
-  opener: Opener<C>
-  drive: Drive<C>
-  dispatch(conversation: C): Promise<void>
+interface SendDeps {
+  opener: Opener
+  drive: Drive
+  dispatch(session: Session): Promise<void>
   recover(released?: ReadonlySet<string>): void
   ready(): boolean
 }
@@ -37,53 +37,57 @@ const waitingOf = ({ prompt, label, origin = 'user', priority = 'user', fresh = 
 
 const steers = ({ priority, fresh }: Waiting, running: TurnInfo | undefined, held: boolean) => running !== undefined && !held && priority === 'user' && !fresh
 
-export const createSend = <C extends Conversation>(ctx: EngineContext, { stores, holds, announce }: Owned<C>, { opener, drive, dispatch, recover, ready }: SendDeps<C>) => {
-  const joined = (conversation: C, waiting: Waiting) => {
-    const alike = COALESCED.has(waiting.priority) ? stores.pending.alike(conversation.id, waiting) : undefined
+function createSend(ctx: EngineContext, { stores, holds, announce }: Owned, { opener, drive, dispatch, recover, ready }: SendDeps) {
+  const joined = (session: Session, waiting: Waiting) => {
+    const alike = COALESCED.has(waiting.priority) ? stores.pending.alike(session.id, waiting) : undefined
     if (!alike) return undefined
-    stores.pending.revise(conversation.id, alike.id, { prompt: merged(alike.prompt, waiting.prompt), label: `${alike.label}${LABEL_JOINER}${waiting.label}` })
+    stores.pending.revise(session.id, alike.id, { prompt: merged(alike.prompt, waiting.prompt), label: `${alike.label}${LABEL_JOINER}${waiting.label}` })
     return alike.id
   }
 
-  const queued = (conversation: C, waiting: Waiting, kind: PendingItem['kind']) => {
-    const alike = kind === 'queue' ? joined(conversation, waiting) : undefined
-    return alike ?? stores.pending.add(conversation.id, { kind, ...waiting }).id
+  const queued = (session: Session, waiting: Waiting, kind: PendingItem['kind']) => {
+    const alike = kind === 'queue' ? joined(session, waiting) : undefined
+    return alike ?? stores.pending.add(session.id, { kind, ...waiting }).id
   }
 
-  const route = (conversation: C, waiting: Waiting, opening: Opening<C> | undefined, held: boolean): Routed<C> => {
-    const running = stores.turns.current(conversation.id)
+  const route = (session: Session, waiting: Waiting, opening: Opening | undefined, held: boolean): Routed => {
+    const running = stores.turns.current(session.id)
     if (!running && opening) {
       const started = opener.open(opening)
       return { kind: 'started', started, result: { disposition: 'started', turn: started.info.id } }
     }
     const kind = steers(waiting, running, held) ? 'steer' : 'queue'
-    const pending = queued(conversation, waiting, kind)
+    const pending = queued(session, waiting, kind)
     const disposition = kind === 'steer' ? 'steered' : 'queued'
     return { kind: 'pending', running, result: { disposition, pending, ...(running && { turn: running.id }) } }
   }
 
-  const store = (conversation: C, request: string, waiting: Waiting, opening: Opening<C> | undefined, held: boolean) =>
-    ctx.ledger.tx((): Routed<C> => {
-      const earlier = stores.receipts.get(conversation.id, request)
+  const store = (session: Session, request: string, waiting: Waiting, opening: Opening | undefined, held: boolean) =>
+    ctx.ledger.tx((): Routed => {
+      const earlier = stores.receipts.get(session.id, request)
       if (earlier) return { kind: 'repeat', result: earlier }
-      const routed = route(conversation, waiting, opening, held)
-      stores.receipts.put(conversation.id, request, routed.result)
+      const routed = route(session, waiting, opening, held)
+      stores.receipts.put(session.id, request, routed.result)
       return routed
     })
 
-  return async (conversation: C, input: SendInput): Promise<SendResult> => {
-    const earlier = stores.receipts.get(conversation.id, input.clientRequestId)
+  return async (session: Session, { settings, ...input }: SendInput): Promise<SendResult> => {
+    if (settings) ctx.modelSettings.change(session, settings)
+    const earlier = stores.receipts.get(session.id, input.clientRequestId)
     if (earlier) return earlier
-    recover(new Set([conversation.id]))
+    recover(new Set([session.id]))
     const waiting = waitingOf(input)
-    const held = await holds.check(conversation, waiting.origin, 'send')
-    const opening = held || !ready() || stores.turns.current(conversation.id) ? undefined : await opener.prepare(conversation, waiting)
-    const routed = store(conversation, input.clientRequestId, waiting, opening, held)
+    const held = await holds.check(session, waiting.origin, 'send')
+    const opening = held || !ready() || stores.turns.current(session.id) ? undefined : await opener.prepare(session, waiting)
+    const routed = store(session, input.clientRequestId, waiting, opening, held)
     if (routed.kind === 'started') drive.start(routed.started)
     if (routed.kind === 'pending') {
-      announce.pending(conversation)
-      if (!routed.running) dispatch(conversation).catch(error => ctx.report(error))
+      announce.pending(session)
+      if (!routed.running) dispatch(session).catch(error => ctx.report(error))
     }
     return routed.result
   }
 }
+
+export { createSend }
+export type { SendDeps }

@@ -1,9 +1,9 @@
-import type { Entry, Message, ToolCallBlock } from '@sand/chats/contract'
+import { type Entry, type Message, sessions, type ToolCallBlock } from '@sand/chats/contract'
 import type { Selection } from '@sand/model/contract'
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import fc from 'fast-check'
-import type { Conversation, TurnInfo, TurnStatus } from '../src/contract'
+import { type Conversation, type TurnInfo, turnLost, type TurnStatus } from '../src/contract'
 import type { EngineContext } from '../src/context'
 import { createRecovery } from '../src/lifecycle/recover'
 import type { Owned } from '../src/owned'
@@ -93,9 +93,9 @@ function assertInvariants(db: Database, store: ReturnType<typeof createTurnStore
   const liveRows = store.live()
   const liveByConversation = new Map<string, TurnInfo[]>()
   for (const turn of liveRows) {
-    const bucket = liveByConversation.get(turn.conversation) ?? []
+    const bucket = liveByConversation.get(turn.session) ?? []
     bucket.push(turn)
-    liveByConversation.set(turn.conversation, bucket)
+    liveByConversation.set(turn.session, bucket)
   }
 
   for (const conversation of CONVERSATIONS) {
@@ -149,7 +149,7 @@ test('turn store and lease transitions never create duplicate active turns or co
             const id = `t-${++nextId}`
             const opened = turns.open({
               id,
-              conversation: action.conversation,
+              session: action.conversation,
               origin: 'user',
               selection: SELECTION,
               prompt: 'run',
@@ -344,7 +344,7 @@ test('recovery converges every expired turn to either resumed or terminal lost w
             conversations.set(cid, conv)
             turns.open({
               id: tid,
-              conversation: cid,
+              session: cid,
               origin: 'user',
               selection: SELECTION,
               prompt: 'go',
@@ -367,18 +367,18 @@ test('recovery converges every expired turn to either resumed or terminal lost w
               secrets: () => new Set<string>(),
               effect: (call: ToolCallBlock) => (call.name === 'read_tool' ? 'read' : 'write'),
             },
+            get: (token: unknown) => (token === sessions ? { open: (id: string) => conversations.get(id), update: () => {} } : undefined),
+            emit: (event: unknown, _session: unknown, info: TurnInfo) => {
+              if (event === turnLost) lostTurns.push(info.id)
+            },
           } as unknown as EngineContext
 
           const owned = {
-            conversations: {
-              open: (id: string) => conversations.get(id),
-              lost: (_conv: Conversation, info: TurnInfo) => lostTurns.push(info.id),
-            },
             stores: { turns, pending },
             leases: { holder: 'new-holder', until: () => now + LEASE_MS },
             announce: { turn: () => {}, pending: () => {} },
             agentOf: () => ({ role: 'thread' }),
-          } as unknown as Owned<Conversation>
+          } as unknown as Owned
 
           const recover = createRecovery(ctx, owned, {
             drive: {

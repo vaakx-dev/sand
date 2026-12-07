@@ -6,6 +6,23 @@ export type Effort = (typeof efforts)[number]
 
 export const isEffort = (value: unknown): value is Effort => efforts.some(effort => effort === value)
 
+export type Speed = 'normal' | 'fast'
+
+export interface SessionSettings {
+  model?: string
+  effort?: Effort
+  speed?: Speed
+}
+
+export interface Selection {
+  source: string
+  model: string
+  effort?: Effort
+  speed: Speed
+}
+
+export type SettingsPatch = { [K in keyof SessionSettings]?: SessionSettings[K] | null }
+
 export interface ModelInfo {
   id: string
   label: string
