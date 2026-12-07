@@ -2,9 +2,9 @@ import { jobs, jobsChange, type Jobs, type WireJob } from '@sand/jobs/contract'
 import { pulse } from '@sand/reactive'
 import { copyPathAction } from '@sand/threads-home/contract'
 import type { Kit, MenuSpec } from '@sand/ui-kit/contract'
-import type { Row, Subject } from '@sand/ui-shell/contract'
+import type { MenuAction, Row, Subject } from '@sand/ui-shell/contract'
+import { derive, div, list, type Sig } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
-import { helperCard, stopAction } from './line'
 
 const keyOf = (job: WireJob) => job.id
 
@@ -14,7 +14,29 @@ const newestFirst = (a: WireJob, b: WireJob) => b.started - a.started
 
 const runningOf = (all: WireJob[]) => all.filter(job => job.status === 'running').toSorted(newestFirst)
 
-export const commandsOf = (ctx: Context, kit: Kit) => {
+const stopAction = (stop: () => void): MenuAction => ({
+  id: 'stop',
+  group: 'run',
+  label: 'Stop',
+  icon: 'stop',
+  danger: true,
+  run: stop,
+})
+
+const commandLine = (kit: Kit, row: () => Row, menu: () => MenuSpec) => {
+  const actions = kit.contextMenu()
+  return div(
+    { class: 'flex min-w-0 flex-nowrap items-center gap-1' },
+    kit.workRow(
+      { surface: 'raised', class: 'min-w-0 flex-1 items-center py-1', ...actions.target(menu, event => actions.openBelow(event, menu)) },
+      kit.rowBody(row, { form: 'line' }),
+    ),
+    actions.button(menu, { size: 'sm' }),
+    actions.view(),
+  )
+}
+
+const commandsOf = (ctx: Context, kit: Kit) => {
   const changes = pulse(ctx, [jobsChange], [jobs])
 
   const service = (): Jobs | undefined => {
@@ -33,13 +55,16 @@ export const commandsOf = (ctx: Context, kit: Kit) => {
     ],
   })
 
-  const render = (subject: () => Subject) =>
-    helperCard(kit, {
-      caption: 'Background commands',
-      items: () => runningIn(subject()),
-      key: keyOf,
-      line: job => ({ row: () => rowOf(job), menu: () => menuOf(job) }),
-    })
+  const render = (subject: () => Subject) => {
+    const listed = derive(() => runningIn(subject()))
+    return div(
+      { class: 'flex min-w-0 flex-col' },
+      kit.cardCaption('Background commands'),
+      list(listed, keyOf, (job: Sig<WireJob>) => commandLine(kit, () => rowOf(job.get()), () => menuOf(job.get())), div({ class: 'flex min-w-0 flex-col' })),
+    )
+  }
 
   return { shows: (subject: Subject) => runningIn(subject).length > 0, render }
 }
+
+export { commandsOf }

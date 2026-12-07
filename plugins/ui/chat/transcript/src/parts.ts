@@ -20,7 +20,7 @@ import { toolSteps } from './tools/steps'
 const DEFERRED_ENTRIES: Record<string, string> = {
   'html-render': 'chat',
   'theme-trial': 'workspace',
-  'dev-server-link': 'inspector',
+  'dev-server-link': 'panel',
 }
 
 export const createParts = (ctx: TranscriptContext, registry: RendererRegistry, images: Images, flash: Flash): TranscriptParts => {

@@ -1,10 +1,8 @@
 import type { WaitReason } from '@sand/turns-contract/contract'
 import type { Route } from '@sand/ui-shell/contract'
-import { draftRouteKind, threadRouteKind } from '@sand/web-client/contract'
+import { draftRouteKind } from '@sand/web-client/contract'
 import type { Child } from '@vaakx-dev/vrui'
 import { type Dispose, service } from 'drydock'
-
-export const threadRoute = threadRouteKind
 
 export const draftRoute = draftRouteKind
 

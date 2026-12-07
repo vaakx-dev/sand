@@ -131,8 +131,6 @@ for (const { name, options, touch } of sizes) {
         await page.getByRole('button', { name: 'Details' }).click()
         await page.locator('[data-part="aside"][aria-label="Details"]').waitFor({ state: 'visible' })
         await page.getByRole('button', { name: 'Close Details' }).click()
-        await page.getByRole('button', { name: 'Side panel' }).click()
-        await page.locator('[data-part="aside"][aria-label="Side panel"]').waitFor({ state: 'visible' })
       }
       await context.close()
     }, 60_000)

@@ -1,14 +1,12 @@
 import { agentUpdate } from '@sand/agents/contract'
-import { threadRoute } from '@sand/chat/contract'
 import type { Drafts } from '@sand/composer/contract'
 import type { Wire } from '@sand/devices-contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { MenuAction, Shell } from '@sand/ui-shell/contract'
-import type { Projects, Thread, Threads } from '@sand/web-client/contract'
+import { threadRouteKind, type ClientAgents, type Projects, type Thread, type Threads } from '@sand/web-client/contract'
 import type { Context } from 'drydock'
 import { copyPathAction } from '../contract'
 import { snoozeAction } from '../snooze/actions'
-import type { RolesStore } from '../stores'
 import { attempt } from './failure'
 import { canRename, renameThread } from './rename'
 
@@ -16,20 +14,20 @@ export interface MenuParts {
   ctx: Context
   kit: Kit
   wire: Wire
+  agents: ClientAgents
   threads: Threads
   projects: Projects
   shell: Shell
-  roles: RolesStore
 }
 
 const remove = async ({ threads, shell }: MenuParts, thread: Thread) => {
   const current = threads.current()?.id === thread.id
   await threads.remove(thread.id)
-  if (current) shell.land({ forget: { kind: threadRoute, id: thread.id } })
+  if (current) shell.land({ forget: { kind: threadRouteKind, id: thread.id } })
 }
 
 const openActions = (parts: MenuParts, thread: Thread): MenuAction[] => [
-  { id: 'open-tab', group: 'open', label: 'Open in new tab', icon: 'external', run: () => parts.kit.openTab(parts.shell.link({ kind: threadRoute, id: thread.id })) },
+  { id: 'open-tab', group: 'open', label: 'Open in new tab', icon: 'external', run: () => parts.kit.openTab(parts.shell.link({ kind: threadRouteKind, id: thread.id })) },
   ...(canRename(parts.ctx)
     ? [{ id: 'rename', group: 'open', label: 'Rename…', icon: 'pencil', tile: true, run: () => attempt(parts.ctx, "Couldn't rename", () => renameThread(parts.ctx, parts.threads, thread)) }]
     : []),
@@ -79,7 +77,7 @@ const promoteActions = (parts: MenuParts, thread: Thread): MenuAction[] => [
 ]
 
 const copyActions = ({ kit, shell }: MenuParts, thread: Thread): MenuAction[] => [
-  { id: 'copy-link', group: 'copy', label: 'Copy link', icon: 'link', run: () => kit.copyText(shell.link({ kind: threadRoute, id: thread.id })) },
+  { id: 'copy-link', group: 'copy', label: 'Copy link', icon: 'link', run: () => kit.copyText(shell.link({ kind: threadRouteKind, id: thread.id })) },
   copyPathAction(kit, thread.info.cwd),
 ]
 

@@ -1,6 +1,6 @@
 import { sig, untrack } from '@vaakx-dev/vrui'
 
-export const keyedFacts = <K, T>(keyOf: (input: K) => string, load: (input: K) => Promise<T>) => {
+function keyedFacts<K, T>(keyOf: (input: K) => string, load: (input: K) => Promise<T>) {
   const facts = sig<ReadonlyMap<string, T>>(new Map())
   const asked = new Map<string, K>()
 
@@ -37,3 +37,5 @@ export const keyedFacts = <K, T>(keyOf: (input: K) => string, load: (input: K) =
     },
   }
 }
+
+export { keyedFacts }

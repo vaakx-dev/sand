@@ -1,10 +1,9 @@
-import type { AgentRole } from '@sand/agents/contract'
 import type { ThreadChanges } from '@sand/changes/contract'
-import { draftRoute, threadRoute } from '@sand/chat/contract'
+import { draftRoute } from '@sand/chat/contract'
 import { drafts, type Drafts, type ThreadDraft } from '@sand/composer/contract'
 import type { Status } from '@sand/ui-shell/contract'
 import { plural } from '@sand/util'
-import type { ProjectShown, Thread } from '@sand/web-client/contract'
+import { threadRouteKind, type ClientAgents, type ProjectShown, type Thread } from '@sand/web-client/contract'
 import { changeStatus, type Changes } from '../changes'
 import { listedThread, type RowPart } from '../contract'
 import type { ListEntry } from '../groups'
@@ -19,14 +18,14 @@ export type Entry = ListEntry
 
 const positionOf = (thread: Thread) => thread.info.position ?? thread.info.created
 
-function isThreadRole(thread: Thread, roles?: ReadonlyMap<string, AgentRole>) {
+function isThreadRole(thread: Thread, agents?: Pick<ClientAgents, 'roleOf'>) {
   if (!listedThread(thread) || thread.info.parent) return false
-  const role = roles?.get(thread.id)
+  const role = agents?.roleOf(thread.id)
   return role === undefined || role === 'thread'
 }
 
-export const visibleThreads = (threads: Thread[], roles?: ReadonlyMap<string, AgentRole>) =>
-  threads.filter(thread => isThreadRole(thread, roles)).sort((a, b) => positionOf(b) - positionOf(a))
+export const visibleThreads = (threads: Thread[], agents?: Pick<ClientAgents, 'roleOf'>) =>
+  threads.filter(thread => isThreadRole(thread, agents)).sort((a, b) => positionOf(b) - positionOf(a))
 
 const statusOf = (thread: Thread, jobs: number, change: ThreadChanges | undefined): Status | undefined => {
   if (thread.waiting || thread.childWaiting) return 'waiting'
@@ -97,7 +96,7 @@ const threadEntry = (parts: MenuParts, thread: Thread, jobsOf: JobsOf, { changes
       trail: looks.trail(trail, { id: thread.id, cwd: thread.info.cwd, device: thread.device }),
       ...(snoozed ? { end: backLabel(snoozed) } : { at: started ?? thread.info.updated }),
       status: statusOf(thread, jobs, change),
-      to: { kind: threadRoute, id: thread.id },
+      to: { kind: threadRouteKind, id: thread.id },
       menu: () => threadMenu(parts, thread.id),
     },
     moved: isBack(thread) ? Math.max(thread.info.updated, thread.info.snoozed ?? 0) : thread.info.updated,
@@ -128,7 +127,7 @@ export const threadEntries = (parts: MenuParts, sources: RowSources): ListEntry[
   const saved = parts.ctx.get(drafts)
   const draftEntries = saved ? saved.list().map(draft => draftEntry(parts, sources.looks, saved, draft)) : []
   const jobsOf = runningJobs(parts.ctx, parts.threads)
-  const listed = visibleThreads(parts.threads.list(), parts.roles.map())
+  const listed = visibleThreads(parts.threads.list(), parts.agents)
   const built = [...draftEntries, ...listed.map(thread => threadEntry(parts, thread, jobsOf, sources))]
   return sources.cache ? sources.cache.reuse(built) : built
 }

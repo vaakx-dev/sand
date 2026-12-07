@@ -1,13 +1,11 @@
 import type { ScheduleItem } from '@sand/agent-schedule/contract'
-import type { AgentSummary } from '@sand/agents/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { parseHTML } from 'linkedom'
 import type { Parts } from '../src/web/parts'
 
 const { document, window } = parseHTML('<html><body></body></html>')
 
-let internalsBlock: typeof import('../src/web/profile/internals').internalsBlock
-let schedulesBlock: typeof import('../src/web/profile/schedules').schedulesBlock
+let schedulesBlock: typeof import('../src/web/schedules').schedulesBlock
 let mount: typeof import('@vaakx-dev/vrui').mount
 let sig: typeof import('@vaakx-dev/vrui').sig
 let kit: typeof import('../../../look/kit/src/kit').kit
@@ -28,8 +26,7 @@ beforeAll(async () => {
   mount = vrui.mount
   sig = vrui.sig
   kit = (await import('../../../look/kit/src/kit')).kit
-  internalsBlock = (await import('../src/web/profile/internals')).internalsBlock
-  schedulesBlock = (await import('../src/web/profile/schedules')).schedulesBlock
+  schedulesBlock = (await import('../src/web/schedules')).schedulesBlock
 })
 
 afterAll(() => {
@@ -38,43 +35,10 @@ afterAll(() => {
   }
 })
 
-function childAgent(overrides: Partial<AgentSummary> = {}): AgentSummary {
-  return {
-    id: 'internal-1',
-    role: 'internal',
-    parent: 'project-1',
-    name: 'Web UI',
-    initial: 'W',
-    color: 'sky',
-    computer: 'this-pc',
-    folders: [],
-    paused: false,
-    budget: null,
-    model: null,
-    effort: null,
-    speed: null,
-    turnsPerHour: null,
-    turnsPerDay: null,
-    tokensPerHour: null,
-    tokensPerDay: null,
-    created: 1,
-    updated: 1,
-    spent: 0,
-    spentOwn: 0,
-    status: 'idle',
-    talked: 1,
-    activeChildren: [],
-    recentChildren: [],
-    childCount: 0,
-    ...overrides,
-  }
-}
-
-function fakeParts(children: () => AgentSummary[], schedules: () => ScheduleItem[]): Parts {
+function fakeParts(schedules: () => ScheduleItem[]): Parts {
   return {
     ctx: { kit },
     store: {
-      children: () => children(),
       schedules: { list: () => schedules() },
     },
     open: () => {},
@@ -82,28 +46,6 @@ function fakeParts(children: () => AgentSummary[], schedules: () => ScheduleItem
     toasts: { attempt: async () => undefined },
   } as unknown as Parts
 }
-
-test('Internal agents rows mount bot face avatars instead of stringified elements', () => {
-  const children = sig<AgentSummary[]>([
-    childAgent({ id: 'a1', name: 'Web UI', color: 'sky', status: 'idle' }),
-    childAgent({ id: 'a2', name: 'Core & Platform', color: 'green', status: 'working' }),
-  ])
-  const host = document.createElement('div')
-  mount(host, {}, internalsBlock(fakeParts(() => children.get(), () => []), 'project-1', () => 'project', () => {}))
-
-  expect(host.textContent).not.toContain('[object HTML')
-  expect(host.textContent).toContain('Web UI')
-  expect(host.textContent).toContain('Core & Platform')
-  const buttons = host.querySelectorAll('button[data-part], button')
-  const rowSvgs = [...buttons].filter(button => button.textContent?.includes('Web UI') || button.textContent?.includes('Core & Platform')).map(button => button.querySelector('svg'))
-  expect(rowSvgs).toHaveLength(2)
-  expect(rowSvgs.every(Boolean)).toBe(true)
-
-  children.set([childAgent({ id: 'a1', name: 'Web UI', color: 'orange', status: 'working' })])
-  expect(host.textContent).not.toContain('[object HTML')
-  const updatedButton = [...host.querySelectorAll('button')].find(button => button.textContent?.includes('Web UI'))
-  expect(updatedButton?.querySelector('svg')).toBeTruthy()
-})
 
 test('Schedules & watches rows mount leading icons instead of stringified elements', () => {
   const items = sig<ScheduleItem[]>([
@@ -132,7 +74,7 @@ test('Schedules & watches rows mount leading icons instead of stringified elemen
     },
   ])
   const host = document.createElement('div')
-  mount(host, {}, schedulesBlock(fakeParts(() => [], () => items.get()), 'project-1'))
+  mount(host, {}, schedulesBlock(fakeParts(() => items.get()), 'project-1'))
 
   expect(host.textContent).not.toContain('[object HTML')
   expect(host.textContent).toContain('Morning check-in')

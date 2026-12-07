@@ -18,6 +18,8 @@
     "@sand/chats": "workspace:*",
     "@sand/composer": "workspace:*",
     "@sand/devices-contract": "workspace:*",
+    "@sand/model-panel": "workspace:*",
+    "@sand/panel": "workspace:*",
     "@sand/picker": "workspace:*",
     "@sand/reactive": "workspace:*",
     "@sand/scripts": "workspace:*",
@@ -29,8 +31,7 @@
     "@sand/util": "workspace:*",
     "@sand/web-client": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-    "@sand/model-panel": "workspace:*"
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   },
   "devDependencies": {
     "@sand/harness": "workspace:*",

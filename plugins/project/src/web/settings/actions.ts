@@ -5,9 +5,8 @@ import { settings } from '@sand/settings/contract'
 import type { IconName } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { oneLine } from '@sand/util'
-import { draftRouteKind } from '@sand/web-client/contract'
+import { draftRouteKind, type FolderLocation } from '@sand/web-client/contract'
 import type { ProjectsContext } from '../context'
-import type { FolderLocation, SavedFoldersStore } from './store'
 
 interface ActionEntry {
   label: string
@@ -27,38 +26,38 @@ function openAt(ctx: ProjectsContext, target: FolderLocation) {
   ctx.get(composer)?.focus()
 }
 
-function openFolderThread(ctx: ProjectsContext, store: SavedFoldersStore, folder: SavedFolder) {
-  const target = store.locations(folder).find(location => startable(ctx, location))
+function openFolderThread(ctx: ProjectsContext, folder: SavedFolder) {
+  const target = ctx.savedFolders.locations(folder).find(location => startable(ctx, location))
   if (target) openAt(ctx, target)
 }
 
-async function renameFolder(store: SavedFoldersStore, ask: Picker, folder: SavedFolder) {
+async function renameFolder(ctx: ProjectsContext, ask: Picker, folder: SavedFolder) {
   const name = oneLine((await ask.input('Rename folder', folder.name)) ?? '')
-  if (name && name !== folder.name) await store.rename(folder.id, name)
+  if (name && name !== folder.name) await ctx.savedFolders.update({ id: folder.id, name })
 }
 
-async function addSavedFolder(ctx: ProjectsContext, store: SavedFoldersStore) {
+async function addSavedFolder(ctx: ProjectsContext) {
   const ask = ctx.get(picker)
   if (!ask) return
   const path = oneLine((await ask.input('Add saved folder', '')) ?? '')
   if (!path) return
-  await store.add({ folder: path })
+  await ctx.savedFolders.add({ folder: path })
 }
 
-function folderEntries(ctx: ProjectsContext, store: SavedFoldersStore, folder: SavedFolder): ActionEntry[] {
+function folderEntries(ctx: ProjectsContext, folder: SavedFolder): ActionEntry[] {
   const ask = ctx.get(picker)
-  const canStart = store.locations(folder).some(location => startable(ctx, location))
+  const canStart = ctx.savedFolders.locations(folder).some(location => startable(ctx, location))
   return [
-    { label: 'New thread', icon: 'message', disabled: !canStart, run: () => openFolderThread(ctx, store, folder) },
-    ...(ask ? [{ label: 'Rename…', icon: 'pencil' as const, run: () => renameFolder(store, ask, folder) }] : []),
+    { label: 'New thread', icon: 'message', disabled: !canStart, run: () => openFolderThread(ctx, folder) },
+    ...(ask ? [{ label: 'Rename…', icon: 'pencil' as const, run: () => renameFolder(ctx, ask, folder) }] : []),
   ]
 }
 
-function removeLocationEntries(ctx: ProjectsContext, store: SavedFoldersStore, folder: SavedFolder): ActionEntry[] {
-  return store.locations(folder).map(location => ({
+function removeLocationEntries(ctx: ProjectsContext, folder: SavedFolder): ActionEntry[] {
+  return ctx.savedFolders.locations(folder).map(location => ({
     label: `Remove from ${ctx.pcs.name(location.device)}`,
     icon: 'x',
-    run: () => store.remove(folder.id, location.device),
+    run: () => ctx.savedFolders.remove({ id: folder.id, pc: location.device }, location.device),
   }))
 }
 

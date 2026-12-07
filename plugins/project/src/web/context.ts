@@ -1,9 +1,9 @@
-import { pcs, wire } from '@sand/devices-contract'
+import { pcs } from '@sand/devices-contract'
 import { kit } from '@sand/ui-kit/contract'
-import { fileIndex, projects, threads } from '@sand/web-client/contract'
+import { fileIndex, projects, savedFolders, threads } from '@sand/web-client/contract'
 import type { Context } from 'drydock'
 
-const inject = { projects, pcs, threads, kit, fileIndex, wire }
+const inject = { projects, savedFolders, pcs, threads, kit, fileIndex }
 
 type ProjectsContext = Context<typeof inject>
 

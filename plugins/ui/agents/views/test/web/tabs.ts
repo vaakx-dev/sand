@@ -34,20 +34,21 @@ afterAll(async () => {
   await sand?.stop()
 })
 
-test('a bot opens directly on its tab-free chat with Details and a Memory tab in the side panel', async () => {
+test('a bot opens directly on its tab-free chat with Details and a Memory tab in the unified panel', async () => {
   await openBot(page, sand.seeded.idle)
   await page.getByRole('textbox').first().waitFor()
   expect(await page.getByRole('radiogroup', { name: 'View' }).count()).toBe(0)
-  await page.getByRole('button', { name: 'Details', exact: true }).first().waitFor()
-  await page.getByRole('button', { name: 'Side panel', exact: true }).first().click()
-  const aside = page.locator('[data-part="aside"]')
+  await page.getByRole('button', { name: 'Details', exact: true }).first().click()
+  const aside = page.locator('[data-part="aside"][aria-label="Details"]')
   await aside.getByRole('tab', { name: 'Memory', exact: true }).waitFor()
   await aside.getByRole('tab', { name: 'Memory', exact: true }).click()
   await aside.getByRole('button', { name: 'Add memory' }).waitFor()
 }, 30_000)
 
-test('a bot with a routine lists it under Schedules in its Profile sheet', async () => {
+test('a bot with a routine lists it under Schedules in the Tasks tab', async () => {
   await openBot(page, sand.seeded.reminder)
-  await page.getByRole('button', { name: 'Profile', exact: true }).first().click()
-  await page.getByText('Water the plants').first().waitFor()
+  const aside = page.locator('[data-part="aside"][aria-label="Details"]')
+  if (!(await aside.isVisible())) await page.getByRole('button', { name: 'Details', exact: true }).first().click()
+  await aside.getByRole('tab', { name: 'Tasks', exact: true }).click()
+  await aside.getByText('Water the plants').first().waitFor()
 }, 30_000)

@@ -2,7 +2,10 @@ import { advanced } from '@sand/advanced/contract'
 import { threadView } from '@sand/chat/contract'
 import { freshEntry } from '@sand/engine/contract'
 import { featureState } from '@sand/features/contract'
+import { inspector } from '@sand/inspector/contract'
 import { palette, visitsOf, type PaletteItem } from '@sand/palette/contract'
+import { panel } from '@sand/panel/contract'
+import { tasksPanel } from '@sand/panel-plan/contract'
 import { owned, pulse } from '@sand/reactive'
 import { wakeTimer } from '@sand/threads-home/contract'
 import { toastsOf } from '@sand/toasts/contract'
@@ -10,11 +13,13 @@ import { toolViews, transcript } from '@sand/transcript/contract'
 import { lazySheetSlot } from '@sand/ui-shell/contract'
 import { joinDisposers } from '@sand/util'
 import { threadRouteKind } from '@sand/web-client/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { derive, dynamicChild, sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { botChats } from './chat/chats'
 import { inject } from './context'
 import type { Parts } from './parts'
+import { agentDetails, isManagedAgent } from './profile/details'
+import { schedulesBlock } from './schedules'
 import { botScreens } from './screen/bot'
 import { botsGroups, projectsGroups } from './sidebar'
 import { botStore } from './store'
@@ -72,7 +77,13 @@ export default definePlugin({
       open(agentId) {
         ctx.shell.open({ kind: agentRoute, id: agentId })
       },
-      profile: agentId => sheet.open(({ profileSheet }) => profileSheet(parts, agentId)),
+      profile(agentId) {
+        const current = ctx.shell.current()
+        if (current.kind !== agentRoute || current.id !== agentId) ctx.shell.open({ kind: agentRoute, id: agentId })
+        const details = ctx.get(panel)
+        if (details) details.show('info')
+        else ctx.shell.showAside('panel', true)
+      },
       create: options => sheet.open(({ newBotSheet }) => newBotSheet(parts, options)),
     }
 
@@ -132,6 +143,29 @@ export default definePlugin({
         found.notice('thread', notice),
       )
     })
+
+    ctx.watch(inspector, found =>
+      found?.row({
+        id: 'agent-profile',
+        group: 'agent',
+        order: 70,
+        shows: subject => isManagedAgent(parts, subject),
+        render: subject => agentDetails(parts, subject),
+      }),
+    )
+
+    ctx.watch(tasksPanel, found =>
+      found?.section({
+        id: 'schedules',
+        order: 30,
+        shows: subject => isManagedAgent(parts, subject),
+        render: subject =>
+          dynamicChild(
+            derive(() => subject().session),
+            id => schedulesBlock(parts, id),
+          ),
+      }),
+    )
 
     ctx.watch(palette, found =>
       found?.source({

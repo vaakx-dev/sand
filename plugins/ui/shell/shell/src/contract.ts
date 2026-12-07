@@ -111,7 +111,7 @@ export interface ShellSection {
   groups(): ShellGroup[]
 }
 
-export type AsideKind = 'card' | 'panel' | 'drawer'
+export type AsideKind = 'panel' | 'drawer'
 
 export interface Aside {
   id: string
@@ -230,7 +230,7 @@ export const pageParts = {
   sidebar: 'The sidebar with search, bots and threads; a drawer on phones',
   main: 'The main column beside the sidebar: its header and the open chat or page',
   header: 'The bar at the top of the main column and of settings',
-  aside: 'A side panel, drawer or card opened beside the chat, like details',
+  aside: 'A side panel or drawer opened beside the chat, like details',
   transcript: "The scrolling list of a chat's messages",
   'user-message': 'The bubble of a message you sent',
   'agent-message': "The text of an agent's reply",

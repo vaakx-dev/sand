@@ -1,23 +1,29 @@
 {
   "name": "@sand/panel-plan",
   "version": "0.0.0",
-  "description": "The side panel's plan tab: an agent's plan, live, with its thread links showing each thread's state, and editable",
+  "description": "The Details panel's Tasks tab: an agent's plan, background commands, dev servers and schedules",
   "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts"
+  },
   "sand": {
     "feature": "plan-tab",
     "web": "./src/index.ts",
     "webTier": "defer:panel",
-    "label": "Plan tab",
-    "summary": "Shows an agent's plan in the side panel, where you can edit it"
+    "label": "Tasks tab",
+    "summary": "Shows an agent's plan, background commands, dev servers and schedules in the Details panel"
   },
   "dependencies": {
     "@sand/agent-plan": "workspace:*",
     "@sand/devices-contract": "workspace:*",
+    "@sand/jobs": "workspace:*",
     "@sand/markdown": "workspace:*",
     "@sand/panel": "workspace:*",
     "@sand/reactive": "workspace:*",
+    "@sand/threads-home": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
+    "@sand/util": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   }

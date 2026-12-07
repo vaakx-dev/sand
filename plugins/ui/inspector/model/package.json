@@ -6,14 +6,14 @@
   "sand": {
     "feature": "models",
     "web": "./src/index.ts",
-    "webTier": "defer:inspector",
+    "webTier": "defer:panel",
     "label": "Model row",
     "summary": "Shows the model and effort a chat runs with and opens the model picker"
   },
   "dependencies": {
     "@sand/inspector": "workspace:*",
     "@sand/model-panel": "workspace:*",
-    "@sand/ui-shell": "workspace:*",
+    "@sand/panel": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   }
 }

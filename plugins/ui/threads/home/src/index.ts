@@ -8,7 +8,17 @@ import { owned, pulse } from '@sand/reactive'
 import { byOrder } from '@sand/util'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
-import { projects, projectsChange, threads, threadsChange, type Thread } from '@sand/web-client/contract'
+import {
+  agents,
+  agentsChange,
+  projects,
+  projectsChange,
+  savedFolders,
+  savedFoldersChange,
+  threads,
+  threadsChange,
+  type Thread,
+} from '@sand/web-client/contract'
 import { derive, sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { changesModel } from './changes'
@@ -20,18 +30,28 @@ import { chooseDraftPlace, lastPlace, newThread } from './launch/launch'
 import { threadLinks } from './links'
 import { sessionSource } from './palette/source'
 import { wakeTimer } from './snooze/wake'
-import { foldersStore, rolesStore } from './stores'
 
 export default definePlugin({
   name: 'threads-home',
   description: "Threads in the sidebar grouped Threads, Working, Snoozed and Archived, newest first; New thread opens a new chat in the last saved folder, and its header picks another; New thread in Search; threads and saved folders in Search; thread links in chats drawn as their sidebar row",
-  inject: { kit, wire, threads, projects, shell },
+  inject: { kit, wire, agents, savedFolders, threads, projects, shell },
   apply(ctx) {
-    const events = pulse(ctx, [projectsChange, threadsChange, pcsChange, draftsChange, jobsChange], [projects, pcs, drafts, jobs])
-    const folders = foldersStore(ctx, events.bump)
-    const roles = rolesStore(ctx, events.bump)
+    const events = pulse(
+      ctx,
+      [agentsChange, savedFoldersChange, projectsChange, threadsChange, pcsChange, draftsChange, jobsChange],
+      [projects, pcs, drafts, jobs],
+    )
     const changes = changesModel(ctx)
-    const parts = { ctx, kit: ctx.kit, wire: ctx.wire, threads: ctx.threads, projects: ctx.projects, shell: ctx.shell, folders, roles }
+    const parts = {
+      ctx,
+      kit: ctx.kit,
+      wire: ctx.wire,
+      agents: ctx.agents,
+      folders: ctx.savedFolders,
+      threads: ctx.threads,
+      projects: ctx.projects,
+      shell: ctx.shell,
+    }
     const limit = sig(pageSize)
     const more = () => limit.update(shown => shown + pageSize)
     const trail = sig<RowPart[]>([])

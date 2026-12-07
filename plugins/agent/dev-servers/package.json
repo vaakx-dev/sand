@@ -12,7 +12,7 @@
     "runtime": "./src/runtime/index.ts",
     "cli": "./src/cli.ts",
     "web": "./src/web/index.ts",
-    "webTier": "defer:inspector",
+    "webTier": "defer:panel",
     "label": "Dev servers",
     "summary": "Finds the web servers your threads and bots start, opens them from any of your devices and stops them",
     "features": {
@@ -34,7 +34,7 @@
     "@sand/host-gateway": "workspace:*",
     "@sand/host-hub": "workspace:*",
     "@sand/host-runtimes": "workspace:*",
-    "@sand/inspector": "workspace:*",
+    "@sand/panel-plan": "workspace:*",
     "@sand/machine": "workspace:*",
     "@sand/mcp-server": "workspace:*",
     "@sand/processes": "workspace:*",

@@ -79,7 +79,7 @@ export default definePlugin({
       ctx.shell.aside({
         id: 'panel',
         kind: 'panel',
-        label: 'Side panel',
+        label: 'Details',
         icon: 'panel',
         order: 20,
         shows: route => {
