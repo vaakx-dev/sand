@@ -2,26 +2,37 @@ import { listen } from '@vaakx-dev/vrui'
 import { openLink } from '../protocol'
 import { post } from './post'
 
-const linkIn = (event: MouseEvent) =>
-  event.composedPath().find((node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement && node.hasAttribute('href'))
+type LinkAction = { kind: 'external'; url: string } | { kind: 'block' } | { kind: 'ignore' }
 
-const webUrl = (link: HTMLAnchorElement) => {
-  const url = URL.parse(link.getAttribute('href') ?? '', document.baseURI)
-  return url && /^https?:$/.test(url.protocol) ? url.href : undefined
+const EXPLICIT_WEB = /^https?:\/\//i
+const EXPLICIT_SCHEME = /^[a-z][a-z0-9+.-]*:/i
+
+function linkIn(event: MouseEvent) {
+  return event.composedPath().find((node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement && node.hasAttribute('href'))
 }
 
-export const forwardLinks = () => {
+function linkAction(raw: string): LinkAction {
+  const trimmed = raw.trim()
+  if (trimmed.startsWith('#')) return { kind: 'ignore' }
+  if (EXPLICIT_WEB.test(trimmed)) {
+    const parsed = URL.parse(trimmed)
+    return parsed ? { kind: 'external', url: parsed.href } : { kind: 'block' }
+  }
+  if (EXPLICIT_SCHEME.test(trimmed)) return { kind: 'ignore' }
+  return { kind: 'block' }
+}
+
+function forwardLinks() {
   let asked = 0
-  listen(
-    document,
-    'click',
-    (event: MouseEvent) => {
-      const link = event.isTrusted ? linkIn(event) : undefined
-      const url = link && webUrl(link)
-      if (!url) return
-      event.preventDefault()
-      post(openLink, { url }, ++asked)
-    },
-    true,
-  )
+  return listen(document, 'click', (event: MouseEvent) => {
+    if (event.defaultPrevented || !event.isTrusted) return
+    const link = linkIn(event)
+    if (!link) return
+    const action = linkAction(link.getAttribute('href') ?? '')
+    if (action.kind === 'ignore') return
+    event.preventDefault()
+    if (action.kind === 'external') post(openLink, { url: action.url }, ++asked)
+  })
 }
+
+export { forwardLinks }
