@@ -47,7 +47,7 @@ export const userItems = (entry: Entry, parts: UserPart[], steer: boolean, custo
   return steer ? items : opening(items, entry.id)
 }
 
-export const settledItems = (owner: Owner, path: Entry[], custom: (type: string) => boolean, describe: DescribeSettings): Settled => {
+export const settledItems = (owner: Owner, path: Entry[], custom: (type: string) => boolean, describe: DescribeSettings, onUnknown?: (type: string) => void): Settled => {
   const results = toolResults(owner, path)
   const list = itemCollector()
   let last = path[0]?.at ?? Date.now()
@@ -107,7 +107,7 @@ export const settledItems = (owner: Owner, path: Entry[], custom: (type: string)
       talked = true
       if (message.role === 'user') user(entry, message)
       else assistant(entry, message)
-    }
+    } else onUnknown?.(entry.type)
     last = entry.at
     previousTurn = entry.turn ?? previousTurn
   }

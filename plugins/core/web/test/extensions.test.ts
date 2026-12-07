@@ -132,3 +132,36 @@ test('deferredExtensions loads only requested groups and caches completed loads'
   expect(mounted).toEqual(['eager', 'settings-a', 'files-a'])
   await app.dispose()
 })
+
+test('deferredExtensions is available when eager plugins mount', async () => {
+  const app = createApp()
+  const mounted: string[] = []
+  const pluginOf = (name: string) => definePlugin({ name, apply: () => void mounted.push(name) })
+  const shellLike = definePlugin({
+    name: 'shell-like',
+    apply(ctx) {
+      mounted.push('shell-like')
+      void ctx.get(deferredExtensions)?.load(['chat', 'panel'])
+    },
+  })
+
+  mountExtensions(
+    app,
+    [
+      { id: 'shell-like', builtin: true, plugin: shellLike },
+      { id: 'chat-a', builtin: true, defer: 'chat' },
+      { id: 'panel-a', builtin: true, defer: 'panel' },
+      { id: 'settings-a', builtin: true, defer: 'settings' },
+    ],
+    {
+      chat: async () => ({ plugins: { 'chat-a': pluginOf('chat-a') } }),
+      panel: async () => ({ plugins: { 'panel-a': pluginOf('panel-a') } }),
+      settings: async () => ({ plugins: { 'settings-a': pluginOf('settings-a') } }),
+    },
+    '',
+  )
+
+  await app.settled()
+  expect(mounted).toEqual(['shell-like', 'chat-a', 'panel-a'])
+  await app.dispose()
+})

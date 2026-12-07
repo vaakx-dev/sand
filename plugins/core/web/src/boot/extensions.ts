@@ -10,7 +10,10 @@ const bootDeferredGroups = (search: string): 'all' | string[] | undefined => {
   const params = new URLSearchParams(search)
   const view = params.get('view')
   const groups = new Set<string>()
-  if (params.has('settings') || view === 'settings') groups.add('settings')
+  if (params.has('settings') || view === 'settings') {
+    groups.add('settings')
+    groups.add('chat')
+  }
   if (view === 'calendar') groups.add('calendar')
   if (view === 'usage') groups.add('usage')
   if (params.has('file')) {
@@ -29,10 +32,11 @@ export const mountExtensions = (ctx: Context, bundled: BundledExtension[], loade
   const off = pluginsOff()
   const mounted = new Map<string, Scope>()
   const builtinsFirst = [...bundled.filter(extension => extension.builtin), ...bundled.filter(extension => !extension.builtin)]
+  const eager: BundledExtension[] = []
   const deferredByGroup = new Map<string, BundledExtension[]>()
   for (const extension of builtinsFirst) {
     if (off.has(extension.id)) continue
-    if (extension.plugin) mounted.set(extension.id, ctx.plugin(extension.plugin))
+    if (extension.plugin) eager.push(extension)
     else if (extension.defer) {
       const list = deferredByGroup.get(extension.defer) ?? []
       list.push(extension)
@@ -71,6 +75,7 @@ export const mountExtensions = (ctx: Context, bundled: BundledExtension[], loade
   }
 
   ctx.provide(deferredExtensions, { load })
+  for (const extension of eager) mounted.set(extension.id, ctx.plugin(extension.plugin!))
   if (typeof window !== 'undefined') reportStates(ctx, bundled, mounted)
   const boot = bootDeferredGroups(search)
   if (boot === 'all') void load()

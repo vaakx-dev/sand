@@ -1,4 +1,5 @@
 import { drawChip, openContext } from '@sand/context/contract'
+import { deferredExtensions } from '@sand/web/contract'
 import { models } from '@sand/web-client/contract'
 import type { MediaImage, RendererRegistry, ToolViews, TranscriptParts } from './contract'
 import type { TranscriptContext } from './context'
@@ -18,12 +19,13 @@ import { toolSteps } from './tools/steps'
 
 export const createParts = (ctx: TranscriptContext, registry: RendererRegistry, images: Images, flash: Flash): TranscriptParts => {
   const custom = (type: string) => Boolean(registry.entryRenderer(type))
+  const loadChat = () => void ctx.get(deferredExtensions)?.load('chat')
   const describe: DescribeSettings = settings => ctx.get(models)?.summary(settings)
   const chip = drawChip(ctx)
   const open = openContext(ctx)
   return {
     version: registry.version,
-    settled: (source, path) => settledItems(source, path, custom, describe),
+    settled: (source, path) => settledItems(source, path, custom, describe, loadChat),
     items: liveItems,
     prompt: (entry, parts) => userItems(entry, parts, true, custom),
     rows(surface) {
