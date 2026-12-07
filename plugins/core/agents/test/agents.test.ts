@@ -18,6 +18,7 @@ import {
 } from '@sand/agents/contract'
 import { contextLink, type Message } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
+import { backgroundJobs } from '@sand/jobs/contract'
 import { turnChange, type TurnInfo } from '@sand/turns-contract/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
@@ -35,10 +36,10 @@ afterEach(async () => {
   sharedHome = undefined
 })
 
-async function start(home?: string, replies: { type: 'text'; text: string }[][] = []) {
+async function start(home?: string, replies: { type: 'text'; text: string }[][] = [], extraPlugins: string[] = []) {
   sand = await startSand(
     [{ id: 'fake', models: ['m'], replies, api: 'anthropic', price: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } }],
-    { home, plugins: ['core/agents'] },
+    { home, plugins: ['core/agents', ...extraPlugins] },
   )
   return sand
 }
@@ -442,4 +443,127 @@ test('promotes unadopted quick and plain thread sessions to bot and project via 
   await expect(ask(agentUpdate, { agentId: rejected.id, patch: { role: 'internal' } })).rejects.toThrow('requires a parent')
   expect(await ask(agentGet, { agentId: rejected.id })).toBeUndefined()
   expect(sessions.open(rejected.id)?.kind).toBe('quick')
+})
+
+test('rolls up thread-backed subagent turns into parent activeSubagents and emits updates on start and end', async () => {
+  const { ask, app, hear, sessions } = await start()
+
+  const bot = await ask(agentCreate, { role: 'bot', name: 'Harbor' })
+  const subSession = sessions.agent({ parent: bot.id, cwd: tmpdir(), project: null, title: 'Tide lookup' })
+
+  const broadcasts: AgentSummary[] = []
+  hear(agentChangeWire, summary => broadcasts.push(summary))
+
+  app.emit(turnChange, fakeTurn(subSession.id, { status: 'running', started: 15_000, ended: undefined }))
+
+  const active = await ask(agentGet, { agentId: bot.id })
+  expect(active?.activeSubagents).toBe(1)
+  expect(active?.activeDescendants).toBe(1)
+  expect(active?.activeInternal).toBeUndefined()
+  expect(active?.busySince).toBe(15_000)
+  expect(
+    broadcasts.some(item => item.id === bot.id && item.activeSubagents === 1 && item.activeDescendants === 1 && item.busySince === 15_000),
+  ).toBe(true)
+
+  broadcasts.length = 0
+  app.emit(turnChange, fakeTurn(subSession.id, { status: 'completed', ended: 18_000 }))
+
+  const idle = await ask(agentGet, { agentId: bot.id })
+  expect(idle?.activeSubagents).toBeUndefined()
+  expect(idle?.activeDescendants).toBeUndefined()
+  expect(idle?.busySince).toBeUndefined()
+  expect(
+    broadcasts.some(item => item.id === bot.id && item.activeSubagents === undefined && item.activeDescendants === undefined && item.busySince === undefined),
+  ).toBe(true)
+})
+
+test('rolls up mixed hierarchy of internal bots, subagents, thread-backed subagents, and background jobs with earliest busySince', async () => {
+  const { ask, app, sessions } = await start(undefined, [], ['agent/jobs'])
+  const jobs = app.get(backgroundJobs)!
+
+  const project = await ask(agentCreate, { role: 'project', name: 'Shipyard' })
+  const internal = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Hull' })
+  const subAgent = await ask(agentCreate, { role: 'sub', parent: internal.id, name: 'Rivet check' })
+  const threadSub = sessions.agent({ parent: internal.id, cwd: tmpdir(), project: null, title: 'Paint check' })
+
+  const startHeldJob = (parentId: string, started: number, label: string) =>
+    jobs.start({
+      parent: sessions.require(parentId),
+      label,
+      command: 'sleep 60',
+      cwd: tmpdir(),
+      started,
+      work: () => new Promise<string>(() => {}),
+      outlives: () => false,
+      read: () => '',
+      output: () => '',
+    })
+
+  app.emit(turnChange, fakeTurn(internal.id, { status: 'running', started: 20_000, ended: undefined }))
+  app.emit(turnChange, fakeTurn(subAgent.id, { status: 'running', started: 22_000, ended: undefined }))
+  app.emit(turnChange, fakeTurn(threadSub.id, { status: 'running', started: 18_000, ended: undefined }))
+
+  startHeldJob(project.id, 25_000, 'Build')
+  startHeldJob(threadSub.id, 12_000, 'Lint')
+
+  const projectSummary = await ask(agentGet, { agentId: project.id })
+  expect(projectSummary?.activeInternal).toBe(1)
+  expect(projectSummary?.activeSubagents).toBe(2)
+  expect(projectSummary?.activeDescendants).toBe(3)
+  expect(projectSummary?.activeJobs).toBe(2)
+  expect(projectSummary?.busySince).toBe(12_000)
+
+  const internalSummary = await ask(agentGet, { agentId: internal.id })
+  expect(internalSummary?.activeInternal).toBeUndefined()
+  expect(internalSummary?.activeSubagents).toBe(2)
+  expect(internalSummary?.activeDescendants).toBe(2)
+  expect(internalSummary?.activeJobs).toBe(1)
+  expect(internalSummary?.busySince).toBe(12_000)
+
+  jobs.stopAll(project.id)
+  jobs.stopAll(threadSub.id)
+  await Bun.sleep(10)
+
+  const afterJobs = await ask(agentGet, { agentId: project.id })
+  expect(afterJobs?.activeJobs).toBeUndefined()
+  expect(afterJobs?.activeInternal).toBe(1)
+  expect(afterJobs?.activeSubagents).toBe(2)
+  expect(afterJobs?.busySince).toBe(18_000)
+})
+
+test('tracks a direct background job on an otherwise idle agent and clears it when the job ends', async () => {
+  const { ask, app, hear, sessions } = await start(undefined, [], ['agent/jobs'])
+  const jobs = app.get(backgroundJobs)!
+
+  const bot = await ask(agentCreate, { role: 'bot', name: 'Dockhand' })
+  const broadcasts: AgentSummary[] = []
+  hear(agentChangeWire, summary => broadcasts.push(summary))
+
+  jobs.start({
+    parent: sessions.require(bot.id),
+    label: 'Watch logs',
+    command: 'tail -f app.log',
+    cwd: tmpdir(),
+    started: 30_000,
+    work: () => new Promise<string>(() => {}),
+    outlives: () => false,
+    read: () => '',
+    output: () => '',
+  })
+
+  const busy = await ask(agentGet, { agentId: bot.id })
+  expect(busy?.status).toBe('idle')
+  expect(busy?.activeJobs).toBe(1)
+  expect(busy?.activeDescendants).toBeUndefined()
+  expect(busy?.busySince).toBe(30_000)
+  expect(broadcasts.some(item => item.id === bot.id && item.activeJobs === 1 && item.busySince === 30_000)).toBe(true)
+
+  broadcasts.length = 0
+  jobs.stopAll(bot.id)
+  await Bun.sleep(10)
+
+  const idle = await ask(agentGet, { agentId: bot.id })
+  expect(idle?.activeJobs).toBeUndefined()
+  expect(idle?.busySince).toBeUndefined()
+  expect(broadcasts.some(item => item.id === bot.id && item.activeJobs === undefined && item.busySince === undefined)).toBe(true)
 })

@@ -1,9 +1,11 @@
 import type { AgentSummary } from '@sand/agents/contract'
 import { snoozeAction, snoozedUntil } from '@sand/threads-home/contract'
+import type { Kit } from '@sand/ui-kit/contract'
 import type { MenuAction, MenuAsk, MenuChoice, ShellGroup, ShellRow } from '@sand/ui-shell/contract'
+import type { Child } from '@vaakx-dev/vrui'
 import { deleteAction, pauseAction, profileAction, roleActions } from './actions'
 import type { Parts } from './parts'
-import { agentName, agentRoute, botStatus, faceStateOf, statusLine, workingSince } from './work'
+import { activityChips, activityChipsView, agentName, agentRoute, botStatus, faceStateOf, statusLine, waitingLine, workingSince } from './work'
 
 type SectionRole = 'project' | 'bot'
 
@@ -83,10 +85,19 @@ function agentMenu(parts: Parts, agent: AgentSummary, role: SectionRole): MenuAc
   ]
 }
 
+function rowDetail(kit: Kit, agent: AgentSummary): (() => Child) | undefined {
+  const asking = waitingLine(agent)
+  if (asking) return () => asking
+  const chips = activityChips(agent)
+  if (chips.length) return () => activityChipsView(kit, chips)
+  const fallback = statusLine(agent)
+  return fallback ? () => fallback : undefined
+}
+
 function rowOf(parts: Parts, agent: AgentSummary, role: SectionRole): ShellRow {
   const chat = parts.chat(agent.id)
   const at = workingSince(agent) ?? agent.last?.at
-  const detail = statusLine(agent)
+  const detail = rowDetail(parts.ctx.kit, agent)
   const status = botStatus(agent, chat)
   const folder = agent.group?.trim() || undefined
   return {
@@ -100,7 +111,7 @@ function rowOf(parts: Parts, agent: AgentSummary, role: SectionRole): ShellRow {
     },
     ...(folder && { folder }),
     ...(status && { status }),
-    ...(detail && { detail: () => detail }),
+    ...(detail && { detail }),
     ...(at !== undefined && { at }),
   }
 }

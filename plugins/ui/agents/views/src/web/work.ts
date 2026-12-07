@@ -1,12 +1,28 @@
 import type { AgentRole, AgentSummary } from '@sand/agents/contract'
-import type { FaceState } from '@sand/ui-kit/contract'
+import type { FaceState, IconName, Kit } from '@sand/ui-kit/contract'
 import type { Status } from '@sand/ui-shell/contract'
 import { plural } from '@sand/util'
 import type { Thread } from '@sand/web-client/contract'
+import { span } from '@vaakx-dev/vrui'
 
 const agentRoute = 'bot'
 
 type AgentChat = Pick<Thread, 'waiting' | 'childWaiting'>
+type ActivityKind = 'working' | 'internal' | 'subagent' | 'job'
+type ActivityTone = 'info' | 'success' | 'warning'
+
+interface ActivityChip {
+  kind: ActivityKind
+  icon: IconName
+  label: string
+  tone: ActivityTone
+}
+
+const CHIP_TONES: Record<ActivityTone, string> = {
+  info: 'bg-info-950 text-info-400',
+  success: 'bg-success-950 text-success-400',
+  warning: 'bg-warning-950 text-warning-400',
+}
 
 function agentName(agent: { name?: string; role?: AgentRole }) {
   const trimmed = agent.name?.trim()
@@ -44,7 +60,14 @@ function childStarts(agent: AgentSummary) {
 }
 
 function working(agent: AgentSummary) {
-  return agent.status === 'working' || (agent.activeDescendants ?? 0) > 0 || workingChildren(agent).length > 0
+  return (
+    agent.status === 'working' ||
+    (agent.activeInternal ?? 0) > 0 ||
+    (agent.activeSubagents ?? 0) > 0 ||
+    (agent.activeJobs ?? 0) > 0 ||
+    (agent.activeDescendants ?? 0) > 0 ||
+    workingChildren(agent).length > 0
+  )
 }
 
 function workingSince(agent: AgentSummary) {
@@ -76,14 +99,43 @@ function lastText(agent: AgentSummary) {
   return (agent.last?.gist ?? agent.last?.text)?.trim() || undefined
 }
 
-function statusLine(agent: AgentSummary) {
+function waitingLine(agent: AgentSummary) {
   const asking = waitingName(agent)
   if (asking) return `${asking} needs you`
   const waitingCount = agent.waitingDescendants ?? 0
   if (waitingCount > 0) return `${plural(waitingCount, 'agent')} ${waitingCount === 1 ? 'needs' : 'need'} you`
-  const busy = agent.activeDescendants ?? workingChildren(agent).length
-  if (busy > 0) return `${plural(busy, 'agent')} working`
-  if (agent.status === 'working') return 'Working'
+  return undefined
+}
+
+function activityChips(agent: AgentSummary): ActivityChip[] {
+  const chips: ActivityChip[] = []
+  if (agent.status === 'working') chips.push({ kind: 'working', icon: 'working', label: 'Working', tone: 'info' })
+  const internalCount = agent.activeInternal ?? 0
+  if (internalCount > 0) chips.push({ kind: 'internal', icon: 'bot', label: plural(internalCount, 'bot'), tone: 'info' })
+  const subagentCount = agent.activeSubagents ?? 0
+  if (subagentCount > 0) chips.push({ kind: 'subagent', icon: 'sparkles', label: plural(subagentCount, 'sub'), tone: 'success' })
+  const jobCount = agent.activeJobs ?? 0
+  if (jobCount > 0) chips.push({ kind: 'job', icon: 'term', label: plural(jobCount, 'job'), tone: 'warning' })
+  return chips
+}
+
+function activityChipView(kit: Kit, chip: ActivityChip): HTMLElement {
+  return span(
+    { class: ['inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-px text-xs leading-none whitespace-nowrap', CHIP_TONES[chip.tone]] },
+    kit.icon(chip.icon, 'xs'),
+    chip.label,
+  )
+}
+
+function activityChipsView(kit: Kit, chips: ActivityChip[]): HTMLElement {
+  return span({ class: 'inline-flex min-w-0 flex-wrap items-center gap-1' }, ...chips.map(chip => activityChipView(kit, chip)))
+}
+
+function statusLine(agent: AgentSummary) {
+  const asking = waitingLine(agent)
+  if (asking) return asking
+  const chips = activityChips(agent)
+  if (chips.length) return chips.map(chip => chip.label).join(' · ')
   if (agent.status === 'failed') return 'Failed'
   return lastText(agent)
 }
@@ -93,4 +145,19 @@ function heldText({ hold, limit }: Pick<AgentSummary, 'hold' | 'limit'>) {
   return limit?.stops ? 'At limit' : undefined
 }
 
-export { agentName, agentRoute, botStatus, faceStateOf, heldText, statusLine, working, workingSince }
+export {
+  activityChips,
+  activityChipsView,
+  agentName,
+  agentRoute,
+  botStatus,
+  faceStateOf,
+  heldText,
+  statusLine,
+  waitingLine,
+  working,
+  workingSince,
+  type ActivityChip,
+  type ActivityKind,
+  type ActivityTone,
+}

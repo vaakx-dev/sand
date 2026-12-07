@@ -1,6 +1,7 @@
 import type { AgentChildSummary, AgentSummary } from '@sand/agents/contract'
 import { expect, test } from 'bun:test'
-import { botStatus, faceStateOf, statusLine, working, workingSince } from '../src/web/work'
+import { parseHTML } from 'linkedom'
+import { activityChips, activityChipsView, botStatus, faceStateOf, statusLine, working, workingSince } from '../src/web/work'
 
 function child(extra: Partial<AgentChildSummary> = {}): AgentChildSummary {
   return {
@@ -55,14 +56,16 @@ function agent(extra: Partial<AgentSummary> = {}): AgentSummary {
 test('an agent line summarizes active children, own status, and earliest start time', () => {
   const replying = agent({
     status: 'working',
+    activeSubagents: 2,
+    activeDescendants: 2,
     activeChildren: [child({ id: 'c1', updated: 300 }), child({ id: 'c2', updated: 450 })],
   })
-  expect(statusLine(replying)).toBe('2 agents working')
+  expect(statusLine(replying)).toBe('Working · 2 subs')
   expect(workingSince(replying)).toBe(300)
   expect(botStatus(replying)).toBe('running')
 
-  const oneChild = agent({ activeChildren: [child({ id: 'c1', updated: 200 })] })
-  expect(statusLine(oneChild)).toBe('1 agent working')
+  const oneChild = agent({ activeSubagents: 1, activeDescendants: 1, activeChildren: [child({ id: 'c1', updated: 200 })] })
+  expect(statusLine(oneChild)).toBe('1 sub')
   expect(workingSince(oneChild)).toBe(200)
   expect(botStatus(oneChild)).toBe('running')
 
@@ -91,6 +94,7 @@ test('a top-level agent reflects active and waiting descendants at any depth and
   const withGrandchildren = agent({
     status: 'idle',
     activeDescendants: 2,
+    activeSubagents: 2,
     busySince: 120,
     activeChildren: [
       child({
@@ -112,7 +116,7 @@ test('a top-level agent reflects active and waiting descendants at any depth and
   expect(botStatus(withGrandchildren)).toBe('running')
   expect(faceStateOf(withGrandchildren)).toBe('running')
   expect(workingSince(withGrandchildren)).toBe(120)
-  expect(statusLine(withGrandchildren)).toBe('2 agents working')
+  expect(statusLine(withGrandchildren)).toBe('2 subs')
 
   const waitingGrandchild = agent({
     status: 'idle',
@@ -143,5 +147,53 @@ test('a top-level agent reflects active and waiting descendants at any depth and
   expect(botStatus(summaryOnly)).toBe('waiting')
   expect(workingSince(summaryOnly)).toBe(250)
   expect(statusLine(summaryOnly)).toBe('1 agent needs you')
+})
+
+test('activityChips breaks down own work, internal bots, subagents, and background jobs and marks job-only agents running', async () => {
+  const jobOnly = agent({ status: 'idle', activeJobs: 1, busySince: 900 })
+  expect(working(jobOnly)).toBe(true)
+  expect(botStatus(jobOnly)).toBe('running')
+  expect(faceStateOf(jobOnly)).toBe('running')
+  expect(workingSince(jobOnly)).toBe(900)
+  expect(activityChips(jobOnly)).toEqual([{ kind: 'job', icon: 'term', label: '1 job', tone: 'warning' }])
+
+  const mixed = agent({
+    status: 'working',
+    activeInternal: 1,
+    activeSubagents: 3,
+    activeJobs: 2,
+    activeDescendants: 4,
+    busySince: 400,
+  })
+  expect(activityChips(mixed)).toEqual([
+    { kind: 'working', icon: 'working', label: 'Working', tone: 'info' },
+    { kind: 'internal', icon: 'bot', label: '1 bot', tone: 'info' },
+    { kind: 'subagent', icon: 'sparkles', label: '3 subs', tone: 'success' },
+    { kind: 'job', icon: 'term', label: '2 jobs', tone: 'warning' },
+  ])
+  expect(statusLine(mixed)).toBe('Working · 1 bot · 3 subs · 2 jobs')
+
+  expect(activityChips(agent())).toEqual([])
+
+  const { document, window } = parseHTML('<html><body></body></html>')
+  Object.assign(globalThis, {
+    document,
+    window,
+    Node: window.Node,
+    Element: window.Element,
+    HTMLElement: window.HTMLElement,
+    SVGElement: window.SVGElement,
+    DocumentFragment: window.DocumentFragment,
+    Comment: window.Comment,
+    Text: window.Text,
+  })
+  const { kit } = await import('../../../look/kit/src/kit')
+  const view = activityChipsView(kit, activityChips(mixed))
+  expect(view.children.length).toBe(4)
+  expect(view.textContent).toBe('Working1 bot3 subs2 jobs')
+  expect(view.children[0]?.className).toContain('text-info-400')
+  expect(view.children[1]?.className).toContain('text-info-400')
+  expect(view.children[2]?.className).toContain('text-success-400')
+  expect(view.children[3]?.className).toContain('text-warning-400')
 })
 

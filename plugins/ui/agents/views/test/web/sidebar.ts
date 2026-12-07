@@ -35,7 +35,7 @@ afterAll(async () => {
 })
 
 test('a bot with a working subagent stays in its folder with its working count, and bots have no Working group', async () => {
-  await folder('Work').getByText('1 agent working').waitFor()
+  await folder('Work').getByText('1 sub').waitFor()
   expect(await folder('Work').textContent()).toContain('Harbor')
   expect(await folder('Work').textContent()).toContain('Ledger')
   expect(await page.getByRole('heading', { name: 'Working' }).count()).toBe(0)
