@@ -4,7 +4,7 @@ import type { ClientMessage, Request, ServerMessage, WireEvent } from './index'
 interface Waiter {
   resolve(value: unknown): void
   reject(error: unknown): void
-  timer: ReturnType<typeof setTimeout>
+  timer?: ReturnType<typeof setTimeout>
 }
 
 interface RpcLinkOptions {
@@ -52,7 +52,7 @@ function createRpcLink({ send, closedError, timeoutError, onEvent, onSettled }: 
     const waiter = pending.get(id)
     if (!waiter) return undefined
     pending.delete(id)
-    clearTimeout(waiter.timer)
+    if (waiter.timer !== undefined) clearTimeout(waiter.timer)
     return waiter
   }
 
@@ -70,11 +70,13 @@ function createRpcLink({ send, closedError, timeoutError, onEvent, onSettled }: 
       return new Promise<O>((resolve, reject) => {
         if (closed) return reject(closedError())
         const id = ++next
-        const timer = setTimeout(() => {
-          if (!take(id)) return
-          reject(timeoutError(request.id, timeout))
-          onSettled?.()
-        }, timeout)
+        const timer = Number.isFinite(timeout)
+          ? setTimeout(() => {
+              if (!take(id)) return
+              reject(timeoutError(request.id, timeout))
+              onSettled?.()
+            }, timeout)
+          : undefined
         pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer })
         deliver(id, request.id, input)
       })
@@ -107,7 +109,7 @@ function createRpcLink({ send, closedError, timeoutError, onEvent, onSettled }: 
       closed = true
       const reason = error ?? closedError()
       for (const waiter of pending.values()) {
-        clearTimeout(waiter.timer)
+        if (waiter.timer !== undefined) clearTimeout(waiter.timer)
         waiter.reject(reason)
       }
       pending.clear()

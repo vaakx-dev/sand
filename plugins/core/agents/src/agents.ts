@@ -1,6 +1,6 @@
 import type { LLM } from '@sand/accounts/contract'
 import { type ChatKind, type Entry, type Session, sessionEntry, sessionRemove, type Sessions, signedPrompt } from '@sand/chats/contract'
-import { turnHold, type SendResult, type WaitReason } from '@sand/engine/contract'
+import { turnHold, type SendResult, type WaitReason, type WaitUntil } from '@sand/engine/contract'
 import { backgroundJobs, jobEnd, jobStart, type BackgroundJobs, type Job } from '@sand/jobs/contract'
 import type { Ledger } from '@sand/ledger/contract'
 import { createSpend, type Spend } from '@sand/metering'
@@ -117,6 +117,31 @@ function spendKey({ spent, spentOwn, hold, limit }: AgentSummary): string {
 function notifyRegistration(agentId: string, clientRequestId: string, targets: string[], sent: SendResult): AgentNotify {
   if (sent.disposition === 'queued') return { requestId: sent.pending, thread: agentId, targets }
   return { requestId: clientRequestId, thread: agentId, targets, ...(sent.turn && { turn: sent.turn }) }
+}
+
+function waitReached(turn: TurnInfo, until: WaitUntil): boolean {
+  return turn.ended !== undefined || (until === 'attention' && turn.status === 'waiting')
+}
+
+async function waitForTurn(
+  turns: Turns,
+  turnId: string,
+  until: WaitUntil,
+  timeoutMs: number | undefined,
+  signal?: AbortSignal,
+): Promise<{ turn: TurnInfo; timedOut: boolean }> {
+  if (timeoutMs === undefined) {
+    return { turn: await turns.wait(turnId, until, signal), timedOut: false }
+  }
+  const deadline = new AbortController()
+  const timer = setTimeout(() => deadline.abort(), timeoutMs)
+  const waitSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal
+  try {
+    const turn = await turns.wait(turnId, until, waitSignal)
+    return { turn, timedOut: deadline.signal.aborted && !waitReached(turn, until) }
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 function toChildSummary(
@@ -879,9 +904,15 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       if (!targetTurn) {
         return { agentId, status: summary.status }
       }
-      const settled = isActiveStatus(TURN_STATUS_MAP[targetTurn.status])
-        ? await turns.wait(targetTurn.id, options?.until ?? 'end', signal)
-        : targetTurn
+      const until = options?.until ?? 'end'
+      let settled = targetTurn
+      if (isActiveStatus(TURN_STATUS_MAP[targetTurn.status])) {
+        const waited = await waitForTurn(turns, targetTurn.id, until, options?.timeoutMs, signal)
+        if (waited.timedOut) {
+          return { agentId, status: summaries.get(agentId)?.status ?? 'working' }
+        }
+        settled = waited.turn
+      }
       const reply = turns.reply(chat, settled.id)
       return {
         agentId,

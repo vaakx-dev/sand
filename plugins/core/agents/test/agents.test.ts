@@ -38,7 +38,7 @@ afterEach(async () => {
   sharedHome = undefined
 })
 
-async function start(home?: string, replies: { type: 'text'; text: string }[][] = [], extraPlugins: string[] = []) {
+async function start(home?: string, replies: ({ type: 'text'; text: string } | { type: 'wait'; ms: number })[][] = [], extraPlugins: string[] = []) {
   sand = await startSand(
     [{ id: 'fake', models: ['m'], replies, api: 'anthropic', price: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } }],
     { home, plugins: ['core/agents', ...extraPlugins] },
@@ -599,4 +599,17 @@ test('emits agentNotify with deduplicated targets on agentSend when notify is pr
   const withoutNotify = await ask(agentSend, { agentId: worker.id, prompt: 'quiet task' })
   await ask(agentWait, { agentId: worker.id, turn: withoutNotify.turn })
   expect(notifications).toHaveLength(1)
+})
+
+test('agentWait honors optional timeoutMs and waits indefinitely when omitted', async () => {
+  const { ask } = await start(undefined, [[{ type: 'wait', ms: 120 }, { type: 'text', text: 'finished late' }]])
+
+  const worker = await ask(agentCreate, { role: 'thread', name: 'Slow', model: 'fake/m' })
+  await ask(agentSend, { agentId: worker.id, prompt: 'take a moment' })
+
+  const timedOut = await ask(agentWait, { agentId: worker.id, timeoutMs: 25 })
+  expect(timedOut).toEqual({ agentId: worker.id, status: 'working' })
+
+  const settled = await ask(agentWait, { agentId: worker.id })
+  expect(settled).toEqual({ agentId: worker.id, status: 'idle', reply: 'finished late' })
 })
