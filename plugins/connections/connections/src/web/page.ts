@@ -1,9 +1,11 @@
+import { wire, wireHello } from '@sand/devices-contract'
 import { settingMark } from '@sand/settings/contract'
-import type { Kit } from '@sand/ui-kit/contract'
+import { kit, type Kit } from '@sand/ui-kit/contract'
 import { div, dynamicChild, show, span, type Sig } from '@vaakx-dev/vrui'
-import type { Account, ConnectionState, KindInfo } from '../contract'
+import type { Context } from 'drydock'
+import { connectionFlowWire, connectionsWire, type Account, type ConnectionState, type KindInfo } from '../contract'
 import { connectPanel } from './connect'
-import type { ConnectionsModel } from './model'
+import { connectionsModel, type ConnectionsModel } from './model'
 
 const detailOf = (account: Account, kinds: KindInfo[]) => {
   const kind = kinds.find(item => item.id === account.kind)?.label ?? account.kind
@@ -81,3 +83,14 @@ export const connectionsPage = (kit: Kit, model: ConnectionsModel) =>
       loading => (loading ? kit.loadingState() : content(kit, model, model.state)),
     ),
   )
+
+export const openConnectionsPage = (ctx: Context<{ wire: typeof wire; kit: typeof kit }>) => {
+  const model = connectionsModel(ctx.wire)
+  const load = () => model.load().catch((error: unknown) => ctx.report(error))
+  ctx.on(wireHello, () => void load())
+  if (ctx.wire.ready()) void load()
+  ctx.effect(() => ctx.wire.on(connectionsWire, value => model.state.set(value)))
+  ctx.effect(() => ctx.wire.on(connectionFlowWire, model.ended))
+  ctx.effect(() => model.cancel)
+  return () => connectionsPage(ctx.kit, model)
+}

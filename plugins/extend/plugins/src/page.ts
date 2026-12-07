@@ -1,15 +1,16 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import { div } from '@vaakx-dev/vrui'
+import type { PluginsContext } from './context'
 import { historySections } from './history/section'
-import type { VersionsSource } from './history/source'
+import { versionsSource, type VersionsSource } from './history/source'
 import { historyDetail, historyToggle } from './history/versions'
 import { catalogSection } from './library/catalog'
-import type { ReportSource } from './library/report'
+import { reportSource, type ReportSource } from './library/report'
 import type { RowActions } from './library/row'
-import type { LibrarySource } from './library/source'
+import { librarySource, type LibrarySource } from './library/source'
 import { changesSection } from './sync/changes'
 import { installedSection } from './sync/installed'
-import type { SyncSource } from './sync/source'
+import { syncSource, type SyncSource } from './sync/source'
 
 export interface PageSources {
   sync: SyncSource
@@ -39,3 +40,13 @@ export const pluginsPage = (kit: Kit, sources: PageSources): HTMLElement =>
     historySections(kit, sources.versions),
     installedSection(kit, sources.sync),
   )
+
+export const openPluginsPage = (ctx: PluginsContext) => {
+  const sources: PageSources = {
+    sync: syncSource(ctx),
+    library: librarySource(ctx),
+    versions: versionsSource(ctx),
+    report: reportSource(ctx),
+  }
+  return () => pluginsPage(ctx.kit, sources)
+}
