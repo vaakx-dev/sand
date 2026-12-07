@@ -29,8 +29,17 @@ const encode = async (source: Uint8Array, encoding: Encoding, level: Compression
   return new Uint8Array(await gzipped(source, { level: GZIP_LEVEL[level] }))
 }
 
-const createEncodedCache = (source: Uint8Array, level: CompressionLevel = 'fast'): EncodedCache => {
+const createEncodedCache = (
+  source: Uint8Array,
+  level: CompressionLevel = 'fast',
+  precomputed?: Partial<Record<Encoding, Uint8Array<ArrayBuffer>>>,
+): EncodedCache => {
   const pending = new Map<Encoding, Promise<Uint8Array<ArrayBuffer>>>()
+  if (precomputed) {
+    for (const [encoding, data] of Object.entries(precomputed) as [Encoding, Uint8Array<ArrayBuffer>][]) {
+      if (data) pending.set(encoding, Promise.resolve(data))
+    }
+  }
 
   const read = (encoding: Encoding) => {
     const cached = pending.get(encoding)
