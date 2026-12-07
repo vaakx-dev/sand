@@ -23,15 +23,17 @@ class Resizes {
 }
 
 let followEnd: typeof import('../src/scroll/follow').followEnd
+let reportScrollIntent: typeof import('../src/scroll/intent').reportScrollIntent
 
 beforeAll(async () => {
   performance.now = () => 0
-  Object.assign(globalThis, { document, Node: window.Node, CSS: { supports: () => true }, ResizeObserver: Resizes })
+  Object.assign(globalThis, { document, Node: window.Node, CustomEvent: window.CustomEvent, CSS: { supports: () => true }, ResizeObserver: Resizes })
   followEnd = (await import('../src/scroll/follow')).followEnd
+  reportScrollIntent = (await import('../src/scroll/intent')).reportScrollIntent
 })
 afterAll(() => {
   performance.now = realNow
-  for (const name of ['document', 'Node', 'CSS', 'ResizeObserver']) Reflect.deleteProperty(globalThis, name)
+  for (const name of ['document', 'Node', 'CustomEvent', 'CSS', 'ResizeObserver']) Reflect.deleteProperty(globalThis, name)
 })
 
 const chat = () => {
@@ -79,11 +81,17 @@ const chat = () => {
 
   return {
     follow,
+    rowList,
     fromEnd: () => height - VIEW_PX - top,
     wheel: (deltaPx: number, scrolledPx = deltaPx) => input(Object.assign(new window.Event('wheel'), { deltaY: deltaPx }), scrolledPx),
     drag(fingerPx: number, scrolledPx: number) {
       input(Object.assign(new window.Event('touchstart'), { touches: [{ clientY: 100 }] }))
       input(Object.assign(new window.Event('touchmove'), { touches: [{ clientY: 100 + fingerPx }] }), scrolledPx)
+    },
+    relayed(way: 'up' | 'down', scrolledPx: number) {
+      reportScrollIntent(rowList, way)
+      scroller.scrollTop += scrolledPx
+      frame()
     },
     stream(px: number) {
       height += px
@@ -129,4 +137,18 @@ test('a reply that shrinks under a view at the end keeps following, even right a
   shown.stream(STREAMED_PX)
   expect(shown.fromEnd()).toBe(0)
   expect(shown.follow.away.get()).toBe(false)
+})
+
+test('scroll intent relayed from an embedded frame lets go on upward scroll and keeps following on downward scroll', () => {
+  const shown = chat()
+  shown.relayed('down', 0)
+  shown.stream(-STREAMED_PX)
+  shown.stream(STREAMED_PX)
+  expect(shown.fromEnd()).toBe(0)
+  expect(shown.follow.away.get()).toBe(false)
+
+  shown.relayed('up', -READING_PX)
+  shown.stream(STREAMED_PX)
+  expect(shown.fromEnd()).toBe(READING_PX + STREAMED_PX)
+  expect(shown.follow.away.get()).toBe(true)
 })
