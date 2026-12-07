@@ -100,18 +100,39 @@ export class Store {
     return new Set([...this.threads.values()].map(thread => thread.device))
   }
 
+  private linkChild(parent: string | null, id: string) {
+    if (!parent) return
+    this.children.set(parent, (this.children.get(parent) ?? new Set()).add(id))
+  }
+
+  private unlinkChild(parent: string | null, id: string) {
+    if (!parent) return
+    const group = this.children.get(parent)
+    if (!group) return
+    group.delete(id)
+    if (group.size === 0) this.children.delete(parent)
+  }
+
   upsert(info: SessionInfo & Partial<SessionSummary>, device: string) {
     const existing = this.threads.get(info.id)
     if (existing) {
       const differs = Object.entries(info).some(([key, value]) => JSON.stringify(existing.info[key as keyof SessionSummary]) !== JSON.stringify(value))
       if (!differs) return existing
+      const previousParent = existing.info.parent
       existing.info = { ...existing.info, ...info }
+      const nextParent = existing.info.parent
+      if (previousParent !== nextParent) {
+        this.unlinkChild(previousParent, info.id)
+        this.linkChild(nextParent, info.id)
+        if (previousParent) this.changed(previousParent, true)
+        if (nextParent) this.changed(nextParent, true)
+      }
       this.changed(info.id)
       return existing
     }
     const thread = blank({ updated: info.created, messages: 0, ...info }, device)
     this.threads.set(info.id, thread)
-    if (info.parent) this.children.set(info.parent, (this.children.get(info.parent) ?? new Set()).add(info.id))
+    this.linkChild(info.parent, info.id)
     this.changed(info.id, true)
     return thread
   }
@@ -155,7 +176,7 @@ export class Store {
     if (!thread || !this.threads.delete(id)) return
     const hadActivity = thread.running || this.waiting.has(id)
     this.waiting.delete(id)
-    if (thread.info.parent) this.children.get(thread.info.parent)?.delete(id)
+    this.unlinkChild(thread.info.parent, id)
     this.dirty.delete(id)
     for (const watcher of this.watchers) watcher.removed(id)
     if (hadActivity && thread.info.parent) this.changed(thread.info.parent, true)
