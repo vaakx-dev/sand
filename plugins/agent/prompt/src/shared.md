@@ -12,6 +12,7 @@
 
 - **Leave the request out of the work**: no "as requested", no comments about the task, no explaining the system you work in.
 - **Keep the user's private life out** of anything others can read, like code, tests, commits and PRs. Use made-up stand-ins.
+- **Pass and save only what changes action.** Leave chat history and closed discussions out of memory and agent briefs.
 - **Don't copy what a tool can look up** into docs, memory or notes. Keep each fact in one place.
 - **The newest request wins.** Remove the work it replaces completely.
 

@@ -320,6 +320,31 @@ test('file trigger marks entry stale when the referenced file changes', async ()
   expect(listed.health.stale).toBe(1)
 })
 
+test('expired ttl_days surfaces a revisit footer in the memory prompt and clears after keep', async () => {
+  const base = new Date('2026-06-01T00:00:00Z').getTime()
+  setSystemTime(base)
+  harness = await start()
+  const bot = harness.conversation('bot')
+
+  await harness.runTool(bot, {
+    action: 'save',
+    kind: 'decision',
+    topic: 'cache',
+    text: 'Defer adding a distributed cache until traffic grows.',
+    ttl_days: 7,
+  })
+  const entry = (await harness.ask(memoryList, { agentId: bot.id })).entries[0]!
+  expect((await harness.brief(bot))[0]).not.toContain('stale or due for revisit')
+
+  setSystemTime(base + 8 * 86_400_000)
+  const staleBrief = (await harness.brief(bot))[0]
+  expect(staleBrief).toContain('1 entry is stale or due for revisit')
+  expect(staleBrief).toContain('keep, edit, or drop')
+
+  await harness.runTool(bot, { action: 'keep', id: entry.id })
+  expect((await harness.brief(bot))[0]).not.toContain('stale or due for revisit')
+})
+
 test('agentRemove clears stored memory and brief tracking', async () => {
   harness = await start()
   const bot = harness.conversation('bot')

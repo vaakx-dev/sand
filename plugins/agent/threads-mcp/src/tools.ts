@@ -59,7 +59,13 @@ const agentInput = z.object({
   model: z.string().trim().min(1).nullable().optional().describe('Model id or name, or null for default'),
   effort: z.string().trim().min(1).nullable().optional().describe('Reasoning effort, or null for default'),
   speed: z.enum(['normal', 'fast']).nullable().optional().describe('Speed mode, or null for default'),
-  prompt: z.string().min(1).optional().describe('Message to send (required for send, optional first message on create)'),
+  prompt: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      'Message to send (required for send, optional first message on create). Include only the goal, done criteria, and facts that change execution; omit unrelated chat history and closed discussions.',
+    ),
   files: filesInput(z),
   label: z.string().trim().min(1).optional().describe('Short label for the turn'),
   fresh: z.boolean().optional().describe('Run with earlier chat omitted'),
