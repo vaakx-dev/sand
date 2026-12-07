@@ -1,9 +1,10 @@
+import { agentLimits, type AgentMeta } from '@sand/agents/contract'
 import type { Session } from '@sand/chats/contract'
 import type { ConversationRef } from '@sand/engine/contract'
 import { worktrees } from '@sand/worktrees/contract'
 import { existsSync } from 'node:fs'
 import type { OrchestratorContext } from './context'
-import { type AgentMeta, agentLimits, failure, type Sent, type StartInput, type SubagentStart, subagentStarted } from './contract'
+import { failure, type Sent, type StartInput, type SubagentStart, subagentStarted } from './contract'
 import type { Owners } from './owners'
 import type { Pcs } from './pcs'
 import type { Receipts } from './receipts'
@@ -56,8 +57,6 @@ export const createStart = (ctx: OrchestratorContext, receipts: Receipts, starte
   }
 
   const homeOf = (from: ConversationRef) => {
-    const project = owners.home(from)
-    if (project) return folderOf(ctx, { project })
     const starter = parentOf(ctx, { from })
     return starter && { cwd: starter.cwd, project: starter.project }
   }

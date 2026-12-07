@@ -1,8 +1,9 @@
 import type { Effort, Speed } from '@sand/accounts/contract'
-import { promptInput, type Prompt } from '@sand/chats/contract'
-import type { SendResult, WaitReason, WaitUntil } from '@sand/engine/contract'
+import { promptInput, type Prompt, type Session } from '@sand/chats/contract'
+import type { Conversation, SendResult, WaitReason, WaitUntil } from '@sand/engine/contract'
 import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { capKeys, type CapKey, type Caps, type Hold, type Limit, stopsWork } from '@sand/metering'
+import type { Role } from '@sand/model/contract'
 import { event, service } from 'drydock'
 import type { z } from 'zod'
 
@@ -282,7 +283,23 @@ const agentChangeWire = wireEvent<AgentSummary>('agent.change')
 const agentRemoveWire = wireEvent<string>('agent.remove')
 const helloAgents = helloField<AgentSummary[]>('agents')
 
+interface AgentMeta {
+  name?: string
+  depth: number
+  tools?: string[]
+  role?: Role
+}
+
+interface AgentLimits {
+  child(parent: Session | undefined, name?: string, tools?: string[]): AgentMeta
+  give(session: Session, meta: AgentMeta): void
+  covers(caller: Session, target: Session): boolean
+  meta(conversation: Conversation): AgentMeta | undefined
+  rolePrompt(session: Pick<Session, 'cwd' | 'project'>, name: string): Promise<string | undefined>
+}
+
 const agents = service<Agents>('agents')
+const agentLimits = service<AgentLimits>('agentLimits')
 const agentChange = event<(agent: AgentSummary) => void>('agent.change')
 const agentRemove = event<(id: string) => void>('agent.remove')
 
@@ -319,6 +336,7 @@ export {
   agentDelete,
   agentDetails,
   agentGet,
+  agentLimits,
   agentList,
   agentRemove,
   agentRemoveWire,
@@ -359,6 +377,8 @@ export {
   type AgentDetails,
   type AgentHold,
   type AgentLimit,
+  type AgentLimits,
+  type AgentMeta,
   type AgentRole,
   type AgentSendInput,
   type AgentSendOptions,

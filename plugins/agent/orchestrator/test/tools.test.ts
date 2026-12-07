@@ -14,7 +14,7 @@ const said = (text: string): Reply => [{ type: 'text', text }]
 
 const start = async (replies = [said('child done'), said('Noted.'), said('Noted again.')]) => {
   sand = await startSand([{ id: 'fake', models: ['m'], replies }], {
-    plugins: ['core/watch', 'core/agents', 'agent/jobs', 'agent/subagents', 'agent/mcp-server', 'agent/threads-mcp'],
+    plugins: ['core/watch', 'core/agents', 'agent/jobs', 'agent/mcp-server', 'agent/threads-mcp'],
   })
 }
 
@@ -151,7 +151,7 @@ test('reading a busy thread says what it does now, though its history shows only
       { id: 'parent', models: ['m'], replies: [spawnChild, waitChild, said('It stopped.'), spawnChild, said('Started it.')], api: 'anthropic' },
       { id: 'child', models: ['m'], replies: [HOLD, HOLD], api: 'anthropic' },
     ],
-    { plugins: ['core/watch', 'core/agents', 'agent/subagents', 'agent/mcp-server', 'agent/threads-mcp'] },
+    { plugins: ['core/watch', 'core/agents', 'agent/mcp-server', 'agent/threads-mcp'] },
   )
   const parent = sand.sessions.require(sand.agent({ role: 'thread', name: 'Parent', model: 'parent/m' }).id)
   const reader = sand.chat('parent/m')

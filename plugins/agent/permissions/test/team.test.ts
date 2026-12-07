@@ -56,13 +56,6 @@ const start = async (replies: Source['replies']) => {
     if (!found) return undefined
     return { owner: 'thread', id: found.id }
   }
-  sand.app.get(orchestrator)!.hierarchy({
-    parentOf: ref => {
-      const parentId = roster.get(ref.id)?.parent
-      return parentId ? refOf(parentId) : undefined
-    },
-    hasChildren: ref => roster.children(ref.id, 'internal').length > 0,
-  })
   const atlas = roster.create({ role: 'project', name: 'Atlas' })
   const docs = roster.create({ role: 'internal', parent: atlas.id, name: 'Docs' })
   return { sand, pushed, ran, atlas: refOf(atlas.id)!, docs: refOf(docs.id)! }

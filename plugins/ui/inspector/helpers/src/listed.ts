@@ -1,6 +1,5 @@
-import { RECENT_CHILDREN_LIMIT, type AgentChildSummary, type AgentDetails, type AgentStatus } from '@sand/agents/contract'
+import { RECENT_CHILDREN_LIMIT, type AgentChildSummary, type AgentDetails } from '@sand/agents/contract'
 import type { Status } from '@sand/ui-shell/contract'
-import type { Thread } from '@sand/web-client/contract'
 
 type ChildrenSnapshot = Pick<AgentDetails, 'activeChildren' | 'recentChildren' | 'childCount'>
 
@@ -44,49 +43,4 @@ const childSections = (snapshot: ChildrenSnapshot | undefined): ChildSections =>
   return { active, recent, total }
 }
 
-const threadChildStatus = (thread: Pick<Thread, 'running' | 'waiting' | 'childWaiting' | 'ended'>): AgentStatus => {
-  if (thread.waiting || thread.childWaiting) return 'waiting'
-  if (thread.running) return 'working'
-  if (thread.ended?.error) return 'failed'
-  return 'idle'
-}
-
-const threadAsChild = (parentId: string, thread: Thread): AgentChildSummary => {
-  const status = threadChildStatus(thread)
-  const name = thread.info.title || 'Subagent'
-  const updated = thread.running ? (thread.started ?? thread.info.updated) : thread.info.updated
-  return {
-    id: thread.id,
-    role: 'sub',
-    parent: parentId,
-    name,
-    initial: name.trim().slice(0, 1).toUpperCase() || 'S',
-    color: 'grey',
-    status,
-    ...(thread.waiting && { waiting: thread.waiting.kind }),
-    paused: false,
-    spent: 0,
-    created: thread.info.created,
-    updated,
-    talked: thread.info.talked,
-    ...(!thread.running && { finishedAt: thread.info.updated }),
-  }
-}
-
-const mergeSnapshot = (parentId: string, snapshot: ChildrenSnapshot | undefined, threadChildren: Thread[]): ChildrenSnapshot | undefined => {
-  if (!threadChildren.length) return snapshot
-  const active = snapshot?.activeChildren ?? []
-  const recent = snapshot?.recentChildren ?? []
-  const seen = new Set([...active.map(child => child.id), ...recent.map(child => child.id)])
-  const extras = threadChildren.filter(thread => !seen.has(thread.id)).map(thread => threadAsChild(parentId, thread))
-  if (!extras.length) return snapshot
-  const extraActive = extras.filter(childActive)
-  const extraRecent = extras.filter(child => !childActive(child))
-  return {
-    activeChildren: [...active, ...extraActive],
-    recentChildren: [...recent, ...extraRecent],
-    childCount: (snapshot?.childCount ?? 0) + extras.length,
-  }
-}
-
-export { childActive, childSections, childStatus, mergeSnapshot, threadAsChild, type ChildSections, type ChildrenSnapshot }
+export { childActive, childSections, childStatus, type ChildSections, type ChildrenSnapshot }

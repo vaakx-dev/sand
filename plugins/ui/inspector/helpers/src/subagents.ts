@@ -12,17 +12,15 @@ import { wireHello, type Wire } from '@sand/devices-contract'
 import { panel } from '@sand/panel/contract'
 import type { Kit, MenuSpec } from '@sand/ui-kit/contract'
 import { shell, type Row, type Subject } from '@sand/ui-shell/contract'
-import { threadRouteKind, threadsChange, type Threads, type Turns } from '@sand/web-client/contract'
+import { threadRouteKind } from '@sand/web-client/contract'
 import { derive, div, list, show, sig } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
 import { helperLine, stopAction, type Line } from './line'
-import { childActive, childSections, childStatus, mergeSnapshot, type ChildrenSnapshot } from './listed'
+import { childActive, childSections, childStatus, type ChildrenSnapshot } from './listed'
 
 interface SubagentParts {
   kit: Kit
   wire: Wire
-  threads: Threads
-  turns: Turns
 }
 
 const snapshotOf = ({ activeChildren, recentChildren, childCount }: ChildrenSnapshot): ChildrenSnapshot => ({
@@ -31,9 +29,8 @@ const snapshotOf = ({ activeChildren, recentChildren, childCount }: ChildrenSnap
   childCount,
 })
 
-const subagentsOf = (ctx: Context, { kit, wire, threads, turns }: SubagentParts) => {
+const subagentsOf = (ctx: Context, { kit, wire }: SubagentParts) => {
   const snapshots = sig(new Map<string, ChildrenSnapshot>())
-  const threadsVersion = sig(0)
   const loading = new Set<string>()
 
   const putAll = (agents: AgentSummary[]) => {
@@ -84,21 +81,14 @@ const subagentsOf = (ctx: Context, { kit, wire, threads, turns }: SubagentParts)
     loading.clear()
     syncFromHello()
   })
-  ctx.on(threadsChange, () => threadsVersion.update(version => version + 1))
   ctx.effect(() => wire.on(agentsChangeWire, putAll))
   ctx.effect(() => wire.on(agentChangeWire, agent => putOne(agent.id, agent)))
   ctx.effect(() => wire.on(agentRemoveWire, dropOne))
 
-  const unifiedChildIds = (agentId: string) => {
-    const found = snapshots.get().get(agentId)
-    return new Set([...(found?.activeChildren.map(child => child.id) ?? []), ...(found?.recentChildren.map(child => child.id) ?? [])])
-  }
-
   const sectionsFor = (agentId: string) => {
-    threadsVersion.get()
     const found = snapshots.get().get(agentId)
     if (!found) fetchDetails(agentId)
-    return childSections(mergeSnapshot(agentId, found, threads.children(agentId)))
+    return childSections(found)
   }
 
   const openPanel = () => ctx.get(panel)?.show('agents')
@@ -117,11 +107,7 @@ const subagentsOf = (ctx: Context, { kit, wire, threads, turns }: SubagentParts)
   })
 
   const stopChild = (child: AgentChildSummary) => {
-    if (unifiedChildIds(child.parent).has(child.id)) {
-      void wire.call(agentStop, { agentId: child.id })
-      return
-    }
-    void turns.stop(child.id)
+    void wire.call(agentStop, { agentId: child.id })
   }
 
   const menuOf = (child: AgentChildSummary): MenuSpec => ({

@@ -9,7 +9,7 @@ let sand: Sand
 
 afterEach(() => sand.stop())
 
-const PLUGINS = ['core/watch', 'core/agents', 'agent/shell', 'agent/jobs', 'agent/shell-jobs', 'agent/subagents', 'agent/mcp-server', 'agent/threads-mcp']
+const PLUGINS = ['core/watch', 'core/agents', 'agent/shell', 'agent/jobs', 'agent/shell-jobs', 'agent/mcp-server', 'agent/threads-mcp']
 
 const said = (text: string): Reply => [{ type: 'text', text }]
 

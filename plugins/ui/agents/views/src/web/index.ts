@@ -6,8 +6,10 @@ import { palette, visitsOf, type PaletteItem } from '@sand/palette/contract'
 import { owned, pulse } from '@sand/reactive'
 import { wakeTimer } from '@sand/threads-home/contract'
 import { toastsOf } from '@sand/toasts/contract'
-import { transcript } from '@sand/transcript/contract'
+import { toolViews, transcript } from '@sand/transcript/contract'
 import { lazySheetSlot } from '@sand/ui-shell/contract'
+import { joinDisposers } from '@sand/util'
+import { threadRouteKind } from '@sand/web-client/contract'
 import { sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { botChats } from './chat/chats'
@@ -17,6 +19,9 @@ import { botScreens } from './screen/bot'
 import { botsGroups, projectsGroups } from './sidebar'
 import { botStore } from './store'
 import { botSubject } from './subject'
+import { childWatch } from './transcript/children'
+import { threadNotice } from './transcript/notification'
+import { agentRenderer } from './transcript/tool'
 import { agentName, agentRoute } from './work'
 
 const loadSheets = () => import('./sheets')
@@ -113,7 +118,20 @@ export default definePlugin({
       }),
     )
 
-    ctx.watch(transcript, found => found?.entry(freshEntry, () => ctx.kit.textRule('Earlier chat left out')))
+    const watch = childWatch(ctx, parts.store)
+    const openThread = (thread: string) => ctx.shell.open({ kind: threadRouteKind, id: thread })
+    const stopAgent = (id: string) => void parts.store.stop(id).catch(error => ctx.report(error))
+    const notice = threadNotice(ctx.kit, openThread)
+    ctx.watch(transcript, found => {
+      if (!found) return
+      const views = ctx.get(toolViews)
+      return joinDisposers(
+        found.entry(freshEntry, () => ctx.kit.textRule('Earlier chat left out')),
+        ...(views ? [found.tool('agent', agentRenderer(ctx.kit, views, watch, { open: openThread, stop: stopAgent }))] : []),
+        found.notice('agent', notice),
+        found.notice('thread', notice),
+      )
+    })
 
     ctx.watch(palette, found =>
       found?.source({
