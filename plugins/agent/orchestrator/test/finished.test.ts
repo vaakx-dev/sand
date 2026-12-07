@@ -1,13 +1,30 @@
-import { contextLink, type ContextRecord, type Message, type Session } from '@sand/chats/contract'
+import { contextLink, type ContextRecord, type Message, type Session, sessionRemove } from '@sand/chats/contract'
+import type { Ledger } from '@sand/ledger/contract'
 import { turnEnd, type TurnInfo, type TurnResult, turnStart } from '@sand/turns-contract/contract'
+import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
+import { openAssignments } from '../src/assignments'
 import type { OrchestratorContext } from '../src/context'
 import type { Notice } from '../src/contract'
 import { reportFinished } from '../src/finished'
 import type { Outbox } from '../src/outbox'
 import type { Owners } from '../src/owners'
+import { schema } from '../src/schema'
 import type { Starters } from '../src/starters'
 import { createWaits } from '../src/waits'
+
+function createLedger(): Ledger {
+  const db = new Database(':memory:', { strict: true })
+  for (const step of schema) {
+    for (const statement of step) db.run(statement)
+  }
+  return {
+    db,
+    migrate: () => {},
+    tx: <T>(fn: () => T) => fn(),
+    compact: () => {},
+  }
+}
 
 function sessionOf(id: string, kind: Session['kind'], parent: string | null, title = id): Session {
   return { id, owner: 'thread', kind, parent, title, archived: null, path: () => [] } as unknown as Session
@@ -25,11 +42,16 @@ function signedMessage(fromId: string, text: string, label = fromId): Message {
   }
 }
 
-function setup(sessionsById: Map<string, Session>, options?: { running?: Set<string>; onDeliver?: (toId: string, notice: Notice) => Promise<void> | void }) {
+function setup(
+  sessionsById: Map<string, Session>,
+  options?: { running?: Set<string>; ledger?: Ledger; onDeliver?: (toId: string, notice: Notice) => Promise<void> | void },
+) {
   let onTurnStart: ((session: Session, prompt: Message, info: TurnInfo) => void) | undefined
   let onTurnEnd: ((session: Session, result: TurnResult, info: TurnInfo) => void) | undefined
+  let onSessionRemove: ((id: string) => void) | undefined
   const delivered: Array<{ to: { owner: string; id: string }; notice: Notice }> = []
   const running = options?.running ?? new Set<string>()
+  const ledger = options?.ledger ?? createLedger()
   const waits = createWaits()
 
   const ctx = {
@@ -48,11 +70,13 @@ function setup(sessionsById: Map<string, Session>, options?: { running?: Set<str
     on(event: unknown, handler: (...args: unknown[]) => void) {
       if (event === turnStart) onTurnStart = handler as typeof onTurnStart
       if (event === turnEnd) onTurnEnd = handler as typeof onTurnEnd
+      if (event === sessionRemove) onSessionRemove = handler as typeof onSessionRemove
       return () => {}
     },
   } as unknown as OrchestratorContext
 
   const starters = { of: () => undefined } as unknown as Starters
+  const assignments = openAssignments(ledger)
   const owners = {
     deliver: async (to: { owner: string; id: string }, notice: Notice) => {
       delivered.push({ to, notice })
@@ -64,6 +88,7 @@ function setup(sessionsById: Map<string, Session>, options?: { running?: Set<str
 
   reportFinished(ctx, {
     starters,
+    assignments,
     waits,
     owners,
     stopped: new Set(),
@@ -82,7 +107,13 @@ function setup(sessionsById: Map<string, Session>, options?: { running?: Set<str
     await Bun.sleep(0)
   }
 
-  return { delivered, waits, start, end }
+  const remove = async (id: string) => {
+    sessionsById.delete(id)
+    onSessionRemove?.(id)
+    await Bun.sleep(0)
+  }
+
+  return { delivered, ledger, waits, start, end, remove }
 }
 
 test('a user-triggered turn on an internal bot never notifies its parent', async () => {
@@ -192,4 +223,127 @@ test('a top-level agent with no parent does not emit a parent completion notice'
   await end(topLevel, 'Done.', 'user', 'turn-top-1')
 
   expect(delivered).toEqual([])
+})
+
+test('a parent-dispatched child reports back after a follow-up background job turn', async () => {
+  const parent = sessionOf('project-1', 'agent', null, 'Project')
+  const child = sessionOf('internal-1', 'agent', parent.id, 'Builder')
+  const { delivered, start, end } = setup(
+    new Map([
+      [parent.id, parent],
+      [child.id, child],
+    ]),
+  )
+
+  start(child, signedMessage(parent.id, 'Run the full build and report back'), 'agent', 'turn-1')
+  await end(child, 'Started build in background.', 'agent', 'turn-1')
+
+  expect(delivered).toHaveLength(1)
+  expect(delivered[0]!.to).toEqual({ owner: 'thread', id: parent.id })
+
+  start(child, userPrompt('Background job finished with exit 0'), 'job', 'turn-2')
+  await end(child, 'Build passed and PR merged.', 'job', 'turn-2')
+
+  expect(delivered).toHaveLength(2)
+  expect(delivered[1]!.to).toEqual({ owner: 'thread', id: parent.id })
+  expect(delivered[1]!.notice.text).toContain('Build passed and PR merged.')
+})
+
+test('a parent-dispatched child still reports its follow-up job turn across a restart', async () => {
+  const parent = sessionOf('project-1', 'agent', null, 'Project')
+  const child = sessionOf('internal-1', 'agent', parent.id, 'Builder')
+  const sessions = new Map([
+    [parent.id, parent],
+    [child.id, child],
+  ])
+  const ledger = createLedger()
+
+  const beforeRestart = setup(sessions, { ledger })
+  beforeRestart.start(child, signedMessage(parent.id, 'Ship the release'), 'agent', 'turn-1')
+  await beforeRestart.end(child, 'Kicked off release job.', 'agent', 'turn-1')
+  expect(beforeRestart.delivered).toHaveLength(1)
+
+  const afterRestart = setup(sessions, { ledger })
+  afterRestart.start(child, userPrompt('Release job completed'), 'job', 'turn-2')
+  await afterRestart.end(child, 'Release v2.0 is live.', 'job', 'turn-2')
+
+  expect(afterRestart.delivered).toHaveLength(1)
+  expect(afterRestart.delivered[0]!.to).toEqual({ owner: 'thread', id: parent.id })
+  expect(afterRestart.delivered[0]!.notice.text).toContain('Release v2.0 is live.')
+})
+
+test('a direct user turn clears the persisted assignment so later background jobs do not notify the parent', async () => {
+  const parent = sessionOf('project-1', 'agent', null, 'Project')
+  const child = sessionOf('internal-1', 'agent', parent.id, 'Builder')
+  const { delivered, start, end } = setup(
+    new Map([
+      [parent.id, parent],
+      [child.id, child],
+    ]),
+  )
+
+  start(child, signedMessage(parent.id, 'Earlier parent task'), 'agent', 'turn-parent-1')
+  await end(child, 'Done with parent task.', 'agent', 'turn-parent-1')
+  expect(delivered).toHaveLength(1)
+
+  start(child, userPrompt('Run a quick local check for me directly'), 'user', 'turn-user-1')
+  await end(child, 'Started check in background.', 'user', 'turn-user-1')
+  expect(delivered).toHaveLength(1)
+
+  start(child, userPrompt('Local check job finished'), 'job', 'turn-user-job-2')
+  await end(child, 'Local check passed.', 'job', 'turn-user-job-2')
+  expect(delivered).toHaveLength(1)
+})
+
+test('a peer-dispatched turn followed by a background job still replies to the peer across a restart', async () => {
+  const parent = sessionOf('project-1', 'agent', null, 'Project')
+  const siblingA = sessionOf('internal-a', 'agent', parent.id, 'UI')
+  const siblingB = sessionOf('internal-b', 'agent', parent.id, 'Core')
+  const sessions = new Map([
+    [parent.id, parent],
+    [siblingA.id, siblingA],
+    [siblingB.id, siblingB],
+  ])
+  const ledger = createLedger()
+
+  const beforeRestart = setup(sessions, { ledger })
+  beforeRestart.start(siblingB, signedMessage(siblingA.id, 'Run schema codegen'), 'agent', 'turn-peer-1')
+  await beforeRestart.end(siblingB, 'Started codegen job.', 'agent', 'turn-peer-1')
+  expect(beforeRestart.delivered).toHaveLength(1)
+  expect(beforeRestart.delivered[0]!.to).toEqual({ owner: 'thread', id: siblingA.id })
+
+  const afterRestart = setup(sessions, { ledger })
+  afterRestart.start(siblingB, userPrompt('Codegen finished'), 'job', 'turn-peer-2')
+  await afterRestart.end(siblingB, 'Schema types updated.', 'job', 'turn-peer-2')
+
+  expect(afterRestart.delivered).toHaveLength(1)
+  expect(afterRestart.delivered[0]!.to).toEqual({ owner: 'thread', id: siblingA.id })
+  expect(afterRestart.delivered[0]!.notice.text).toContain('Schema types updated.')
+})
+
+test('an open sibling batch survives a restart and delivers one consolidated summary when the remaining child finishes', async () => {
+  const parent = sessionOf('project-1', 'agent', null, 'Project')
+  const childA = sessionOf('internal-a', 'agent', parent.id, 'UI')
+  const childB = sessionOf('internal-b', 'agent', parent.id, 'Core')
+  const sessions = new Map([
+    [parent.id, parent],
+    [childA.id, childA],
+    [childB.id, childB],
+  ])
+  const ledger = createLedger()
+
+  const beforeRestart = setup(sessions, { ledger })
+  beforeRestart.start(childA, signedMessage(parent.id, 'Build UI'), 'agent', 'turn-a-1')
+  beforeRestart.start(childB, signedMessage(parent.id, 'Build Core'), 'agent', 'turn-b-1')
+  await beforeRestart.end(childA, 'UI done.', 'agent', 'turn-a-1')
+  expect(beforeRestart.delivered).toEqual([])
+
+  const afterRestart = setup(sessions, { ledger })
+  await afterRestart.end(childB, 'Core done.', 'agent', 'turn-b-1')
+
+  expect(afterRestart.delivered).toHaveLength(1)
+  expect(afterRestart.delivered[0]!.to).toEqual({ owner: 'thread', id: parent.id })
+  expect(afterRestart.delivered[0]!.notice.text).toContain('2 child agents finished')
+  expect(afterRestart.delivered[0]!.notice.text).toContain('UI done.')
+  expect(afterRestart.delivered[0]!.notice.text).toContain('Core done.')
 })
