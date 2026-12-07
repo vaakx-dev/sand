@@ -58,7 +58,7 @@ const mcpBridge = (tools: McpTools): Bridge => {
 
   return {
     server: {
-      name: SERVER_NAME,
+      name: tools.name ?? SERVER_NAME,
       command: process.execPath,
       args: [RELAY],
       env: [

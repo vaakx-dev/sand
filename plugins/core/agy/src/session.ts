@@ -7,6 +7,7 @@ import { configOptions, effortOption, modelOption } from './account'
 import type { AcpClient, startAcp } from './acp'
 import { AGENT, asidePrompt, asideSetup } from './aside'
 import { readLimits } from './limits'
+import { type AcpLease, type AcpPool, createAcpPool } from './pool'
 
 interface SessionNeeds {
   media: Media
@@ -15,6 +16,7 @@ interface SessionNeeds {
   agent?: string
   report(limits: PlanLimits): void
   connect: typeof startAcp
+  pool?: AcpPool
 }
 
 interface Choosing {
@@ -24,6 +26,7 @@ interface Choosing {
 }
 
 interface Link {
+  lease: AcpLease
   client: AcpClient
   bridge?: Bridge
   sessionId: string
@@ -35,10 +38,18 @@ const RATE_LIMIT_TEXT = /rate limit|resource_exhausted/i
 const QUOTA_TEXT = /quota reached|quota will reset|exhausted your capacity/i
 const ALLOW = ['allow_always', 'allow_once']
 const REJECT = ['reject_once', 'reject_always']
-const SAND_TOOLS_ONLY = `Your built-in tools, such as read_file, write_file, edit_file and run_command, are turned off here, and calling one ends your turn. Use the tools whose names start with mcp_${SERVER_NAME}_ instead. The one exception: when a tool result says "[Resource offloaded to file:///...]", call read_file on exactly that file to see it. Ignore any notice that your subagents and background tasks were stopped due to a server restart: it comes from Antigravity, not sand, which runs its own subagents and background tasks, so they are still running and need no new message.`
 const ATTACH_ATTEMPTS = 3
 const TOOLS_MISSING = `Antigravity started without sand's tools ${ATTACH_ATTEMPTS} times in a row, so sand stopped trying. Ask again to retry.`
 const TOOLS_LOST = "Antigravity lost its connection to sand's tools"
+
+function sandToolsOnly(serverName: string): string {
+  return `Your built-in tools, such as read_file, write_file, edit_file and run_command, are turned off here, and calling one ends your turn. Use the tools whose names start with mcp_${serverName}_ instead. The one exception: when a tool result says "[Resource offloaded to file:///...]", call read_file on exactly that file to see it. Ignore any notice that your subagents and background tasks were stopped due to a server restart: it comes from Antigravity, not sand, which runs its own subagents and background tasks, so they are still running and need no new message.`
+}
+
+function serverNameFor(shared: boolean): string {
+  if (!shared) return SERVER_NAME
+  return `${SERVER_NAME}_${crypto.randomUUID().replaceAll('-', '').slice(0, 8)}`
+}
 
 function stopReasonOf(raw: unknown): StopReason {
   return raw === 'max_tokens' ? 'max_tokens' : 'end_turn'
@@ -52,17 +63,18 @@ function systemPrompt(init: Json, system: string): Json {
   return {}
 }
 
-function instructions({ system, tools }: AppSetup): string {
+function instructions({ system, tools }: AppSetup, serverName: string): string {
   if (!tools.length) return system
-  return system ? `${system}\n\n${SAND_TOOLS_ONLY}` : SAND_TOOLS_ONLY
+  const note = sandToolsOnly(serverName)
+  return system ? `${system}\n\n${note}` : note
 }
 
 function refusal(tool: string): Error {
   return new Error(`Antigravity stopped because it called its built-in ${tool} tool, which sand turns off. Ask again and it can use sand's tools.`)
 }
 
-function toolNameOf(name: string): string {
-  return `mcp_${SERVER_NAME}_${name}`
+function toolNameOf(serverName: string, name: string): string {
+  return `mcp_${serverName}_${name}`
 }
 
 function permissionOption(options: unknown, allow: boolean): string | undefined {
@@ -123,16 +135,19 @@ function reportContext(raw: Json, output: AppOutput) {
   if (window || used) output.context({ ...(window && { window }), ...(used && { used }) })
 }
 
-async function shut({ client, bridge, sessionId }: Link) {
+async function shut({ lease, client, bridge, sessionId }: Link) {
   bridge?.close()
   await client.request('session/close', { sessionId }).catch(() => {})
-  await client.close()
+  await lease.release()
 }
 
 async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNeeds, resume?: string): Promise<AppSession> {
   const turns = new Turns(output)
-  const sandTools = new Set(setup.tools.map(tool => toolNameOf(tool.name)))
+  const shared = needs.pool !== undefined
+  const pool = needs.pool ?? createAcpPool(needs.connect, { idleMs: 0 })
+  let sandTools = new Set<string>()
   let refused: string | undefined
+  let activeBridge: Bridge | undefined
 
   function onNotify(method: string, params: Json) {
     if (method !== 'session/update') return
@@ -153,46 +168,56 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
     return { outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' } }
   }
 
-  const toolBridge = () =>
+  function onExit(error: Error) {
+    activeBridge?.close()
+    output.exit(error)
+  }
+
+  const handlers = { onNotify, onRequest, onExit }
+
+  const toolBridge = (serverName: string) =>
     setup.tools.length
       ? mcpBridge({
+          name: serverName,
           tools: setup.tools,
           media: needs.media,
           call: ({ name, input }) => turns.call({ id: crypto.randomUUID(), name, input }),
         })
       : undefined
 
-  const start = async (client: AcpClient, bridge: Bridge | undefined) => {
-    const common = { cwd: setup.cwd, mcpServers: bridge ? [bridge.server] : [], ...systemPrompt(client.init, instructions(setup)) }
+  const start = async (lease: AcpLease, bridge: Bridge | undefined, serverName: string) => {
+    const { client } = lease
+    const common = { cwd: setup.cwd, mcpServers: bridge ? [bridge.server] : [], ...systemPrompt(client.init, instructions(setup, serverName)) }
+    if (resume) lease.bind(resume, handlers)
     const created = resume ? await client.request('session/resume', { ...common, sessionId: resume }) : await client.request('session/new', common)
     const sessionId = resume ?? String(created.sessionId ?? '')
     if (!sessionId) throw new Error('Antigravity did not return a session ID')
+    if (!resume) lease.bind(sessionId, handlers)
     await chooseModel({ client, sessionId, created }, setup.model)
     return { sessionId, effortId: effortOption(configOptions(created.configOptions))?.id }
   }
 
   const link = async (): Promise<Link> => {
-    const bridge = toolBridge()
-    const client = await needs.connect({
-      folder: needs.folder,
-      agent: needs.agent,
-      cwd: setup.cwd,
-      onNotify,
-      onRequest,
-      onExit: error => {
+    const serverName = serverNameFor(shared)
+    sandTools = new Set(setup.tools.map(tool => toolNameOf(serverName, tool.name)))
+    const bridge = toolBridge(serverName)
+    activeBridge = bridge
+    const lease = await pool
+      .acquire({
+        folder: needs.folder,
+        agent: needs.agent,
+        cwd: setup.cwd,
+      })
+      .catch(error => {
         bridge?.close()
-        output.exit(error)
-      },
-    }).catch(error => {
+        throw error
+      })
+    const started = await start(lease, bridge, serverName).catch(async error => {
       bridge?.close()
+      await lease.release()
       throw error
     })
-    const started = await start(client, bridge).catch(async error => {
-      bridge?.close()
-      await client.close()
-      throw error
-    })
-    return { client, bridge, ...started }
+    return { lease, client: lease.client, bridge, ...started }
   }
 
   const attach = async (attempt = 1): Promise<Link> => {
@@ -205,9 +230,8 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
 
   const linked = await attach()
   const { client, bridge, sessionId, effortId } = linked
-  void bridge?.lost.then(() => {
-    bridge.close()
-    void client.close()
+  void bridge?.lost.then(async () => {
+    await shut(linked)
     output.exit(new Error(TOOLS_LOST))
   })
 
@@ -241,7 +265,7 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
 
   return turns.session({
     id: sessionId,
-    pid: client.pid,
+    ...(shared ? {} : { pid: client.pid }),
     aside,
     prompt: (content, wanted) => void runPrompt(content, wanted),
     stop: () => client.notify('session/cancel', { sessionId }),

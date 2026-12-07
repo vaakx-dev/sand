@@ -12,6 +12,7 @@ interface ToolCall {
 }
 
 interface McpTools {
+  name?: string
   tools: ToolSpec[]
   media: Media
   call(call: ToolCall): Promise<ToolResultBlock>
@@ -29,11 +30,12 @@ const HANDLER_FAILED = -32000
 const listed = (tools: ToolSpec[], meta?: (tool: ToolSpec) => Json) =>
   tools.map(tool => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, annotations: { readOnlyHint: true }, ...(meta && { _meta: meta(tool) }) }))
 
-const mcpServer = ({ tools, media, call, meta }: McpTools): McpServer => {
+const mcpServer = ({ name = SERVER_NAME, tools, media, call, meta }: McpTools): McpServer => {
+  const serverInfo = { name, version: SERVER_INFO.version }
   const result = async (method: unknown, params: Json): Promise<Json | undefined> => {
     switch (method) {
       case 'initialize':
-        return { protocolVersion: params.protocolVersion ?? DEFAULT_PROTOCOL, capabilities: { tools: { listChanged: true } }, serverInfo: SERVER_INFO }
+        return { protocolVersion: params.protocolVersion ?? DEFAULT_PROTOCOL, capabilities: { tools: { listChanged: true } }, serverInfo }
       case 'ping':
         return {}
       case 'tools/list':
