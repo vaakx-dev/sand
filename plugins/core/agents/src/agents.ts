@@ -1,6 +1,7 @@
 import type { LLM } from '@sand/accounts/contract'
-import { type ChatKind, contextLink, type ContextRecord, type Entry, type Prompt, type Session, sessionEntry, type Sessions, type UserContent } from '@sand/chats/contract'
-import { turnHold } from '@sand/engine/contract'
+import { type ChatKind, contextLink, type ContextRecord, type Entry, type Prompt, type Session, sessionEntry, sessionRemove, type Sessions, type UserContent } from '@sand/chats/contract'
+import { turnHold, type WaitReason } from '@sand/engine/contract'
+import { backgroundJobs, jobEnd, jobStart, type BackgroundJobs, type Job } from '@sand/jobs/contract'
 import type { Ledger } from '@sand/ledger/contract'
 import { createSpend, type Spend } from '@sand/metering'
 import type { Asked, ModelSettings } from '@sand/model/contract'
@@ -44,6 +45,21 @@ interface AgentsOptions {
   turns: Turns
   models: ModelSettings
   caps: AgentCaps
+}
+
+interface ActiveSubagent {
+  id: string
+  parent: string
+  name: string
+  status: AgentStatus
+  waiting?: WaitReason['kind']
+  started: number
+}
+
+interface RunningJob {
+  id: string
+  parent: string
+  started: number
 }
 
 const RECENT_ENTRY_LIMIT = 20
@@ -175,6 +191,8 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   const summaries = new Map<string, AgentSummary>()
   const startedTimes = new Map<string, number>()
   const finishedTimes = new Map<string, number>()
+  const activeSubagents = new Map<string, ActiveSubagent>()
+  const runningJobs = new Map<string, RunningJob>()
   const pendingDirs = new Map<string, Promise<void>>()
   const hops = new HopGuard()
 
@@ -285,7 +303,29 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       }
     }
     visit(rootId)
+    const sessionSubs = [...activeSubagents.values()]
+      .filter(sub => !seen.has(sub.id) && ancestorsOf(sub.id).includes(rootId))
+      .sort((a, b) => b.started - a.started || b.id.localeCompare(a.id))
+    for (const sub of sessionSubs) {
+      seen.add(sub.id)
+      result.push({
+        id: sub.id,
+        name: sub.name,
+        role: 'sub',
+        parent: sub.parent,
+        status: sub.status,
+        ...(sub.waiting && { waiting: sub.waiting }),
+      })
+    }
     return result
+  }
+
+  function runningJobsOf(rootId: string): RunningJob[] {
+    const found: RunningJob[] = []
+    for (const job of runningJobs.values()) {
+      if (job.parent === rootId || ancestorsOf(job.parent).includes(rootId)) found.push(job)
+    }
+    return found
   }
 
   function directChildSummaries(parentId: string, role?: ChildAgentRole): AgentChildSummary[] {
@@ -299,13 +339,13 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   }
 
   function busyStartOf(id: string): number | undefined {
-    const started = startedTimes.get(id)
+    const started = startedTimes.get(id) ?? activeSubagents.get(id)?.started
     if (started !== undefined) return started
     const summary = summaries.get(id)
     return summary ? summary.updated || summary.created : undefined
   }
 
-  function busySinceOf(summary: AgentSummary, activeList: ActiveDescendantSummary[]): number | undefined {
+  function busySinceOf(summary: AgentSummary, activeList: ActiveDescendantSummary[], jobs: RunningJob[]): number | undefined {
     const starts: number[] = []
     if (isActiveStatus(summary.status)) {
       const own = busyStartOf(summary.id) ?? (summary.updated || summary.created)
@@ -315,25 +355,36 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       const childStart = busyStartOf(item.id)
       if (childStart !== undefined) starts.push(childStart)
     }
+    for (const job of jobs) starts.push(job.started)
     return starts.length ? Math.min(...starts) : undefined
   }
 
   function withChildren(summary: AgentSummary): AgentSummary {
     const {
       activeDescendants: _activeDescendants,
+      activeInternal: _activeInternal,
+      activeSubagents: _activeSubagents,
+      activeJobs: _activeJobs,
       waitingDescendants: _waitingDescendants,
       busySince: _busySince,
       ...rest
     } = summary
     const partitioned = partitionChildren(directChildSummaries(summary.id))
     const activeList = activeDescendantsOf(summary.id)
+    const activeInternal = activeList.filter(item => item.role === 'internal').length
+    const activeSubagentsCount = activeList.filter(item => item.role === 'sub').length
     const activeDescendants = activeList.length
     const waitingDescendants = activeList.filter(item => item.status === 'waiting').length
-    const busySince = busySinceOf(summary, activeList)
+    const jobs = runningJobsOf(summary.id)
+    const activeJobs = jobs.length
+    const busySince = busySinceOf(summary, activeList, jobs)
     return {
       ...rest,
       ...partitioned,
       ...(activeDescendants > 0 && { activeDescendants }),
+      ...(activeInternal > 0 && { activeInternal }),
+      ...(activeSubagentsCount > 0 && { activeSubagents: activeSubagentsCount }),
+      ...(activeJobs > 0 && { activeJobs }),
       ...(waitingDescendants > 0 && { waitingDescendants }),
       ...(busySince !== undefined && { busySince }),
     }
@@ -393,18 +444,26 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     }
   }
 
+  function parentOf(id: string): string | undefined {
+    return roster.get(id)?.parent ?? activeSubagents.get(id)?.parent ?? sessions.open(id)?.parent ?? undefined
+  }
+
   function ancestorChain(parentId: string | undefined): string[] {
     return parentId ? [parentId, ...ancestorsOf(parentId)] : []
+  }
+
+  function affectedAgents(sessionId: string): string[] {
+    return [sessionId, ...ancestorsOf(sessionId)]
   }
 
   function ancestorsOf(id: string): string[] {
     const result: string[] = []
     const seen = new Set<string>([id])
-    let current = roster.get(id)?.parent
+    let current = parentOf(id)
     while (current && !seen.has(current)) {
       seen.add(current)
       result.push(current)
-      current = roster.get(current)?.parent
+      current = parentOf(current)
     }
     return result
   }
@@ -454,12 +513,54 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     remeter(summaries.keys())
   }
 
+  function seedActiveSubagents(): void {
+    const seen = new Set<string>(roster.keys())
+    const queue = [...roster.keys()]
+    for (const parentId of queue) {
+      for (const child of sessions.children(parentId)) {
+        if (seen.has(child.id)) continue
+        seen.add(child.id)
+        queue.push(child.id)
+        const chat = sessions.open(child.id)
+        const turn = chat ? turns.current(chat) : undefined
+        if (!chat || !turn) continue
+        const status = TURN_STATUS_MAP[turn.status]
+        if (!isActiveStatus(status)) continue
+        activeSubagents.set(chat.id, {
+          id: chat.id,
+          parent: parentId,
+          name: chat.title || 'Subagent',
+          status,
+          ...(turn.waiting && { waiting: turn.waiting.kind }),
+          started: turn.started,
+        })
+      }
+    }
+  }
+
+  function syncRunningJobs(service: BackgroundJobs | undefined): void {
+    const touched = new Set<string>()
+    for (const job of runningJobs.values()) {
+      for (const id of affectedAgents(job.parent)) touched.add(id)
+    }
+    runningJobs.clear()
+    if (service) {
+      for (const job of service.list()) {
+        if (job.status !== 'running') continue
+        runningJobs.set(job.id, { id: job.id, parent: job.parent, started: job.started })
+        for (const id of affectedAgents(job.parent)) touched.add(id)
+      }
+    }
+    if (loaded) refreshAncestors(touched)
+  }
+
   function ensureLoaded(): void {
     if (loaded) return
     loaded = true
     const stored = records.list()
     for (const agent of stored) roster.set(agent.id, agent)
     spend.load()
+    seedActiveSubagents()
     for (const agent of stored) summaries.set(agent.id, buildBaseSummary(agent))
     for (const [id, summary] of summaries) summaries.set(id, withChildren(summary))
     cachedList = undefined
@@ -542,10 +643,37 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     }
   }
 
+  function applySubagentTurnChange(info: TurnInfo): void {
+    const status = TURN_STATUS_MAP[info.status]
+    if (isActiveStatus(status)) {
+      const session = sessions.open(info.session)
+      const parent = session?.parent ?? activeSubagents.get(info.session)?.parent
+      if (!parent) return
+      activeSubagents.set(info.session, {
+        id: info.session,
+        parent,
+        name: session?.title || 'Subagent',
+        status,
+        ...(info.waiting && { waiting: info.waiting.kind }),
+        started: info.started,
+      })
+      refreshAncestors(ancestorChain(parent))
+      return
+    }
+    const previous = activeSubagents.get(info.session)
+    activeSubagents.delete(info.session)
+    const parent = previous?.parent ?? sessions.open(info.session)?.parent ?? undefined
+    if (parent) refreshAncestors(ancestorChain(parent))
+  }
+
   function applyTurnChange(info: TurnInfo): void {
     ensureLoaded()
     const cached = summaries.get(info.session)
-    if (!cached) return
+    if (!cached) {
+      applySubagentTurnChange(info)
+      return
+    }
+    activeSubagents.delete(info.session)
     if (isActiveStatus(TURN_STATUS_MAP[info.status])) startedTimes.set(info.session, info.started)
     else startedTimes.delete(info.session)
     if (info.ended !== undefined) {
@@ -556,9 +684,45 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     refreshAncestors(ancestorChain(updated.parent))
   }
 
+  function applySessionRemove(id: string): void {
+    const touched = new Set<string>()
+    const previous = activeSubagents.get(id)
+    const ancestors = previous ? ancestorChain(previous.parent) : ancestorsOf(id)
+    if (previous) {
+      activeSubagents.delete(id)
+      for (const ancestorId of ancestors) touched.add(ancestorId)
+    }
+    for (const [jobId, job] of runningJobs) {
+      if (job.parent !== id) continue
+      runningJobs.delete(jobId)
+      touched.add(job.parent)
+      for (const ancestorId of ancestors) touched.add(ancestorId)
+    }
+    if (loaded && touched.size) refreshAncestors(touched)
+  }
+
+  function applyJobStart(job: Job): void {
+    if (job.status !== 'running') return
+    ensureLoaded()
+    runningJobs.set(job.id, { id: job.id, parent: job.parent, started: job.started })
+    refreshAncestors(affectedAgents(job.parent))
+  }
+
+  function applyJobEnd(job: Job): void {
+    ensureLoaded()
+    const existing = runningJobs.get(job.id)
+    runningJobs.delete(job.id)
+    const parent = existing?.parent ?? job.parent
+    refreshAncestors(affectedAgents(parent))
+  }
+
   ctx.effect(() => () => clearTimeout(recheck))
+  ctx.watch(backgroundJobs, found => syncRunningJobs(found))
   ctx.on(sessionEntry, (session, entry) => applySessionEntry(session, entry))
+  ctx.on(sessionRemove, id => applySessionRemove(id))
   ctx.on(turnChange, info => applyTurnChange(info))
+  ctx.on(jobStart, job => applyJobStart(job))
+  ctx.on(jobEnd, job => applyJobEnd(job))
   ctx.on(turnHold, conversation => {
     ensureLoaded()
     const agent = summaries.get(conversation.id)
@@ -624,6 +788,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
         return createBackingSession(sessions, agent, cwd)
       })
       roster.set(agent.id, agent)
+      activeSubagents.delete(agent.id)
       if (hasSettingsPatch(input)) models.change(chat, settings)
       if (name && chat.title !== name) sessions.update(chat.id, { title: name })
       const summary = publish(buildNewSummary(agent, chat))
@@ -645,6 +810,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       const next = mergePatch(existing, patch, transition.role, transition.parent, Date.now())
       records.save(next)
       roster.set(agentId, next)
+      activeSubagents.delete(agentId)
 
       const chat = chatOf(agentId)
       const chatPatch: { kind?: ChatKind; parent?: string | null; title?: string } = {}

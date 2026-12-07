@@ -1513,6 +1513,7 @@
         "@sand/chats": "workspace:*",
         "@sand/engine": "workspace:*",
         "@sand/host-hub": "workspace:*",
+        "@sand/jobs": "workspace:*",
         "@sand/ledger": "workspace:*",
         "@sand/metering": "workspace:*",
         "@sand/model": "workspace:*",
