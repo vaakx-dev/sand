@@ -30,15 +30,6 @@ const screen = (route: () => Route): Screen => {
   }
 }
 
-const aside: Aside = {
-  id: 'fixture-aside',
-  kind: 'card',
-  label: 'Fixture details',
-  icon: 'eye',
-  shows: route => route.kind === 'fixture',
-  render: route => div({ class: 'p-2' }, div({}, () => `Details of ${route().kind}/${route().id ?? ''}`), div({ class: 'mt-2' }, 'Details content')),
-}
-
 const panel: Aside = {
   id: 'fixture-panel',
   kind: 'panel',
@@ -100,7 +91,6 @@ export default definePlugin({
     ctx.effect(() => frame.route({ kind: 'fixture', render: screen }))
     ctx.effect(() => frame.route({ kind: 'fixture-start', lands: true, render: () => ({ head: () => 'Start', main: () => p('Start screen') }) }))
     ctx.effect(() => frame.subject(route => (route.kind === 'fixture' && route.id === 'chat' ? { session: 'fixture-chat', owner: 'thread', device: 'fixture' } : undefined)))
-    ctx.effect(() => frame.aside(aside))
     ctx.effect(() => frame.aside(panel))
     ctx.effect(() => frame.aside(drawer))
     ctx.watch(settings, found => found && settingsPages(found))

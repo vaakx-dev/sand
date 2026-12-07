@@ -1,14 +1,11 @@
 import type { AgentSummary, TopLevelAgentRole } from '@sand/agents/contract'
-import type { SheetSpec } from '@sand/ui-shell/contract'
-import { div, dynamicChild, show, sig, span } from '@vaakx-dev/vrui'
+import type { Subject } from '@sand/ui-shell/contract'
+import { derive, div, dynamicChild, show, sig, span } from '@vaakx-dev/vrui'
 import { deleteAction, switchRole } from '../actions'
-import { saveAgent, type Parts } from '../parts'
+import type { Parts } from '../parts'
 import { agentName } from '../work'
 import { advancedBlock } from './advanced'
 import { foldersBlock } from './folders'
-import { internalsBlock } from './internals'
-import { modelField, UNSET_SETTINGS } from './model'
-import { schedulesBlock } from './schedules'
 
 type AgentRef = () => AgentSummary | undefined
 
@@ -26,7 +23,13 @@ function isTopLevel(role: AgentSummary['role'] | undefined): role is TopLevelAge
   return role === 'thread' || role === 'bot' || role === 'project'
 }
 
-function nameField(parts: Parts, id: string, agent: AgentRef) {
+function isManagedAgent(parts: Parts, subject: Subject) {
+  if (subject.draft) return false
+  const agent = parts.store.find(subject.session)
+  return agent !== undefined && agent.role !== 'thread' && agent.role !== 'sub'
+}
+
+function nameBlock(parts: Parts, id: string, agent: AgentRef) {
   const { kit } = parts.ctx
   const editing = sig(false)
   const draft = sig('')
@@ -39,32 +42,32 @@ function nameField(parts: Parts, id: string, agent: AgentRef) {
     draft.set(agent()?.name ?? '')
     editing.set(true)
   }
-  return dynamicChild(editing, open =>
-    open
-      ? kit.textInput({
-          bindValue: draft,
-          maxLength: 60,
-          'aria-label': 'Name',
-          class: 'max-w-48',
-          onMount: node => node.select(),
-          onBlur: save,
-          onKeyDown: event => {
-            if (event.key === 'Enter') save()
-            if (event.key === 'Escape') editing.set(false)
-          },
-        })
-      : kit.plainButton({ title: 'Rename', class: 'min-w-0 rounded-sm', onClick: start }, kit.sheetTitle(() => nameOf(agent))),
+  return kit.field(
+    { label: 'Name' },
+    dynamicChild(editing, open =>
+      open
+        ? kit.textInput({
+            bindValue: draft,
+            maxLength: 60,
+            'aria-label': 'Name',
+            onMount: node => node.select(),
+            onBlur: save,
+            onKeyDown: event => {
+              if (event.key === 'Enter') save()
+              if (event.key === 'Escape') editing.set(false)
+            },
+          })
+        : kit.plainButton({ title: 'Rename', class: 'min-w-0 rounded-sm text-left text-sm font-medium text-neutral-100', onClick: start }, () => nameOf(agent)),
+    ),
   )
 }
 
-function roleBlock(parts: Parts, agent: AgentRef, close: () => void) {
+function roleBlock(parts: Parts, agent: AgentRef) {
   const { kit } = parts.ctx
   const pick = (role: TopLevelAgentRole) => {
     const current = agent()
     if (!current || current.role === role) return
-    void switchRole(parts, current, role).then(() => {
-      if (role === 'thread') close()
-    })
+    void switchRole(parts, current, role)
   }
   return show(
     () => isTopLevel(agent()?.role),
@@ -110,7 +113,7 @@ function groupBlock(parts: Parts, id: string, agent: AgentRef) {
   )
 }
 
-function foot(parts: Parts, id: string, agent: AgentRef, close: () => void) {
+function actionsBlock(parts: Parts, id: string, agent: AgentRef) {
   const { kit } = parts.ctx
   const paused = () => agent()?.paused ?? false
   const pause = () =>
@@ -119,40 +122,31 @@ function foot(parts: Parts, id: string, agent: AgentRef, close: () => void) {
     )
   const remove = deleteAction(parts, id, nameOf(agent))
   return div(
-    { class: 'flex w-full items-center gap-2' },
-    kit.secondaryAction({ size: 'sm', onClick: pause }, () => (paused() ? `Resume ${nameOf(agent)}` : `Pause ${nameOf(agent)}`)),
+    { class: 'flex w-full items-center gap-2 pt-1' },
+    kit.secondaryAction({ size: 'sm', onClick: pause }, () => (paused() ? 'Resume' : 'Pause')),
     span({ class: 'flex-1' }),
-    kit.confirmButton({
-      action: {
-        ...remove,
-        label: 'Delete',
-        run: async () => {
-          await remove.run()
-          close()
-        },
-      },
-    }),
+    kit.confirmButton({ action: { ...remove, label: 'Delete' } }),
   )
 }
 
-function profileSheet(parts: Parts, id: string): SheetSpec {
+function detailsForAgent(parts: Parts, id: string) {
   const agent = () => parts.store.find(id)
-  return {
-    label: `${nameOf(agent)} profile`,
-    head: () => div({ class: 'flex min-w-0 flex-1 items-center gap-3' }, nameField(parts, id, agent)),
-    body: close =>
-      div(
-        { class: 'flex flex-col gap-6 pt-2' },
-        roleBlock(parts, agent, close),
-        groupBlock(parts, id, agent),
-        modelField(parts, () => agent() ?? UNSET_SETTINGS, saveAgent(parts, id)),
-        foldersBlock(parts, id, () => agent()?.folders ?? []),
-        internalsBlock(parts, id, () => agent()?.role, close),
-        schedulesBlock(parts, id),
-        advancedBlock(parts, id, agent),
-      ),
-    foot: close => foot(parts, id, agent, close),
-  }
+  return div(
+    { class: 'flex min-w-0 flex-col gap-5 px-2 py-2' },
+    nameBlock(parts, id, agent),
+    roleBlock(parts, agent),
+    groupBlock(parts, id, agent),
+    foldersBlock(parts, id, () => agent()?.folders ?? []),
+    advancedBlock(parts, id, agent),
+    actionsBlock(parts, id, agent),
+  )
 }
 
-export { profileSheet }
+function agentDetails(parts: Parts, subject: () => Subject) {
+  return dynamicChild(
+    derive(() => subject().session),
+    id => detailsForAgent(parts, id),
+  )
+}
+
+export { agentDetails, isManagedAgent }

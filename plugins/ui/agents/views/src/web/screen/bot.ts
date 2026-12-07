@@ -66,7 +66,6 @@ function pendingScreen(parts: Parts, id: string) {
 function headerOf(parts: Parts, id: string) {
   const { kit } = parts.ctx
   const agent = () => parts.store.find(id)
-  const isPending = () => Boolean(parts.store.pendingCreate(id))
   const title = () => agentName(agent() ?? {})
   const face = (found: AgentSummary | undefined) => {
     if (!found) return null
@@ -86,10 +85,6 @@ function headerOf(parts: Parts, id: string) {
     kit.barTitle(title),
     span({ class: 'flex-1' }),
     dynamicChild(actions, shown => div({ class: 'flex' }, shown.map(actionButton))),
-    show(
-      () => Boolean(agent()) && !isPending(),
-      () => kit.iconButton({ title: 'Profile', 'aria-label': 'Profile', onClick: () => parts.profile(id) }, kit.icon('sliders')),
-    ),
   )
 }
 

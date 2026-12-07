@@ -1,5 +1,5 @@
 import { androidApp, pcHello, pcs, threadPcs, wire, type WireListen } from '@sand/devices-contract'
-import { inspector } from '@sand/inspector/contract'
+import { tasksPanel } from '@sand/panel-plan/contract'
 import { transcript } from '@sand/transcript/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { toastsOf } from '@sand/toasts/contract'
@@ -14,8 +14,8 @@ const everyPc: WireListen = { from: 'all' }
 
 export default definePlugin({
   name: 'dev-servers-web',
-  description: 'Lists the web servers a thread started in its Details, and shows the websites agents share as cards in the chat, each with Open and Stop',
-  inject: { wire, pcs, threadPcs, inspector, kit },
+  description: 'Lists the web servers a thread started in its Details Tasks tab, and shows the websites agents share as cards in the chat, each with Open and Stop',
+  inject: { wire, pcs, threadPcs, kit },
   apply(ctx) {
     const byPc = sig(new Map<string, Shown[]>())
 
@@ -47,7 +47,14 @@ export default definePlugin({
     }
 
     const card = serversCard(ctx.kit, { ...actions, servers: shownIn })
-    ctx.effect(() => ctx.inspector.row({ id: 'dev-servers', group: 'helpers', order: 70, shows: subject => !subject.draft && shownIn(subject).length > 0, render: card }))
+    ctx.watch(tasksPanel, found =>
+      found?.section({
+        id: 'dev-servers',
+        order: 20,
+        shows: subject => !subject.draft && shownIn(subject).length > 0,
+        render: card,
+      }),
+    )
     ctx.watch(transcript, found => found?.entry(sharedSiteEntry, (entry, conversation) => sharedSite(entry.data, conversation)))
   },
 })

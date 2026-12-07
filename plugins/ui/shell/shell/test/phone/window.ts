@@ -170,19 +170,14 @@ describe.each(phones)('on a $name', size => {
     expect(await chatScroll(page)).toBe(scrolled)
   })
 
-  test('Details opens as a non-competing card and Close returns to the chat', async () => {
+  test('the panel opens as a cover and Close returns to the chat', async () => {
     const { page } = phone
     await openPlain()
     await tap(page, 'Fixture panel')
     expect(await cover(page, 'Fixture panel', true)).toBe(true)
+    expect(await page.getByText('Panel content').filter({ visible: true }).isVisible()).toBe(true)
     await tap(page, 'Close Fixture panel')
     expect(await cover(page, 'Fixture panel', false)).toBe(false)
-    await tap(page, 'Fixture details')
-    const card = page.locator('div[aria-label="Fixture details"]')
-    await card.waitFor()
-    expect(await page.getByText('Details content').filter({ visible: true }).isVisible()).toBe(true)
-    await tap(page, 'Close Fixture details')
-    expect(await until(() => card.count(), count => count === 0)).toBe(0)
     expect(await screen(page)).toBe('fixture/plain')
   })
 

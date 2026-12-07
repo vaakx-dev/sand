@@ -1,50 +1,24 @@
 import {
-  agentChangeWire,
   agentChildren,
   agentCreate,
   agentDelete,
-  agentRemoveWire,
-  agentsChangeWire,
   agentStop,
-  helloAgents,
   type AgentChildSummary,
   type AgentCreateInput,
-  type AgentSummary,
 } from '@sand/agents/contract'
 import { wireHello, type Wire } from '@sand/devices-contract'
+import { agentsChange, type ClientAgents } from '@sand/web-client/contract'
 import { sig, type Sig } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
 
 interface StoreContext extends Context {
   wire: Wire
+  agents: ClientAgents
 }
 
 const agentsStore = (ctx: StoreContext) => {
   const childrenByParent = new Map<string, Sig<AgentChildSummary[] | undefined>>()
-  const knownAgents = sig(new Map<string, AgentSummary>())
-
-  const syncAgents = (list: AgentSummary[]) => {
-    const next = new Map<string, AgentSummary>()
-    for (const agent of list) next.set(agent.id, agent)
-    knownAgents.set(next)
-  }
-
-  const updateAgent = (agent: AgentSummary) => {
-    knownAgents.update(current => {
-      const next = new Map(current)
-      next.set(agent.id, agent)
-      return next
-    })
-  }
-
-  const dropAgent = (agentId: string) => {
-    knownAgents.update(current => {
-      if (!current.has(agentId)) return current
-      const next = new Map(current)
-      next.delete(agentId)
-      return next
-    })
-  }
+  const rosterVersion = sig(0)
 
   const loadChildren = (parentId: string) => {
     if (!ctx.wire.ready()) return
@@ -67,40 +41,16 @@ const agentsStore = (ctx: StoreContext) => {
     for (const parentId of childrenByParent.keys()) loadChildren(parentId)
   }
 
-  const syncFromHello = () => {
-    const found = ctx.wire.hello(helloAgents)
-    if (found) syncAgents(found)
+  ctx.on(wireHello, refreshAll)
+  ctx.on(agentsChange, () => {
+    rosterVersion.update(count => count + 1)
     refreshAll()
-  }
-
-  syncFromHello()
-  ctx.on(wireHello, syncFromHello)
-
-  ctx.effect(() =>
-    ctx.wire.on(agentsChangeWire, list => {
-      syncAgents(list)
-      refreshAll()
-    }),
-  )
-
-  ctx.effect(() =>
-    ctx.wire.on(agentChangeWire, agent => {
-      updateAgent(agent)
-      if (childrenByParent.has(agent.id)) loadChildren(agent.id)
-      if (agent.parent && childrenByParent.has(agent.parent)) loadChildren(agent.parent)
-    }),
-  )
-
-  ctx.effect(() =>
-    ctx.wire.on(agentRemoveWire, agentId => {
-      dropAgent(agentId)
-      refreshAll()
-    }),
-  )
+  })
 
   return {
     childCount(parentId: string) {
-      const rosterCount = knownAgents.get().get(parentId)?.childCount ?? 0
+      rosterVersion.get()
+      const rosterCount = ctx.agents.get(parentId)?.childCount ?? 0
       const loadedCount = childrenByParent.get(parentId)?.get()?.length ?? 0
       return Math.max(rosterCount, loadedCount)
     },

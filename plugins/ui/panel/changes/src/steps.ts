@@ -5,13 +5,13 @@ import { githubOpenPull, type Pull } from '@sand/github/contract'
 import type { Toast } from '@sand/toasts/contract'
 import type { ActionId, GitFacts } from './actions'
 
-export interface StepPlace {
+interface StepPlace {
   session: string
   device: string
   cwd: string
 }
 
-export interface StepDeps {
+interface StepDeps {
   wire: Wire
   place: StepPlace
   facts: GitFacts
@@ -20,13 +20,13 @@ export interface StepDeps {
   open(url: string): void
 }
 
-export interface Step {
+interface Step {
   busy: string
   failed: string
   run(): Promise<Pick<Toast, 'title' | 'actions'>>
 }
 
-export const stepsFor = ({ wire, place: { session, device, cwd }, facts, title, opened, open }: StepDeps): Record<ActionId, Step> => {
+function stepsFor({ wire, place: { session, device, cwd }, facts, title, opened, open }: StepDeps): Record<ActionId, Step> {
   const main = facts.local.defaultBranch
   return {
     commit: {
@@ -81,3 +81,5 @@ export const stepsFor = ({ wire, place: { session, device, cwd }, facts, title, 
     },
   }
 }
+
+export { stepsFor, type Step, type StepDeps, type StepPlace }

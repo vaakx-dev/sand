@@ -1,17 +1,16 @@
 import { draftRoute } from '@sand/chat/contract'
 import { composer } from '@sand/composer/contract'
 import type { Shell } from '@sand/ui-shell/contract'
-import type { DraftTarget, Projects, Threads } from '@sand/web-client/contract'
+import type { ClientSavedFolders, DraftTarget, Projects, Threads } from '@sand/web-client/contract'
 import type { Context } from 'drydock'
 import { chosen } from '../integrations/chosen'
-import type { FoldersStore } from '../stores'
 
 export interface StartParts {
   ctx: Context
   shell: Shell
   threads: Threads
   projects: Projects
-  folders: FoldersStore
+  folders: ClientSavedFolders
 }
 
 export type Start = (path: string, device: string) => void

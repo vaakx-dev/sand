@@ -13,8 +13,10 @@
   },
   "dependencies": {
     "@sand/accounts": "workspace:*",
+    "@sand/agents": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/compaction": "workspace:*",
+    "@sand/folders": "workspace:*",
     "@sand/keyval": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/host-hub": "workspace:*",

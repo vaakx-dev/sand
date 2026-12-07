@@ -27,7 +27,7 @@ const HOLDS: Record<AgentHold, Hold> = {
   paused: { text: () => 'Paused. Messages wait until you resume it.', action: 'Resume', run: parts => parts.resume() },
   limit: {
     text: ({ limit }) => (limit ? `${limit.reason}. Messages wait until ${whenText(limit.until)} or a higher limit.` : ''),
-    action: 'Profile',
+    action: 'Details',
     run: parts => parts.profile(),
   },
 }

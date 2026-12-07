@@ -4,14 +4,12 @@ import type { Kit } from '@sand/ui-kit/contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
 import type { Shared } from '@sand/web/contract'
 import { div, show, sig, span, untrack, type Child } from '@vaakx-dev/vrui'
-import type { AgentsStore } from '../agents'
 import type { ShareContext } from '../context'
 import { newThreadPlace, recentPlaces, type Place, type Recent } from '../places'
 import { previews } from './preview'
 
 interface SheetParts {
   ctx: ShareContext
-  agents: AgentsStore
   changes: Pulse
   shared: Shared
 }
@@ -33,11 +31,11 @@ const messageOf = (note: string, { text, files }: Shared): Message => ({
   items: files,
 })
 
-const shareSheet = ({ ctx, agents, changes, shared }: SheetParts): SheetSpec => {
+const shareSheet = ({ ctx, changes, shared }: SheetParts): SheetSpec => {
   const { kit } = ctx
   const note = sig('')
   const query = sig('')
-  const shown = changes.read(() => recentPlaces(ctx, agents.list(), query.get()))
+  const shown = changes.read(() => recentPlaces(ctx, ctx.agents.list(), query.get()))
   const emptyText = () => (query.get().trim() ? 'Nothing matches.' : 'No threads or bots yet.')
 
   const body = (close: () => void) => {

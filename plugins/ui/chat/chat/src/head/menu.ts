@@ -4,8 +4,9 @@ import { picker } from '@sand/picker/contract'
 import { toastsOf } from '@sand/toasts/contract'
 import type { MenuAction, Shell } from '@sand/ui-shell/contract'
 import { oneLine } from '@sand/util'
+import { threadRouteKind } from '@sand/web-client/contract'
 import type { ChatContext } from '../context'
-import { threadRoute, type ThreadView } from '../contract'
+import { type ThreadView } from '../contract'
 
 interface MenuParts {
   shell: Shell
@@ -22,7 +23,7 @@ const renameThread = async (ctx: ChatContext, id: string) => {
 
 const removeThread = async (ctx: ChatContext, shell: Shell, id: string) => {
   await ctx.threads.remove(id)
-  shell.land({ forget: { kind: threadRoute, id } })
+  shell.land({ forget: { kind: threadRouteKind, id } })
 }
 
 function promoteActions(ctx: ChatContext, shell: Shell, id: string): MenuAction[] {
@@ -52,5 +53,5 @@ export const threadActions = (ctx: ChatContext, { shell, view }: MenuParts, id: 
     ? []
     : [{ id: 'delete', group: 'danger', label: 'Delete', icon: 'trash', danger: true, confirm: `Delete “${view.title(id)}”? This can’t be undone.`, run: () => removeThread(ctx, shell, id) }]
   const shared = ctx.shownChats.actions().map(({ id: action, label, icon, run }): MenuAction => ({ id: action, label, icon, run: () => run(id) }))
-  return [...shared, ...rename, ...promote, { id: 'copy-link', label: 'Copy link', icon: 'link', run: () => ctx.kit.copyText(shell.link({ kind: threadRoute, id })) }, ...remove]
+  return [...shared, ...rename, ...promote, { id: 'copy-link', label: 'Copy link', icon: 'link', run: () => ctx.kit.copyText(shell.link({ kind: threadRouteKind, id })) }, ...remove]
 }

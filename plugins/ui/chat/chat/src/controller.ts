@@ -1,6 +1,7 @@
 import { ownerOf } from '@sand/chats/contract'
 import { composer } from '@sand/composer/contract'
 import { pcsChange } from '@sand/devices-contract'
+import { panel } from '@sand/panel/contract'
 import { itemNode, itemSpot, type ItemSpot, type OpenStates, type ShownChat } from '@sand/transcript/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { joinDisposers } from '@sand/util'
@@ -146,7 +147,11 @@ export const chatController = (ctx: ChatContext, id: string) => {
     return cachedRows
   }
 
-  const openDetails = () => ctx.get(shell)?.showAside('inspector', true)
+  const openAgents = () => {
+    const found = ctx.get(panel)
+    if (found) found.show('agents')
+    else ctx.get(shell)?.showAside('panel', true)
+  }
 
   const paint = (thread: Thread, view: ThreadView, grow = 0) => {
     const rows = rowsFor(thread)
@@ -156,7 +161,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     view.rowEntries = drawn.map(({ entry }) => entry)
     view.more.set(view.above > 0 || ctx.threads.older(thread.id))
     view.branches.follow(thread)
-    view.rows.set([...drawn.map(({ row }) => row), ...subagentRows(kit, ctx.threads, thread, openDetails), ...pendingRows(ctx, thread, rows, untrack(() => ctx.get(composer)?.sending()))])
+    view.rows.set([...drawn.map(({ row }) => row), ...subagentRows(kit, ctx.threads, thread, openAgents), ...pendingRows(ctx, thread, rows, untrack(() => ctx.get(composer)?.sending()))])
   }
 
   const grow = () => {

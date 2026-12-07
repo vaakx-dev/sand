@@ -1,18 +1,18 @@
 {
   "name": "@sand/panel-changes",
   "version": "0.0.0",
-  "description": "The files a thread changed: each file's patch in a side panel tab, and a row in Details that opens it",
+  "description": "The Details panel's Changes tab: branch, git status and actions, and each changed file's patch",
   "type": "module",
   "sand": {
     "feature": "changes-tab",
     "web": "./src/index.ts",
     "webTier": "defer:panel",
     "label": "Changes",
-    "summary": "Shows the files a thread changed and their patches in the side panel, with a count in Details",
+    "summary": "Shows the branch, git actions, changed files and their patches in the Details panel",
     "features": {
       "changes-tab": {
         "label": "Changes tab",
-        "summary": "The files a thread changed and their patches, with a count in Details",
+        "summary": "Branch, git actions, changed files and their patches in the Details panel",
         "parent": "side-panel",
         "needs": [
           "git"
@@ -26,10 +26,12 @@
     "@sand/git": "workspace:*",
     "@sand/git-diff": "workspace:*",
     "@sand/git-diff-view": "workspace:*",
-    "@sand/inspector": "workspace:*",
+    "@sand/github": "workspace:*",
     "@sand/panel": "workspace:*",
+    "@sand/toasts": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
+    "@sand/web-client": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   }

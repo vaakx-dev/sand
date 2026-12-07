@@ -1,7 +1,8 @@
 import { drafts } from '@sand/composer/contract'
 import type { Route, Shell } from '@sand/ui-shell/contract'
+import { threadRouteKind } from '@sand/web-client/contract'
 import type { ChatContext } from '../context'
-import { draftRoute, threadRoute } from '../contract'
+import { draftRoute } from '../contract'
 
 const savedDraft = (ctx: ChatContext, id: string) => ctx.get(drafts)?.list().find(found => found.id === id)
 
@@ -17,7 +18,7 @@ const showDraft = (ctx: ChatContext, id: string) => {
 }
 
 export const claimRoute = (ctx: ChatContext, shell: Shell, { kind, id }: Route) => {
-  if (kind === threadRoute && id) return ctx.threads.show({ thread: id })
+  if (kind === threadRouteKind && id) return ctx.threads.show({ thread: id })
   if (kind !== draftRoute) return
   if (id) return showDraft(ctx, id)
   newDraft(ctx, shell)
@@ -25,5 +26,5 @@ export const claimRoute = (ctx: ChatContext, shell: Shell, { kind, id }: Route) 
 
 export const followStart = (shell: Shell, draft: string, thread: string) => {
   const { kind, id } = shell.current()
-  if (kind === draftRoute && id === draft) shell.open({ kind: threadRoute, id: thread }, { replace: true })
+  if (kind === draftRoute && id === draft) shell.open({ kind: threadRouteKind, id: thread }, { replace: true })
 }

@@ -6,12 +6,11 @@ import { derive, dynamicChild, keys, sig, type Sig } from '@vaakx-dev/vrui'
 import { absolute } from '../add/paths'
 import type { ProjectsContext } from '../context'
 import { rootItem } from './items'
-import type { SavedFoldersStore } from './store'
 
-function rootField(ctx: ProjectsContext, store: SavedFoldersStore, pc: Sig<PcView>, failed: Sig<string | undefined>) {
+function rootField(ctx: ProjectsContext, pc: Sig<PcView>, failed: Sig<string | undefined>) {
   const { textInput } = ctx.kit
   const device = pc.get().id
-  let saved = tildeHome(store.place(device).root)
+  let saved = tildeHome(ctx.savedFolders.place(device).root)
   const text = sig(saved)
   function commit() {
     const value = text.get().trim()
@@ -19,7 +18,7 @@ function rootField(ctx: ProjectsContext, store: SavedFoldersStore, pc: Sig<PcVie
     const previous = saved
     saved = value
     failed.set(undefined)
-    store.setRoot(absolute(value, store.place(device)), device).catch(() => {
+    ctx.savedFolders.setRoot({ folder: absolute(value, ctx.savedFolders.place(device)), pc: device }, device).catch(() => {
       saved = previous
       text.set(previous)
       failed.set(`Couldn't use ${tildeHome(value)}`)
@@ -35,7 +34,7 @@ function rootField(ctx: ProjectsContext, store: SavedFoldersStore, pc: Sig<PcVie
   })
 }
 
-function rootRow(ctx: ProjectsContext, store: SavedFoldersStore, pc: Sig<PcView>, several: () => boolean) {
+function rootRow(ctx: ProjectsContext, pc: Sig<PcView>, several: () => boolean) {
   const { dot, errorText, settingsRow } = ctx.kit
   const failed = sig<string | undefined>(undefined)
   const online = pc.map(current => current.online)
@@ -52,17 +51,17 @@ function rootRow(ctx: ProjectsContext, store: SavedFoldersStore, pc: Sig<PcView>
         return online.get() ? '' : 'Offline'
       },
     },
-    rootField(ctx, store, pc, failed),
+    rootField(ctx, pc, failed),
   )
 }
 
-function rootsSection(ctx: ProjectsContext, store: SavedFoldersStore, changes: Pulse) {
+function rootsSection(ctx: ProjectsContext, changes: Pulse) {
   const { rowList, settingsSection } = ctx.kit
   const pcs = changes.read(() => ctx.pcs.list())
   const several = () => pcs.get().length > 1
   return settingsSection(
     { ...settingMark(rootItem.id), title: rootItem.label },
-    rowList(pcs, pc => pc.id, pc => rootRow(ctx, store, pc, several)),
+    rowList(pcs, pc => pc.id, pc => rootRow(ctx, pc, several)),
   )
 }
 

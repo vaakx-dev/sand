@@ -220,7 +220,7 @@ const toolbar = (
 
 const groupSection = (
   parts: PanelParts,
-  key: 'internal' | 'sub',
+  key: 'internal' | 'running' | 'recent',
   title: string,
   items: AgentChildSummary[],
 ) => {
@@ -269,10 +269,13 @@ const agentsPanel = (parts: PanelParts) => {
             }),
           })
         }
+        const running = groups.sub.filter(isAgentActive)
+        const recent = groups.sub.filter(child => !isAgentActive(child))
         return div(
           { class: 'flex min-w-0 flex-col gap-3' },
           groupSection(parts, 'internal', 'Internal', groups.internal),
-          groupSection(parts, 'sub', 'Subagents', groups.sub),
+          groupSection(parts, 'running', 'Running', running),
+          groupSection(parts, 'recent', 'Recent', recent),
         )
       }),
     ),

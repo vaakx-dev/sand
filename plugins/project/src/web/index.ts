@@ -5,14 +5,13 @@ import { pulse } from '@sand/reactive'
 import { settings } from '@sand/settings/contract'
 import { lazySheetSlot, shell } from '@sand/ui-shell/contract'
 import { joinDisposers } from '@sand/util'
-import { projectsChange } from '@sand/web-client/contract'
+import { projectsChange, savedFoldersChange } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'
 import { projectAdd, type ProjectAdd } from '../contract'
 import { newThreadSource, projectSource } from './add/source'
 import { inject } from './context'
 import { findSource } from './find/source'
 import { foldersItem, rootItem } from './settings/items'
-import { savedFoldersStore } from './settings/store'
 
 const loadAddSheet = () => import('./add/sheet')
 
@@ -23,10 +22,9 @@ export default definePlugin({
   description: 'Saved Folders settings page, folder shortcuts per PC, and palette items to go to a file or search',
   inject,
   apply(ctx) {
-    const changes = pulse(ctx, [projectsChange, pcsChange, sshHostsChange], [shell, sshMachines])
-    const store = savedFoldersStore(ctx)
+    const changes = pulse(ctx, [projectsChange, savedFoldersChange, pcsChange, sshHostsChange], [shell, sshMachines])
     const sheet = lazySheetSlot(ctx, loadAddSheet)
-    const settingsBody = () => loadSettings().then(({ savedFoldersPage }) => () => savedFoldersPage(ctx, store, changes))
+    const settingsBody = () => loadSettings().then(({ savedFoldersPage }) => () => savedFoldersPage(ctx, changes))
     ctx.watch(settings, found =>
       found?.page({
         id: 'folders',

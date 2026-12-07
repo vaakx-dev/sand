@@ -9,15 +9,11 @@ import {
   type ScheduleItem,
 } from '@sand/agent-schedule/contract'
 import {
-  agentChangeWire,
   agentCreate,
   agentDelete,
-  agentRemoveWire,
   agentSend,
   agentStop,
   agentUpdate,
-  agentsChangeWire,
-  helloAgents,
   type AgentCreateInput,
   type AgentRole,
   type AgentSendInput,
@@ -26,12 +22,10 @@ import {
   type ChildAgentRole,
 } from '@sand/agents/contract'
 import { wireHello } from '@sand/devices-contract'
-import { folderAdd, foldersChangeWire, helloFolders, type FolderAddInput, type SavedFolderList } from '@sand/folders/contract'
-import { owned } from '@sand/reactive'
+import type { FolderAddInput } from '@sand/folders/contract'
 import { toastsOf } from '@sand/toasts/contract'
-import { joinDisposers } from '@sand/util'
-import { deviceCache, type DeviceRecords } from '@sand/web-client/contract'
-import { derive, effect, sig, untrack } from '@vaakx-dev/vrui'
+import { agentsChange, savedFoldersChange } from '@sand/web-client/contract'
+import { derive, sig, untrack } from '@vaakx-dev/vrui'
 import type { BotsContext } from './context'
 import { pendingCreates } from './pending'
 
@@ -48,64 +42,38 @@ function distinctGroups(list: AgentSummary[]) {
   return [...seen].sort((first, second) => first.localeCompare(second))
 }
 
-function agentsSync(ctx: BotsContext) {
-  const loaded = sig<AgentSummary[] | undefined>(undefined)
-  const sorted = derive(() => {
-    const list = loaded.get()
-    return list && byCreated(list)
+function agentsView(ctx: BotsContext) {
+  const version = sig(0)
+  ctx.on(agentsChange, () => version.update(count => count + 1))
+
+  const list = derive(() => {
+    version.get()
+    return ctx.agents.loaded() ? byCreated(ctx.agents.list()) : undefined
   })
-
-  const keep = (item: AgentSummary) => {
-    loaded.update(list => (list ? [...list.filter(other => other.id !== item.id), item] : [item]))
-    return item
-  }
-  const replace = (list: AgentSummary[]) => loaded.set(list)
-  const drop = (id: string) => loaded.update(list => list?.filter(other => other.id !== id))
-
-  const kept = sig<DeviceRecords<AgentSummary[]> | undefined>(undefined)
-
-  const restore = async (records: DeviceRecords<AgentSummary[]>) => {
-    const list = await records.read('list')
-    if (list && loaded.get() === undefined) loaded.set(list)
-  }
-
-  ctx.watch(deviceCache, found => {
-    const records = found?.records<AgentSummary[]>('agents')
-    kept.set(records)
-    if (records) void restore(records)
-  })
-  owned(ctx, () =>
-    effect(() => {
-      const list = loaded.get()
-      if (list) kept.get()?.write('list', list)
-    }),
-  )
-
-  const greeted = () => loaded.set(ctx.wire.hello(helloAgents) ?? [])
-  ctx.on(wireHello, greeted)
-  if (ctx.wire.ready()) greeted()
-  ctx.effect(() => joinDisposers(ctx.wire.on(agentsChangeWire, replace), ctx.wire.on(agentChangeWire, keep), ctx.wire.on(agentRemoveWire, drop)))
 
   return {
-    list: sorted,
-    find: (id: string) => loaded.get()?.find(item => item.id === id),
-    keep,
-    drop,
+    list,
+    find(id: string) {
+      version.get()
+      return ctx.agents.get(id)
+    },
+    keep: (item: AgentSummary) => ctx.agents.keep(item),
+    drop: (id: string) => ctx.agents.drop(id),
   }
 }
 
-function foldersSync(ctx: BotsContext) {
-  const loaded = sig<SavedFolderList | undefined>(undefined)
-  const greeted = () => {
-    const found = ctx.wire.hello(helloFolders)
-    if (found) loaded.set(found)
-  }
-  ctx.on(wireHello, greeted)
-  if (ctx.wire.ready()) greeted()
-  ctx.effect(() => ctx.wire.on(foldersChangeWire, next => loaded.set(next)))
+function foldersView(ctx: BotsContext) {
+  const version = sig(0)
+  ctx.on(savedFoldersChange, () => version.update(count => count + 1))
+
+  const list = derive(() => {
+    version.get()
+    return ctx.savedFolders.device()
+  })
+
   return {
-    list: loaded,
-    add: (input: FolderAddInput) => ctx.wire.call(folderAdd, input),
+    list,
+    add: (input: FolderAddInput) => ctx.savedFolders.add(input),
   }
 }
 
@@ -170,8 +138,8 @@ function schedulesSync(ctx: BotsContext) {
 }
 
 function botStore(ctx: BotsContext) {
-  const agents = agentsSync(ctx)
-  const savedFolders = foldersSync(ctx)
+  const agents = agentsView(ctx)
+  const savedFolders = foldersView(ctx)
   const schedules = schedulesSync(ctx)
   const pending = pendingCreates(ctx, {
     create: input => ctx.wire.call(agentCreate, input).then(agents.keep),

@@ -1,14 +1,14 @@
 import { type ChangeState, changesLive, type ChangesLive } from '@sand/changes/contract'
-import type { Subject } from '@sand/ui-shell/contract'
 import { pcHello, type Wire } from '@sand/devices-contract'
 import { gitLive, type GitLive, repoOf } from '@sand/git/contract'
 import { githubPulls, type Pull } from '@sand/github/contract'
+import type { Subject } from '@sand/ui-shell/contract'
 import { sig } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
 import type { GitFacts } from './actions'
 import { keyedFacts } from './facts'
 
-export interface Place {
+interface Place {
   device: string
   cwd: string
 }
@@ -17,13 +17,13 @@ interface Branch extends Place {
   branch: string
 }
 
+const MERGEABLE = new Set<ChangeState>(['ready', 'failed'])
+
 const placeKey = ({ device, cwd }: Place) => `${device}\0${cwd}`
 
 const branchKey = (branch: Branch) => `${placeKey(branch)}\0${branch.branch}`
 
-const mergeable = new Set<ChangeState>(['ready', 'failed'])
-
-export const gitModel = (ctx: Context, wire: Wire) => {
+function gitModel(ctx: Context, wire: Wire) {
   const git = sig<GitLive | undefined>(undefined)
   const threads = sig<ChangesLive | undefined>(undefined)
   ctx.watch(gitLive, found => git.set(found))
@@ -33,7 +33,7 @@ export const gitModel = (ctx: Context, wire: Wire) => {
 
   const mergeTarget = (session: string, device: string, main: string) => {
     const changes = threads.get()?.get(session, device)
-    if (!changes || !mergeable.has(changes.state)) return undefined
+    if (!changes || !MERGEABLE.has(changes.state)) return undefined
     return repoOf(git.get()?.status(device, main))?.branch
   }
 
@@ -61,3 +61,7 @@ export const gitModel = (ctx: Context, wire: Wire) => {
     },
   }
 }
+
+type GitModel = ReturnType<typeof gitModel>
+
+export { gitModel, type GitModel, type Place }

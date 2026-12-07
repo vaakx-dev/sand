@@ -1,6 +1,6 @@
 import type { AgentSummary, TopLevelAgentRole } from '@sand/agents/contract'
-import { threadRoute } from '@sand/chat/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
+import { threadRouteKind } from '@sand/web-client/contract'
 import type { Parts } from './parts'
 import { agentName, agentRoute } from './work'
 
@@ -20,13 +20,13 @@ function switchRole(parts: Parts, agent: AgentSummary, role: TopLevelAgentRole) 
     await parts.store.update(agent.id, { role })
     const route = parts.ctx.shell.current()
     if (role === 'thread' && route.kind === agentRoute && route.id === agent.id) {
-      parts.ctx.shell.open({ kind: threadRoute, id: agent.id }, { replace: true })
+      parts.ctx.shell.open({ kind: threadRouteKind, id: agent.id }, { replace: true })
     }
   })
 }
 
 function profileAction(parts: Parts, agent: AgentSummary): MenuAction {
-  return { id: 'profile', label: 'Profile', icon: 'sliders', run: () => parts.profile(agent.id) }
+  return { id: 'details', label: 'Details', icon: 'info', run: () => parts.profile(agent.id) }
 }
 
 function roleActions(parts: Parts, agent: AgentSummary): MenuAction[] {

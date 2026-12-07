@@ -1,9 +1,10 @@
 import type { Pulse } from '@sand/reactive'
 import type { Route, Screen, Shell } from '@sand/ui-shell/contract'
+import { threadRouteKind } from '@sand/web-client/contract'
 import { div, untrack } from '@vaakx-dev/vrui'
 import type { Dispose } from 'drydock'
 import type { ChatContext } from '../context'
-import { draftRoute, threadRoute, type ThreadView } from '../contract'
+import { draftRoute, type ThreadView } from '../contract'
 import { draftHead } from '../head/draft'
 import { breadcrumb } from '../head/view'
 import type { ThreadScreens } from '../screens'
@@ -23,7 +24,7 @@ export const threadRoutes = (ctx: ChatContext, shell: Shell, { screens, view, ch
   const threadScreen = (route: () => Route): Screen => {
     const id = untrack(route).id ?? ''
     const shown = view.route(id)
-    if (shown.kind !== threadRoute) return movedScreen(shell, shown)
+    if (shown.kind !== threadRouteKind) return movedScreen(shell, shown)
     return {
       head: () => breadcrumb(ctx, { shell, view, changes }, id),
       main: () => screens.thread(id),
@@ -35,7 +36,7 @@ export const threadRoutes = (ctx: ChatContext, shell: Shell, { screens, view, ch
   })
   const routes = [
     shell.route({
-      kind: threadRoute,
+      kind: threadRouteKind,
       render: threadScreen,
       prefetch: route => {
         if (route.id) void ctx.threads.load(route.id)

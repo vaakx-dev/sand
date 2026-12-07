@@ -1,7 +1,10 @@
+import type { AgentSummary } from '@sand/agents/contract'
 import { pcs, threadPcs, wire } from '@sand/devices-contract'
 import { definePlugin } from 'drydock'
 import { createCache } from './cache/service'
 import {
+  agents as agentsService,
+  agentsChange,
   deviceCache,
   fileIndex,
   limits,
@@ -10,11 +13,14 @@ import {
   outboxChange,
   projects as projectsService,
   projectsChange,
+  savedFolders as savedFoldersService,
   skillIndex,
   threads as threadsService,
   turns,
 } from './contract'
+import { createAgents } from './data/agents'
 import { createFileIndex } from './data/files'
+import { createSavedFolders } from './data/folders'
 import { createLimits } from './data/limits'
 import { createModels } from './data/models'
 import { createProjects } from './data/projects'
@@ -42,13 +48,23 @@ export default definePlugin({
     ctx.provide(threadPcs, threadPcsOf(store, cache.ready))
     ctx.provide(deviceCache, cache.device)
     const keptProjects = cache.device.records<unknown>('projects')
+    const keptAgents = cache.device.records<AgentSummary[]>('agents')
+    const agents = createAgents(ctx, ctx.wire)
+    const savedFolders = createSavedFolders(ctx, ctx.wire, ctx.pcs)
     const projects = createProjects(ctx, ctx.wire, ctx.pcs, store)
     const threads = createThreads(ctx, ctx.wire, ctx.pcs, store, cache.hydrate)
     void Promise.all([keptProjects.read('lists'), cache.ready]).then(([kept]) => projects.restore(kept, store.devices()))
     ctx.on(projectsChange, () => keptProjects.write('lists', projects.kept()))
+    void Promise.all([keptAgents.read('list'), cache.ready]).then(([kept]) => agents.restore(kept))
+    ctx.on(agentsChange, () => {
+      const list = agents.kept()
+      if (list) keptAgents.write('list', list)
+    })
     const models = createModels(ctx, ctx.wire, ctx.pcs, threads, store)
-    forgetRemovedPcs(ctx, store, ctx.pcs, { projects, models })
+    forgetRemovedPcs(ctx, store, ctx.pcs, { projects, savedFolders, models })
     ctx.effect(() => listenThreads(ctx.wire, store, id => void threads.load(id)))
+    ctx.provide(agentsService, agents.service)
+    ctx.provide(savedFoldersService, savedFolders.service)
     ctx.provide(threadsService, threads)
     const outgoing = createOutbox({ link: wireLink(ctx.wire), saved: outboxDb, sent: markStarted(store), changed: () => ctx.emit(outboxChange) })
     onPcHello(ctx, ctx.wire, ctx.pcs, pc => void outgoing.greeted(pc))

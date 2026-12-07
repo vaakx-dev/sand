@@ -11,7 +11,7 @@
     "runtime": "./src/runtime/index.ts",
     "cli": "./src/cli.ts",
     "web": "./src/web/index.ts",
-    "webTier": "defer:inspector",
+    "webTier": "defer:panel",
     "label": "Pull request follow",
     "summary": "Wakes a thread when its pull request's CI, reviews, comments or state change",
     "features": {
@@ -34,7 +34,6 @@
     "@sand/github": "workspace:*",
     "@sand/host-daemon": "workspace:*",
     "@sand/host-hub": "workspace:*",
-    "@sand/inspector": "workspace:*",
     "@sand/markdown": "workspace:*",
     "@sand/panel": "workspace:*",
     "@sand/reactive": "workspace:*",

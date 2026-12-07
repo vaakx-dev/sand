@@ -1,10 +1,10 @@
 import type { Composer } from '@sand/composer/contract'
 import { type Route, shell } from '@sand/ui-shell/contract'
-import { threadChange, type Thread } from '@sand/web-client/contract'
+import { threadChange, threadRouteKind, type Thread } from '@sand/web-client/contract'
 import { derive, div, dynamicChild, list, untrack, type Child, type Sig } from '@vaakx-dev/vrui'
 import { claims } from './claims'
 import type { ChatContext } from './context'
-import { threadRoute, type ChatLook } from './contract'
+import { type ChatLook } from './contract'
 import { chatController } from './controller'
 import { keptViews } from './kept'
 import { sendingRows } from './rows/pending'
@@ -49,7 +49,7 @@ export const threadScreens = (ctx: ChatContext, composer: Sig<Composer | undefin
 
   const thread = (id: string, look: ChatLook = {}) => {
     if (!ctx.threads.get(id)?.loaded) void ctx.threads.load(id)
-    return screen({ kind: threadRoute, id }, '', chats.view(id, look))
+    return screen({ kind: threadRouteKind, id }, '', chats.view(id, look))
   }
 
   return {

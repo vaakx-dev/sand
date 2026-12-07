@@ -1,12 +1,12 @@
 import { wire, wireHello } from '@sand/devices-contract'
-import { folderList, foldersChangeWire, helloFolders, type SavedFolder } from '@sand/folders/contract'
+import type { SavedFolder } from '@sand/folders/contract'
 import { logbookChanged } from '@sand/logbook/contract'
 import { markdown } from '@sand/markdown/contract'
 import { panel } from '@sand/panel/contract'
 import { pulse } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
 import type { Subject } from '@sand/ui-shell/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { savedFolders } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'
 import { logbookView } from './view'
 
@@ -34,34 +34,14 @@ const folderForCwd = (folders: SavedFolder[], cwd: string | undefined): string |
 export default definePlugin({
   name: 'panel-logbook',
   description: "The side panel's Logbook tab: the dated record of finished work for the chat's folder, searchable, with each entry editable",
-  inject: { panel, kit, markdown, wire },
+  inject: { panel, kit, markdown, wire, savedFolders },
   apply(ctx) {
     const logbook = pulse(ctx, [wireHello])
-    const savedFolders = sig<SavedFolder[]>([])
-
-    const syncFolders = () => {
-      const fromHello = ctx.wire.hello(helloFolders)
-      if (fromHello) {
-        savedFolders.set(fromHello.folders.filter(folder => !folder.archived))
-        return
-      }
-      if (!ctx.wire.ready()) return
-      void ctx.wire.call(folderList, {}).then(
-        list => savedFolders.set(list.folders.filter(folder => !folder.archived)),
-        error => ctx.report(error),
-      )
-    }
-
-    syncFolders()
-    ctx.on(wireHello, syncFolders)
-    ctx.effect(() =>
-      ctx.wire.on(foldersChangeWire, list => savedFolders.set(list.folders.filter(folder => !folder.archived))),
-    )
     ctx.effect(() => ctx.wire.on(logbookChanged, logbook.bump))
 
-    const homeOf = ({ cwd }: Subject) => folderForCwd(savedFolders.get(), cwd)
-    const folderChoices = () => savedFolders.get().map(folder => ({ id: folder.id, name: folder.name }))
-    const folderName = (id: string) => savedFolders.get().find(folder => folder.id === id)?.name
+    const homeOf = ({ cwd }: Subject) => folderForCwd(ctx.savedFolders.active(), cwd)
+    const folderChoices = () => ctx.savedFolders.active().map(folder => ({ id: folder.id, name: folder.name }))
+    const folderName = (id: string) => ctx.savedFolders.get(id)?.name
 
     const render = (subject: () => Subject) =>
       logbookView({

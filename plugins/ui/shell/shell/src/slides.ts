@@ -39,11 +39,10 @@ const drawerSlide = ({ layers, width, phone, state }: SlideParts) => {
 }
 
 const coverSlides = ({ layers, phone, shownAsides }: SlideParts) => {
-  const coverAsides = derive(() => shownAsides.get().filter(spec => spec.kind !== 'card'))
   const coverIds = derive(() => (phone.get() ? layers.coverIds.get() : []))
   const coverId = derive(() => coverIds.get().at(-1))
-  const coverStack = derive(() => coverIds.get().flatMap(id => coverAsides.get().filter(spec => spec.id === id)))
-  const coverAside = derive(() => coverAsides.get().find(spec => spec.id === coverId.get()))
+  const coverStack = derive(() => coverIds.get().flatMap(id => shownAsides.get().filter(spec => spec.id === id)))
+  const coverAside = derive(() => shownAsides.get().find(spec => spec.id === coverId.get()))
 
   const slides = new Map<string, Slide>()
   const coverSlide = (id: string) => {
@@ -72,7 +71,7 @@ const coverSlides = ({ layers, phone, shownAsides }: SlideParts) => {
     if (ids.at(-1) === id) layers.enterCovers(ids.slice(0, -1))
   }
 
-  const rightPanel = derive(() => coverAsides.get().find(spec => spec.kind === 'panel'))
+  const rightPanel = derive(() => shownAsides.get().find(spec => spec.kind === 'panel'))
 
   return {
     coverId,
@@ -81,7 +80,7 @@ const coverSlides = ({ layers, phone, shownAsides }: SlideParts) => {
     rightPanel,
     covers: derive(() => {
       const stack = coverStack.get()
-      return [...stack, ...coverAsides.get().filter(sliding(stack))]
+      return [...stack, ...shownAsides.get().filter(sliding(stack))]
     }),
     showCover: (id: string, show: boolean) => (show ? raiseCover(id) : lowerCover(id)),
     showChat() {

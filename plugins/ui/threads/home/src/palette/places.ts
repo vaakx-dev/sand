@@ -49,7 +49,7 @@ function folderPlace({ ctx, projects }: StartParts, folder: SavedFolder, device:
 function currentFolderId({ threads, folders }: StartParts) {
   const current = threads.current()
   if (!current || current.info.kind === 'quick') return undefined
-  const found = folders.all().find(folder => folder.folders[current.device] === current.info.cwd)
+  const found = folders.list().find(folder => folder.folders[current.device] === current.info.cwd)
   return found?.id ?? current.info.project ?? undefined
 }
 

@@ -23,6 +23,7 @@ const bootDeferredGroups = (search: string): 'all' | string[] | undefined => {
   if (params.has('panel')) {
     groups.add('panel')
     groups.add('git')
+    groups.add('chat')
   }
   if (view && view !== 'thread' && view !== 'settings' && view !== 'calendar' && view !== 'usage') return 'all'
   return groups.size ? [...groups] : undefined

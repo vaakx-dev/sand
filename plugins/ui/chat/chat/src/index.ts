@@ -2,11 +2,11 @@ import { composer, type Composer } from '@sand/composer/contract'
 import { modelTargets } from '@sand/model-panel/contract'
 import { pulse } from '@sand/reactive'
 import { shell } from '@sand/ui-shell/contract'
-import { draftStarted, projects, projectsChange, threadSelect, threadsChange } from '@sand/web-client/contract'
+import { draftStarted, projects, projectsChange, threadRouteKind, threadSelect, threadsChange } from '@sand/web-client/contract'
 import { sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { inject } from './context'
-import { draftRoute, threadOwners, threadRoute, threadView, waitLines } from './contract'
+import { draftRoute, threadOwners, threadView, waitLines } from './contract'
 import { mergedCheck } from './live/merged'
 import { threadRoutes } from './route'
 import { followStart } from './route/select'
@@ -39,7 +39,7 @@ export default definePlugin({
     ctx.watch(shell, found =>
       found?.subject(({ kind, id }) => {
         changes.version.get()
-        const thread = kind === threadRoute && id ? ctx.threads.get(id) : undefined
+        const thread = kind === threadRouteKind && id ? ctx.threads.get(id) : undefined
         return thread && { session: thread.id, owner: 'thread', device: thread.device, ...(thread.info.cwd && { cwd: thread.info.cwd }) }
       }),
     )

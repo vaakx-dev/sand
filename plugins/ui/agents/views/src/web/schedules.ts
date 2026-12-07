@@ -1,7 +1,7 @@
 import type { RoutineScheduleItem, ScheduleItem, WatchScheduleItem } from '@sand/agent-schedule/contract'
 import { errorMessage, oneLine } from '@sand/util'
 import { derive, div, dynamicChild, list, show, sig, span } from '@vaakx-dev/vrui'
-import type { Parts } from '../parts'
+import type { Parts } from './parts'
 
 function routineError(item: RoutineScheduleItem) {
   return item.next === undefined && item.last?.outcome === 'failed' ? (item.last.error ?? 'Failed') : undefined
