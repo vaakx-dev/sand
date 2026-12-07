@@ -3,8 +3,8 @@ import type { Database } from 'bun:sqlite'
 export const chatRemover = (db: Database) => {
   const agents = db.query<{ id: string }, { id: string }>("select id from chats where parent = $id and kind = 'agent'")
   const wipe = [
-    db.query('delete from entries where session = $session'),
     db.query('delete from chats where id = $session'),
+    db.query('delete from entries where session = $session'),
     db.query('insert or replace into changes (session) values ($session)'),
   ]
   const remove = (id: string): string[] => {

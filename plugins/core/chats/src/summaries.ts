@@ -18,8 +18,10 @@ interface CacheState {
   sorted: TrackedSummary[]
 }
 
-const changedSql = `select ${summaryColumns}, coalesce(ch.seq, 0) as seq from chats c left join changes ch on ch.session = c.id
-  where coalesce(ch.seq, 0) > $since`
+const allSql = `select ${summaryColumns}, coalesce(ch.seq, 0) as seq from chats c left join changes ch on ch.session = c.id`
+
+const changedSql = `select ${summaryColumns}, ch.seq as seq from changes ch join chats c on c.id = ch.session
+  where ch.seq > $since`
 
 const removedSql = `select ch.session as id, ch.seq from changes ch left join chats c on c.id = ch.session
   where ch.seq > $since and c.id is null
@@ -43,13 +45,14 @@ const childSummaries = (db: Database) => {
 const summaryIndex = (db: Database) => {
   const epochOf = db.query<{ epoch: string }, []>('select epoch from sync where id = 1')
   const latest = db.query<{ seq: number }, []>('select coalesce(max(seq), 0) as seq from changes')
+  const all = db.query<TrackedRow, []>(allSql)
   const changed = db.query<TrackedRow, { since: number }>(changedSql)
   const gone = db.query<{ id: string; seq: number }, { since: number }>(removedSql)
   let state: CacheState | undefined
 
   const rebuild = (epoch: string, seq: number): CacheState => {
     const byId = new Map<string, TrackedSummary>()
-    for (const row of changed.all({ since: -1 })) {
+    for (const row of all.all()) {
       const tracked = toTracked(row)
       byId.set(tracked.summary.id, tracked)
     }
