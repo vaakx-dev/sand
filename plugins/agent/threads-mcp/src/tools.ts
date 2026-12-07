@@ -69,6 +69,10 @@ const agentInput = z.object({
   files: filesInput(z),
   label: z.string().trim().min(1).optional().describe('Short label for the turn'),
   fresh: z.boolean().optional().describe('Run with earlier chat omitted'),
+  notify: z
+    .union([z.boolean(), z.string().min(1), z.array(z.string().min(1))])
+    .optional()
+    .describe('Notify when the turn finishes: true for yourself, or one or more agent ids; omit or false for no callback'),
   clientRequestId: z.string().min(1).optional().describe('Unique idempotency key for send'),
   turn: z.string().min(1).optional().describe('Turn id for stop or wait'),
   until: z.enum(['end', 'attention']).optional().describe('Wait until done (end) or also when waiting on the user (attention)'),
@@ -126,6 +130,13 @@ function requestId(given: string | undefined) {
   return given ?? Bun.randomUUIDv7()
 }
 
+function notifyTargets(notify: AgentInput['notify'], callerId: string | undefined): string[] {
+  if (notify === true) return callerId ? [callerId] : []
+  if (typeof notify === 'string') return [notify]
+  if (Array.isArray(notify)) return [...new Set(notify)]
+  return []
+}
+
 function waitSignal({ signal, messaged }: McpToolContext) {
   if (signal && messaged) return AbortSignal.any([signal, messaged])
   return signal ?? messaged
@@ -142,25 +153,29 @@ async function createAgent(input: AgentInput, context: McpToolContext) {
   const created = await context.call(agentCreate, payload)
   if (input.prompt === undefined) return `Created agent ${agentLine(created)}`
   const prompt = await promptWithFiles(context.call, input.prompt, input.files, context.here)
+  const notify = notifyTargets(input.notify, context.actor?.id)
   const sent = await context.call(agentSend, {
     agentId: created.id,
     prompt,
     ...(input.label && { label: input.label }),
     ...(input.fresh !== undefined && { fresh: input.fresh }),
+    ...(notify.length && { notify }),
     clientRequestId: requestId(input.clientRequestId),
   })
   const link = threadLinkNote(created.id, created.name || oneLine(input.prompt, LINK_TITLE_LENGTH))
   return `Created agent ${agentLine(created)}\n${sendText(created.id, sent)}\n${link}`
 }
 
-async function sendToAgent(input: AgentInput, { call, here }: McpToolContext) {
+async function sendToAgent(input: AgentInput, { call, here, actor }: McpToolContext) {
   const agentId = required(input.agentId, 'agentId')
   const prompt = await promptWithFiles(call, required(input.prompt, 'prompt'), input.files, here)
+  const notify = notifyTargets(input.notify, actor?.id)
   const sent = await call(agentSend, {
     agentId,
     prompt,
     ...(input.label && { label: input.label }),
     ...(input.fresh !== undefined && { fresh: input.fresh }),
+    ...(notify.length && { notify }),
     clientRequestId: requestId(input.clientRequestId),
   })
   return sendText(agentId, sent)
@@ -266,7 +281,7 @@ function createAgentTool(getOrchestrator?: () => Orchestrator | undefined): McpT
   return {
     name: 'agent',
     description:
-      'List, create, message, update, stop, delete, or wait for agents. Do not use action "wait" in normal bot or project agent work: start child agents and reply to the user right away with what you kicked off and their links instead of blocking. Child agents report back to their parent automatically via their final reply; do not call action "send" to your parent.',
+      'List, create, message, update, stop, delete, or wait for agents. Do not use action "wait" in normal bot or project agent work: start child agents and reply to the user right away with what you kicked off and their links instead of blocking. Pass notify when you want the final reply delivered back; child agents should not call action "send" to their parent.',
     input: agentInput,
     access: 'operate',
     act: ({ action }) => ({ effect: READ_ACTIONS.has(action) ? 'read' : 'run', uses: 'agents' }),

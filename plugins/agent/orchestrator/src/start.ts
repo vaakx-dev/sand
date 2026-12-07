@@ -3,6 +3,7 @@ import type { Session } from '@sand/chats/contract'
 import type { ConversationRef } from '@sand/engine/contract'
 import { worktrees } from '@sand/worktrees/contract'
 import { existsSync } from 'node:fs'
+import type { Callbacks } from './callbacks'
 import type { OrchestratorContext } from './context'
 import { failure, type Sent, type StartInput, type SubagentStart, subagentStarted } from './contract'
 import type { Owners } from './owners'
@@ -41,7 +42,7 @@ const starterOf = ({ from }: StartInput) => {
   return from
 }
 
-export const createStart = (ctx: OrchestratorContext, receipts: Receipts, starters: Starters, owners: Owners, pcs: Pcs) => {
+export const createStart = (ctx: OrchestratorContext, receipts: Receipts, starters: Starters, callbacks: Callbacks, owners: Owners, pcs: Pcs) => {
   const opening = new Map<string, Promise<Session>>()
 
   const giveLimits =
@@ -130,6 +131,11 @@ export const createStart = (ctx: OrchestratorContext, receipts: Receipts, starte
     const first = starter !== undefined && starters.put(session.id, starter, input.subagent ? 'subagent' : 'thread')
     if (first && input.subagent) ctx.emit(subagentStarted, session.id, starter)
     const sent = await ctx.turns.send(session, { prompt, label: input.label, origin: input.origin, clientRequestId: input.clientRequestId, settings })
+    if (input.subagent && starter) {
+      const requestId = sent.disposition === 'queued' ? sent.pending : input.clientRequestId
+      const turnId = sent.disposition === 'queued' ? undefined : sent.turn
+      callbacks.register(requestId, session.id, [starter], turnId)
+    }
     return { ...sent, thread: session.id }
   }
 }

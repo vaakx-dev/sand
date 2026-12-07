@@ -13,7 +13,7 @@ afterEach(() => rmSync(home, { recursive: true, force: true }))
 
 const testPlugins = [...plugins, 'agent/mcp-server', 'agent/threads-mcp']
 
-const delegateSub = (prompt: string) => call('agent', { action: 'create', role: 'sub', name: 'Do it', model: 'aide/m', prompt })
+const delegateSub = (prompt: string) => call('agent', { action: 'create', role: 'sub', name: 'Do it', model: 'aide/m', prompt, notify: true })
 
 const waitIdle = (sand: Sand, session: Session, text: string) =>
   until(() => {
