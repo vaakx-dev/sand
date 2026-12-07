@@ -1,7 +1,8 @@
+import { agentChange, agentRemove, agents, stopsWork } from '@sand/agents/contract'
 import { type Message, notificationText, type Session, sessionRemove, threadLinkNote } from '@sand/chats/contract'
 import type { ConversationRef } from '@sand/engine/contract'
 import { server } from '@sand/server/contract'
-import { turnEnd, type TurnInfo, type TurnResult, turnStart } from '@sand/turns-contract/contract'
+import { turnEnd, type TurnInfo, turnLost, type TurnResult, turnStart } from '@sand/turns-contract/contract'
 import { carrying } from '@sand/usage-resume/contract'
 import type { Assignment, Assignments, BatchResult } from './assignments'
 import type { OrchestratorContext } from './context'
@@ -90,8 +91,23 @@ export const runningSubagents = (ctx: OrchestratorContext, session: Session) =>
 export const reportFinished = (ctx: OrchestratorContext, { starters, assignments, waits, owners, stopped, answered, outbox }: Reporting) => {
   const triggers = new Map<string, TurnTrigger>()
   const batches = new Map<string, ParentBatch>()
+  const flushing = new Set<string>()
 
-  const busy = (session: Session) => ctx.turns.pending(session).some(item => !item.held) || runningSubagents(ctx, session)
+  const stoppedWork = (id: string) => {
+    const agent = ctx.get(agents)?.get(id)
+    return Boolean(agent && (agent.paused || stopsWork(agent)))
+  }
+
+  const busy = (session: Session) => (!stoppedWork(session.id) && ctx.turns.pending(session).some(item => !item.held)) || runningSubagents(ctx, session)
+
+  const childActive = (thread: string) => {
+    const session = ctx.sessions.open(thread)
+    if (!session || stoppedWork(thread)) return false
+    if (ctx.turns.current?.(session)) return true
+    const latest = ctx.turns.list?.(session, undefined, 1)?.[0]
+    if (latest && latest.ended === undefined) return true
+    return busy(session)
+  }
 
   const archived = ({ id }: ConversationRef) => Boolean(ctx.sessions.open(id)?.archived)
 
@@ -184,17 +200,92 @@ export const reportFinished = (ctx: OrchestratorContext, { starters, assignments
   }
 
   const maybeFlush = async (parentId: string) => {
+    if (flushing.has(parentId)) return
     const batch = batches.get(parentId)
     if (!batch || batch.active.size > 0 || parentRunning(batch.parent)) return
-    batches.delete(parentId)
-    assignments.deleteBatch(parentId)
-    const entries = [...batch.results.values()]
-    if (!entries.length || archived(batch.parent)) return
+    const snapshot = [...batch.results.entries()]
+    if (!snapshot.length || archived(batch.parent)) {
+      batches.delete(parentId)
+      assignments.deleteBatch(parentId)
+      return
+    }
+    const entries = snapshot.map(([, result]) => result)
     const reports = entries.map(entry => entry.report)
     const text = batchNotice(reports)
     const allQuiet = entries.every(entry => entry.quiet)
-    const clientRequestId = entries.length === 1 ? `${entries[0]!.report.thread}@${entries[0]!.turnId}` : `batch:${entries.map(entry => `${entry.report.thread}@${entry.turnId}`).join(',')}`
-    await (allQuiet ? owners.record(batch.parent, text) : owners.deliver(batch.parent, { text, clientRequestId }))
+    const clientRequestId =
+      entries.length === 1
+        ? `${entries[0]!.report.thread}@${entries[0]!.turnId}`
+        : `batch:${entries.map(entry => `${entry.report.thread}@${entry.turnId}`).join(',')}`
+
+    flushing.add(parentId)
+    let delivered = false
+    try {
+      await (allQuiet ? owners.record(batch.parent, text) : owners.deliver(batch.parent, { text, clientRequestId }))
+      delivered = true
+      for (const [thread, result] of snapshot) {
+        if (batch.results.get(thread) === result) batch.results.delete(thread)
+      }
+      if (batch.active.size === 0 && batch.results.size === 0) {
+        batches.delete(parentId)
+        assignments.deleteBatch(parentId)
+      } else {
+        assignments.deleteDeliveredResults(
+          parentId,
+          snapshot.map(([thread, result]) => ({ thread, turnId: result.turnId })),
+        )
+      }
+    } finally {
+      flushing.delete(parentId)
+    }
+    if (delivered && batches.has(parentId)) {
+      await maybeFlush(parentId)
+    }
+  }
+
+  const clearActiveChild = (thread: string) => {
+    for (const [parentId, batch] of [...batches]) {
+      if (!batch.active.delete(thread)) continue
+      assignments.upsertBatchMember(batch.parent, thread, false)
+      maybeFlush(parentId).catch(error => ctx.report(error))
+    }
+  }
+
+  const removeThread = (removed: string) => {
+    batches.delete(removed)
+    const affectedParents = assignments.removeThread(removed)
+    for (const parentId of affectedParents) {
+      const batch = batches.get(parentId)
+      if (!batch) continue
+      batch.members.delete(removed)
+      batch.active.delete(removed)
+      maybeFlush(parentId).catch(error => ctx.report(error))
+    }
+  }
+
+  const reconcileBatches = () => {
+    for (const [parentId, batch] of [...batches]) {
+      let changed = false
+      for (const thread of [...batch.active]) {
+        if (childActive(thread)) continue
+        batch.active.delete(thread)
+        if (!ctx.sessions.open(thread)) {
+          batch.members.delete(thread)
+          assignments.removeBatchMember(parentId, thread)
+        } else {
+          assignments.upsertBatchMember(batch.parent, thread, false)
+        }
+        changed = true
+      }
+      if (changed || (batch.active.size === 0 && batch.results.size > 0)) {
+        maybeFlush(parentId).catch(error => ctx.report(error))
+      }
+    }
+  }
+
+  if (batches.size > 0) {
+    if (typeof ctx.settled === 'function') void ctx.settled().then(reconcileBatches)
+    else reconcileBatches()
   }
 
   const recordBatchResult = (parent: ConversationRef, session: Session, report: Report, turnId: string) => {
@@ -247,16 +338,16 @@ export const reportFinished = (ctx: OrchestratorContext, { starters, assignments
     }
   })
 
-  ctx.on(sessionRemove, removed => {
-    batches.delete(removed)
-    const affectedParents = assignments.removeThread(removed)
-    for (const parentId of affectedParents) {
-      const batch = batches.get(parentId)
-      if (!batch) continue
-      batch.members.delete(removed)
-      batch.active.delete(removed)
-      maybeFlush(parentId).catch(error => ctx.report(error))
-    }
+  ctx.on(sessionRemove, removeThread)
+  ctx.on(agentRemove, removeThread)
+  ctx.on(agentChange, agent => {
+    if (agent.paused || stopsWork(agent)) clearActiveChild(agent.id)
+  })
+  ctx.on(turnLost, (session, info) => {
+    triggers.delete(info.id)
+    stopped.delete(session.id)
+    if (batches.has(session.id)) maybeFlush(session.id).catch(error => ctx.report(error))
+    clearActiveChild(session.id)
   })
 
   ctx.on(turnEnd, (session, result, info) => {

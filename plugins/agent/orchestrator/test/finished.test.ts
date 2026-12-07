@@ -1,6 +1,7 @@
+import { agentChange, agentRemove, agents, type AgentSummary } from '@sand/agents/contract'
 import { contextLink, type ContextRecord, type Message, type Session, sessionRemove } from '@sand/chats/contract'
 import type { Ledger } from '@sand/ledger/contract'
-import { turnEnd, type TurnInfo, type TurnResult, turnStart } from '@sand/turns-contract/contract'
+import { type PendingItem, turnEnd, type TurnInfo, turnLost, type TurnResult, turnStart } from '@sand/turns-contract/contract'
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { openAssignments } from '../src/assignments'
@@ -44,33 +45,58 @@ function signedMessage(fromId: string, text: string, label = fromId): Message {
 
 function setup(
   sessionsById: Map<string, Session>,
-  options?: { running?: Set<string>; ledger?: Ledger; onDeliver?: (toId: string, notice: Notice) => Promise<void> | void },
+  options?: {
+    running?: Set<string>
+    paused?: Set<string>
+    pending?: Map<string, PendingItem[]>
+    latestTurns?: Map<string, TurnInfo>
+    ledger?: Ledger
+    onDeliver?: (toId: string, notice: Notice) => Promise<void> | void
+    errors?: unknown[]
+  },
 ) {
   let onTurnStart: ((session: Session, prompt: Message, info: TurnInfo) => void) | undefined
   let onTurnEnd: ((session: Session, result: TurnResult, info: TurnInfo) => void) | undefined
+  let onTurnLost: ((session: Session, info: TurnInfo) => void) | undefined
   let onSessionRemove: ((id: string) => void) | undefined
+  let onAgentChange: ((agent: AgentSummary) => void) | undefined
+  let onAgentRemove: ((id: string) => void) | undefined
   const delivered: Array<{ to: { owner: string; id: string }; notice: Notice }> = []
   const running = options?.running ?? new Set<string>()
+  const paused = options?.paused ?? new Set<string>()
+  const pending = options?.pending ?? new Map<string, PendingItem[]>()
+  const latestTurns = options?.latestTurns ?? new Map<string, TurnInfo>()
   const ledger = options?.ledger ?? createLedger()
   const waits = createWaits()
+  const agentService = {
+    get: (id: string) => (paused.has(id) ? ({ id, paused: true } as AgentSummary) : ({ id, paused: false } as AgentSummary)),
+  }
 
   const ctx = {
-    get: () => undefined,
+    get: (service: unknown) => (service === agents ? agentService : undefined),
     report: (error: unknown) => {
-      throw error
+      if (options?.errors) options.errors.push(error)
+      else throw error
     },
     sessions: {
       open: (id: string) => sessionsById.get(id),
       children: () => [],
     },
     turns: {
-      pending: () => [],
+      pending: (session: Session) => pending.get(session.id) ?? [],
       current: (session: Session) => (running.has(session.id) ? ({ status: 'running' } as TurnInfo) : undefined),
+      list: (session: Session) => {
+        const latest = latestTurns.get(session.id)
+        return latest ? [latest] : []
+      },
     },
     on(event: unknown, handler: (...args: unknown[]) => void) {
       if (event === turnStart) onTurnStart = handler as typeof onTurnStart
       if (event === turnEnd) onTurnEnd = handler as typeof onTurnEnd
+      if (event === turnLost) onTurnLost = handler as typeof onTurnLost
       if (event === sessionRemove) onSessionRemove = handler as typeof onSessionRemove
+      if (event === agentChange) onAgentChange = handler as typeof onAgentChange
+      if (event === agentRemove) onAgentRemove = handler as typeof onAgentRemove
       return () => {}
     },
   } as unknown as OrchestratorContext
@@ -79,8 +105,8 @@ function setup(
   const assignments = openAssignments(ledger)
   const owners = {
     deliver: async (to: { owner: string; id: string }, notice: Notice) => {
-      delivered.push({ to, notice })
       await options?.onDeliver?.(to.id, notice)
+      delivered.push({ to, notice })
       return true
     },
     record: async () => {},
@@ -107,13 +133,31 @@ function setup(
     await Bun.sleep(0)
   }
 
+  const lose = async (session: Session, origin: TurnInfo['origin'], turnId: string) => {
+    running.delete(session.id)
+    onTurnLost?.(session, { id: turnId, origin, status: 'lost', ended: 1_000 } as unknown as TurnInfo)
+    await Bun.sleep(0)
+  }
+
+  const pause = async (id: string) => {
+    paused.add(id)
+    onAgentChange?.({ id, paused: true } as AgentSummary)
+    await Bun.sleep(0)
+  }
+
   const remove = async (id: string) => {
     sessionsById.delete(id)
     onSessionRemove?.(id)
     await Bun.sleep(0)
   }
 
-  return { delivered, ledger, waits, start, end, remove }
+  const removeAgent = async (id: string) => {
+    sessionsById.delete(id)
+    onAgentRemove?.(id)
+    await Bun.sleep(0)
+  }
+
+  return { delivered, ledger, assignments, waits, start, end, lose, pause, remove, removeAgent }
 }
 
 test('a user-triggered turn on an internal bot never notifies its parent', async () => {
@@ -338,7 +382,7 @@ test('an open sibling batch survives a restart and delivers one consolidated sum
   await beforeRestart.end(childA, 'UI done.', 'agent', 'turn-a-1')
   expect(beforeRestart.delivered).toEqual([])
 
-  const afterRestart = setup(sessions, { ledger })
+  const afterRestart = setup(sessions, { ledger, running: new Set([childB.id]) })
   await afterRestart.end(childB, 'Core done.', 'agent', 'turn-b-1')
 
   expect(afterRestart.delivered).toHaveLength(1)
@@ -346,4 +390,126 @@ test('an open sibling batch survives a restart and delivers one consolidated sum
   expect(afterRestart.delivered[0]!.notice.text).toContain('2 child agents finished')
   expect(afterRestart.delivered[0]!.notice.text).toContain('UI done.')
   expect(afterRestart.delivered[0]!.notice.text).toContain('Core done.')
+})
+
+test('pausing a child with pending work unblocks already-finished siblings and does not block turnEnd reporting', async () => {
+  const parent = sessionOf('project-1', 'agent', null, 'Project')
+  const childA = sessionOf('internal-a', 'agent', parent.id, 'UI')
+  const childB = sessionOf('internal-b', 'agent', parent.id, 'Core')
+  const pending = new Map<string, PendingItem[]>([[childB.id, [{ id: 'p-1', held: false } as PendingItem]]])
+  const { delivered, start, end, pause } = setup(
+    new Map([
+      [parent.id, parent],
+      [childA.id, childA],
+      [childB.id, childB],
+    ]),
+    { pending },
+  )
+
+  start(childA, signedMessage(parent.id, 'Build UI'), 'agent', 'turn-a-1')
+  start(childB, signedMessage(parent.id, 'Build Core'), 'agent', 'turn-b-1')
+  await end(childA, 'UI done.', 'agent', 'turn-a-1')
+  expect(delivered).toEqual([])
+
+  await pause(childB.id)
+  expect(delivered).toHaveLength(1)
+  expect(delivered[0]!.to).toEqual({ owner: 'thread', id: parent.id })
+  expect(delivered[0]!.notice.text).toContain('UI done.')
+
+  await end(childB, 'Core partial work done.', 'agent', 'turn-b-1')
+  expect(delivered).toHaveLength(2)
+  expect(delivered[1]!.notice.text).toContain('Core partial work done.')
+})
+
+test('startup reconciliation prunes paused or idle active batch rows and flushes ready siblings', async () => {
+  const parent = sessionOf('project-1', 'agent', null, 'Project')
+  const childA = sessionOf('internal-a', 'agent', parent.id, 'UI')
+  const childB = sessionOf('internal-b', 'agent', parent.id, 'Core')
+  const childC = sessionOf('internal-c', 'agent', parent.id, 'Docs')
+  const sessions = new Map([
+    [parent.id, parent],
+    [childA.id, childA],
+    [childB.id, childB],
+    [childC.id, childC],
+  ])
+  const ledger = createLedger()
+
+  const beforeRestart = setup(sessions, { ledger })
+  beforeRestart.start(childA, signedMessage(parent.id, 'Build UI'), 'agent', 'turn-a-1')
+  beforeRestart.start(childB, signedMessage(parent.id, 'Build Core'), 'agent', 'turn-b-1')
+  beforeRestart.start(childC, signedMessage(parent.id, 'Write Docs'), 'agent', 'turn-c-1')
+  await beforeRestart.end(childA, 'UI done.', 'agent', 'turn-a-1')
+  expect(beforeRestart.delivered).toEqual([])
+
+  const afterRestart = setup(sessions, {
+    ledger,
+    paused: new Set([childB.id]),
+    pending: new Map([[childB.id, [{ id: 'p-1', held: false } as PendingItem]]]),
+  })
+  await Bun.sleep(0)
+
+  expect(afterRestart.delivered).toHaveLength(1)
+  expect(afterRestart.delivered[0]!.to).toEqual({ owner: 'thread', id: parent.id })
+  expect(afterRestart.delivered[0]!.notice.text).toContain('UI done.')
+  expect(afterRestart.assignments.listBatches()).toEqual([])
+})
+
+test('lost-turn recovery clears active batch state and flushes ready siblings', async () => {
+  const parent = sessionOf('project-1', 'agent', null, 'Project')
+  const childA = sessionOf('internal-a', 'agent', parent.id, 'UI')
+  const childB = sessionOf('internal-b', 'agent', parent.id, 'Core')
+  const { delivered, assignments, start, end, lose } = setup(
+    new Map([
+      [parent.id, parent],
+      [childA.id, childA],
+      [childB.id, childB],
+    ]),
+  )
+
+  start(childA, signedMessage(parent.id, 'Build UI'), 'agent', 'turn-a-1')
+  start(childB, signedMessage(parent.id, 'Build Core'), 'agent', 'turn-b-1')
+  await end(childA, 'UI done.', 'agent', 'turn-a-1')
+  expect(delivered).toEqual([])
+
+  await lose(childB, 'agent', 'turn-b-1')
+  expect(delivered).toHaveLength(1)
+  expect(delivered[0]!.to).toEqual({ owner: 'thread', id: parent.id })
+  expect(delivered[0]!.notice.text).toContain('UI done.')
+  expect(assignments.listBatches()).toEqual([])
+})
+
+test('failed deliver preserves the batch in SQLite until a later delivery succeeds', async () => {
+  const parent = sessionOf('project-1', 'agent', null, 'Project')
+  const child = sessionOf('internal-1', 'agent', parent.id, 'Builder')
+  const sessions = new Map([
+    [parent.id, parent],
+    [child.id, child],
+  ])
+  const ledger = createLedger()
+  const errors: unknown[] = []
+  let shouldFail = true
+
+  const first = setup(sessions, {
+    ledger,
+    errors,
+    onDeliver: async () => {
+      if (shouldFail) throw new Error('temporary delivery failure')
+    },
+  })
+
+  first.start(child, signedMessage(parent.id, 'Ship fix'), 'agent', 'turn-1')
+  await first.end(child, 'Fix shipped.', 'agent', 'turn-1')
+
+  expect(errors).toHaveLength(1)
+  expect(first.delivered).toEqual([])
+  expect(first.assignments.listBatches()).toHaveLength(1)
+  expect(first.assignments.listBatches()[0]!.result?.report.result).toBe('Fix shipped.')
+
+  shouldFail = false
+  const afterRestart = setup(sessions, { ledger })
+  await Bun.sleep(0)
+
+  expect(afterRestart.delivered).toHaveLength(1)
+  expect(afterRestart.delivered[0]!.notice.text).toContain('Fix shipped.')
+  expect(afterRestart.assignments.listBatches()).toEqual([])
 })
