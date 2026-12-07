@@ -1,5 +1,5 @@
-import type { ConversationRef } from '@sand/engine/contract'
-import type { Orchestrator } from '@sand/orchestrator/contract'
+import type { Agents } from '@sand/agents/contract'
+import type { Conversation } from '@sand/engine/contract'
 import type { Tool } from '@sand/tools/contract'
 import { z } from 'zod'
 import type { Decision } from './contract'
@@ -13,7 +13,7 @@ export interface LeadDeps {
   stores: Stores
   scopes: Scopes
   service: Service
-  orchestrator(): Orchestrator | undefined
+  agents(): Agents | undefined
 }
 
 const input = z.object({
@@ -23,22 +23,18 @@ const input = z.object({
 
 const BEYOND = "That call is beyond your own permissions, so you can't allow it: deny it, or ask the user to let you run it first."
 
-const same = (a: ConversationRef, b: ConversationRef) => a.owner === b.owner && a.id === b.id
+export const leadTool = ({ stores, scopes, service, agents }: LeadDeps): Tool<typeof input> => {
+  const leads = (conversation: Conversation) => (agents()?.children(conversation.id, 'internal').length ?? 0) > 0
 
-const askerOf = ({ owner, conversation }: Decision): ConversationRef => ({ owner, id: conversation })
-
-export const leadTool = ({ stores, scopes, service, orchestrator }: LeadDeps): Tool<typeof input> => {
-  const leads = (conversation: ConversationRef) => orchestrator()?.hasChildren(conversation) ?? false
-
-  const waiting = (id: string, lead: ConversationRef) => {
+  const waiting = (id: string, lead: string) => {
     const decision = stores.decisions.get(id)
     if (decision?.outcome !== 'waiting') throw new Error(`No question ${id} is waiting`)
-    const asker = scopes(askerOf(decision)).lead
-    if (!asker || !same(asker, lead)) throw new Error("Only a Team Lead's own Project Lead answers its questions")
+    const asker = scopes(decision.conversation).lead
+    if (!asker || asker !== lead) throw new Error("Only a Team Lead's own Project Lead answers its questions")
     return decision
   }
 
-  const within = (decision: Decision, lead: ConversationRef) => {
+  const within = (decision: Decision, lead: string) => {
     const { mode, chain } = scopes(lead)
     if (mode === 'off') return true
     return !decision.once && ruleFor(stores.rules.list(), { chain, tool: decision.tool })?.verdict === 'allow'
@@ -53,8 +49,8 @@ export const leadTool = ({ stores, scopes, service, orchestrator }: LeadDeps): T
     act: ({ answer }) => ({ effect: 'read', summary: answer === 'allow' ? "Allow a Team Lead's call" : "Deny a Team Lead's call" }),
     active: leads,
     run({ question, answer }, { conversation }) {
-      const decision = waiting(question, conversation)
-      if (answer === 'allow' && !within(decision, conversation)) throw new Error(BEYOND)
+      const decision = waiting(question, conversation.id)
+      if (answer === 'allow' && !within(decision, conversation.id)) throw new Error(BEYOND)
       service.answerAsLead(decision.id, answer === 'allow' ? 'once' : 'deny')
       return `${answer === 'allow' ? 'Allowed' : 'Denied'} ${decision.tool} for ${decision.title}.`
     },

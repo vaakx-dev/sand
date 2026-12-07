@@ -1,3 +1,4 @@
+import { agentChangeWire, agentRemoveWire, agentsChangeWire, helloAgents, type AgentRole, type AgentSummary } from '@sand/agents/contract'
 import { type Wire, wireHello } from '@sand/devices-contract'
 import {
   memoryChangeWire,
@@ -19,6 +20,19 @@ type MemoryDraft = Omit<MemorySaveInput, 'agentId'>
 
 const agentMemories = (ctx: StoreContext) => {
   const listed = new Map<string, Sig<MemoryEntries | undefined>>()
+  const knownRoles = sig(new Map<string, AgentRole>())
+
+  const syncRoles = (list: AgentSummary[]) => {
+    const next = new Map<string, AgentRole>()
+    for (const agent of list) next.set(agent.id, agent.role)
+    knownRoles.set(next)
+  }
+
+  const syncFromHello = () => {
+    const found = ctx.wire.hello(helloAgents)
+    if (found) syncRoles(found)
+    for (const agentId of listed.keys()) loadEntries(agentId)
+  }
 
   const keepEntries = <T extends MemoryEntries>(agentId: string, found: T) => {
     listed.get(agentId)?.set(found)
@@ -42,9 +56,24 @@ const agentMemories = (ctx: StoreContext) => {
     return fresh
   }
 
-  ctx.on(wireHello, () => {
-    for (const agentId of listed.keys()) loadEntries(agentId)
-  })
+  syncFromHello()
+  ctx.on(wireHello, syncFromHello)
+  ctx.effect(() => ctx.wire.on(agentsChangeWire, syncRoles))
+  ctx.effect(() =>
+    ctx.wire.on(agentChangeWire, agent => {
+      knownRoles.update(current => new Map(current).set(agent.id, agent.role))
+    }),
+  )
+  ctx.effect(() =>
+    ctx.wire.on(agentRemoveWire, agentId => {
+      knownRoles.update(current => {
+        if (!current.has(agentId)) return current
+        const next = new Map(current)
+        next.delete(agentId)
+        return next
+      })
+    }),
+  )
   ctx.effect(() =>
     ctx.wire.on(memoryChangeWire, change => {
       const target = listed.get(change.agentId)
@@ -59,6 +88,7 @@ const agentMemories = (ctx: StoreContext) => {
   )
 
   return {
+    role: (agentId: string) => knownRoles.get().get(agentId),
     entries: (agentId: string) => slot(agentId).get(),
     save: (agentId: string, draft: MemoryDraft) =>
       ctx.wire.call(memorySave, { agentId, ...draft }).then(found => keepEntries(agentId, found)),

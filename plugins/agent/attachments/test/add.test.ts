@@ -15,7 +15,7 @@ afterAll(() => sand.stop())
 
 const pathOf = (reply: Uploaded) => ('added' in reply && 'path' in reply.added ? reply.added.path : '')
 
-const asBot = () => sand.askAs({ device: 'sand', kind: 'agent', actor: { owner: 'bot', id: 'b1' } })
+const asBot = () => sand.askAs({ device: 'sand', kind: 'agent', actor: { id: 'b1' } })
 
 test('an agent attaches a file on this PC by a path relative to its folder; sand keeps its own copy', async () => {
   const work = join(sand.home, 'work')

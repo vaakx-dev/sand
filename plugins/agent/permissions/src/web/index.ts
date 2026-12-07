@@ -31,7 +31,7 @@ export default definePlugin({
         order: 30,
         shows: subject => !subject.draft,
         render: subject => {
-          const place = (): Place => ({ conversation: { owner: subject().owner, id: subject().session }, pc: subject().device })
+          const place = (): Place => ({ conversation: subject().session, pc: subject().device })
           const control = createModeState(ctx.wire, place, report)
           return modeRow(kit, control)
         },
@@ -61,7 +61,7 @@ export default definePlugin({
       kit,
       settings: saved,
       bots: () => known.get().filter(agent => agent.role === 'bot'),
-      setBot: (bot: string, mode: Mode) => void ctx.wire.call(permissionModeSet, { owner: 'bot', id: bot, mode }).catch(report),
+      setBot: (bot: string, mode: Mode) => void ctx.wire.call(permissionModeSet, { id: bot, mode }).catch(report),
       setDeadline: (minutes: number) => keep(ctx.wire.call(permissionDeadline, { minutes })),
       removeRule: (id: string) => keep(ctx.wire.call(permissionRuleRemove, { id })),
     }

@@ -1,8 +1,8 @@
-import { agents } from '@sand/agents/contract'
+import { agents, isTopLevel, type TopLevelAgentRole } from '@sand/agents/contract'
 import { sessions } from '@sand/chats/contract'
 import { computers } from '@sand/computers/contract'
 import { notify } from '@sand/devices-notify/contract'
-import { type ConversationRef, toolContent } from '@sand/engine/contract'
+import { toolContent } from '@sand/engine/contract'
 import { orchestrator } from '@sand/orchestrator/contract'
 import { paths } from '@sand/paths/contract'
 import { server } from '@sand/server/contract'
@@ -41,20 +41,25 @@ export default definePlugin({
     const vault = await openVault<Data>(ctx.paths.home, 'logins', keychain ? 'system' : 'off')
     const agentRegistry = () => ctx.get(agents)
     const threads = () => ctx.get(sessions)
-    const title = (conversation: ConversationRef) =>
-      agentRegistry()?.get(conversation.id)?.name || ctx.get(orchestrator)?.label(conversation) || threads()?.open(conversation.id)?.title || conversation.id
-    const needs = (conversation: ConversationRef, text: string) => {
+    const role = (id: string) => agentRegistry()?.get(id)?.role ?? 'thread'
+    const topLevelRole = (id: string): TopLevelAgentRole => {
+      const found = role(id)
+      return isTopLevel(found) ? found : 'thread'
+    }
+    const title = (id: string) =>
+      agentRegistry()?.get(id)?.name || ctx.get(orchestrator)?.label(id) || threads()?.open(id)?.title || id
+    const needs = (id: string, text: string) => {
       const found = ctx.get(orchestrator)
-      const acting = found?.actingOf(conversation) ?? conversation
+      const acting = found?.actingOf(id) ?? id
       const hasLead = Boolean(found?.parentOf(acting))
-      const target = hasLead ? acting : conversation
+      const target = hasLead ? acting : id
       void ctx
         .get(notify)
         ?.routeAttention(
-          { agentId: target.id, role: target.owner },
+          { agentId: target, role: topLevelRole(target) },
           {
             kind: 'needs',
-            title: title(conversation),
+            title: title(id),
             text: oneLine(text, noticeChars),
             ...(hasLead && { leadNote: 'Use login_manage to share a saved login or answer waiting secret and code requests.' }),
           },
@@ -64,6 +69,7 @@ export default definePlugin({
     const runtime = createLogins(vault, await vault.read(), {
       commands: { bitwarden: bw, 'bitwarden-secrets': bws, '1password': op },
       responsible: responsibleFor({ agents: agentRegistry, sessions: threads, orchestrator: () => ctx.get(orchestrator) }),
+      role,
       title,
       needs,
       changed: () => ctx.get(server)?.broadcast(loginsWire, runtime.state()),

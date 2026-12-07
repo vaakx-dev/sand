@@ -18,7 +18,6 @@ test('stringifyWire trims sensitive and heavy blocks and serializes sessions in 
     archived: false,
     snoozed: null,
     position: null,
-    owner: 'user',
     path: () => [],
   }
 

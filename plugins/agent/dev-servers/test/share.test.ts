@@ -11,7 +11,7 @@ afterEach(() => sand.stop())
 const start = async () => {
   sand = await startSand([{ id: 'replay', models: ['m'], replies: [], api: 'anthropic' }], { plugins: ['agent/processes', 'agent/dev-servers'] })
   const thread = sand.chat('replay/m')
-  return { thread, asThread: sand.askAs({ device: 'sand', kind: 'agent', actor: { owner: 'thread', id: thread.id } }) }
+  return { thread, asThread: sand.askAs({ device: 'sand', kind: 'agent', actor: { id: thread.id } }) }
 }
 
 const site = async (home: string) => {

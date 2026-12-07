@@ -37,11 +37,11 @@ const notices = (bot: string) =>
 
 const waitingIn = async (session: string) => await until(async () => (await sand!.ask(askWaiting, { session }))[0])
 
-test('an internal child agent and its workers use logins shared with their parent project, and never notify the user', async () => {
+test('an internal child agent and its workers use logins shared with their parent project, and escalate login/code needs to the parent project, never the user', async () => {
   const pushed: Push[] = []
   hostHome = mkdtempSync(join(tmpdir(), 'sand-logins-host-'))
   host = await startHost(hostHome, [], app => void app.get(hub)!.handle(notifySend, async push => void pushed.push(push)))
-  sand = await start([[said('Noted.')]], {
+  sand = await start([[said('Noted.')], [said('Noted again.')]], {
     plugins: [...plugins, 'devices/notify'],
     host,
   })
@@ -59,13 +59,16 @@ test('an internal child agent and its workers use logins shared with their paren
 
   const code = run(worker.id, 'login', { action: 'code', login: wiki.id, prompt: 'Enter the code we texted to ••• 1234' })
   const codeAsk = await waitingIn(worker.id)
+  await until(() => notices(atlas.id).length === 2)
   await sand.ask(codeAnswer, { session: worker.id, id: codeAsk.id, code: '482913' })
   expect(await code).toBe('Filled code.')
 
   expect(await run(docs.id, 'login', { action: 'request_secret', title: 'Deploy token', reason: 'To publish the guides', once: false })).toContain(
     'Only a thread or bot can request a secret from the user.',
   )
-  expect(notices(atlas.id)).toEqual([])
+  const [unshared, twoStep] = notices(atlas.id)
+  expect(unshared).toContain(`Child agent Docs (fromChildId: ${docs.id}): Wants the login Orchard mail, which isn't shared with it`)
+  expect(twoStep).toContain(`Child agent Docs (fromChildId: ${docs.id}): Sign in to Harbor wiki: Enter the code we texted to ••• 1234`)
   expect(notices(docs.id)).toEqual([])
   expect(pushed).toEqual([])
 })

@@ -11,6 +11,7 @@
     "summary": "Shows an agent's private memory note, where you can add, edit, keep and drop entries"
   },
   "dependencies": {
+    "@sand/agents": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/features": "workspace:*",
     "@sand/memory": "workspace:*",

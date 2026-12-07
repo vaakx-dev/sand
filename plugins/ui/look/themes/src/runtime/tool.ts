@@ -39,7 +39,10 @@ const readability = (theme: Theme) =>
 
 const imageOf = (media: Media, shot: Shot): ImageBlock => ({ ...media.put(shot.png, 'image/png'), type: 'image', mediaType: 'image/png', name: `${shot.screen.name}.png` })
 
-const pageOf = (conversation: Conversation) => `/?view=${conversation.owner}&id=${encodeURIComponent(conversation.id)}`
+const pageOf = (conversation: Conversation) => {
+  const view = conversation.role === 'bot' || conversation.role === 'project' || conversation.role === 'internal' ? 'bot' : 'thread'
+  return `/?view=${view}&id=${encodeURIComponent(conversation.id)}`
+}
 
 export type ShowCard = (conversation: Conversation, entry: ThemeTrialEntry) => void
 

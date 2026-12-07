@@ -5,7 +5,7 @@ const isPlain = (value: object): value is Record<string, unknown> => {
   return prototype === Object.prototype || prototype === null
 }
 
-export const isSession = (value: object): value is Session => 'owner' in value && 'path' in value && typeof value.path === 'function'
+export const isSession = (value: object): value is Session => 'head' in value && 'path' in value && typeof value.path === 'function'
 
 export const info = (session: Session): SessionInfo => ({
   id: session.id,

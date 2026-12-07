@@ -1,4 +1,3 @@
-import type { ConversationRef } from '@sand/engine/contract'
 import { type Act, concealBlock, type Gate, type Secrets, type Tool, type ToolContext } from '@sand/tools/contract'
 import { oneLine, plural } from '@sand/util'
 import type { Blocked, Decision } from './contract'
@@ -16,7 +15,7 @@ export interface GateDeps {
   questions: Questions
   secrets(): Secrets
   review(request: ReviewRequest): Promise<Review> | undefined
-  title(conversation: ConversationRef): string
+  title(conversation: string): string
   asked(decision: Decision): void
   changed(): void
 }
@@ -49,9 +48,8 @@ export const createGate = (deps: GateDeps): Gate => {
     const shown = concealBlock(call, deps.secrets())
     const base: Logged = {
       id: Bun.randomUUIDv7(),
-      owner: conversation.owner,
       conversation: conversation.id,
-      title: deps.title(conversation),
+      title: deps.title(conversation.id),
       turn,
       call: call.id,
       tool: tool.name,
@@ -121,8 +119,7 @@ export const createGate = (deps: GateDeps): Gate => {
       log({ by: ruling.by, ...(ruling.by === 'rule' && { rule: ruling.rule }) })
       return undefined
     }
-    const { owner, id } = context.conversation
-    if (stores.decisions.takeGrant(owner, id, keyOf(context.call.name, context.call.input))) {
+    if (stores.decisions.takeGrant(context.conversation.id, keyOf(context.call.name, context.call.input))) {
       log({ by: 'grant' })
       return undefined
     }
@@ -131,7 +128,7 @@ export const createGate = (deps: GateDeps): Gate => {
   }
 
   return async (act, tool, context) => {
-    const scope = scopes(context.conversation)
+    const scope = scopes(context.conversation.id)
     if (scope.mode === 'off') return undefined
     const ruling = decide(stores.rules.list(), { chain: scope.chain, strict: scope.strict, cwd: context.cwd, tool: tool.name, act })
     return settle(ruling, record(act, tool, context, scope), context, act, scope)

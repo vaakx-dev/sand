@@ -1,7 +1,6 @@
 import type { Agents } from '@sand/agents/contract'
 import type { Sessions } from '@sand/chats/contract'
 import type { Computers } from '@sand/computers/contract'
-import type { ConversationRef } from '@sand/engine/contract'
 import type { LoginsRuntime } from '../service'
 import type { CodeAnswer, SecretAnswer, Waits } from '../waits'
 
@@ -12,7 +11,7 @@ interface ToolDeps {
   computers(): Computers | undefined
   secrets: Waits<SecretAnswer>
   codes: Waits<CodeAnswer>
-  needs(conversation: ConversationRef, text: string): void
+  needs(id: string, text: string): void
 }
 
 function fillerOf({ computers }: ToolDeps, id: string | undefined) {

@@ -1,3 +1,4 @@
+import type { AgentRole } from '@sand/agents/contract'
 import { wire } from '@sand/devices-contract'
 import { panel } from '@sand/panel/contract'
 import { toastsOf } from '@sand/toasts/contract'
@@ -9,7 +10,7 @@ import { definePlugin } from 'drydock'
 import { agentsStore } from './store'
 import { agentsPanel } from './view'
 
-const supportsInternal = ({ owner }: Subject) => owner === 'bot' || owner === 'project'
+const supportsInternal = (role: AgentRole | undefined) => role === 'bot' || role === 'project'
 
 export default definePlugin({
   name: 'panel-agents',
@@ -21,7 +22,7 @@ export default definePlugin({
 
     const render = (subject: () => Subject) =>
       dynamicChild(
-        derive(() => `${subject().session}:${subject().owner}`),
+        derive(() => `${subject().session}:${store.role(subject().session) ?? ''}`),
         () => {
           const current = subject()
           return agentsPanel({
@@ -30,7 +31,7 @@ export default definePlugin({
             store,
             toasts,
             parentId: current.session,
-            canCreate: supportsInternal(current),
+            canCreate: supportsInternal(store.role(current.session)),
           })
         },
       )
@@ -41,7 +42,7 @@ export default definePlugin({
         label: 'Agents',
         icon: 'users',
         order: 10,
-        shows: subject => !subject.draft && (supportsInternal(subject) || store.childCount(subject.session) > 0),
+        shows: subject => !subject.draft && (supportsInternal(store.role(subject.session)) || store.childCount(subject.session) > 0),
         render,
       }),
     )

@@ -57,7 +57,7 @@ test("a thread's usage counts its subagents on other PCs, and pages hear when th
       cwd: String(folder),
       origin: 'agent',
       clientRequestId: context.call.id,
-      from: { owner: context.conversation.owner, id: context.conversation.id },
+      from: { id: context.conversation.id },
       subagent: { call: context.call.id, limits: { depth: 1 }, pc: String(pc) },
     })
     return `Started ${sent.thread}.`

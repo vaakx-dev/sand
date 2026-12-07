@@ -1,4 +1,3 @@
-import type { ConversationRef } from '@sand/engine/contract'
 import type { Ledger } from '@sand/ledger/contract'
 import type { Database } from 'bun:sqlite'
 import { DEFAULT_DEADLINE_MINUTES, type Mode, type ModeEntry } from '../contract'
@@ -6,16 +5,22 @@ import { createDecisions } from './decisions'
 import { createRules } from './rules'
 import { schema } from './schema'
 
+const LEGACY_OWNER = 'thread'
+
 const createModes = (db: Database) => {
-  const one = db.query<{ mode: Mode }, ConversationRef>('select mode from permission_modes where owner = $owner and conversation = $id')
-  const all = db.query<ModeEntry, []>('select owner, conversation as id, mode from permission_modes order by at')
+  const one = db.query<{ mode: Mode }, { id: string }>('select mode from permission_modes where conversation = $id order by at desc limit 1')
+  const all = db.query<ModeEntry, []>('select conversation as id, mode from permission_modes order by at')
   const written = db.query(
     'insert into permission_modes (owner, conversation, mode, at) values ($owner, $id, $mode, $at) on conflict (owner, conversation) do update set mode = $mode, at = $at',
   )
+  const cleaned = db.query('delete from permission_modes where conversation = $id and owner != $owner')
   return {
-    get: ({ owner, id }: ConversationRef) => one.get({ owner, id })?.mode,
-    list: () => all.all(),
-    set: ({ owner, id }: ConversationRef, mode: Mode) => void written.run({ owner, id, mode, at: Date.now() }),
+    get: (id: string) => one.get({ id })?.mode,
+    list: () => [...new Map(all.all().map(entry => [entry.id, entry])).values()],
+    set(id: string, mode: Mode) {
+      written.run({ owner: LEGACY_OWNER, id, mode, at: Date.now() })
+      cleaned.run({ owner: LEGACY_OWNER, id })
+    },
   }
 }
 

@@ -1,6 +1,6 @@
 import type { ToolSpec } from '@sand/accounts/contract'
 import { type Block, type Message, secretMark, type ToolCallBlock, type ToolResultBlock, type ToolResultContent } from '@sand/chats/contract'
-import type { Conversation, Owner, WaitReason } from '@sand/engine/contract'
+import type { Conversation, ConversationRole, WaitReason } from '@sand/engine/contract'
 import { request, type, wireEvent } from '@sand/host-hub/contract'
 import { event, service, type Dispose } from 'drydock'
 import type { output, ZodType } from 'zod'
@@ -50,7 +50,7 @@ export interface Tool<S extends ZodType = ZodType> {
   secret?: string[]
   environment?: string
   group?: string
-  always?: Owner[]
+  always?: readonly ConversationRole[]
   parallel?: boolean
   timeoutMs?: number
   input: S
@@ -117,7 +117,7 @@ export interface Tools {
   register(tool: Tool): Dispose
   secrets(): Secrets
   group(group: ToolGroup): Dispose
-  offer(owner: Owner, offer: Offer): Dispose
+  offer(offer: Offer): Dispose
   gate(gate: Gate): Dispose
   restrict(allow: Allow): Dispose
   defaults(resolver: DefaultLoad): Dispose

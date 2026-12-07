@@ -1,7 +1,7 @@
 import type { LLMRequest } from '@sand/accounts/contract'
 import { agents, isPersistent } from '@sand/agents/contract'
 import { type ChatKind, sessionArchive } from '@sand/chats/contract'
-import { type ConversationRef, engine } from '@sand/engine/contract'
+import { engine } from '@sand/engine/contract'
 import { providerThreads, stepSettle } from '@sand/provider-threads/contract'
 import { turnEnd } from '@sand/turns-contract/contract'
 import type { CompactionContext, Compactor } from './compact'
@@ -42,11 +42,11 @@ export const idleCompact = (ctx: CompactionContext, compactor: Compactor, tracke
     return !!share && !!limit && tracker.project(id, request) >= limit * share
   }
 
-  const compact = async (ref: ConversationRef) => {
-    timers.delete(ref.id)
-    const conversation = ctx.get(engine)?.open(ref)
+  const compact = async (id: string) => {
+    timers.delete(id)
+    const conversation = ctx.get(engine)?.open(id)
     const request = conversation && (await ctx.get(providerThreads)?.view(conversation))
-    if (!request || !worthCompacting(ref.id, request)) return
+    if (!request || !worthCompacting(id, request)) return
     void compactor.start(conversation, request, 'idle')
   }
 
@@ -65,9 +65,9 @@ export const idleCompact = (ctx: CompactionContext, compactor: Compactor, tracke
     if (!ttlMs || !shareOf(id, request.sessionKind)) return void caches.delete(id)
     caches.set(id, { model: request.model, ttlMs, sentAt })
   })
-  ctx.on(turnEnd, ({ id, owner }) => {
+  ctx.on(turnEnd, ({ id }) => {
     const cached = caches.get(id)
-    if (cached) timers.set(id, setTimeout(() => void compact({ owner, id }), expiryDelayMs(cached)))
+    if (cached) timers.set(id, setTimeout(() => void compact(id), expiryDelayMs(cached)))
   })
   ctx.on(sessionArchive, session => forget(session.id))
   ctx.effect(() => () => timers.forEach(clearTimeout))

@@ -1,7 +1,6 @@
-import { type Actor, request, schema, type, wireEvent } from '@sand/host-hub/contract'
+import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
 
 export interface Author {
-  owner: Actor['owner']
   id: string
   name: string
 }
@@ -67,7 +66,7 @@ const project = schema(z => z.string().min(1).nullable())
 
 export const entryFields = schema(z => z.object({ project: project(z), title: title(z), details: details(z), links: links(z), tags: tags(z) }))
 
-const author = schema(z => z.object({ owner: z.enum(['thread', 'bot', 'project']), id: z.string(), name: z.string() }).nullable())
+const author = schema(z => z.object({ id: z.string(), name: z.string() }).nullable())
 
 const revision = schema(z =>
   z.union([

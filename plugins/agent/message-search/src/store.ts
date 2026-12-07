@@ -1,11 +1,10 @@
 import { type Message, searchableText } from '@sand/chats/contract'
 import type { Ledger } from '@sand/ledger/contract'
-import type { ChatOwner } from './contract'
+import type { ConversationRole } from './contract'
 import { chatText } from './match'
 
 export interface Block {
   rowid: number
-  owner: ChatOwner
   chat: string
   entry: string
   block: number
@@ -65,7 +64,7 @@ const NEWEST_MATCHES = 's.message_search match $match and s.rowid >= $from and s
 class Store {
   constructor(
     private readonly ledger: Ledger,
-    private readonly ownerOf: (chat: string) => ChatOwner = () => 'thread',
+    private readonly roleOf: (chat: string) => ConversationRole = () => 'thread',
   ) {
     ledger.migrate('message-search', SCHEMA)
   }
@@ -91,13 +90,13 @@ class Store {
   }
 
   private add({ entry, chat, at, data }: SourceRow) {
-    const owner = this.ownerOf(chat)
+    const role = this.roleOf(chat)
     const message: Message = JSON.parse(data)
     const insertBlock = this.db.query<unknown, Bindings>(INSERT_BLOCK)
     const insertText = this.db.query<unknown, Bindings>('insert into message_search (rowid, text, chat) values ($rowid, $text, $chat)')
     for (const { block, text } of searchableText(message)) {
-      const { lastInsertRowid } = insertBlock.run({ first: firstSlot(at), owner, chat, entry, block, role: message.role })
-      insertText.run({ rowid: Number(lastInsertRowid), text, chat: chatText(owner, chat) })
+      const { lastInsertRowid } = insertBlock.run({ first: firstSlot(at), owner: role, chat, entry, block, role: message.role })
+      insertText.run({ rowid: Number(lastInsertRowid), text, chat: chatText(role, chat) })
     }
   }
 
@@ -134,7 +133,7 @@ class Store {
   }
 
   matching({ match, from, below, most }: Matching): Block[] {
-    const sql = `select b.rowid, b.owner, b.chat, b.entry, b.block, b.role from message_search s cross join message_search_blocks b on b.rowid = s.rowid
+    const sql = `select b.rowid, b.chat, b.entry, b.block, b.role from message_search s cross join message_search_blocks b on b.rowid = s.rowid
       where ${NEWEST_MATCHES} limit $most`
     return this.db.query<Block, Bindings>(sql).all({ match, from, below, most })
   }

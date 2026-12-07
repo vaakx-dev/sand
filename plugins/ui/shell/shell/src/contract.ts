@@ -1,4 +1,3 @@
-import type { Owner } from '@sand/engine/contract'
 import { lazyValues, running, type Lazy } from '@sand/reactive'
 import type { ProjectShown } from '@sand/web-client/contract'
 import { byId, collectScope, disposeAll, div, effect, mount, sig, untrack, type Child, type MaybeReactive } from '@vaakx-dev/vrui'
@@ -136,7 +135,6 @@ export interface SubjectProjects {
 
 export interface Subject {
   session: string
-  owner: Owner
   device: string
   cwd?: string
   draft?: boolean

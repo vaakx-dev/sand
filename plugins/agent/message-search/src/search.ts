@@ -1,21 +1,22 @@
 import { searchWords, textWords } from '@sand/util'
-import { type ChatHits, type ChatOwner, type Fit, fits, type MessageHit } from './contract'
+import { type ChatHits, type ConversationRole, type Fit, fits, type MessageHit } from './contract'
 import { echoes, excerptOf } from './excerpt'
-import { chatText, fitMatch, type Scope, scopedMatch } from './match'
+import { fitMatch, type Scope, scopedMatch } from './match'
 import { type Block, firstSlot, type Store, timeOf } from './store'
 import { weightOf } from './weight'
 
 export interface Search {
   query: string
-  owner?: ChatOwner
+  role?: ConversationRole
   chat?: string
   before?: number
   limit?: number
 }
 
 export interface Chats {
-  tracks(owner: ChatOwner): boolean
-  title(owner: ChatOwner, id: string): string | undefined
+  role(id: string): ConversationRole
+  tracks(role: ConversationRole): boolean
+  title(id: string): string | undefined
 }
 
 interface Fitted {
@@ -29,6 +30,7 @@ interface Read {
 }
 
 interface Titled {
+  role: ConversationRole
   blocks: Fitted[]
   title: string
 }
@@ -71,10 +73,12 @@ const fittedBlocks = (store: Store, words: string[], scope: Scope, below: number
   return [...new Map(tiered.toReversed().map(fitted => [fitted.block.rowid, fitted])).values()]
 }
 
-const titled = (store: Store, chats: Chats, blocks: Fitted[]): Titled[] => {
-  const { owner, chat } = blocks[0]!.block
-  const title = chats.title(owner, chat)
-  if (title !== undefined) return [{ blocks, title }]
+const titled = (store: Store, chats: Chats, blocks: Fitted[], wantedRole: ConversationRole | undefined): Titled[] => {
+  const { chat } = blocks[0]!.block
+  const role = chats.role(chat)
+  if (!chats.tracks(role) || (wantedRole && role !== wantedRole)) return []
+  const title = chats.title(chat)
+  if (title !== undefined) return [{ role, blocks, title }]
   store.drop(chat)
   return []
 }
@@ -88,22 +92,22 @@ const reader =
     return [{ hit: { entry, block: block.block, role, at: timeOf(rowid), fit, excerpt: excerptOf(text, words) }, whole: holdsWhole(text, words) }]
   }
 
-const chatHits = ({ blocks, title }: Titled, distinct: Read[], hits: MessageHit[]): ChatHits[] => {
+const chatHits = ({ role, blocks, title }: Titled, distinct: Read[], hits: MessageHit[]): ChatHits[] => {
   const best = distinct[0]
   if (!best) return []
-  const { owner, chat } = blocks[0]!.block
+  const { chat } = blocks[0]!.block
   const at = timeOf(Math.max(...blocks.map(({ block }) => block.rowid)))
   const matches = new Set(blocks.map(({ block }) => block.entry)).size
   const weight = weightOf({ whole: best.whole, distinct: distinct.length, at })
-  return [{ owner, chat, title, at, fit: best.hit.fit, weight, matches, hits }]
+  return [{ role, chat, title, at, fit: best.hit.fit, weight, matches, hits }]
 }
 
-const searchMessages = (store: Store, chats: Chats, { query, owner, chat, before, limit = DEFAULT_LIMIT }: Search): ChatHits[] => {
+const searchMessages = (store: Store, chats: Chats, { query, role, chat, before, limit = DEFAULT_LIMIT }: Search): ChatHits[] => {
   const words = searchWords(query)
-  if (!words.length || (owner && !chats.tracks(owner))) return []
+  if (!words.length || (role && !chats.tracks(role))) return []
   const below = before === undefined ? Number.MAX_SAFE_INTEGER : firstSlot(before)
-  const found = fittedBlocks(store, words, { owner, chat }, below).filter(({ block }) => chats.tracks(block.owner))
-  const byChat = [...Map.groupBy(found, ({ block }) => chatText(block.owner, block.chat)).values()].flatMap(blocks => titled(store, chats, blocks))
+  const found = fittedBlocks(store, words, { chat }, below)
+  const byChat = [...Map.groupBy(found, ({ block }) => block.chat).values()].flatMap(blocks => titled(store, chats, blocks, role))
   const read = (blocks: Fitted[]) => blocks.flatMap(reader(store, words))
 
   const inChat = (found: Titled) => {

@@ -48,6 +48,10 @@ const agentsStore = (ctx: StoreContext) => {
   })
 
   return {
+    role(agentId: string) {
+      rosterVersion.get()
+      return ctx.agents.get(agentId)?.role
+    },
     childCount(parentId: string) {
       rosterVersion.get()
       const rosterCount = ctx.agents.get(parentId)?.childCount ?? 0

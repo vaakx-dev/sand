@@ -13,7 +13,7 @@ beforeAll(async () => {
 
 afterAll(() => sand.stop())
 
-const agent = () => ({ call: sand.askAs({ device: 'sand', kind: 'agent', actor: { owner: 'thread', id: 'helper' } }) })
+const agent = () => ({ call: sand.askAs({ device: 'sand', kind: 'agent', actor: { id: 'helper' } }) })
 
 test('an agent saves an API key, shares it and signs out, and never gets the key back', async () => {
   const answers = [

@@ -1,35 +1,29 @@
-import { agents } from '@sand/agents/contract'
-import type { ConversationRef } from '@sand/engine/contract'
+import { agents, isPersistent } from '@sand/agents/contract'
 import type { OrchestratorContext } from './context'
 import type { Starters } from './starters'
 
 const MAX_DEPTH = 32
 
 function createHierarchy(ctx: OrchestratorContext, starters: Starters) {
-  const parentOf = (conversation: ConversationRef): ConversationRef | undefined => {
-    const parentId = ctx.get(agents)?.get(conversation.id)?.parent
-    if (!parentId) return undefined
-    const parent = ctx.sessions.open(parentId)
-    return { owner: parent?.owner ?? 'thread', id: parentId }
+  const parentOf = (id: string): string | undefined => ctx.get(agents)?.get(id)?.parent
+
+  const hasChildren = (id: string): boolean => (ctx.get(agents)?.children(id, 'internal').length ?? 0) > 0
+
+  const parentThreadOf = (id: string): string | undefined => ctx.sessions.open(id)?.parent ?? starters.starterOf(id)?.id
+
+  const isMember = (id: string): boolean => {
+    const role = ctx.get(agents)?.get(id)?.role
+    return role !== undefined && isPersistent(role)
   }
 
-  const hasChildren = (conversation: ConversationRef): boolean =>
-    (ctx.get(agents)?.children(conversation.id, 'internal').length ?? 0) > 0
-
-  const parentThreadOf = (id: string): ConversationRef | undefined => {
-    const parentId = ctx.sessions.open(id)?.parent
-    const parent = parentId ? ctx.sessions.open(parentId) : undefined
-    return parent ? { owner: parent.owner, id: parent.id } : starters.starterOf(id)
-  }
-
-  const actingOf = (conversation: ConversationRef): ConversationRef | undefined => {
+  const actingOf = (id: string): string | undefined => {
     const seen = new Set<string>()
-    let at: ConversationRef | undefined = conversation
-    while (at?.owner === 'thread' && seen.size < MAX_DEPTH && !seen.has(at.id)) {
-      seen.add(at.id)
-      at = parentThreadOf(at.id)
+    let at: string | undefined = id
+    while (at && !isMember(at) && seen.size < MAX_DEPTH && !seen.has(at)) {
+      seen.add(at)
+      at = parentThreadOf(at)
     }
-    return at && at.owner !== 'thread' ? at : undefined
+    return at && isMember(at) ? at : undefined
   }
 
   return { parentOf, hasChildren, actingOf }

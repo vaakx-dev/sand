@@ -7,24 +7,19 @@ import { type Mode, modes, type ModeState, permissionDeadline, permissionMode, p
 type Action = (link: DaemonLink) => Promise<number>
 
 const usage = [
-  'sand permissions thread <id> [off|ask|auto]   show or set a thread’s permission mode',
-  'sand permissions bot <id> [off|ask|auto]      show or set a bot’s permission mode; threads it starts follow it',
-  'sand permissions deadline <minutes>            how long a question waits before its call is denied',
+  'sand permissions <id> [off|ask|auto]       show or set a chat’s permission mode',
+  'sand permissions deadline <minutes>        how long a question waits before its call is denied',
 ].join('\n')
 
 const isMode = (value: string | undefined): value is Mode => modes.some(mode => mode === value)
 
-const owners = ['thread', 'bot', 'project'] as const
-
-const isOwner = (value: string | undefined): value is (typeof owners)[number] => owners.some(owner => owner === value)
-
 const stateLine = ({ mode, from, strict }: ModeState) =>
-  [mode, from && `from ${from.owner} ${from.id}`, strict && mode !== 'off' && 'stricter: started by a bot'].filter(Boolean).join(', ')
+  [mode, from && `from ${from}`, strict && mode !== 'off' && 'stricter: started by a bot'].filter(Boolean).join(', ')
 
-const modeAction = (owner: (typeof owners)[number], id: string, mode: string | undefined): Action | undefined => {
+const modeAction = (id: string, mode: string | undefined): Action | undefined => {
   if (mode !== undefined && !isMode(mode)) return undefined
   return async link => {
-    const state = mode ? await link.call(permissionModeSet, { owner, id, mode }) : await link.call(permissionMode, { owner, id })
+    const state = mode ? await link.call(permissionModeSet, { id, mode }) : await link.call(permissionMode, { id })
     console.log(stateLine(state))
     return 0
   }
@@ -39,10 +34,10 @@ const deadlineAction = (minutes: number): Action | undefined => {
   }
 }
 
-const actionOf = ([first, second, third, ...rest]: string[]): Action | undefined => {
+const actionOf = ([first, second, ...rest]: string[]): Action | undefined => {
   if (rest.length) return undefined
-  if (first === 'deadline' && second && third === undefined) return deadlineAction(Number(second))
-  if (isOwner(first) && second) return modeAction(first, second, third)
+  if (first === 'deadline' && second) return deadlineAction(Number(second))
+  if (first && first !== 'deadline') return modeAction(first, second)
   return undefined
 }
 

@@ -1,6 +1,6 @@
 import type { AgentMeta } from '@sand/agents/contract'
 import { type HistoryItem, type HistoryItemPage, type HistoryPage, type HistoryReading, historyReading, notificationText, type Prompt, promptInput, type Session, threadLinkNote } from '@sand/chats/contract'
-import { type ConversationRef, type Owner, priorities } from '@sand/engine/contract'
+import { type ConversationRole, priorities } from '@sand/engine/contract'
 import { type Actor, helloField, request, type Request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { type Priority, type SendResult, type TurnOrigin, type TurnStatus, type WaitReason, type WaitUntil } from '@sand/turns-contract/contract'
 import { roles, type SessionSettings, sessionSettings, type SettingsPatch } from '@sand/model/contract'
@@ -13,9 +13,10 @@ export const pendingActions = ['withdraw', 'hold', 'release'] as const
 
 export type PendingAction = (typeof pendingActions)[number]
 
-const actorOrigins: Record<Actor['owner'], TurnOrigin> = { thread: 'agent', bot: 'bot', project: 'project' }
+const roleOrigins: Partial<Record<ConversationRole, TurnOrigin>> = { bot: 'bot', project: 'project' }
 
-export const originOf = (actor: Actor | undefined, outside: TurnOrigin) => (actor ? actorOrigins[actor.owner] : outside)
+export const originOf = (actor: Actor | undefined, outside: TurnOrigin, role?: ConversationRole): TurnOrigin =>
+  actor ? (role ? (roleOrigins[role] ?? 'agent') : 'agent') : outside
 
 export type ThreadStatus = TurnStatus | 'idle'
 
@@ -31,8 +32,6 @@ export interface ThreadState {
 export type Sent = SendResult & { thread: string }
 
 export type { HistoryItem }
-
-type Named = Partial<Record<Owner, string>>
 
 export interface LiveTool {
   name: string
@@ -51,11 +50,14 @@ export interface Live {
   background: number
 }
 
-export type HistoryRead = Named & HistoryPage & { live?: Live }
+export type HistoryRead = { id: string } & HistoryPage & { live?: Live }
 
-export type ItemRead = Named & HistoryItemPage
+export type ItemRead = { id: string } & HistoryItemPage
 
-export type Starter = ConversationRef & { pc?: string }
+export interface Starter {
+  id: string
+  pc?: string
+}
 
 export interface RemoteThread {
   thread: string
@@ -106,7 +108,13 @@ const outcomes: Partial<Record<TurnStatus, string>> = { completed: 'done', inter
 export const reportOf = ({ thread, label, status, at, result }: Report) =>
   notificationText({ from: 'thread', id: thread, kind: 'thread', label, status: outcomes[status] ?? 'failed', at, result, link: threadLinkNote(thread, label) })
 
-const OWNER_NAMES: Record<Owner, string> = { thread: 'Thread', bot: 'Bot', project: 'Project' }
+const ROLE_NAMES: Record<ConversationRole, string> = {
+  thread: 'Thread',
+  bot: 'Bot',
+  project: 'Project',
+  internal: 'Agent',
+  sub: 'Agent',
+}
 
 const STATUS_TEXT: Record<ThreadStatus, string> = {
   running: 'is still running',
@@ -131,10 +139,10 @@ const sentAction = (sent: Sent) => {
   }
 }
 
-export const sentText = (sent: Sent, owner: Owner) => `${OWNER_NAMES[owner]} ${sent.thread} ${sentAction(sent)}.`
+export const sentText = (sent: Sent, role: ConversationRole = 'thread') => `${ROLE_NAMES[role]} ${sent.thread} ${sentAction(sent)}.`
 
-export const stateText = ({ thread, turn, status, waiting, reply, error }: ThreadState, owner: Owner) => {
-  const head = `${OWNER_NAMES[owner]} ${thread} ${STATUS_TEXT[status]}${turn ? ` (turn ${turn})` : ''}.`
+export const stateText = ({ thread, turn, status, waiting, reply, error }: ThreadState, role: ConversationRole = 'thread') => {
+  const head = `${ROLE_NAMES[role]} ${thread} ${STATUS_TEXT[status]}${turn ? ` (turn ${turn})` : ''}.`
   const asks = waiting && `${WAIT_TEXT[waiting.kind]}: ${waiting.title}`
   const failed = error && `Error: ${error}`
   const lines = [head, asks, failed].filter(Boolean).join('\n')
@@ -165,7 +173,7 @@ export interface SendInput {
   origin: TurnOrigin
   priority?: Priority
   clientRequestId: string
-  from?: ConversationRef
+  from?: string
 }
 
 export interface Working {
@@ -177,26 +185,26 @@ export interface Orchestrator {
   start(input: StartInput, adopt?: (session: Session) => void): Promise<Sent>
   send(thread: string, input: SendInput): Promise<Sent>
   wait(thread: string, until: WaitUntil, signal: AbortSignal): Promise<ThreadState>
-  duringWait<T>(by: ConversationRef, thread: string, work: () => Promise<T>): Promise<T>
-  answer(thread: string, by: ConversationRef, signal: AbortSignal): Promise<ThreadState>
+  duringWait<T>(by: string, thread: string, work: () => Promise<T>): Promise<T>
+  answer(thread: string, by: string, signal: AbortSignal): Promise<ThreadState>
   ask(thread: string, question: string, id: string): Promise<void>
   reply(thread: string, input: SendInput): Promise<Sent>
-  read(conversation: ConversationRef, reading: HistoryReading, reader?: ConversationRef): HistoryRead
-  item(conversation: ConversationRef, item: string, offset?: number): ItemRead
-  starterOf(thread: string): ConversationRef | undefined
+  read(id: string, reading: HistoryReading, reader?: string): HistoryRead
+  item(id: string, item: string, offset?: number): ItemRead
+  starterOf(thread: string): Starter | undefined
   elsewhere(starter: string): RemoteThread[]
-  started(owner: Owner): Record<string, string>
-  sign(prompt: Prompt, from: ConversationRef | undefined): Prompt
-  label(conversation: ConversationRef): string | undefined
-  parentOf(conversation: ConversationRef): ConversationRef | undefined
-  hasChildren(conversation: ConversationRef): boolean
-  actingOf(conversation: ConversationRef): ConversationRef | undefined
+  started(): Record<string, string>
+  sign(prompt: Prompt, from: string | undefined): Prompt
+  label(id: string): string | undefined
+  parentOf(id: string): string | undefined
+  hasChildren(id: string): boolean
+  actingOf(id: string): string | undefined
   working(starter: string): Working
 }
 
 export const orchestrator = service<Orchestrator>('orchestrator')
 
-export const subagentStarted = event<(subagent: string, starter: ConversationRef) => void>('subagent.started')
+export const subagentStarted = event<(subagent: string, starter: Starter) => void>('subagent.started')
 
 export const workingChange = event<(starter: string) => void>('working.change')
 
@@ -251,7 +259,6 @@ const session = schema(z => z.object({ session: z.string() }))
 const prompt = schema(z => promptInput(z).refine(given => given.length > 0, 'Write a message'))
 const origin = schema(z => z.enum(['user', ...outsideOrigins, 'agent', 'bot', 'project']))
 const clientRequestId = schema(z => z.string().min(1))
-const conversationRef = schema(z => z.object({ owner: z.enum(['thread', 'bot', 'project']), id: z.string().min(1) }))
 const agentMeta = schema(z =>
   z.object({ name: z.string().optional(), depth: z.number().int().min(0), tools: z.array(z.string()).optional(), role: z.enum(roles).optional() }),
 )
@@ -273,7 +280,7 @@ export const threadStart = request('thread.start', {
     pc: z.string().min(1).optional(),
     origin: z.enum(['user', ...outsideOrigins, 'agent']),
     clientRequestId: clientRequestId(z),
-    from: conversationRef(z).optional(),
+    from: z.string().min(1).optional(),
     subagent: z.object({ call: z.string().min(1), limits: agentMeta(z) }).optional(),
   }),
   output: type<Sent>(),
@@ -281,7 +288,7 @@ export const threadStart = request('thread.start', {
   place,
 })
 export interface Finish extends Notice {
-  to: ConversationRef
+  to: string
   thread: string
 }
 export const threadReports = request('thread.reports', {
@@ -334,7 +341,7 @@ export const threadList = request('thread.list', {
     mine: z.boolean().optional(),
     bot: z.string().optional(),
     thread: z.string().optional(),
-    starter: conversationRef(z).optional(),
+    starter: z.string().min(1).optional(),
     subagents: z.boolean().optional(),
     limit: z.number().int().min(1).max(readLimit).optional(),
   }),

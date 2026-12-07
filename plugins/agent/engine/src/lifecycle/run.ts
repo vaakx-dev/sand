@@ -101,7 +101,7 @@ export const createDriver = <C extends Conversation>(ctx: EngineContext, owned: 
       const turn = { turn: info.id }
       if (partial) conversation.append('message', partial, turn)
       if (result.stopReason !== 'end_turn') conversation.append('turn-ending', ending, turn)
-      return stores.pending.settle(conversation, holdings[result.stopReason] ?? 'none')
+      return stores.pending.settle(conversation.id, holdings[result.stopReason] ?? 'none')
     })
 
   const end = (run: TurnRun<C>, outcome: Outcome) => {
@@ -135,7 +135,7 @@ export const createDriver = <C extends Conversation>(ctx: EngineContext, owned: 
     } finally {
       release()
     }
-    const stored = stores.turns.get(conversations.owner, info.id) ?? info
+    const stored = stores.turns.get(info.id) ?? info
     const finished = enrichTurnInfo(stored, owned.agentOf(conversation))
     conversations.ended?.(conversation, result, finished)
     announce.turn(info.id)

@@ -81,7 +81,6 @@ function makeAgent(id: string, role: AgentRole, cwd: string): AgentSummary {
 function makeConversation(id: string, cwd: string): Conversation {
   return {
     id,
-    owner: 'thread',
     cwd,
     append: () => {
       throw new Error('Not used in memory test')

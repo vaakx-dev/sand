@@ -80,10 +80,10 @@ test("a bot's subagents use the bot's logins; any other thread, or anyone once a
     expect(fills).toHaveLength(1)
 
     expect(await sand.ask(loginUses, { id: ids.key })).toEqual([
-      { login: ids.key, at: expect.any(Number), action: 'env', owner: 'thread', conversation: first.id, title: expect.any(String), bot: ids.bot, grant: 'bot' },
+      { login: ids.key, at: expect.any(Number), action: 'env', owner: 'sub', conversation: first.id, title: expect.any(String), bot: ids.bot, grant: 'bot' },
     ])
     expect(await sand.ask(loginUses, { id: ids.site })).toEqual([
-      { login: ids.site, at: expect.any(Number), action: 'fill', owner: 'thread', conversation: first.id, title: expect.any(String), bot: ids.bot, site: 'northbank.example', grant: 'bot' },
+      { login: ids.site, at: expect.any(Number), action: 'fill', owner: 'sub', conversation: first.id, title: expect.any(String), bot: ids.bot, site: 'northbank.example', grant: 'bot' },
     ])
   } finally {
     await sand.stop()

@@ -14,7 +14,6 @@ const run = (edits: { path: string; old_string: string; new_string: string; repl
     signal: new AbortController().signal,
     conversation: {
       id: 't1',
-      owner: 'thread',
       cwd,
       append() {
         throw new Error('edit does not append')

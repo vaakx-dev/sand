@@ -180,7 +180,6 @@ export interface ToolViews {
 }
 
 export interface ShownChat {
-  owner: 'thread' | 'bot' | 'project'
   conversation: string
   frame: HTMLElement
   scroller: HTMLElement

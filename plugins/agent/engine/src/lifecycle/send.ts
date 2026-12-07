@@ -39,19 +39,19 @@ const steers = ({ priority, fresh }: Waiting, running: TurnInfo | undefined, hel
 
 export const createSend = <C extends Conversation>(ctx: EngineContext, { stores, holds, announce }: Owned<C>, { opener, drive, dispatch, recover, ready }: SendDeps<C>) => {
   const joined = (conversation: C, waiting: Waiting) => {
-    const alike = COALESCED.has(waiting.priority) ? stores.pending.alike(conversation, waiting) : undefined
+    const alike = COALESCED.has(waiting.priority) ? stores.pending.alike(conversation.id, waiting) : undefined
     if (!alike) return undefined
-    stores.pending.revise(conversation, alike.id, { prompt: merged(alike.prompt, waiting.prompt), label: `${alike.label}${LABEL_JOINER}${waiting.label}` })
+    stores.pending.revise(conversation.id, alike.id, { prompt: merged(alike.prompt, waiting.prompt), label: `${alike.label}${LABEL_JOINER}${waiting.label}` })
     return alike.id
   }
 
   const queued = (conversation: C, waiting: Waiting, kind: PendingItem['kind']) => {
     const alike = kind === 'queue' ? joined(conversation, waiting) : undefined
-    return alike ?? stores.pending.add(conversation, { kind, ...waiting }).id
+    return alike ?? stores.pending.add(conversation.id, { kind, ...waiting }).id
   }
 
   const route = (conversation: C, waiting: Waiting, opening: Opening<C> | undefined, held: boolean): Routed<C> => {
-    const running = stores.turns.current(conversation)
+    const running = stores.turns.current(conversation.id)
     if (!running && opening) {
       const started = opener.open(opening)
       return { kind: 'started', started, result: { disposition: 'started', turn: started.info.id } }
@@ -64,20 +64,20 @@ export const createSend = <C extends Conversation>(ctx: EngineContext, { stores,
 
   const store = (conversation: C, request: string, waiting: Waiting, opening: Opening<C> | undefined, held: boolean) =>
     ctx.ledger.tx((): Routed<C> => {
-      const earlier = stores.receipts.get(conversation, request)
+      const earlier = stores.receipts.get(conversation.id, request)
       if (earlier) return { kind: 'repeat', result: earlier }
       const routed = route(conversation, waiting, opening, held)
-      stores.receipts.put(conversation, request, routed.result)
+      stores.receipts.put(conversation.id, request, routed.result)
       return routed
     })
 
   return async (conversation: C, input: SendInput): Promise<SendResult> => {
-    const earlier = stores.receipts.get(conversation, input.clientRequestId)
+    const earlier = stores.receipts.get(conversation.id, input.clientRequestId)
     if (earlier) return earlier
     recover(new Set([conversation.id]))
     const waiting = waitingOf(input)
     const held = await holds.check(conversation, waiting.origin, 'send')
-    const opening = held || !ready() || stores.turns.current(conversation) ? undefined : await opener.prepare(conversation, waiting)
+    const opening = held || !ready() || stores.turns.current(conversation.id) ? undefined : await opener.prepare(conversation, waiting)
     const routed = store(conversation, input.clientRequestId, waiting, opening, held)
     if (routed.kind === 'started') drive.start(routed.started)
     if (routed.kind === 'pending') {

@@ -1,4 +1,4 @@
-import type { ConversationRef, Engine } from '@sand/engine/contract'
+import type { Engine } from '@sand/engine/contract'
 import type { Answer, Decider, Decision, ModeState, Permissions } from './contract'
 import { homedir } from 'node:os'
 import { decide } from './decide'
@@ -12,9 +12,9 @@ export interface ServiceDeps {
   questions: Questions
   engine: Engine
   tx<T>(fn: () => T): T
-  title(conversation: ConversationRef): string
+  title(conversation: string): string
   questionsChanged(): void
-  modeChanged(conversation: ConversationRef): void
+  modeChanged(conversation: string): void
   settingsChanged(): void
 }
 
@@ -29,24 +29,22 @@ const RECENT_DECISIONS = 30
 const lateNote = ({ tool, summary }: Decision) =>
   `The user allowed your earlier ${tool} call after its deadline had passed: ${summary}\nYou may now make that exact call once more if it is still needed.`
 
-const refOf = ({ owner, conversation }: Decision): ConversationRef => ({ owner, id: conversation })
-
 export const createService = (deps: ServiceDeps): Service => {
   const { stores, scopes, questions } = deps
 
-  const live = ({ owner, turn }: Decision) => {
-    const info = deps.engine.turn(owner, turn)
+  const live = ({ turn }: Decision) => {
+    const info = deps.engine.turn(turn)
     return info !== undefined && info.ended === undefined
   }
 
-  const modeOf = (conversation: ConversationRef): ModeState => {
+  const modeOf = (conversation: string): ModeState => {
     const { mode, strict, from } = scopes(conversation)
     return { mode, strict, ...(from && { from }) }
   }
 
   const saveRule = (decision: Decision) => {
-    const { home } = scopes(refOf(decision))
-    return stores.rules.add({ owner: home.owner, conversation: home.id, title: deps.title(home), tool: decision.tool, verdict: 'allow' })
+    const { home } = scopes(decision.conversation)
+    return stores.rules.add({ conversation: home, title: deps.title(home), tool: decision.tool, verdict: 'allow' })
   }
 
   const ruleFor = (decision: Decision, answer: Answer) => (answer === 'always' && !decision.once ? saveRule(decision) : undefined)
@@ -59,7 +57,7 @@ export const createService = (deps: ServiceDeps): Service => {
       return { done, rule }
     })
     if (settled.done.late === 'allowed')
-      void deps.engine.send(refOf(decision), { prompt: lateNote(decision), origin: 'wake', clientRequestId: `permission-late-${decision.id}` })?.catch(() => {})
+      void deps.engine.send(decision.conversation, { prompt: lateNote(decision), origin: 'wake', clientRequestId: `permission-late-${decision.id}` })?.catch(() => {})
     return settled
   }
 
@@ -78,7 +76,7 @@ export const createService = (deps: ServiceDeps): Service => {
     return done
   }
 
-  const forUser = (decision: Decision) => !scopes(refOf(decision)).lead && (decision.outcome !== 'waiting' || live(decision))
+  const forUser = (decision: Decision) => !scopes(decision.conversation).lead && (decision.outcome !== 'waiting' || live(decision))
 
   const known = (id: string) => {
     const found = stores.decisions.get(id)

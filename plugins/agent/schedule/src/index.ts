@@ -1,4 +1,4 @@
-import { agentRemove, type AgentRole, agents, type AgentSummary, isTopLevel } from '@sand/agents/contract'
+import { agentRemove, agents, type AgentSummary, isTopLevel } from '@sand/agents/contract'
 import { sessions } from '@sand/chats/contract'
 import { type Moment, notify } from '@sand/devices-notify/contract'
 import type { Caller } from '@sand/host-hub/contract'
@@ -27,11 +27,6 @@ import { fireRoutine, ROUTINE_OWNER } from './routine'
 import { createScheduleService, type UnifiedSchedules } from './service'
 import { offerScheduleTools } from './tools'
 import { wakeAgent, WATCH_OWNER } from './watch'
-
-function ownerOf(role: AgentRole | undefined) {
-  if (role === 'bot' || role === 'project' || role === 'thread') return role
-  return 'thread' as const
-}
 
 function resolveAgentId(ctx: Context, given: string | undefined, caller: Caller) {
   const id = given ?? caller.actor?.id
@@ -96,10 +91,8 @@ export default definePlugin({
         .catch(error => ctx.report(error))
     }
 
-    const check = (agentId: string, command: string, signal: AbortSignal) => {
-      const ref = { owner: ownerOf(agent(agentId)?.role), id: agentId }
-      return runCheck({ runner: ctx.get(shellRunner), vetted: vetCommand(ctx.get(permissions), ref, command) }, command, signal)
-    }
+    const check = (agentId: string, command: string, signal: AbortSignal) =>
+      runCheck({ runner: ctx.get(shellRunner), vetted: vetCommand(ctx.get(permissions), agentId, command) }, command, signal)
 
     ctx.provide(agentSchedules, service)
     ctx.effect(() =>

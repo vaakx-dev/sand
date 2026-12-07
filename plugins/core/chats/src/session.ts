@@ -1,6 +1,6 @@
 import { forksOf } from './branches'
 import type { EntryCache } from './cache'
-import { type AppendMeta, type Entry, type EntryPage, type Message, ownerOf, type Session, type SessionInfo } from './contract'
+import type { AppendMeta, Entry, EntryPage, Message, Session, SessionInfo } from './contract'
 import type { Database } from 'bun:sqlite'
 import type { Paging } from './paging'
 import { defaultPage } from './paging/page'
@@ -96,9 +96,6 @@ export const createSession = (db: Database, info: SessionInfo, hooks: SessionHoo
 
   const session: Session = {
     ...info,
-    get owner() {
-      return ownerOf(session.kind)
-    },
     get head() {
       return current()
     },

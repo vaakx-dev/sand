@@ -18,8 +18,8 @@ import { planSection, planSectionLength } from './prompt'
 import { replaced } from './replace'
 import { agentPlanTool } from './tools'
 
-function actorOf({ owner, id }: Conversation): Actor {
-  return { owner, id }
+function actorOf({ id }: Conversation): Actor {
+  return { id }
 }
 
 export default definePlugin({

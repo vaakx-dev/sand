@@ -1,4 +1,4 @@
-import type { ConversationRef } from '@sand/engine/contract'
+import type { ConversationRole } from '@sand/engine/contract'
 import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { service } from 'drydock'
 
@@ -53,7 +53,7 @@ export interface Use {
   login: string
   at: number
   action: UseAction
-  owner: ConversationRef['owner']
+  owner: ConversationRole
   conversation: string
   title: string
   bot?: string
@@ -64,7 +64,7 @@ export interface Use {
 export type Access = 'allowed' | 'ask' | 'unshared'
 
 export interface UseRequest {
-  conversation: ConversationRef
+  conversation: { id: string }
   action: UseAction
   site?: string
 }

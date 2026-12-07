@@ -1,12 +1,11 @@
 import type { Wire } from '@sand/devices-contract'
-import type { ConversationRef } from '@sand/engine/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { div, effect, sig } from '@vaakx-dev/vrui'
 import { type Mode, modes, type ModeState, modeWire, permissionMode, permissionModeSet } from '../contract'
 
 export interface Place {
-  conversation: ConversationRef
+  conversation: string
   pc?: string
 }
 
@@ -17,9 +16,9 @@ export const createModeState = (wire: Wire, place: () => Place | undefined, repo
   const load = () => {
     const found = place()
     if (!found) return state.set(undefined)
-    wire.call(permissionMode, found.conversation, found.pc).then(
+    wire.call(permissionMode, { id: found.conversation }, found.pc).then(
       value => {
-        if (place()?.conversation.id === found.conversation.id) state.set(value)
+        if (place()?.conversation === found.conversation) state.set(value)
       },
       () => state.set(undefined),
     )
@@ -29,14 +28,14 @@ export const createModeState = (wire: Wire, place: () => Place | undefined, repo
   const choose = (mode: Mode) => {
     const found = place()
     if (!found) return
-    void wire.call(permissionModeSet, { ...found.conversation, mode }, found.pc).then(value => state.set(value), report)
+    void wire.call(permissionModeSet, { id: found.conversation, mode }, found.pc).then(value => state.set(value), report)
   }
   return { state, choose, load }
 }
 
 export type ModeControl = ReturnType<typeof createModeState>
 
-const shownMode = ({ mode, from }: ModeState) => (from ? `${modeLabels[mode]}, from its ${from.owner}` : modeLabels[mode])
+const shownMode = ({ mode, from }: ModeState) => (from ? `${modeLabels[mode]}, inherited` : modeLabels[mode])
 
 export const modeRow = (kit: Kit, control: ModeControl) => {
   const menu = kit.contextMenu()

@@ -33,7 +33,7 @@ const hellos = (ctx: Context, server: Server, picks: UsePicks) =>
     server.hello(helloPicks, () => picks.state()),
   )
 
-const callerThread = (actor: Actor | undefined) => (actor?.owner === 'thread' ? actor.id : undefined)
+const callerThread = (actor: Actor | undefined) => actor?.id
 
 const serveThreadSettings = (ctx: Context, server: Server, choices: Choices, threads: Sessions) => {
   const shareSettings = (id: string) => {

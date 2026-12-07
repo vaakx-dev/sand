@@ -1,4 +1,5 @@
 import type { AgentAccess } from '@sand/devices-contract'
+import type { ConversationRole } from '@sand/engine/contract'
 import type { Actor } from '@sand/host-hub/contract'
 import type { Call } from '@sand/orchestrator/contract'
 import type { Act } from '@sand/tools/contract'
@@ -29,8 +30,8 @@ export interface McpTool<S extends ZodObject = ZodObject> {
   access: AgentAccess
   act?(input: output<S>): Act
   group?: string
-  agents?: Actor['owner'][]
-  always?: Actor['owner'][]
+  agents?: readonly ConversationRole[]
+  always?: readonly ConversationRole[]
   run(input: output<S>, context: McpToolContext): Promise<unknown>
 }
 

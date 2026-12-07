@@ -49,7 +49,7 @@ test("a thread's committed and uncommitted work is ready, and merging squashes i
     },
   ])
 
-  const asThread = sand.askAs({ device: 'sand', kind: 'agent', actor: { owner: 'thread', id: thread } })
+  const asThread = sand.askAs({ device: 'sand', kind: 'agent', actor: { id: thread } })
   const merged = await mergeTool.run({}, { call: asThread })
   expect(merged).toMatchObject({ session: thread, state: 'merged', add: 2, del: 1 })
 

@@ -52,7 +52,7 @@ test('compactionFocus instructions reach both in-context and transcript compacti
   const chat = sand.chat('a/m')
   await sand.turns.run(chat, 'one')
   await sand.turns.run(chat, 'two')
-  await sand.ask(contextCompact, { session: chat.id, owner: 'thread' })
+  await sand.ask(contextCompact, { session: chat.id })
 
   expect(lastText(sand.requests('a')[2]!)).toContain('Drop retired decision: use Redis (now: use SQLite)')
 

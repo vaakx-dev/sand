@@ -98,7 +98,7 @@ export default definePlugin({
     const titleOf = ({ folder, title }: Share, shown: DevServer) => title ?? (folder === undefined ? `localhost:${shown.port}` : basename(shown.command))
 
     const share = async (input: Share, { actor }: Caller) => {
-      const conversation = actor && ctx.get(engine)?.open(actor)
+      const conversation = actor && ctx.get(engine)?.open(actor.id)
       if (!conversation) throw new Error('Only a thread or bot can share a website, into its own chat')
       const shown = await sharedOf(input, conversation)
       conversation.append(sharedSiteEntry, { port: shown.port, title: titleOf(input, shown) } satisfies SharedSite)

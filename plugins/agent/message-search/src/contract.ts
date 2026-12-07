@@ -1,7 +1,10 @@
+import { agentRoles, type AgentRole } from '@sand/agents/contract'
 import { request, type } from '@sand/host-hub/contract'
 import type { Range } from '@sand/util'
 
-export type ChatOwner = 'thread' | 'bot' | 'project'
+export type ConversationRole = AgentRole
+
+export const conversationRoles = agentRoles
 
 export type Fit = 'phrase' | 'words' | 'prefixes'
 
@@ -20,7 +23,7 @@ export interface MessageHit {
 }
 
 export interface ChatHits {
-  owner: ChatOwner
+  role: ConversationRole
   chat: string
   title: string
   at: number
@@ -50,7 +53,7 @@ export const messagesSearch = request('messages.search', {
   input: z =>
     z.object({
       query: z.string().trim().min(1).max(queryLimit),
-      owner: z.enum(['thread', 'bot', 'project']).optional(),
+      role: z.enum(conversationRoles).optional(),
       chat: z.string().min(1).optional(),
       before: z.number().optional(),
       limit: z.number().int().min(1).max(mostHits).optional(),

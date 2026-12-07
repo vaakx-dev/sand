@@ -1,13 +1,11 @@
-import type { ConversationRef } from '@sand/engine/contract'
-
-const keyOf = ({ owner, id }: ConversationRef, thread: string) => `${owner}\n${id}\n${thread}`
+const keyOf = (by: string, thread: string) => `${by}\n${thread}`
 
 export const createWaits = () => {
   const counts = new Map<string, number>()
 
   return {
-    has: (by: ConversationRef, thread: string) => counts.has(keyOf(by, thread)),
-    async during<T>(by: ConversationRef, thread: string, work: () => Promise<T>): Promise<T> {
+    has: (by: string, thread: string) => counts.has(keyOf(by, thread)),
+    async during<T>(by: string, thread: string, work: () => Promise<T>): Promise<T> {
       const key = keyOf(by, thread)
       counts.set(key, (counts.get(key) ?? 0) + 1)
       try {

@@ -1,7 +1,7 @@
-import { agents } from '@sand/agents/contract'
+import { agents, isTopLevel } from '@sand/agents/contract'
 import { sessions } from '@sand/chats/contract'
 import { notify } from '@sand/devices-notify/contract'
-import { type ConversationRef, engine } from '@sand/engine/contract'
+import { engine } from '@sand/engine/contract'
 import { runtimeDrain } from '@sand/host-runtimes/contract'
 import { ledger } from '@sand/ledger/contract'
 import { orchestrator } from '@sand/orchestrator/contract'
@@ -35,13 +35,17 @@ export default definePlugin({
     ctx.effect(() => questions.stop)
     ctx.on(runtimeDrain, questions.move)
 
-    const title = (conversation: ConversationRef) => ctx.get(orchestrator)?.label(conversation) || ctx.get(sessions)?.open(conversation.id)?.title || conversation.id
+    const title = (id: string) => ctx.get(agents)?.get(id)?.name || ctx.get(sessions)?.open(id)?.title || id
+    const roleOf = (id: string) => {
+      const role = ctx.get(agents)?.get(id)?.role
+      return role && isTopLevel(role) ? role : ('thread' as const)
+    }
     const questionsChanged = () => ctx.get(server)?.broadcast(questionsWire, service.questions())
     const notifyAsked = (decision: Decision) =>
       void ctx
         .get(notify)
         ?.routeAttention(
-          { agentId: decision.conversation, role: decision.owner },
+          { agentId: decision.conversation, role: roleOf(decision.conversation) },
           { kind: 'needs', title: decision.title, text: `Allow ${decision.tool}? ${decision.summary}`, leadNote: `Answer it with permission_answer, question ${decision.id}.` },
         )
         .catch(error => ctx.report(error))
@@ -81,7 +85,7 @@ export default definePlugin({
     )
     ctx.effect(() => ctx.tools.group(toolGroup))
     ctx.effect(() => ctx.tools.register(modeTool(() => service)))
-    ctx.effect(() => ctx.tools.register(leadTool({ stores, scopes, service, orchestrator: () => ctx.get(orchestrator) })))
+    ctx.effect(() => ctx.tools.register(leadTool({ stores, scopes, service, agents: () => ctx.get(agents) })))
     ctx.effect(() => {
       const prune = () => stores.decisions.prune(Date.now() - KEEP_FOR_MS)
       prune()

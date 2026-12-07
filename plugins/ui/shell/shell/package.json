@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@sand/devices-contract": "workspace:*",
-    "@sand/engine": "workspace:*",
     "@sand/reactive": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/util": "workspace:*",

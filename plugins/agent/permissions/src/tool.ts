@@ -18,11 +18,11 @@ export const modeTool = (permissions: () => Permissions): Tool<typeof input> => 
   description: "See or set this chat's permission mode. Loosening it asks the user.",
   input,
   act: ({ mode }, conversation) =>
-    mode && strictness[mode] < strictness[permissions().mode(conversation).mode]
+    mode && strictness[mode] < strictness[permissions().mode(conversation.id).mode]
       ? { effect: 'run', summary: `Loosen permissions in this chat to ${mode}` }
       : { effect: 'read', summary: mode ? `Set permissions in this chat to ${mode}` : 'See the permission mode' },
   run({ mode }, { conversation }) {
-    const state = mode ? permissions().setMode(conversation, mode) : permissions().mode(conversation)
+    const state = mode ? permissions().setMode(conversation.id, mode) : permissions().mode(conversation.id)
     return `Permissions here: ${state.mode}, so ${meanings[state.mode]}.`
   },
 })

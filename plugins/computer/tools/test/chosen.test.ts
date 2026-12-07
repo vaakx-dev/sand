@@ -16,9 +16,8 @@ const fake = (id: string, kind: ComputerKind, acted: string[]): Computer => ({
   act: async () => void acted.push(id),
 })
 
-const conversation = (owner: 'thread' | 'bot', id: string): ToolContext['conversation'] => ({
+const conversation = (id: string): ToolContext['conversation'] => ({
   id,
-  owner,
   cwd: sand.home,
   append() {
     throw new Error('Tests only read this conversation')
@@ -41,7 +40,7 @@ test("a chat keeps the computer it last named, else uses its bot's choice, else 
     return textOf(result.content)
   }
   const agentOf = (parent: string) => sand.sessions.agent({ parent, cwd: sand.home, title: 'Agent' }).id
-  const botAgent = async (computer: ChosenComputer) => conversation('thread', agentOf((await sand.ask(agentCreate, { role: 'bot', name: computer, computer })).id))
+  const botAgent = async (computer: ChosenComputer) => conversation(agentOf((await sand.ask(agentCreate, { role: 'bot', name: computer, computer })).id))
 
   expect(await act(await botAgent('this-pc'))).toBe('Done: wait.')
   expect(await act(await botAgent('own'))).toBe('Done: wait.')
@@ -49,7 +48,7 @@ test("a chat keeps the computer it last named, else uses its bot's choice, else 
   expect(acted).toEqual(['desktop', 'browser', 'desktop'])
 
   const lead = (await sand.ask(agentCreate, { role: 'bot', name: 'Lead', computer: 'this-pc' })).id
-  expect(await act(conversation('thread', agentOf(agentOf(lead))))).toBe('Done: wait.')
+  expect(await act(conversation(agentOf(agentOf(lead))))).toBe('Done: wait.')
   expect(acted.at(-1)).toBe('desktop')
 
   const named = await botAgent('own')
@@ -58,12 +57,12 @@ test("a chat keeps the computer it last named, else uses its bot's choice, else 
   expect(await act(named)).toBe('Done: wait.')
   expect(acted.at(-1)).toBe('desktop')
 
-  const plain = conversation('thread', agentOf(sand.sessions.thread(sand.home).id))
+  const plain = conversation(agentOf(sand.sessions.thread(sand.home).id))
   expect(await act(plain)).toBe('Done: wait.')
   expect(acted.at(-1)).toBe('browser')
 
   registry.register(fake('second', 'browser', acted))
-  expect(await act(conversation('thread', 'chat'))).toContain('Name a computer')
+  expect(await act(conversation('chat'))).toContain('Name a computer')
   expect(await act(plain)).toContain('Name a computer')
   expect(await act(plain, 'second')).toBe('Done: wait.')
   expect(await act(plain)).toBe('Done: wait.')

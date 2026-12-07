@@ -11,8 +11,6 @@ import { definePlugin } from 'drydock'
 import { commandsOf } from './commands'
 import { tasksPanel, type TasksSection } from './contract'
 
-const hasPlan = ({ owner }: Subject) => owner === 'bot' || owner === 'project' || owner === 'thread'
-
 export default definePlugin({
   name: 'panel-plan',
   description: "The Details panel's Tasks tab: an agent's plan, background commands, dev servers and schedules",
@@ -47,10 +45,7 @@ export default definePlugin({
       const activeSections = derive(() => shownSections(subject()))
       return div(
         { class: 'flex min-w-0 flex-col gap-5 p-4' },
-        show(
-          () => hasPlan(subject()),
-          () => planView(subject().session),
-        ),
+        planView(subject().session),
         show(
           () => commands.shows(subject()),
           () => commands.render(subject),
@@ -70,7 +65,7 @@ export default definePlugin({
         label: 'Tasks',
         icon: 'list-checks',
         order: 20,
-        shows: subject => !subject.draft && (hasPlan(subject) || commands.shows(subject) || shownSections(subject).length > 0),
+        shows: subject => !subject.draft,
         render,
       }),
     )

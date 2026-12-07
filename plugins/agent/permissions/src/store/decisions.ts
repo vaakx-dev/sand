@@ -3,6 +3,7 @@ import type { Use } from '@sand/tools/contract'
 import type { Blocked, Decider, Decision, DecisionQuery, Late, Outcome } from '../contract'
 
 type Row = Omit<Decision, 'uses' | 'once' | 'blocked' | 'by' | 'reason' | 'rule' | 'late' | 'deadline' | 'decided'> & {
+  owner?: string
   uses: Use | null
   key: string
   once: number
@@ -25,7 +26,7 @@ export interface Settled {
 
 const keptOpenMs = 24 * 60 * 60 * 1000
 
-const decisionOf = ({ key: _key, uses, once, blocked, by, reason, rule, late, deadline, decided, ...row }: Row): Decision => ({
+const decisionOf = ({ owner: _owner, key: _key, uses, once, blocked, by, reason, rule, late, deadline, decided, ...row }: Row): Decision => ({
   ...row,
   once: once === 1,
   ...(uses !== null && { uses }),
@@ -39,13 +40,13 @@ const decisionOf = ({ key: _key, uses, once, blocked, by, reason, rule, late, de
 })
 
 const listSql = `select * from permission_decisions
-  where ($owner is null or owner = $owner) and ($conversation is null or conversation = $conversation) and at < $before
+  where ($conversation is null or conversation = $conversation) and at < $before
   order by at desc, rowid desc limit $limit`
 
 export const createDecisions = (db: Database) => {
   const inserted = db.query(
     `insert into permission_decisions (id, owner, conversation, title, turn, call, tool, effect, uses, summary, key, mode, once, outcome, by, reason, rule, blocked, late, at, deadline, decided)
-      values ($id, $owner, $conversation, $title, $turn, $call, $tool, $effect, $uses, $summary, $key, $mode, $once, $outcome, $by, $reason, $rule, $blocked, null, $at, $deadline, $decided)`,
+      values ($id, 'thread', $conversation, $title, $turn, $call, $tool, $effect, $uses, $summary, $key, $mode, $once, $outcome, $by, $reason, $rule, $blocked, null, $at, $deadline, $decided)`,
   )
   const byId = db.query<Row, { id: string }>('select * from permission_decisions where id = $id')
   const open = db.query<Row, { since: number }>(
@@ -57,9 +58,9 @@ export const createDecisions = (db: Database) => {
   const answeredLate = db.query<Row, { id: string; late: Late }>(
     "update permission_decisions set late = $late where id = $id and outcome = 'expired' and late is null returning *",
   )
-  const granted = db.query<Row, { owner: string; conversation: string; key: string }>(
+  const granted = db.query<Row, { conversation: string; key: string }>(
     `update permission_decisions set late = 'used' where id = (
-      select id from permission_decisions where owner = $owner and conversation = $conversation and key = $key and late = 'allowed' order by at limit 1
+      select id from permission_decisions where conversation = $conversation and key = $key and late = 'allowed' order by at limit 1
     ) returning *`,
   )
   const listed = db.query<Row, Record<string, string | number | null>>(listSql)
@@ -88,9 +89,9 @@ export const createDecisions = (db: Database) => {
     open: () => open.all({ since: Date.now() - keptOpenMs }).map(decisionOf),
     settle: (id: string, { outcome, by, rule }: Settled) => found(settled.get({ id, outcome, by: by ?? null, rule: rule ?? null, decided: Date.now() })),
     answerLate: (id: string, late: Late) => found(answeredLate.get({ id, late })),
-    takeGrant: (owner: string, conversation: string, key: string) => found(granted.get({ owner, conversation, key })),
-    list: ({ owner, conversation, before = Number.MAX_SAFE_INTEGER, limit = 100 }: DecisionQuery = {}) =>
-      listed.all({ owner: owner ?? null, conversation: conversation ?? null, before, limit }).map(decisionOf),
+    takeGrant: (conversation: string, key: string) => found(granted.get({ conversation, key })),
+    list: ({ conversation, before = Number.MAX_SAFE_INTEGER, limit = 100 }: DecisionQuery = {}) =>
+      listed.all({ conversation: conversation ?? null, before, limit }).map(decisionOf),
     prune: (before: number) => void pruned.run({ before }),
   }
 }

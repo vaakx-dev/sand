@@ -1,6 +1,6 @@
 import { type AgentRole, type Agents, isTopLevel } from '@sand/agents/contract'
 import { notificationText, type Sessions, threadLinkNote } from '@sand/chats/contract'
-import type { ConversationRef, Engine } from '@sand/engine/contract'
+import type { Engine } from '@sand/engine/contract'
 import type { HostChannel } from '@sand/host-runtimes/contract'
 import type { Orchestrator } from '@sand/orchestrator/contract'
 import type { Turns } from '@sand/turns-contract/contract'
@@ -20,7 +20,7 @@ interface LeadTarget {
   parentId: string
   fromChildId: string
   childName: string
-  fromOwner: ConversationRef['owner']
+  fromRole: AgentRole
   childLink?: string
 }
 
@@ -37,7 +37,7 @@ function pushOf({ kind, title, text }: Moment, source: TopLevelAgentRef | undefi
 
 function escalationText(target: LeadTarget, moment: Moment) {
   return notificationText({
-    from: target.fromOwner,
+    from: target.fromRole,
     id: target.fromChildId,
     kind: 'child agent',
     label: `${target.childName}: ${moment.title}`,
@@ -49,10 +49,10 @@ function escalationText(target: LeadTarget, moment: Moment) {
 }
 
 function createAttention({ host, agents, engine, orchestrator, sessions, turns }: AttentionDeps): AttentionService {
-  function nameOf(id: string, fallbackOwner: ConversationRef['owner']) {
+  function nameOf(id: string) {
     const listed = agents?.()?.get(id)?.name
     if (listed) return listed
-    const labeled = orchestrator()?.label({ owner: fallbackOwner, id })
+    const labeled = orchestrator()?.label(id)
     if (labeled) return labeled
     return sessions()?.open(id)?.title || id
   }
@@ -72,17 +72,16 @@ function createAttention({ host, agents, engine, orchestrator, sessions, turns }
   function leadTargetOf(agentId: string, role: AgentRole, title: string): LeadTarget | undefined {
     const found = orchestrator()
     if (!found) return undefined
-    const owner: ConversationRef['owner'] = role === 'bot' || role === 'project' ? role : 'thread'
-    const ref: ConversationRef = { owner, id: agentId }
-    const member = found.actingOf(ref) ?? ref
+    const member = found.actingOf(agentId) ?? agentId
     const lead = found.parentOf(member)
     if (!lead) return undefined
+    const memberRole = agents?.()?.get(member)?.role ?? (member === agentId ? role : 'thread')
     return {
-      parentId: lead.id,
+      parentId: lead,
       fromChildId: agentId,
-      childName: nameOf(member.id, member.owner),
-      fromOwner: member.owner,
-      ...(ref.owner === 'thread' && { childLink: threadLinkNote(ref.id, title) }),
+      childName: nameOf(member),
+      fromRole: memberRole,
+      ...(role !== 'bot' && role !== 'project' && { childLink: threadLinkNote(agentId, title) }),
     }
   }
 

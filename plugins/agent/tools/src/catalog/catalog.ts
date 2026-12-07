@@ -1,6 +1,6 @@
 import type { ToolSpec } from '@sand/accounts/contract'
 import type { Message, ToolCallBlock } from '@sand/chats/contract'
-import type { Conversation, Owner } from '@sand/engine/contract'
+import type { Conversation, ConversationRole } from '@sand/engine/contract'
 import {
   findName,
   type Act,
@@ -31,10 +31,14 @@ const UNGROUPED: ToolGroup = { name: 'other', label: 'Other', summary: 'other to
 
 const metaOf = ({ name, group, needs, effect }: Tool): ToolMeta => ({ name, group, needs, effect })
 
-export const createCatalog = (choices: Choices, changed: () => void) => {
+export const createCatalog = (
+  choices: Choices,
+  changed: () => void,
+  roleOf: (conversation: Conversation) => ConversationRole = conversation => conversation.role ?? 'thread',
+) => {
   const registered = new Map<Tool, string>()
   const groups = new Map<string, ToolGroup>()
-  const offers = new Map<Owner, Offer>()
+  const offers = new Set<Offer>()
   const allows = new Set<Allow>()
   const defaultLoads = new Set<DefaultLoad>()
   const loadedIn = new Map<string, ReadonlySet<string>>()
@@ -53,7 +57,7 @@ export const createCatalog = (choices: Choices, changed: () => void) => {
       const load = resolve(meta, conversation)
       if (load !== undefined) return load
     }
-    if (tool.always?.includes(conversation.owner)) return 'always'
+    if (tool.always?.includes(roleOf(conversation))) return 'always'
     const group = groupOf(tool)
     return group ? chosen(group) : 'always'
   }
@@ -110,7 +114,7 @@ export const createCatalog = (choices: Choices, changed: () => void) => {
 
   const listed = (scoped: Tool[], load: ToolLoad, conversation: Conversation) => scoped.filter(tool => loadOf(tool, conversation) === load).sort(byName)
 
-  const offered = (conversation: Conversation) => offers.get(conversation.owner)?.(conversation) ?? []
+  const offered = (conversation: Conversation) => [...new Set([...offers].flatMap(offer => offer(conversation)))]
 
   const fixedAct = (tool: Tool): Act | undefined => (tool.act ? undefined : { effect: tool.effect ?? 'run' })
 
@@ -184,10 +188,9 @@ export const createCatalog = (choices: Choices, changed: () => void) => {
     register,
     secrets,
     group,
-    offer(owner, offer) {
-      if (offers.has(owner)) throw new Error(`${owner} conversations already say what they offer tools`)
-      changes(() => offers.set(owner, offer))
-      return () => changes(() => offers.get(owner) === offer && offers.delete(owner))
+    offer(offer) {
+      changes(() => offers.add(offer))
+      return () => changes(() => offers.delete(offer))
     },
     gate(gate) {
       if (gated) throw new Error('Tool calls already have a gate')

@@ -38,7 +38,7 @@ test('a one-time secret works for one use and is never saved; one the user choos
     expect((await sand.ask(loginsState, {})).logins.map(login => login.id)).toEqual([kept!.login!])
 
     const service = sand.app.get(logins)!
-    const conversation = { owner: 'thread' as const, id: chat.id }
+    const conversation = { id: chat.id }
     expect(service.redact(`code=${values.code}`)).toBe('code=[secret: Sign-in code]')
     expect(await service.use(held!.login!, { conversation, action: 'env' })).toEqual({ kind: 'key', value: values.code })
     await expect(service.use(held!.login!, { conversation, action: 'env' })).rejects.toThrow('No saved login')

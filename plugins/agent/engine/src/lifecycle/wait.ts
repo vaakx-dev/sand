@@ -30,8 +30,8 @@ const watched = <C extends Conversation>({ announce, leases }: Owned<C>, done: (
 export const createWait =
   <C extends Conversation>(owned: Owned<C>) =>
   async (turn: string, until: WaitUntil, signal?: AbortSignal) => {
-    const { conversations, stores } = owned
-    const latest = () => stores.turns.get(conversations.owner, turn)
+    const { stores } = owned
+    const latest = () => stores.turns.get(turn)
     if (!latest()) throw new Error(`No turn ${turn}`)
     await watched(owned, () => reached(latest()!, until), signal)
     return latest()!
@@ -42,14 +42,14 @@ export const createFollow = <C extends Conversation>(owned: Owned<C>) => {
   const { stores, holds, announce } = owned
 
   const takeBack = (conversation: C, pending: string) => {
-    if (stores.pending.remove(conversation, pending)) announce.pending(conversation)
+    if (stores.pending.remove(conversation.id, pending)) announce.pending(conversation)
     throw new Error(HELD)
   }
 
   const startedFrom = async (conversation: C, pending: string, signal?: AbortSignal) => {
-    const turn = () => stores.turns.from(conversation, pending)
-    const stuck = () => holds.on(conversation) || stores.pending.held(conversation, pending)
-    await watched(owned, () => turn() !== undefined || !stores.pending.has(conversation, pending) || stuck(), signal)
+    const turn = () => stores.turns.from(conversation.id, pending)
+    const stuck = () => holds.on(conversation) || stores.pending.held(conversation.id, pending)
+    await watched(owned, () => turn() !== undefined || !stores.pending.has(conversation.id, pending) || stuck(), signal)
     const started = turn()
     if (!started && stuck()) takeBack(conversation, pending)
     return started

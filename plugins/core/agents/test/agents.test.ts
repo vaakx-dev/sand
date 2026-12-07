@@ -212,7 +212,7 @@ test('internal agents can list and message same-parent siblings and their parent
   const intA2 = await ask(agentCreate, { role: 'internal', parent: projectA.id, name: 'A2' })
   const intB1 = await ask(agentCreate, { role: 'internal', parent: projectB.id, name: 'B1' })
 
-  const asIntA1 = askAs({ device: 'sand', kind: 'agent', actor: { owner: 'thread', id: intA1.id } })
+  const asIntA1 = askAs({ device: 'sand', kind: 'agent', actor: { id: intA1.id } })
 
   const allListed = await asIntA1(agentList, {})
   expect(allListed.map(agent => agent.id)).toContain(intA2.id)
@@ -290,7 +290,7 @@ test('signs settled agent-to-agent messages with sender context while leaving us
   const lead = await ask(agentCreate, { role: 'project', name: 'Apollo' })
   const worker = await ask(agentCreate, { role: 'internal', parent: lead.id, name: 'QA' })
 
-  const asLead = askAs({ device: 'sand', kind: 'agent', actor: { owner: 'project', id: lead.id } })
+  const asLead = askAs({ device: 'sand', kind: 'agent', actor: { id: lead.id } })
   const relayed = await asLead(agentSend, { agentId: worker.id, prompt: 'Check the build' })
   await ask(agentWait, { agentId: worker.id, turn: relayed.turn })
 

@@ -99,7 +99,7 @@ const stop: Parse = ([session, ...rest], flags) => {
 const compact: Parse = ([session, ...rest], flags) => {
   if (!session || rest.length) return undefined
   return async call => {
-    printCompact(session, await call(contextCompact, { session, owner: 'thread' }, { timeout: compactTimeoutMs }), flags.json)
+    printCompact(session, await call(contextCompact, { session }, { timeout: compactTimeoutMs }), flags.json)
     return 0
   }
 }

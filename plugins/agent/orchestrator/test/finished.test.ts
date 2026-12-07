@@ -1,6 +1,5 @@
 import { type AgentNotify, agentNotify, agentRemove } from '@sand/agents/contract'
 import { type Message, type Session, sessionRemove } from '@sand/chats/contract'
-import type { ConversationRef } from '@sand/engine/contract'
 import type { Ledger } from '@sand/ledger/contract'
 import { turnEnd, type TurnInfo, turnLost, type TurnOrigin, type TurnResult, turnStart } from '@sand/turns-contract/contract'
 import { Database } from 'bun:sqlite'
@@ -27,8 +26,8 @@ function createLedger(): Ledger {
   }
 }
 
-function sessionOf(id: string, title = id, owner: Session['owner'] = 'thread'): Session {
-  return { id, owner, kind: 'agent', parent: null, title, archived: null, path: () => [] } as unknown as Session
+function sessionOf(id: string, title = id): Session {
+  return { id, kind: 'agent', parent: null, title, archived: null, path: () => [] } as unknown as Session
 }
 
 function userPrompt(text: string): Message {
@@ -39,7 +38,7 @@ function setup(
   sessionsById: Map<string, Session>,
   options?: {
     ledger?: Ledger
-    onDeliver?: (to: ConversationRef, notice: Notice) => Promise<void> | void
+    onDeliver?: (to: string, notice: Notice) => Promise<void> | void
     errors?: unknown[]
   },
 ) {
@@ -50,7 +49,7 @@ function setup(
   let onSessionRemove: ((id: string) => void) | undefined
   let onAgentRemove: ((id: string) => void) | undefined
 
-  const delivered: Array<{ to: ConversationRef; notice: Notice }> = []
+  const delivered: Array<{ to: string; notice: Notice }> = []
   const ledger = options?.ledger ?? createLedger()
   const callbacks = openCallbacks(ledger)
   const waits = createWaits()
@@ -75,7 +74,7 @@ function setup(
   } as unknown as OrchestratorContext
 
   const owners = {
-    deliver: async (to: ConversationRef, notice: Notice) => {
+    deliver: async (to: string, notice: Notice) => {
       await options?.onDeliver?.(to, notice)
       delivered.push({ to, notice })
       return true
@@ -137,7 +136,7 @@ test('single caller receives turn report on turnEnd and callback row is removed'
   await end(worker, 'Build succeeded.', 'turn-1')
 
   expect(delivered).toHaveLength(1)
-  expect(delivered[0]!.to).toEqual({ owner: 'thread', id: parent.id })
+  expect(delivered[0]!.to).toBe(parent.id)
   expect(delivered[0]!.notice.clientRequestId).toBe('worker-1@turn-1')
   expect(delivered[0]!.notice.text).toContain('Build succeeded.')
   expect(callbacks.list()).toEqual([])
@@ -157,7 +156,7 @@ test('multi-recipient callbacks deliver independently without blocking each othe
     ]),
     {
       onDeliver: async to => {
-        if (to.id === recipientA.id) await gate.promise
+        if (to === recipientA.id) await gate.promise
       },
     },
   )
@@ -167,14 +166,14 @@ test('multi-recipient callbacks deliver independently without blocking each othe
   await end(worker, 'Ready for review.', 'turn-1')
 
   expect(delivered).toHaveLength(1)
-  expect(delivered[0]!.to).toEqual({ owner: 'thread', id: recipientB.id })
+  expect(delivered[0]!.to).toBe(recipientB.id)
   expect(callbacks.list().map(row => row.target.id)).toEqual([recipientA.id])
 
   gate.resolve()
   await Bun.sleep(0)
 
   expect(delivered).toHaveLength(2)
-  expect(delivered[1]!.to).toEqual({ owner: 'thread', id: recipientA.id })
+  expect(delivered[1]!.to).toBe(recipientA.id)
   expect(callbacks.list()).toEqual([])
 })
 
@@ -244,14 +243,14 @@ test('queued follow-up preserves earlier turn callback and binds via info.pendin
 
   await end(worker, 'First turn done.', 'turn-1')
   expect(delivered).toHaveLength(1)
-  expect(delivered[0]!.to).toEqual({ owner: 'thread', id: callerA.id })
+  expect(delivered[0]!.to).toBe(callerA.id)
   expect(delivered[0]!.notice.text).toContain('First turn done.')
   expect(callbacks.list().map(row => ({ requestId: row.requestId, turnId: row.turnId }))).toEqual([{ requestId: 'req-2', turnId: null }])
 
   start(worker, 'turn-2', { pending: 'req-2' })
   await end(worker, 'Second turn done.', 'turn-2')
   expect(delivered).toHaveLength(2)
-  expect(delivered[1]!.to).toEqual({ owner: 'thread', id: callerB.id })
+  expect(delivered[1]!.to).toBe(callerB.id)
   expect(delivered[1]!.notice.text).toContain('Second turn done.')
 
   start(worker, 'turn-3')
@@ -276,7 +275,7 @@ test('failed deliver preserves only the failed recipient row in SQLite across re
     ledger,
     errors,
     onDeliver: async to => {
-      if (to.id === recipientA.id) throw new Error('delivery failed')
+      if (to === recipientA.id) throw new Error('delivery failed')
     },
   })
 
@@ -286,7 +285,7 @@ test('failed deliver preserves only the failed recipient row in SQLite across re
 
   expect(errors).toHaveLength(1)
   expect(beforeRestart.delivered).toHaveLength(1)
-  expect(beforeRestart.delivered[0]!.to).toEqual({ owner: 'thread', id: recipientB.id })
+  expect(beforeRestart.delivered[0]!.to).toBe(recipientB.id)
 
   const afterRestart = openCallbacks(ledger)
   expect(afterRestart.list().map(row => ({ requestId: row.requestId, targetId: row.target.id, turnId: row.turnId }))).toEqual([

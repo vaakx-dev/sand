@@ -7,7 +7,7 @@ import { findName, type ToolLoad } from '../src/contract'
 
 const conversation: Conversation = {
   id: 'c',
-  owner: 'thread',
+  role: 'thread',
   cwd: '.',
   append() {
     throw new Error('the catalog does not write')
@@ -93,12 +93,31 @@ test('a tool takes a name again once the first is gone, or when one of them repl
   expect(await catalog.run(call('look'), context)).toMatchObject({ content: [{ text: 'look' }] })
 })
 
-test('a tool can stay loaded for some owners while others find it in its group', () => {
+test('a tool can stay loaded for some roles while others find it in its group', () => {
   const catalog = createCatalog(memoryChoices(), () => {})
   catalog.group({ name: 'notes', label: 'Notes', summary: 'note tools', load: 'off' })
   catalog.register({ ...named('note_edit'), group: 'notes', always: ['bot'] })
-  expect(catalog.specs([], { ...conversation, owner: 'bot' }).map(spec => spec.name)).toEqual(['note_edit'])
+  expect(catalog.specs([], { ...conversation, role: 'bot' }).map(spec => spec.name)).toEqual(['note_edit'])
   expect(catalog.specs([], conversation)).toEqual([])
+})
+
+test('a tool with always: [bot, project] auto-loads for bot and project roles and stays on-demand for threads', () => {
+  const roles = new Map<string, 'thread' | 'bot' | 'project'>([
+    ['b', 'bot'],
+    ['p', 'project'],
+  ])
+  const catalog = createCatalog(memoryChoices(), () => {}, chat => roles.get(chat.id) ?? chat.role ?? 'thread')
+  catalog.group({ name: 'schedules', label: 'Schedules', summary: 'routines and watches', load: 'on-demand' })
+  catalog.register({ ...named('schedule'), group: 'schedules', always: ['bot', 'project'] })
+
+  const bot = { ...conversation, id: 'b', role: undefined }
+  const project = { ...conversation, id: 'p', role: undefined }
+  expect(catalog.specs([], bot).map(spec => ({ name: spec.name, deferred: spec.deferred !== undefined }))).toEqual([{ name: 'schedule', deferred: false }])
+  expect(catalog.specs([], project).map(spec => ({ name: spec.name, deferred: spec.deferred !== undefined }))).toEqual([{ name: 'schedule', deferred: false }])
+  expect(catalog.specs([], conversation).map(spec => ({ name: spec.name, deferred: spec.deferred !== undefined }))).toEqual([
+    { name: findName, deferred: false },
+    { name: 'schedule', deferred: true },
+  ])
 })
 
 test('a restriction keeps a tool from being listed or run', async () => {
@@ -143,17 +162,17 @@ test('default load resolvers promote or demote tools per conversation, overridin
   catalog.register({ ...named('note_read'), group: 'notes' })
   catalog.register({ ...named('note_edit'), group: 'notes', always: ['bot'] })
   catalog.register(named('shell'))
-  const bot: Conversation = { ...conversation, id: 'b', owner: 'bot' }
+  const bot: Conversation = { ...conversation, id: 'b', role: 'bot' }
   const botContext = { ...context, conversation: bot }
 
   const disposeFirst = catalog.defaults((tool, chat) => {
-    if (chat.owner !== 'bot') return undefined
+    if (chat.role !== 'bot') return undefined
     if (tool.name === 'note_read') return 'always'
     if (tool.name === 'note_edit') return 'on-demand'
     if (tool.name === 'shell') return 'off'
     return undefined
   })
-  const disposeSecond = catalog.defaults((tool, chat) => (chat.owner === 'bot' && tool.name === 'note_read' ? 'off' : undefined))
+  const disposeSecond = catalog.defaults((tool, chat) => (chat.role === 'bot' && tool.name === 'note_read' ? 'off' : undefined))
 
   const botSpecs = catalog.specs([], bot)
   expect(botSpecs.map(spec => ({ name: spec.name, deferred: spec.deferred !== undefined }))).toEqual([

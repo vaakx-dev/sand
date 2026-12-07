@@ -28,7 +28,7 @@ export default definePlugin({
       const moment = turnMoment(session, result)
       if (!moment) return
       const resolved = ctx.get(engine)?.agentOf(session)
-      const role = resolved?.role ?? session.owner
+      const role = resolved?.role ?? ctx.get(agents)?.get(session.id)?.role ?? 'thread'
       if (!isTopLevel(role)) return
       attention.routeAgent({ agentId: session.id, role }, moment).catch(report)
     })

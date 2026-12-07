@@ -22,7 +22,7 @@ const targetIn = (conversation: () => string, deliver: (to: { conversation: stri
   pcName: () => 'sand',
   name: () => 'helper',
   conversation,
-  chat: () => ({ owner: 'thread', id: conversation() }),
+  chat: () => ({ id: conversation() }),
   path: () => [],
   ready: () => true,
   destination: () => ({ conversation: conversation() }),

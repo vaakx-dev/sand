@@ -1,13 +1,13 @@
 import type { McpGroup, McpTool, McpTools } from '@sand/mcp-server/contract'
 import { joinDisposers } from '@sand/util'
 import { z } from 'zod'
-import { type ChatHits, type Indexing, type MessageHit, messagesSearch, mostHits, queryLimit } from './contract'
+import { type ChatHits, conversationRoles, type Indexing, type MessageHit, messagesSearch, mostHits, queryLimit } from './contract'
 
 const group: McpGroup = { name: 'message-search', label: 'Message search', summary: 'find words said in your threads and bots' }
 
 const searchInput = z.object({
   query: z.string().trim().min(1).max(queryLimit).describe('Words said in the chat; the last one may be the start of a word'),
-  owner: z.enum(['thread', 'bot']).optional().describe('Only threads or only bots (default: both)'),
+  role: z.enum(conversationRoles).optional().describe('Only chats with this role (default: all)'),
   chat: z.string().min(1).optional().describe('Only this thread or bot, by id'),
   before: z.iso.datetime({ offset: true }).optional().describe('Only messages said before this time, to page back from the oldest hit you got'),
   limit: z.number().int().min(1).max(mostHits).optional().describe('At most this many chats, or messages when you pick one chat (default 20)'),
@@ -17,14 +17,14 @@ const description = "Search what you and the user said in every thread and bot c
 
 const said = ({ role, at, excerpt }: MessageHit) => ({ role, at: new Date(at).toISOString(), excerpt: excerpt.text })
 
-const shown = ({ owner, chat, title, at, matches, hits }: ChatHits) => ({
-  owner,
+const shown = ({ role, chat, title, at, matches, hits }: ChatHits) => ({
+  role,
   chat,
   title,
   at: new Date(at).toISOString(),
   matches,
   said: hits.map(said),
-  ...(owner === 'thread' && { link: `thread:${chat}` }),
+  ...(role === 'thread' && { link: `thread:${chat}` }),
 })
 
 const indexingNote = ({ done, total }: Indexing) =>

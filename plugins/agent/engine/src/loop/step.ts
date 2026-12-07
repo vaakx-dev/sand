@@ -121,11 +121,11 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
   }
 
   const steer = async () => {
-    const steers = signal.aborted ? [] : stores.pending.steers(conversation)
+    const steers = signal.aborted ? [] : stores.pending.steers(conversation.id)
     if (!steers.length) return false
     const expanded = await Promise.all(steers.map(item => expand(ctx, conversations, promptContent(item.prompt), conversation)))
     const taken = ctx.ledger.tx(() => {
-      const kept = steers.flatMap((item, index) => (stores.pending.remove(conversation, item.id) ? [{ at: item.at, content: expanded[index]! }] : []))
+      const kept = steers.flatMap((item, index) => (stores.pending.remove(conversation.id, item.id) ? [{ at: item.at, content: expanded[index]! }] : []))
       for (const { at, content } of kept) conversation.append('message', { role: 'user', content }, { ...turn, at })
       return kept.length > 0
     })

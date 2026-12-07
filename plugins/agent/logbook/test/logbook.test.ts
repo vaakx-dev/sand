@@ -58,7 +58,7 @@ test('a thread logs finished work as itself in its project, and the Logbook find
   await sand.ask(logbookAdd, { project: null, title: 'Renewed the domain' })
 
   const [logged] = await sand.ask(logbookSearch, { query: 'merg' })
-  expect(logged).toMatchObject({ ...merge, project: 'tiles', author: { owner: 'thread', id: thread.id, name: 'Speed up git' } })
+  expect(logged).toMatchObject({ ...merge, project: 'tiles', author: { id: thread.id, name: 'Speed up git' } })
   expect(titles(await sand.ask(logbookSearch, { query: '317' }))).toEqual(['Faster merges'])
   expect(titles(await sand.ask(logbookSearch, { tag: 'plants' }))).toEqual(['Watering schedule'])
   expect(titles(await sand.ask(logbookSearch, { project: null }))).toEqual(['Renewed the domain'])

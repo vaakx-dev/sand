@@ -14,7 +14,6 @@ export type * from './parts'
 export * from './prompt'
 export * from './searchable'
 export type * from './session'
-export { ownerOf } from './session'
 export * from './slim'
 
 export interface WireSession {

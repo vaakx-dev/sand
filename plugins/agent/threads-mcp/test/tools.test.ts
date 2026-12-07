@@ -97,7 +97,7 @@ test('normalizes notify on create and send and emits agentNotify only when targe
     const callerOut = String(await runWith(local, 'agent', { action: 'create', role: 'bot', name: 'Lead', model: 'fake/m' }))
     const [, callerId = ''] = /^Created agent (\S+) \[bot\]/.exec(callerOut) ?? []
     expect(callerId).toBeTruthy()
-    const caller: Actor = { owner: 'thread', id: callerId }
+    const caller: Actor = { id: callerId }
 
     const createChild = async (name: string, notify?: boolean | string | string[], clientRequestId?: string) => {
       const out = String(
@@ -214,7 +214,7 @@ test('agent wait supports multi-target any/all modes, already-settled targets, d
   try {
     const leadOut = String(await runWith(local, 'agent', { action: 'create', role: 'bot', name: 'Lead', model: 'lead/m' }))
     const [, leadId = ''] = /^Created agent (\S+) \[bot\]/.exec(leadOut) ?? []
-    const caller: Actor = { owner: 'thread', id: leadId }
+    const caller: Actor = { id: leadId }
 
     const realOrchestrator = local.app.get(orchestrator)!
     const activeWaits = new Set<string>()
