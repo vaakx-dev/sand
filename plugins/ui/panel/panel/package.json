@@ -9,7 +9,7 @@
   "sand": {
     "feature": "side-panel",
     "web": "./src/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:panel",
     "label": "Side panel",
     "summary": "A full-height panel at a chat's right with tabs, such as the thread's changes"
   },

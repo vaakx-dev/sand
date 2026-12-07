@@ -10,6 +10,7 @@
     "feature": "usage",
     "runtime": "./src/runtime.ts",
     "web": "./src/web/index.ts",
+    "webTier": "defer:usage",
     "label": "Performance",
     "summary": "Memory and CPU on each PC and the chats using them, beside Usage"
   },

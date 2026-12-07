@@ -1,7 +1,10 @@
+import { createApp, definePlugin } from 'drydock'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { mountExtensions } from '../src/boot/extensions'
+import { deferredExtensions } from '../src/contract'
 import { discover } from '../src/extensions/discover'
 
 const roots: string[] = []
@@ -72,4 +75,60 @@ test('an add-on that did not load with this build is left out, and tried again w
 
   expect(await discover(folders, [], 'broken')).toEqual([])
   expect((await discover(folders, [], 'newer')).map(({ id, addon }) => [id, addon])).toEqual([['branch', 'git']])
+})
+
+test('webTier maps bare defer to workspace and defer:<group> to that group', async () => {
+  const builtins = root()
+  await Bun.write(join(builtins, 'a', 'package.json'), JSON.stringify({ name: '@sand/a', sand: { web: './index.ts' } }))
+  await Bun.write(join(builtins, 'b', 'package.json'), JSON.stringify({ name: '@sand/b', sand: { web: './index.ts', webTier: 'defer' } }))
+  await Bun.write(join(builtins, 'c', 'package.json'), JSON.stringify({ name: '@sand/c', sand: { web: './index.ts', webTier: 'defer:settings' } }))
+
+  const found = await discover([{ dir: builtins, builtin: true }], [], 'test')
+  expect(found.map(({ id, defer }) => [id, defer]).sort()).toEqual([
+    ['a', undefined],
+    ['b', 'workspace'],
+    ['c', 'settings'],
+  ])
+})
+
+test('deferredExtensions loads only requested groups and caches completed loads', async () => {
+  const app = createApp()
+  const mounted: string[] = []
+  const loads: string[] = []
+  const pluginOf = (name: string) => definePlugin({ name, apply: () => void mounted.push(name) })
+
+  mountExtensions(
+    app,
+    [
+      { id: 'eager', builtin: true, plugin: pluginOf('eager') },
+      { id: 'settings-a', builtin: true, defer: 'settings' },
+      { id: 'files-a', builtin: true, defer: 'files' },
+    ],
+    {
+      settings: async () => {
+        loads.push('settings')
+        return { plugins: { 'settings-a': pluginOf('settings-a') } }
+      },
+      files: async () => {
+        loads.push('files')
+        return { plugins: { 'files-a': pluginOf('files-a') } }
+      },
+    },
+    '',
+  )
+
+  await app.settled()
+  expect(mounted).toEqual(['eager'])
+  const deferred = app.get(deferredExtensions)!
+  await deferred.load('settings')
+  await deferred.load('settings')
+  await app.settled()
+  expect(loads).toEqual(['settings'])
+  expect(mounted).toEqual(['eager', 'settings-a'])
+
+  await deferred.load()
+  await app.settled()
+  expect(loads).toEqual(['settings', 'files'])
+  expect(mounted).toEqual(['eager', 'settings-a', 'files-a'])
+  await app.dispose()
 })

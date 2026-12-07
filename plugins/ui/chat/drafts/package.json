@@ -10,7 +10,7 @@
     "feature": "composer",
     "runtime": "./src/index.ts",
     "web": "./src/web/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:chat",
     "label": "Drafts",
     "summary": "Unsent messages kept per chat and synced between your devices"
   },

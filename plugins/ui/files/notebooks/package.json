@@ -6,7 +6,7 @@
   "sand": {
     "feature": "file-notebooks",
     "web": "./src/web/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:files",
     "label": "Notebooks",
     "summary": "Jupyter notebooks",
     "features": {

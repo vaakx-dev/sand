@@ -6,7 +6,7 @@
   "sand": {
     "feature": "agents-tab",
     "web": "./src/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:panel",
     "label": "Agents tab",
     "summary": "Lists internal and sub-agents for a bot or project"
   },

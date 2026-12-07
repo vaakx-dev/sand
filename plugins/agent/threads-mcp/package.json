@@ -10,7 +10,8 @@
     "cli": "./src/index.ts",
     "label": "Thread tools",
     "summary": "Lets your threads, your bots and outside agents start, message, read and manage your threads",
-    "web": "./src/web/index.ts"
+    "web": "./src/web/index.ts",
+    "webTier": "defer:workspace"
   },
   "dependencies": {
     "@sand/agents": "workspace:*",

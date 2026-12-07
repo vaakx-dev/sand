@@ -30,7 +30,7 @@ export interface WebExtensions {
 export const webExtensions = service<WebExtensions>('webExtensions')
 
 export interface DeferredExtensions {
-  load(): Promise<void>
+  load(group?: string | readonly string[]): Promise<void>
 }
 
 export const deferredExtensions = service<DeferredExtensions>('deferredExtensions')

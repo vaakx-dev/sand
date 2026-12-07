@@ -15,7 +15,20 @@ interface Placed {
 
 const PHONE_WIDTH = 600
 
-const shellModel = (kit: Kit, loadDeferred: () => Promise<void> = () => Promise.resolve()) => {
+const ROUTE_GROUPS: Record<string, string | readonly string[]> = {
+  settings: 'settings',
+  usage: 'usage',
+  calendar: 'calendar',
+}
+
+const ASIDE_GROUPS: Record<string, string | readonly string[]> = {
+  panel: ['panel', 'git'],
+  inspector: ['inspector', 'chat', 'git'],
+  terminal: 'panel',
+  stash: 'chat',
+}
+
+const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[]) => Promise<void> = () => Promise.resolve()) => {
   const navs = registry<NavItem>()
   const sections = registry<ShellSection>()
   const routes = registry<RouteSpec>()
@@ -63,14 +76,21 @@ const shellModel = (kit: Kit, loadDeferred: () => Promise<void> = () => Promise.
   }
   const showAside = (id: string, show: boolean) => {
     if (showAsideNow(id, show) || !show) return
-    void loadDeferred().then(() => showAsideNow(id, true))
+    void loadDeferred(ASIDE_GROUPS[id]).then(() => showAsideNow(id, true))
   }
   const open = (route: Route, replace = false) => {
+    const group = ROUTE_GROUPS[route.kind]
     if (!routes.items.get().some(spec => spec.kind === route.kind)) {
-      void loadDeferred().then(() => history.open(route, replace))
+      void loadDeferred(group).then(() => history.open(route, replace))
       return
     }
+    if (group) void loadDeferred(group)
     history.open(route, replace)
+  }
+  const prefetch = (route: Route) => {
+    const group = ROUTE_GROUPS[route.kind]
+    if (group) void loadDeferred(group)
+    history.prefetch(route)
   }
   const showChat = () => {
     phoneCardFor.set(undefined)
@@ -89,6 +109,7 @@ const shellModel = (kit: Kit, loadDeferred: () => Promise<void> = () => Promise.
     phone,
     ...history,
     open,
+    prefetch,
     ...layout,
     ...slides,
     phoneCard,

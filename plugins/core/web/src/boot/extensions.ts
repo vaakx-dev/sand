@@ -1,33 +1,55 @@
 import type { Context, Scope } from 'drydock'
-import type { BundledExtension, DeferredLoader } from 'sand:extensions'
+import type { BundledExtension, DeferredLoaders } from 'sand:extensions'
 import { deferredExtensions, pluginsOffMeta } from '../contract'
 import { reportStates } from './report'
 
-const pluginsOff = () => new Set(document.querySelector<HTMLMetaElement>(`meta[name="${pluginsOffMeta}"]`)?.content.split(' ') ?? [])
+const pluginsOff = () =>
+  new Set(typeof document === 'undefined' ? [] : (document.querySelector<HTMLMetaElement>(`meta[name="${pluginsOffMeta}"]`)?.content.split(' ') ?? []))
 
-const needsDeferredAtBoot = () => {
-  const params = new URLSearchParams(location.search)
+const bootDeferredGroups = (search: string): 'all' | string[] | undefined => {
+  const params = new URLSearchParams(search)
   const view = params.get('view')
-  return Boolean((view && view !== 'thread') || params.has('panel') || params.has('settings') || params.has('file'))
+  const groups = new Set<string>()
+  if (params.has('settings') || view === 'settings') groups.add('settings')
+  if (view === 'calendar') groups.add('calendar')
+  if (view === 'usage') groups.add('usage')
+  if (params.has('file')) {
+    groups.add('files')
+    groups.add('panel')
+  }
+  if (params.has('panel')) {
+    groups.add('panel')
+    groups.add('git')
+  }
+  if (view && view !== 'thread' && view !== 'settings' && view !== 'calendar' && view !== 'usage') return 'all'
+  return groups.size ? [...groups] : undefined
 }
 
-export const mountExtensions = (ctx: Context, bundled: BundledExtension[], loadDeferred?: DeferredLoader) => {
+export const mountExtensions = (ctx: Context, bundled: BundledExtension[], loaders: DeferredLoaders = {}, search = typeof location === 'undefined' ? '' : location.search) => {
   const off = pluginsOff()
   const mounted = new Map<string, Scope>()
   const builtinsFirst = [...bundled.filter(extension => extension.builtin), ...bundled.filter(extension => !extension.builtin)]
-  const deferred: BundledExtension[] = []
+  const deferredByGroup = new Map<string, BundledExtension[]>()
   for (const extension of builtinsFirst) {
     if (off.has(extension.id)) continue
     if (extension.plugin) mounted.set(extension.id, ctx.plugin(extension.plugin))
-    else if (extension.defer) deferred.push(extension)
+    else if (extension.defer) {
+      const list = deferredByGroup.get(extension.defer) ?? []
+      list.push(extension)
+      deferredByGroup.set(extension.defer, list)
+    }
   }
 
-  let loading: Promise<void> | undefined
-  const load = () => {
-    if (!deferred.length || !loadDeferred) return Promise.resolve()
-    loading ??= loadDeferred()
+  const loading = new Map<string, Promise<void>>()
+  const loadGroup = (group: string) => {
+    const members = deferredByGroup.get(group)
+    const loader = loaders[group]
+    if (!members?.length || !loader) return Promise.resolve()
+    const existing = loading.get(group)
+    if (existing) return existing
+    const pending = loader()
       .then(({ plugins }) => {
-        for (const extension of deferred) {
+        for (const extension of members) {
           const plugin = plugins[extension.id]
           if (!plugin || mounted.has(extension.id)) continue
           extension.plugin = plugin
@@ -35,13 +57,22 @@ export const mountExtensions = (ctx: Context, bundled: BundledExtension[], loadD
         }
       })
       .catch(error => {
-        loading = undefined
-        console.error('[deferred-extensions]', error)
+        loading.delete(group)
+        console.error(`[deferred-extensions:${group}]`, error)
       })
-    return loading
+    loading.set(group, pending)
+    return pending
+  }
+
+  const load = (group?: string | readonly string[]) => {
+    if (group === undefined) return Promise.all([...deferredByGroup.keys()].map(loadGroup)).then(() => {})
+    if (typeof group === 'string') return loadGroup(group)
+    return Promise.all(group.map(loadGroup)).then(() => {})
   }
 
   ctx.provide(deferredExtensions, { load })
-  reportStates(ctx, bundled, mounted)
-  if (needsDeferredAtBoot()) void load()
+  if (typeof window !== 'undefined') reportStates(ctx, bundled, mounted)
+  const boot = bootDeferredGroups(search)
+  if (boot === 'all') void load()
+  else if (boot) void load(boot)
 }

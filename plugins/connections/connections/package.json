@@ -10,6 +10,7 @@
     "feature": "connections",
     "runtime": "./src/index.ts",
     "web": "./src/web/index.ts",
+    "webTier": "defer:settings",
     "label": "Connections",
     "summary": "Connect your accounts at other services, like Google, Outlook or iCloud calendars",
     "features": {

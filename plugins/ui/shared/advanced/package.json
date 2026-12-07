@@ -8,7 +8,7 @@
   },
   "sand": {
     "web": "./src/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:settings",
     "label": "Advanced controls",
     "summary": "A switch in Settings that shows advanced controls, such as a bot's computer and monthly limit"
   },

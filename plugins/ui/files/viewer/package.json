@@ -10,7 +10,7 @@
     "feature": "file-viewer",
     "runtime": "./src/runtime/index.ts",
     "web": "./src/web/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:panel",
     "label": "File viewer",
     "summary": "Opens the files your agents write and mention, without leaving the chat",
     "features": {
@@ -37,6 +37,7 @@
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",
+    "@sand/web": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
     "zod": "^4.6.5"

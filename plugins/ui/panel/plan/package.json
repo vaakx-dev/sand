@@ -6,7 +6,7 @@
   "sand": {
     "feature": "plan-tab",
     "web": "./src/index.ts",
-    "webTier": "defer",
+    "webTier": "defer:panel",
     "label": "Plan tab",
     "summary": "Shows an agent's plan in the side panel, where you can edit it"
   },

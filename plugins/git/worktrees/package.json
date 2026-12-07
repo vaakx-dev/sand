@@ -11,6 +11,7 @@
     "runtime": "./src/runtime.ts",
     "print": "./src/runtime.ts",
     "web": "./src/web/index.ts",
+    "webTier": "defer:git",
     "label": "Worktrees",
     "summary": "Lets a thread work in its own folder and branch"
   },

@@ -10,6 +10,7 @@
     "feature": "ssh",
     "host": "./src/host/index.ts",
     "web": "./src/web/index.ts",
+    "webTier": "defer:workspace",
     "label": "SSH machines",
     "summary": "Adds machines you reach over SSH as your PCs and keeps them connected"
   },

@@ -4,8 +4,9 @@ import { panel } from '@sand/panel/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { joinDisposers } from '@sand/util'
+import { deferredExtensions } from '@sand/web/contract'
 import { definePlugin } from 'drydock'
-import { type FileViewer, fileUrl, fileViewer, filesChanged, filesStream, filesFind, filesShow, type FoundFile, type OpenFile } from '../contract'
+import { type FileViewer, fileUrl, fileViewer, filesChanged, filesStream, filesFind, filesShow, formatAddons, type FoundFile, type OpenFile } from '../contract'
 import { builtinFormats, textFormat } from './builtin'
 import { formatRegistry } from './formats'
 import { linkFor } from './link'
@@ -16,6 +17,8 @@ import { fileView, rendered } from './view'
 
 const TAB = 'file'
 
+
+const ADDON_EXTENSIONS = new Set(Object.values(formatAddons).flatMap(addon => addon.extensions))
 
 const besideFile = (path: string, target: string) => (/^(?:[\\/~]|[a-z]:)/i.test(target) ? target : `${path.replace(/[^\\/]*$/, '')}${target}`)
 
@@ -29,6 +32,7 @@ export default definePlugin({
     const files = openFiles((thread, mention) => ctx.wire.call(filesFind, { thread, mention }))
 
     const open = (thread: string, mention: string) => {
+      void ctx.get(deferredExtensions)?.load('files')
       void files.open(thread, mention)
       ctx.panel.show(TAB)
     }
@@ -56,7 +60,7 @@ export default definePlugin({
       open,
       files: thread => ({
         link: (target, label) => (isFileTarget(target) ? linkFor(ctx.kit, label, target, () => open(thread, target)) : undefined),
-        mention: (text, label) => (fileLike(text, formats.known) ? linkFor(ctx.kit, [label], text, () => open(thread, text)) : undefined),
+        mention: (text, label) => (fileLike(text, ext => formats.known(ext) || ADDON_EXTENSIONS.has(ext)) ? linkFor(ctx.kit, [label], text, () => open(thread, text)) : undefined),
       }),
       format: formats.add,
       render: file => rendered({ ctx, formats }, file),

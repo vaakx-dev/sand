@@ -39,7 +39,7 @@ export default definePlugin({
       section: section => store.addSection(section),
       pages: () => store.pages.get(),
       open(id, item) {
-        const page = id ? store.pick(id)?.id : undefined
+        const page = id ? (store.find(id)?.id ?? id) : undefined
         if (page && item) store.target.set({ page, item })
         const frame = ctx.get(shell)
         const replace = frame?.requested().kind === kind && frame.state() !== 'phone'

@@ -17,6 +17,9 @@ import { edgeSwipe } from './swipes'
 import { fitArea, keyboardArea } from './viewport'
 import type { Registry } from './registry'
 
+const DESKTOP_GROUPS = ['workspace', 'calendar', 'git', 'chat', 'panel', 'inspector'] as const
+const DRAWER_GROUPS = ['workspace', 'calendar', 'git'] as const
+
 const placed = (places: Registry<Placed>, into: HTMLElement) =>
   list(
     places.items,
@@ -52,12 +55,13 @@ export default definePlugin({
   description: "The app's frame: sidebar, screens and their routes, phone covers and sheets",
   inject: { kit },
   apply(ctx) {
-    const loadDeferred = () => ctx.get(deferredExtensions)?.load() ?? Promise.resolve()
+    const loadDeferred = (group?: string | readonly string[]) => ctx.get(deferredExtensions)?.load(group) ?? Promise.resolve()
     const model = owned(ctx, () => shellModel(ctx.kit, loadDeferred))
 
     owned(ctx, () => {
       effect(() => {
-        if (!model.phone.get() || model.drawerShown.get()) void loadDeferred()
+        if (!model.phone.get()) void loadDeferred(DESKTOP_GROUPS)
+        else if (model.drawerShown.get()) void loadDeferred(DRAWER_GROUPS)
       })
       effect(() => {
         const alive = model.alive.get()
