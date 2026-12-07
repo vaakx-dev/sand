@@ -8,8 +8,8 @@ const columns =
 export const chatRows = `select ${columns} from chats c`
 
 export const summaryColumns = `${columns},
-  coalesce((select max(at) from entries e where e.session = c.id and e.type != 'system'), c.created) as updated,
-  (select count(*) from entries e where e.session = c.id and e.type = 'message') as messages`
+  coalesce(c.updated, c.created) as updated,
+  c.messages`
 
 export const chatOf = <T extends SessionInfo>(row: ChatRow<T>) => ({ ...row, seen: Boolean(row.seen), pinned: Boolean(row.pinned) }) as T
 

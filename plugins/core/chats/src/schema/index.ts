@@ -31,9 +31,43 @@ const initial = [
   `create trigger changes_chat_updated after update on chats begin ${touch('new.id')}; end`,
 ]
 
+const denormalizeSummaries = [
+  'alter table chats add column updated integer',
+  'alter table chats add column messages integer not null default 0',
+  `update chats set
+    updated = (select max(at) from entries where session = chats.id and type != 'system'),
+    messages = (select count(*) from entries where session = chats.id and type = 'message')`,
+  `create trigger if not exists entries_chat_inserted after insert on entries when new.type != 'system' begin
+    update chats
+    set
+      updated = case when updated is null or new.at > updated then new.at else updated end,
+      messages = messages + (new.type = 'message')
+    where id = new.session;
+  end`,
+  `create trigger if not exists entries_chat_deleted after delete on entries when old.type != 'system' begin
+    update chats
+    set
+      updated = (select max(at) from entries where session = old.session and type != 'system'),
+      messages = messages - (old.type = 'message')
+    where id = old.session;
+  end`,
+  `create trigger if not exists entries_chat_updated after update of at, type, session on entries when old.type != 'system' or new.type != 'system' begin
+    update chats
+    set
+      updated = (select max(at) from entries where session = old.session and type != 'system'),
+      messages = (select count(*) from entries where session = old.session and type = 'message')
+    where id = old.session;
+    update chats
+    set
+      updated = (select max(at) from entries where session = new.session and type != 'system'),
+      messages = (select count(*) from entries where session = new.session and type = 'message')
+    where new.session != old.session and id = new.session;
+  end`,
+]
+
 const SCHEMA_VERSION = 5
 
-const schema: string[][] = [initial, ...Array.from({ length: SCHEMA_VERSION - 1 }, () => [])]
+const schema: string[][] = [initial, ...Array.from({ length: SCHEMA_VERSION - 1 }, () => []), denormalizeSummaries]
 
 const migrateChats = (ledger: Ledger) => ledger.migrate('chats', schema)
 
