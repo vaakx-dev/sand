@@ -1,5 +1,5 @@
 import { sessions } from '@sand/chats/contract'
-import { turnChange, turns } from '@sand/turns-contract/contract'
+import { turnChange, turns } from '@sand/engine/contract'
 import type { Context } from 'drydock'
 import type { RuntimeActivity } from '../contract'
 

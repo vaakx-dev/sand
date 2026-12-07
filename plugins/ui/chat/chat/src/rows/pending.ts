@@ -1,6 +1,6 @@
 import { pcs, wire } from '@sand/devices-contract'
 import { toastsOf } from '@sand/toasts/contract'
-import type { PendingItem } from '@sand/turns-contract/contract'
+import type { PendingItem } from '@sand/engine/contract'
 import type { Sending } from '@sand/composer/contract'
 import { outbox, type Outbox, type OutboxItem, type Thread } from '@sand/web-client/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'

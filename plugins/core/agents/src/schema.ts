@@ -17,9 +17,6 @@ const schema: string[][] = [
       turns_per_day integer,
       tokens_per_hour integer,
       tokens_per_day integer,
-      model text,
-      effort text,
-      speed text,
       created integer not null,
       updated integer not null
     )`,

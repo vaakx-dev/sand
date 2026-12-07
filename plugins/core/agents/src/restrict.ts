@@ -1,7 +1,6 @@
 import type { ToolSpec } from '@sand/accounts/contract'
-import type { Conversation } from '@sand/engine/contract'
+import { stepTools, type Conversation } from '@sand/engine/contract'
 import { tools, type Act, type Effect, type ToolMeta } from '@sand/tools/contract'
-import { stepTools } from '@sand/turns-contract/contract'
 import type { Context } from 'drydock'
 import type { MetaStore } from './meta'
 

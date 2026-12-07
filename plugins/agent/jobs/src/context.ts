@@ -1,6 +1,6 @@
 import { sessions } from '@sand/chats/contract'
 import { tools } from '@sand/tools/contract'
-import { turns } from '@sand/turns-contract/contract'
+import { turns } from '@sand/engine/contract'
 import type { Context } from 'drydock'
 
 export const inject = { turns, sessions, tools }

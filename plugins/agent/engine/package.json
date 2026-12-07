@@ -1,7 +1,7 @@
 {
   "name": "@sand/engine",
   "version": "0.0.0",
-  "description": "Runs the turns of every conversation, a thread or a bot: the model replies, the tools it calls run, and it repeats until it is done; every turn is stored, leased to one process and recovered when that process dies",
+  "description": "Runs the turns of every chat: the model replies, the tools it calls run, and it repeats until it is done; every turn is stored, leased to one process, recovered when that process dies, and streamed to pages",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"
@@ -11,16 +11,20 @@
     "runtime": "./src/index.ts",
     "print": "./src/index.ts",
     "label": "Engine",
-    "summary": "Runs the turns of threads and bots: the model replies, the tools it calls run, and it repeats until it is done"
+    "summary": "Runs the turns of every chat: the model replies, the tools it calls run, and it repeats until it is done"
   },
   "dependencies": {
     "@sand/accounts": "workspace:*",
     "@sand/chats": "workspace:*",
     "@sand/config": "workspace:*",
+    "@sand/host-hub": "workspace:*",
     "@sand/host-runtimes": "workspace:*",
     "@sand/ledger": "workspace:*",
     "@sand/media": "workspace:*",
     "@sand/model": "workspace:*",
+    "@sand/prompt": "workspace:*",
+    "@sand/provider-threads": "workspace:*",
+    "@sand/server": "workspace:*",
     "@sand/tools": "workspace:*",
     "@sand/usage": "workspace:*",
     "@sand/util": "workspace:*",

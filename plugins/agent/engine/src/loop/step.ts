@@ -1,16 +1,17 @@
 import { type LLMEvent, ProviderTrouble, RequestRejected, StreamStalled } from '@sand/accounts/contract'
 import { internalNoteBlock, type Message, promptContent, textOf, type ToolCallBlock, type ToolResultBlock } from '@sand/chats/contract'
 import { media } from '@sand/media/contract'
+import { contextOverflow, providerThreads } from '@sand/provider-threads/contract'
 import { conceal } from '@sand/tools/contract'
 import { sumUsage, tokensOf, usageRecord } from '@sand/usage/contract'
 import { tail, untilAborted } from '@sand/util'
-import type { Conversation, Step, TurnOrigin } from '../contract'
 import type { EngineContext } from '../context'
+import type { Step, TurnOrigin } from '../contract'
 import { expand } from '../lifecycle/start'
 import type { Owned } from '../owned'
+import { watchMessages } from './messaged'
 import { recoverRejected } from './rejected'
 import { streamStep } from './stream'
-import { watchMessages } from './messaged'
 import { runTools } from './tools'
 import type { TurnHooks, TurnRun } from './turn'
 import { createWaiting } from './waiting'
@@ -31,9 +32,9 @@ interface Sent {
   sentAt: number
 }
 
-export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: Owned<C>, run: TurnRun<C>): TurnHooks => {
-  const { conversations, stores, leases, announce } = owned
-  const { conversation, signal, info } = run
+function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun): TurnHooks {
+  const { stores, leases, announce } = owned
+  const { session, signal, info } = run
   const turn = { turn: info.id }
   const open = new Map<string, string>()
   let outputTimer: ReturnType<typeof setTimeout> | undefined
@@ -54,7 +55,7 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
 
   const wait = createWaiting(stores.turns, info.id, leases.holder, () => announce.turn(info.id))
 
-  const append = (message: Message) => conversation.append('message', message, turn)
+  const append = (message: Message) => session.append('message', message, turn)
 
   const answer = (results: ToolResultBlock[]) =>
     results.forEach(result => {
@@ -74,7 +75,7 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
   }
 
   const retries = async (lost: boolean, error: unknown) =>
-    lost || error instanceof StreamStalled || Boolean(await conversations.overflow?.(conversation, info, error, signal))
+    lost || error instanceof StreamStalled || Boolean(await ctx.bail(contextOverflow, session, info, error, signal))
 
   const pause = async (trouble: ProviderTrouble, tries: number) => {
     const pauseMs = troublePausesMs[tries]
@@ -84,11 +85,13 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
   }
 
   const send = async (again = true, tries = 0, recover = true): Promise<Sent> => {
-    const step = await conversations.step(conversation, info, signal)
+    const threads = ctx.get(providerThreads)
+    if (!threads) throw new Error('Provider threads service is not loaded')
+    const step = await threads.step(session, info, signal)
     if (step.thread) stores.turns.thread(info.id, step.thread)
     const sentAt = Date.now()
     try {
-      return { step, done: await streamStep(ctx, conversations, step.request, run), sentAt }
+      return { step, done: await streamStep(ctx, step.request, run), sentAt }
     } catch (error) {
       if (signal.aborted) throw error
       const lost = step.lost(error)
@@ -103,8 +106,8 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
     const { model } = step.request
     ctx.ledger.tx(() => {
       const reply = append(conceal(message, ctx.tools.secrets()))
-      if (finish) conversation.append('finish', finish, turn)
-      if (tokensOf(usage)) conversation.append('usage', usageRecord(ctx.llm.provider?.(model), model, usage, source), turn)
+      if (finish) session.append('finish', finish, turn)
+      if (tokensOf(usage)) session.append('usage', usageRecord(ctx.llm.provider?.(model), model, usage, source), turn)
       run.usage = sumUsage(run.usage, usage)
       stores.turns.usage(info.id, run.usage)
       step.settle({
@@ -121,15 +124,15 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
   }
 
   const steer = async () => {
-    const steers = signal.aborted ? [] : stores.pending.steers(conversation.id)
+    const steers = signal.aborted ? [] : stores.pending.steers(session.id)
     if (!steers.length) return false
-    const expanded = await Promise.all(steers.map(item => expand(ctx, conversations, promptContent(item.prompt), conversation)))
+    const expanded = await Promise.all(steers.map(item => expand(ctx, promptContent(item.prompt), session)))
     const taken = ctx.ledger.tx(() => {
-      const kept = steers.flatMap((item, index) => (stores.pending.remove(conversation.id, item.id) ? [{ at: item.at, content: expanded[index]! }] : []))
-      for (const { at, content } of kept) conversation.append('message', { role: 'user', content }, { ...turn, at })
+      const kept = steers.flatMap((item, index) => (stores.pending.remove(session.id, item.id) ? [{ at: item.at, content: expanded[index]! }] : []))
+      for (const { at, content } of kept) session.append('message', { role: 'user', content }, { ...turn, at })
       return kept.length > 0
     })
-    if (taken) announce.pending(conversation)
+    if (taken) announce.pending(session)
     return taken
   }
 
@@ -158,9 +161,9 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
     async tools(calls) {
       if (calls.length) nudged = false
       for (const call of calls) open.set(call.id, '')
-      const messaged = watchMessages(owned, conversation)
+      const messaged = watchMessages(owned, session)
       try {
-        await runTools(ctx, conversations, calls, { cwd: conversation.cwd, signal, messaged: messaged.signal, conversation, turn: info.id, wait }, { answer: result => answer([result]), output })
+        await runTools(ctx, calls, { cwd: session.cwd, signal, messaged: messaged.signal, conversation: session, turn: info.id, wait }, { answer: result => answer([result]), output })
       } finally {
         stopOutputs()
         messaged.stop()
@@ -171,3 +174,5 @@ export const createHooks = <C extends Conversation>(ctx: EngineContext, owned: O
     nudge,
   }
 }
+
+export { createHooks }

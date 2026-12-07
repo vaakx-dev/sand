@@ -1,7 +1,7 @@
 import type { SessionSummary } from '@sand/chats/contract'
 import { helloJobs, type WireJob } from '@sand/jobs/contract'
 import { helloDelta, helloRemoved, helloSessions, helloSync } from '@sand/server/contract'
-import { helloTurns, type TurnInfo, type WaitReason } from '@sand/turns-contract/contract'
+import { helloTurns, type TurnInfo, type WaitReason } from '@sand/engine/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { createApp } from 'drydock'
 import fc from 'fast-check'

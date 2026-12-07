@@ -22,7 +22,7 @@ import {
   turnEndWire,
   turnStart,
   turnStartWire,
-} from '@sand/turns-contract/contract'
+} from '@sand/engine/contract'
 import { sessionHeadWire } from '../contract'
 import type { ServerContext } from '../context'
 import { createProgressCoalescer } from '../stream/progress'

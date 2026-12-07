@@ -1,12 +1,11 @@
 import { llm, llmLimits } from '@sand/accounts/contract'
 import { noteBlock, type Session, sessions } from '@sand/chats/contract'
-import { type Conversation, engine, type HoldStep, turnClose, turnHold, turnOpen, type TurnInfo, type TurnOrigin, type TurnResult } from '@sand/engine/contract'
+import { type Conversation, type HoldStep, turnEnd, turnHold, type TurnInfo, type TurnOrigin, type TurnResult, turns, turnStart } from '@sand/engine/contract'
 import { modelSettings, type Selection } from '@sand/model/contract'
 import { scheduleChange, scheduleRemove, schedules, type Schedule } from '@sand/schedules/contract'
 import { server } from '@sand/server/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { turns } from '@sand/turns-contract/contract'
 import { accountPool } from '@sand/account-pool/contract'
 import { alternativeOf } from './alternative'
 import { type Alternative, carrying, helloResumes, resumeAlternative, resumeCancel, resumesChange, resumeSwitch } from './contract'
@@ -25,7 +24,7 @@ const MOVED = 'Moved to another account on this plan because this one ran out of
 export default definePlugin({
   name: 'usage-resume',
   description: 'Carries a chat on with the same model on another plan account when its account runs out of usage or its PC drops off mid-reply; with none, picks it back up when the usage resets, and holds what is sent to it until then',
-  inject: { engine, schedules },
+  inject: { turns, schedules },
   apply(ctx) {
     const plans = createPlans(ctx.schedules)
 
@@ -34,12 +33,13 @@ export default definePlugin({
     }
 
     const resume = async (id: string, key: string, note = CONTINUE) => {
-      const sent = ctx.engine.send(id, { prompt: [noteBlock('sand', note)], origin: 'resume', clientRequestId: key })
-      await sent?.catch(error => ctx.report(error))
+      const session = ctx.turns.open(id)
+      if (!session) return
+      await ctx.turns.send(session, { prompt: [noteBlock('sand', note)], origin: 'resume', clientRequestId: key }).catch(error => ctx.report(error))
     }
 
     const usageBack = (turn: string) => {
-      const selection = ctx.engine.turn(turn)?.selection
+      const selection = ctx.turns.get(turn)?.selection
       return !!selection && !!ctx.get(accountPool)?.spare({ model: selection.model, source: '' })
     }
 
@@ -52,19 +52,17 @@ export default definePlugin({
 
     const release = () =>
       plans.waiting().forEach(found => {
-        const conversation = ctx.engine.open(found.id)
-        const session = ctx.get(sessions)?.open(found.id)
-        const first = session && ctx.get(turns)?.pending(session)[0]
-        if (!conversation || !session || !first || !usageBack(found.turn)) return
+        const session = ctx.turns.open(found.id)
+        const first = session && ctx.turns.pending(session)[0]
+        if (!session || !first || !usageBack(found.turn)) return
         plans.forget(found.id)
-        ctx.get(turns)?.hold(session, first.id, false)
+        ctx.turns.hold(session, first.id, false)
       })
 
     const stoppedChat = (turn: string) => {
-      const chats = ctx.get(turns)
-      const info = chats?.get(turn)
+      const info = ctx.turns.get(turn)
       const session = info && ctx.get(sessions)?.open(info.session)
-      const latest = session && chats?.list(session, undefined, 1)[0]
+      const latest = session && ctx.turns.list(session, undefined, 1)[0]
       return info && session && latest?.id === turn ? { info, session } : undefined
     }
 
@@ -109,8 +107,8 @@ export default definePlugin({
     )
     ctx.on(scheduleChange, announce)
     ctx.on(scheduleRemove, announce)
-    ctx.on(turnOpen, conversation => plans.forget(conversation.id))
-    ctx.on(turnClose, carryOn)
+    ctx.on(turnStart, session => plans.forget(session.id))
+    ctx.on(turnEnd, carryOn)
     ctx.provide(carrying, { continues: (result, selection) => nextOf(result, selection) !== undefined })
     ctx.on(turnHold, hold)
     ctx.on(llmLimits, release)

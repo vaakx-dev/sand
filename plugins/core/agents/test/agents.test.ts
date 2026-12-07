@@ -1,5 +1,6 @@
 import type { UsageRecord } from '@sand/accounts/contract'
 import {
+  agentChange,
   agentChangeWire,
   agentChildren,
   agentCreate,
@@ -21,7 +22,9 @@ import {
 import { contextLink, type Message } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
 import { backgroundJobs } from '@sand/jobs/contract'
-import { turnChange, type TurnInfo } from '@sand/turns-contract/contract'
+import { ledger } from '@sand/ledger/contract'
+import { modelSettings } from '@sand/model/contract'
+import { turnChange, type TurnInfo } from '@sand/engine/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -612,4 +615,100 @@ test('agentWait honors optional timeoutMs and waits indefinitely when omitted', 
 
   const settled = await ask(agentWait, { agentId: worker.id })
   expect(settled).toEqual({ agentId: worker.id, status: 'idle', reply: 'finished late' })
+})
+
+test('modelSettings is the single source of truth for agent model, effort and speed', async () => {
+  sand = await startSand(
+    [
+      {
+        id: 'fake',
+        models: ['m', 'm2'],
+        replies: [[{ type: 'wait', ms: 120 }, { type: 'text', text: 'done' }]],
+        api: 'anthropic',
+        price: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    { plugins: ['core/agents'] },
+  )
+  const { app, ask, hear, sessions } = sand
+  const registry = app.get(agents)!
+  const models = app.get(modelSettings)!
+
+  const bot = await ask(agentCreate, { role: 'bot', name: 'Navigator', model: 'fake/m', effort: 'high', speed: 'fast' })
+  const session = sessions.require(bot.id)
+  expect(bot).toMatchObject({ model: 'fake/m', effort: 'high', speed: 'fast' })
+  expect(models.state(session).current.chosen).toEqual({ model: 'fake/m', effort: 'high', speed: 'fast' })
+
+  const events: AgentSummary[] = []
+  const wireEvents: AgentSummary[] = []
+  app.on(agentChange, summary => {
+    events.push(summary)
+  })
+  hear(agentChangeWire, summary => wireEvents.push(summary))
+
+  models.change(session, { model: 'fake/m2', effort: 'low', speed: 'normal' })
+  expect(registry.get(bot.id)).toMatchObject({ model: 'fake/m2', effort: 'low', speed: 'normal' })
+  expect(events.at(-1)).toMatchObject({ id: bot.id, model: 'fake/m2', effort: 'low', speed: 'normal' })
+  expect(wireEvents.at(-1)).toMatchObject({ id: bot.id, model: 'fake/m2', effort: 'low', speed: 'normal' })
+
+  models.change(session, { model: null, effort: null, speed: null })
+  expect(registry.get(bot.id)).toMatchObject({ model: null, effort: null, speed: null })
+  expect(events.at(-1)).toMatchObject({ id: bot.id, model: null, effort: null, speed: null })
+
+  const updated = registry.update(bot.id, { model: 'fake/m', effort: 'medium', speed: 'fast' })
+  expect(updated).toMatchObject({ model: 'fake/m', effort: 'medium', speed: 'fast' })
+  expect(models.state(session).current.chosen).toEqual({ model: 'fake/m', effort: 'medium', speed: 'fast' })
+
+  events.length = 0
+  const sent = await ask(agentSend, { agentId: bot.id, prompt: 'work' })
+  models.change(session, { model: 'fake/m2', effort: 'high', speed: 'normal' })
+  expect(registry.get(bot.id)).toMatchObject({ model: 'fake/m2', effort: 'high', speed: 'normal' })
+  expect(events.some(item => item.id === bot.id && item.model === 'fake/m2' && item.effort === 'high' && item.speed === 'normal')).toBe(true)
+
+  await ask(agentWait, { agentId: bot.id, turn: sent.turn })
+  expect(models.state(session).current.chosen).toEqual({ model: 'fake/m2', effort: 'high', speed: 'normal' })
+  expect(registry.get(bot.id)).toMatchObject({ model: 'fake/m2', effort: 'high', speed: 'normal' })
+})
+
+test('migrates legacy model, effort and speed columns into modelSettings once on startup without overwriting existing session settings', async () => {
+  sharedHome = mkdtempSync(join(tmpdir(), 'sand-agents-legacy-'))
+  const first = await start(sharedHome)
+  const migratedBot = await first.ask(agentCreate, { role: 'bot', name: 'Migrated' })
+  const keptBot = await first.ask(agentCreate, { role: 'bot', name: 'Kept' })
+  const models = first.app.get(modelSettings)!
+  models.change(first.sessions.require(keptBot.id), { model: 'fake/m', effort: 'low', speed: 'normal' })
+
+  const { db } = first.app.get(ledger)!
+  db.run('alter table agents add column model text')
+  db.run('alter table agents add column effort text')
+  db.run('alter table agents add column speed text')
+  db.query('update agents set model = $model, effort = $effort, speed = $speed where id = $id').run({
+    id: migratedBot.id,
+    model: 'fake/m',
+    effort: 'high',
+    speed: 'fast',
+  })
+  db.query('update agents set model = $model, effort = $effort, speed = $speed where id = $id').run({
+    id: keptBot.id,
+    model: 'fake/legacy',
+    effort: 'high',
+    speed: 'fast',
+  })
+
+  await first.stop()
+  sand = undefined
+
+  const second = await start(sharedHome)
+  const secondModels = second.app.get(modelSettings)!
+  expect(await second.ask(agentGet, { agentId: migratedBot.id })).toMatchObject({ model: 'fake/m', effort: 'high', speed: 'fast' })
+  expect(secondModels.state(second.sessions.require(migratedBot.id)).current.chosen).toEqual({ model: 'fake/m', effort: 'high', speed: 'fast' })
+
+  expect(await second.ask(agentGet, { agentId: keptBot.id })).toMatchObject({ model: 'fake/m', effort: 'low', speed: 'normal' })
+  expect(secondModels.state(second.sessions.require(keptBot.id)).current.chosen).toEqual({ model: 'fake/m', effort: 'low', speed: 'normal' })
+
+  const remaining = second.app
+    .get(ledger)!
+    .db.query<{ id: string }, []>('select id from agents where model is not null or effort is not null or speed is not null')
+    .all()
+  expect(remaining).toEqual([])
 })

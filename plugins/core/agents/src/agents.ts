@@ -1,18 +1,16 @@
 import type { LLM } from '@sand/accounts/contract'
 import { type ChatKind, type Entry, type Session, sessionEntry, sessionRemove, type Sessions, signedPrompt } from '@sand/chats/contract'
-import { turnHold, type SendResult, type WaitReason, type WaitUntil } from '@sand/engine/contract'
+import { turnChange, turnHold, type SendResult, type TurnInfo, type Turns, type TurnStatus, type WaitReason, type WaitUntil } from '@sand/engine/contract'
 import { backgroundJobs, jobEnd, jobStart, type BackgroundJobs, type Job } from '@sand/jobs/contract'
 import type { Ledger } from '@sand/ledger/contract'
 import { createSpend, type Spend } from '@sand/metering'
-import type { Asked, ModelSettings } from '@sand/model/contract'
-import { turnChange, type TurnInfo, type Turns, type TurnStatus } from '@sand/turns-contract/contract'
+import { modelSettingsChange, type Asked, type ModelSettings } from '@sand/model/contract'
 import { uuid } from '@sand/util'
 import type { Context } from 'drydock'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   type ActiveDescendantSummary,
-  type Agent,
   type AgentCaps,
   type AgentChildSummary,
   type AgentCreateInput,
@@ -36,7 +34,7 @@ import {
 } from './contract'
 import { HopGuard } from './hops'
 import { lastLine, lineOf } from './last'
-import { createRecords } from './records'
+import { createRecords, type AgentRecord } from './records'
 import { discoverTargets, isActiveStatus, partitionChildren, validateCreateRole, validateRoleTransition } from './rules'
 
 interface AgentsOptions {
@@ -94,6 +92,10 @@ function settingsAsked({ model, effort, speed }: Pick<AgentUpdatePatch, 'model' 
 
 function hasSettingsPatch(patch: AgentUpdatePatch): boolean {
   return patch.model !== undefined || patch.effort !== undefined || patch.speed !== undefined
+}
+
+function sameSettings(a: AgentSettings, b: AgentSettings): boolean {
+  return a.model === b.model && a.effort === b.effort && a.speed === b.speed
 }
 
 function statusFrom(turn: Pick<TurnInfo, 'status' | 'waiting'> | undefined): Pick<AgentSummary, 'status' | 'waiting'> {
@@ -172,14 +174,14 @@ function toChildSummary(
   }
 }
 
-function createBackingSession(sessions: Sessions, agent: Agent, cwd: string): Session {
+function createBackingSession(sessions: Sessions, agent: AgentRecord, cwd: string): Session {
   const existing = sessions.open(agent.id)
   if (existing) return existing
   if (agent.role === 'thread') return sessions.thread(cwd, { id: agent.id, project: null })
   return sessions.agent({ id: agent.id, parent: agent.parent, cwd, project: null, title: agent.name })
 }
 
-function mergePatch(existing: Agent, patch: AgentUpdatePatch, nextRole: AgentRole, nextParent: string | undefined, now: number): Agent {
+function mergePatch(existing: AgentRecord, patch: AgentUpdatePatch, nextRole: AgentRole, nextParent: string | undefined, now: number): AgentRecord {
   const nextName = patch.name ?? existing.name
   const nextInitial = patch.initial ?? (patch.name !== undefined && !existing.initial ? initialOf(nextName) : existing.initial)
   const nextGroup = patch.group === null ? undefined : (patch.group ?? existing.group)
@@ -201,9 +203,6 @@ function mergePatch(existing: Agent, patch: AgentUpdatePatch, nextRole: AgentRol
     turnsPerDay: patch.turnsPerDay !== undefined ? patch.turnsPerDay : existing.turnsPerDay,
     tokensPerHour: patch.tokensPerHour !== undefined ? patch.tokensPerHour : existing.tokensPerHour,
     tokensPerDay: patch.tokensPerDay !== undefined ? patch.tokensPerDay : existing.tokensPerDay,
-    model: patch.model !== undefined ? patch.model : existing.model,
-    effort: patch.effort !== undefined ? (patch.effort as Agent['effort']) : existing.effort,
-    speed: patch.speed !== undefined ? patch.speed : existing.speed,
     created: existing.created,
     updated: now,
   }
@@ -212,7 +211,7 @@ function mergePatch(existing: Agent, patch: AgentUpdatePatch, nextRole: AgentRol
 function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models, caps }: AgentsOptions): Agents {
   const { db, tx } = ledger
   const records = createRecords(db)
-  const roster = new Map<string, Agent>()
+  const roster = new Map<string, AgentRecord>()
   const summaries = new Map<string, AgentSummary>()
   const startedTimes = new Map<string, number>()
   const finishedTimes = new Map<string, number>()
@@ -247,7 +246,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     return createBackingSession(sessions, agent, cwd)
   }
 
-  const spend = createSpend<Agent>({
+  const spend = createSpend<AgentRecord>({
     llm,
     sessions,
     turns,
@@ -259,9 +258,9 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     childrenOf: (id, map) => [...(map ?? roster).values()].filter(other => other.parent === id),
   })
 
-  function settingsOf(chat: Session, fallback: AgentSettings): AgentSettings {
+  function settingsOf(chat: Session): AgentSettings {
     const { current, next } = models.state(chat)
-    const { model = fallback.model, effort = fallback.effort, speed = fallback.speed } = (next ?? current).chosen
+    const { model = null, effort = null, speed = null } = (next ?? current).chosen
     return { model, effort, speed }
   }
 
@@ -269,10 +268,10 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     return turns.current(chat) ?? turns.list(chat, undefined, 1)[0]
   }
 
-  function buildNewSummary(agent: Agent, chat: Session): AgentSummary {
+  function buildNewSummary(agent: AgentRecord, chat: Session): AgentSummary {
     return {
       ...agent,
-      ...settingsOf(chat, agent),
+      ...settingsOf(chat),
       talked: chat.talked,
       status: 'idle',
       ...spend.of(agent, roster),
@@ -282,7 +281,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     }
   }
 
-  function buildBaseSummary(agent: Agent): AgentSummary {
+  function buildBaseSummary(agent: AgentRecord): AgentSummary {
     const chat = chatOf(agent.id)
     const latestTurn = latestTurnOf(chat)
     if (latestTurn && isActiveStatus(TURN_STATUS_MAP[latestTurn.status])) startedTimes.set(agent.id, latestTurn.started)
@@ -291,7 +290,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     const last = lastLine(recent)
     return {
       ...agent,
-      ...settingsOf(chat, agent),
+      ...settingsOf(chat),
       talked: chat.talked,
       ...statusFrom(latestTurn),
       ...spend.of(agent, roster),
@@ -423,7 +422,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     return enriched
   }
 
-  function threadAgentFrom(session: Session): Agent {
+  function threadAgentFrom(session: Session): AgentRecord {
     return {
       id: session.id,
       role: 'thread',
@@ -439,15 +438,12 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       turnsPerDay: null,
       tokensPerHour: null,
       tokensPerDay: null,
-      model: null,
-      effort: null,
-      speed: null,
       created: session.created,
       updated: session.talked || session.created,
     }
   }
 
-  function adoptableThread(id: string): Agent | undefined {
+  function adoptableThread(id: string): AgentRecord | undefined {
     const session = sessions.open(id)
     if (!session || (session.kind !== 'thread' && session.kind !== 'quick')) return undefined
     return threadAgentFrom(session)
@@ -579,11 +575,22 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     if (loaded) refreshAncestors(touched)
   }
 
+  function migrateLegacySettings(): void {
+    const legacy = records.legacySettings()
+    for (const { id, settings } of legacy) {
+      if (!roster.has(id)) continue
+      const chat = chatOf(id)
+      if (!chat.latest('settings') && Object.keys(settings).length > 0) models.change(chat, settings)
+      records.clearLegacySettings(id)
+    }
+  }
+
   function ensureLoaded(): void {
     if (loaded) return
     loaded = true
     const stored = records.list()
     for (const agent of stored) roster.set(agent.id, agent)
+    migrateLegacySettings()
     spend.load()
     seedActiveSubagents()
     for (const agent of stored) summaries.set(agent.id, buildBaseSummary(agent))
@@ -592,7 +599,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     schedule()
   }
 
-  function requireRecord(id: string): Agent {
+  function requireRecord(id: string): AgentRecord {
     ensureLoaded()
     const found = roster.get(id)
     if (!found) throw new Error(`No agent ${id}`)
@@ -643,6 +650,16 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     return true
   }
 
+  function applySettingsChange(session: Session): void {
+    ensureLoaded()
+    const cached = summaries.get(session.id)
+    if (!cached) return
+    const nextSettings = settingsOf(session)
+    if (sameSettings(cached, nextSettings)) return
+    const updated = publish({ ...cached, ...nextSettings })
+    refreshAncestors(ancestorChain(updated.parent))
+  }
+
   function applySessionEntry(session: Session, entry: Entry): void {
     ensureLoaded()
     if (entry.type === 'usage') {
@@ -661,11 +678,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       refreshAncestors(ancestorChain(updated.parent))
       return
     }
-    if (entry.type === 'settings') {
-      const record = roster.get(session.id)
-      if (!record) return
-      publish({ ...cached, ...settingsOf(session, record) })
-    }
+    if (entry.type === 'settings') applySettingsChange(session)
   }
 
   function applySubagentTurnChange(info: TurnInfo): void {
@@ -744,6 +757,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   ctx.effect(() => () => clearTimeout(recheck))
   ctx.watch(backgroundJobs, found => syncRunningJobs(found))
   ctx.on(sessionEntry, (session, entry) => applySessionEntry(session, entry))
+  ctx.on(modelSettingsChange, session => applySettingsChange(session))
   ctx.on(sessionRemove, id => applySessionRemove(id))
   ctx.on(turnChange, info => applyTurnChange(info))
   ctx.on(jobStart, job => applyJobStart(job))
@@ -782,7 +796,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       const name = input.name ?? ''
       const initial = input.initial ?? initialOf(name)
       const settings = models.match(settingsAsked(input))
-      const agent: Agent = {
+      const agent: AgentRecord = {
         id,
         role: input.role,
         ...(input.parent !== undefined && { parent: input.parent }),
@@ -799,9 +813,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
         turnsPerDay: input.turnsPerDay ?? null,
         tokensPerHour: input.tokensPerHour ?? null,
         tokensPerDay: input.tokensPerDay ?? null,
-        model: input.model ?? null,
-        effort: (input.effort as Agent['effort']) ?? null,
-        speed: input.speed ?? null,
         created: now,
         updated: now,
       }
@@ -843,10 +854,13 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       if (next.parent !== existing.parent) chatPatch.parent = next.parent ?? null
       if (next.name !== existing.name) chatPatch.title = next.name
       if (Object.keys(chatPatch).length > 0) sessions.update(chat.id, chatPatch)
-      if (settings) models.change(chat, settings)
 
       const { parent: _parent, group: _group, cwd: _cwd, ...beforeBase } = before
-      const updated = publish(withSpend({ ...beforeBase, ...next, ...settingsOf(chat, next) }, spend.of(next, roster)))
+      const nextBase = withSpend({ ...beforeBase, ...next, ...settingsOf(chat) }, spend.of(next, roster))
+      summaries.set(agentId, nextBase)
+      if (settings) models.change(chat, settings)
+      const latest = summaries.get(agentId) ?? nextBase
+      const updated = latest === nextBase ? publish(nextBase) : latest
       if (existing.parent && existing.parent !== next.parent) refreshAncestors(ancestorChain(existing.parent))
       if (next.parent) refreshAncestors(ancestorChain(next.parent))
 

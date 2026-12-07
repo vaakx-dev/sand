@@ -1,7 +1,7 @@
 import { accountPool } from '@sand/account-pool/contract'
 import { llm } from '@sand/accounts/contract'
 import type { Session } from '@sand/chats/contract'
-import { turns } from '@sand/turns-contract/contract'
+import { turns } from '@sand/engine/contract'
 import { type EffectiveSettings, modelSettingsChange, modelSource, type Selection, type SessionSettings, type SettingsPatch, type SettingsState, type Use } from './contract'
 import type { Context } from 'drydock'
 import { resolve } from './effective'

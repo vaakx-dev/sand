@@ -1,4 +1,4 @@
-import { type Conversation, engine } from '@sand/engine/contract'
+import { type Conversation, turns } from '@sand/engine/contract'
 import type { Caller } from '@sand/host-hub/contract'
 import { hostChannel } from '@sand/host-runtimes/contract'
 import { mcpTools } from '@sand/mcp-server/contract'
@@ -98,7 +98,7 @@ export default definePlugin({
     const titleOf = ({ folder, title }: Share, shown: DevServer) => title ?? (folder === undefined ? `localhost:${shown.port}` : basename(shown.command))
 
     const share = async (input: Share, { actor }: Caller) => {
-      const conversation = actor && ctx.get(engine)?.open(actor.id)
+      const conversation = actor && ctx.get(turns)?.open(actor.id)
       if (!conversation) throw new Error('Only a thread or bot can share a website, into its own chat')
       const shown = await sharedOf(input, conversation)
       conversation.append(sharedSiteEntry, { port: shown.port, title: titleOf(input, shown) } satisfies SharedSite)

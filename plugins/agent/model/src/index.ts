@@ -1,6 +1,6 @@
 import { llm } from '@sand/accounts/contract'
 import { sandConfig } from '@sand/config/contract'
-import { turnEnd } from '@sand/turns-contract/contract'
+import { turnEnd } from '@sand/engine/contract'
 import { server } from '@sand/server/contract'
 import { definePlugin } from 'drydock'
 import { z } from 'zod'

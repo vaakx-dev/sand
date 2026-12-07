@@ -1,24 +1,21 @@
-import { efforts, type Effort, type EffortLevel, type ModelInfo, type SourceInfo, type Speed } from '@sand/accounts/contract'
+import {
+  efforts,
+  type Effort,
+  type EffortLevel,
+  type ModelInfo,
+  type Selection,
+  type SessionSettings,
+  type SettingsPatch,
+  type SourceInfo,
+  type Speed,
+} from '@sand/accounts/contract'
 import type { Session } from '@sand/chats/contract'
 import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { event, service } from 'drydock'
 
-export interface SessionSettings {
-  model?: string
-  effort?: Effort
-  speed?: Speed
-}
-
-export interface Selection {
-  source: string
-  model: string
-  effort?: Effort
-  speed: Speed
-}
+export type { Selection, SessionSettings, SettingsPatch }
 
 export const modelSource = (model: string) => model.slice(0, Math.max(model.indexOf('/'), 0))
-
-export type SettingsPatch = { [K in keyof SessionSettings]?: SessionSettings[K] | null }
 
 export type SettingSource = 'session' | 'default' | 'model'
 

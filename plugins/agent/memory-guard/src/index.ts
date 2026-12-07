@@ -1,4 +1,4 @@
-import { engine } from '@sand/engine/contract'
+import { turns } from '@sand/engine/contract'
 import type { Memory } from '@sand/machine'
 import { machineRead, processes } from '@sand/processes/contract'
 import { definePlugin } from 'drydock'
@@ -19,7 +19,7 @@ const lowBytes = ({ totalBytes }: Memory, { low_percent, low_mb }: Limits) => Ma
 export default definePlugin({
   name: 'memory-guard',
   description: "Watches this PC's free memory readings; when it stays very low, stops the chat whose processes use the most and kills them, never sand itself",
-  inject: { engine, processes },
+  inject: { turns, processes },
   config: z.object({
     low_percent: z.number().positive().max(100).default(10),
     low_mb: z.number().int().positive().default(2_048),
@@ -30,7 +30,7 @@ export default definePlugin({
 
     const stopHungriest = async (reading: Memory) => {
       const [hungriest] = await ctx.processes.chats()
-      if (hungriest && hungriest.bytes >= WORTH_STOPPING_BYTES) stopChat(ctx, ctx.engine, hungriest, reading)
+      if (hungriest && hungriest.bytes >= WORTH_STOPPING_BYTES) stopChat(ctx, ctx.turns, hungriest, reading)
     }
 
     const check = async (reading: Memory) => {

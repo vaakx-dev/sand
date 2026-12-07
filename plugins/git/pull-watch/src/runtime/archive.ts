@@ -1,5 +1,5 @@
 import type { Sessions } from '@sand/chats/contract'
-import type { Turns } from '@sand/turns-contract/contract'
+import type { Turns } from '@sand/engine/contract'
 import type { Follows } from './follows'
 
 export interface ArchiveDeps {

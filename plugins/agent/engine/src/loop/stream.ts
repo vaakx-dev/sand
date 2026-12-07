@@ -1,7 +1,6 @@
-import type { LLMEvent, LLMRequest } from '@sand/accounts/contract'
+import { type LLMEvent, llmEvent, type LLMRequest } from '@sand/accounts/contract'
 import { conceal, concealBlock, type Secrets } from '@sand/tools/contract'
 import { untilAborted } from '@sand/util'
-import type { Conversation, Conversations } from '../contract'
 import type { EngineContext } from '../context'
 import type { TurnRun } from './turn'
 
@@ -31,12 +30,7 @@ const visibleEvents = (secrets: Secrets) => {
   }
 }
 
-export const streamStep = async <C extends Conversation>(
-  ctx: EngineContext,
-  conversations: Conversations<C>,
-  request: LLMRequest,
-  { conversation, signal, partial }: TurnRun<C>,
-) => {
+async function streamStep(ctx: EngineContext, request: LLMRequest, { session, signal, partial }: TurnRun) {
   signal.throwIfAborted()
   const events = ctx.llm.stream(request, signal)[Symbol.asyncIterator]()
   const visible = visibleEvents(ctx.tools.secrets())
@@ -46,7 +40,7 @@ export const streamStep = async <C extends Conversation>(
       const event = next.value
       partial.observe(event)
       const shown = visible(event)
-      if (shown) conversations.streamed?.(shown, conversation)
+      if (shown) ctx.emit(llmEvent, shown, session)
       if (event.type === 'done') return event
       if (performance.now() - sliceStart >= YIELD_AFTER_MS) {
         await untilAborted(yieldToLoop(), signal)
@@ -58,3 +52,5 @@ export const streamStep = async <C extends Conversation>(
   }
   throw new Error('Model stream ended without a final message')
 }
+
+export { streamStep }

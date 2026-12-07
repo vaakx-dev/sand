@@ -1,34 +1,38 @@
+import { type Session, sessionArchive, sessionBusy, sessionRemove, sessions } from '@sand/chats/contract'
 import { runtimeDrain, runtimeRelease } from '@sand/host-runtimes/contract'
+import { providerThreads } from '@sand/provider-threads/contract'
+import { needs } from '@sand/tools/contract'
 import { definePlugin } from 'drydock'
 import { resolveAgentContext } from './agent'
-import { attachConversations } from './attach'
-import { type AgentResolver, type Conversation, engine, type Engine, entryViews, type Interruption, type SendInput, type SendResult } from './contract'
+import { sessionBrief } from './brief'
 import { inject } from './context'
+import { type AgentResolver, type Conversation, conversationStop, entryViews, type Interruption, turns, type Turns } from './contract'
+import { createDispatch } from './lifecycle/dispatch'
+import { createHolds } from './lifecycle/hold'
 import { createLeases } from './lifecycle/lease'
+import { createRecovery } from './lifecycle/recover'
+import { createDriver } from './lifecycle/run'
+import { createSend } from './lifecycle/send'
+import { createOpener } from './lifecycle/start'
+import { createFollow, createWait } from './lifecycle/wait'
+import { createAnnounce, type Owned } from './owned'
+import { finalReply } from './reply'
+import { serveTurns } from './serve'
 import { openStores } from './store'
 import { createViews } from './views'
 
-const dispatchEvery = 2_000
-const recoverEvery = 30_000
-const pruneEvery = 60 * 60 * 1000
-
-interface Attached {
-  stop(id: string, interruption: Interruption): boolean
-  sweep(): void
-  recover(released?: ReadonlySet<string>): void
-  open(id: string): Conversation | undefined
-  send(id: string, input: SendInput): Promise<SendResult> | undefined
-}
+const DISPATCH_EVERY_MS = 2_000
+const RECOVER_EVERY_MS = 30_000
+const PRUNE_EVERY_MS = 60 * 60 * 1000
 
 export default definePlugin({
   name: 'engine',
-  description: 'Runs the turns of every conversation, a thread or a bot: the model replies, the tools it calls run, and it repeats until it is done',
+  description: 'Runs the turns of every chat: the model replies, the tools it calls run, and it repeats until it is done',
   inject,
   apply(ctx) {
     ctx.provide(entryViews, createViews())
     const stores = openStores(ctx.ledger)
     const leases = createLeases(ctx, stores.turns)
-    let attached: Attached | undefined
     const resolvers: AgentResolver[] = []
     const agentOf = (conversation: Conversation) => resolveAgentContext(conversation, resolvers)
     const dispatches = ctx.cli.place === 'runtime'
@@ -37,30 +41,82 @@ export default definePlugin({
     const ready = () => settled && !draining
     const running = () => dispatches && ready()
 
+    const owned: Owned = {
+      stores,
+      leases,
+      holds: createHolds(ctx),
+      announce: createAnnounce(ctx, stores, agentOf),
+      agentOf,
+    }
+    const { announce } = owned
+    const opener = createOpener(ctx, owned)
+    const drive = createDriver(ctx, owned, { ended: session => dispatch(session).catch(error => ctx.report(error)) })
+    const dispatch = createDispatch(ctx, owned, { opener, drive, running })
+    const recover = createRecovery(ctx, owned, { drive, running })
+
+    const halt = (session: Session, interruption?: Interruption) => {
+      const current = stores.turns.current(session.id)
+      if (current) leases.interrupt(current.id, interruption)
+      ctx.emit(conversationStop, session, interruption)
+      return current !== undefined
+    }
+
+    const open = (id: string) => ctx.get(sessions)?.open(id)
+
+    const sweep = () => {
+      recover()
+      for (const id of stores.pending.waiting()) {
+        const session = open(id)
+        if (session) dispatch(session).catch(error => ctx.report(error))
+      }
+    }
+
     const every = (ms: number, run: () => void) =>
       ctx.effect(() => {
         const timer = setInterval(run, ms)
         return () => clearInterval(timer)
       })
 
-    const service: Engine = {
-      attach(conversations) {
-        if (attached) throw new Error('Conversations are already attached')
-        const found = attachConversations(ctx, { stores, leases, ready, running, agentOf }, conversations, () => {
-          attached = undefined
+    const service: Turns = {
+      send: createSend(ctx, owned, { opener, drive, dispatch, recover, ready }),
+      async run(session, prompt, { origin = 'user', signal } = {}) {
+        const opening = await opener.prepare(session, { prompt, origin, fresh: false })
+        const started = ctx.ledger.tx(() => {
+          if (stores.turns.current(session.id)) throw new Error('A turn is already running in this conversation')
+          return opener.open(opening)
         })
-        const send = (id: string, input: SendInput) => {
-          const conversation = conversations.open(id)
-          return conversation && found.runner.send(conversation, input)
-        }
-        attached = { ...found, open: id => conversations.open(id), send }
-        found.recover()
-        return found.runner
+        const { result, failure } = await drive.run(started, signal)
+        if (failure) throw failure.error
+        return result
       },
-      turn: id => stores.turns.get(id),
-      open: id => attached?.open(id),
-      send: (id, input) => attached?.send(id, input),
-      stop: (id, interruption) => attached?.stop(id, interruption) ?? false,
+      interrupt(session, turn) {
+        if (turn && turn !== stores.turns.current(session.id)?.id) return false
+        return halt(session)
+      },
+      stop(id, interruption) {
+        const session = open(id)
+        return session ? halt(session, interruption) : false
+      },
+      open,
+      current: session => stores.turns.current(session.id),
+      get: id => stores.turns.get(id),
+      list: (session, before, limit) => stores.turns.list(session.id, before, limit),
+      live: () => stores.turns.live(),
+      wait: createWait(owned),
+      follow: createFollow(owned),
+      reply: (session, turn) => (stores.turns.get(turn)?.ended === undefined ? undefined : finalReply(session, turn)),
+      pending: session => stores.pending.list(session.id),
+      withdraw(session, pending) {
+        if (!stores.pending.remove(session.id, pending)) return false
+        announce.pending(session)
+        return true
+      },
+      hold(session, pending, held) {
+        if (!stores.pending.hold(session.id, pending, held)) return false
+        announce.pending(session)
+        if (!held) dispatch(session).catch(error => ctx.report(error))
+        return true
+      },
       resolveAgent(resolver) {
         resolvers.push(resolver)
         return () => {
@@ -71,6 +127,17 @@ export default definePlugin({
       agentOf,
     }
 
+    ctx.watch(providerThreads, found => (found ? found.brief(sessionBrief(ctx)) : undefined))
+    ctx.effect(() => ctx.tools.offer(() => needs))
+    ctx.on(sessionRemove, id => {
+      stores.turns.remove(id)
+      stores.pending.clear(id)
+      stores.receipts.clear(id)
+      ctx.get(providerThreads)?.forget(id)
+    })
+    ctx.on(sessionBusy, session => service.current(session) !== undefined)
+    ctx.on(sessionArchive, session => ctx.get(providerThreads)?.release(session.id))
+
     if (dispatches) {
       ctx.on(runtimeDrain, () => {
         draining = true
@@ -78,17 +145,18 @@ export default definePlugin({
       })
       ctx.on(runtimeRelease, ids => {
         const released = new Set(ids)
-        setTimeout(() => attached?.recover(released))
+        setTimeout(() => recover(released))
       })
-      every(dispatchEvery, () => attached?.sweep())
+      every(DISPATCH_EVERY_MS, sweep)
     }
-    every(recoverEvery, () => attached?.recover())
+    every(RECOVER_EVERY_MS, () => recover())
     void ctx.settled().then(() => {
       settled = true
-      attached?.sweep()
+      sweep()
     })
     stores.receipts.prune()
-    every(pruneEvery, stores.receipts.prune)
-    ctx.provide(engine, service)
+    every(PRUNE_EVERY_MS, stores.receipts.prune)
+    ctx.provide(turns, service)
+    serveTurns(ctx, service, () => stores.turns.live())
   },
 })

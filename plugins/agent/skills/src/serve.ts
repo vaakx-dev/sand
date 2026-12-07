@@ -1,4 +1,4 @@
-import { type Conversation, engine } from '@sand/engine/contract'
+import { type Conversation, turns } from '@sand/engine/contract'
 import { server } from '@sand/server/contract'
 import { joinDisposers } from '@sand/util'
 import type { Context } from 'drydock'
@@ -13,7 +13,7 @@ export const serveSkills = (ctx: Context, skills: Skills, global: () => Skill[],
           found.hello(helloSkills, () => summaries(global())),
           found.handle(skillsList, async input => {
             const id = input.session ?? input.bot
-            const conversation = id ? ctx.get(engine)?.open(id) : undefined
+            const conversation = id ? ctx.get(turns)?.open(id) : undefined
             return summaries(await (conversation ? skillsOf(conversation) : skills.list(input.cwd)))
           }),
         )

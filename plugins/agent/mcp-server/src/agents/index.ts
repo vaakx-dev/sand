@@ -1,5 +1,5 @@
 import { features } from '@sand/config/contract'
-import { type Conversation, engine } from '@sand/engine/contract'
+import { type Conversation, turns } from '@sand/engine/contract'
 import { server } from '@sand/server/contract'
 import { tools } from '@sand/tools/contract'
 import { joinDisposers } from '@sand/util'
@@ -13,7 +13,7 @@ export default definePlugin({
   inject: { tools, server },
   apply(ctx) {
     const on = (feature: string) => ctx.get(features)?.on(feature) ?? true
-    const roleOf = (conversation: Conversation) => ctx.get(engine)?.agentOf(conversation).role ?? conversation.role ?? 'thread'
+    const roleOf = (conversation: Conversation) => ctx.get(turns)?.agentOf(conversation).role ?? conversation.role ?? 'thread'
     const register = (tool: McpTool) => joinDisposers(...toolsOn([tool], on).map(shown => ctx.tools.register(agentTool(ctx.server, shown, roleOf))))
     ctx.provide(mcpTools, {
       register,

@@ -1,4 +1,4 @@
-import { engine, type Conversation } from '@sand/engine/contract'
+import { type Conversation, turns } from '@sand/engine/contract'
 import type { Server } from '@sand/server/contract'
 import { joinDisposers } from '@sand/util'
 import type { Context } from 'drydock'
@@ -29,7 +29,7 @@ interface Actions {
 export const serveContext = (ctx: Context, server: Server, { read, compact, idle }: Actions) =>
   joinDisposers(
     server.handle(contextGet, ({ session }) => {
-      const conversation = ctx.get(engine)?.open(session)
+      const conversation = ctx.get(turns)?.open(session)
       return conversation ? read(conversation) : undefined
     }),
     server.handle(contextCompact, ({ session }) => compact(session)),

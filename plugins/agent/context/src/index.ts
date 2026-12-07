@@ -1,5 +1,5 @@
 import { projectContext, sessions, type ContextProjection, type ContextProjector, type ContextRecord, type UserContent } from '@sand/chats/contract'
-import { turnPrompt } from '@sand/turns-contract/contract'
+import { turnPrompt } from '@sand/engine/contract'
 import { definePlugin } from 'drydock'
 import { contextKinds, type ContextKind, type Reader } from './contract'
 import { fileKind } from './file'

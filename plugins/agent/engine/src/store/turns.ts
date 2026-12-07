@@ -1,6 +1,5 @@
-import type { Effort, Speed, Usage } from '@sand/accounts/contract'
+import type { Effort, Selection, Speed, Usage } from '@sand/accounts/contract'
 import type { Message } from '@sand/chats/contract'
-import type { Selection } from '@sand/model/contract'
 import { emptyUsage } from '@sand/usage/contract'
 import { databaseBusy } from '@sand/util'
 import type { Database } from 'bun:sqlite'
@@ -34,9 +33,9 @@ interface Row {
   pending: string | null
 }
 
-export interface NewTurn {
+interface NewTurn {
   id: string
-  conversation: string
+  session: string
   origin: TurnOrigin
   selection: Selection
   prompt: string
@@ -46,16 +45,16 @@ export interface NewTurn {
   pending?: string
 }
 
-export interface Ending {
+interface Ending {
   status: TurnStatus
   stopReason: TurnEnding['stopReason']
   error?: string
   detail?: string
 }
 
-export interface Stale {
+interface Stale {
   id: string
-  conversation: string
+  session: string
   thread?: string
   partial?: Message
   outputs: Record<string, string>
@@ -71,7 +70,7 @@ const infoOf = (row: Row): TurnInfo => {
   const waiting = waitsOf(row.waiting).at(-1)
   return {
     id: row.id,
-    conversation: row.conversation,
+    session: row.conversation,
     ordinal: row.ordinal,
     status: row.status,
     origin: row.origin,
@@ -92,7 +91,7 @@ const infoOf = (row: Row): TurnInfo => {
 
 const staleOf = (row: StaleRow): Stale => ({
   id: row.id,
-  conversation: row.conversation,
+  session: row.conversation,
   ...(row.provider_thread && { thread: row.provider_thread }),
   ...(row.partial && { partial: JSON.parse(row.partial) }),
   outputs: row.outputs ? JSON.parse(row.outputs) : {},
@@ -117,7 +116,7 @@ const unlessBusy = <T>(write: () => T) => {
   }
 }
 
-export const createTurnStore = (db: Database) => {
+function createTurnStore(db: Database) {
   const insert = db.query<Row, Record<string, string | number | null>>(insertSql)
   const byId = db.query<Row, { id: string }>('select * from turns where id = $id')
   const open = db.query<Row, { conversation: string; now: number }>(
@@ -155,11 +154,11 @@ export const createTurnStore = (db: Database) => {
   )
 
   return {
-    open({ selection, conversation, pending, ...turn }: NewTurn) {
+    open({ selection, session, pending, ...turn }: NewTurn) {
       const row = insert.get({
         ...turn,
         pending: pending ?? null,
-        conversation,
+        conversation: session,
         source: selection.source,
         model: selection.model,
         effort: selection.effort ?? null,
@@ -168,18 +167,17 @@ export const createTurnStore = (db: Database) => {
       })
       return infoOf(row!)
     },
-    current(conversation: string) {
-      const row = open.get({ conversation, now: Date.now() })
+    current(session: string) {
+      const row = open.get({ conversation: session, now: Date.now() })
       return row ? infoOf(row) : undefined
     },
     get(id: string) {
       const row = byId.get({ id })
       return row ? infoOf(row) : undefined
     },
-    from: (conversation: string, pending: string) => opened.get({ conversation, pending })?.id,
+    from: (session: string, pending: string) => opened.get({ conversation: session, pending })?.id,
     live: () => live.all({ now: Date.now() }).map(infoOf),
-    list: (conversation: string, before = Number.MAX_SAFE_INTEGER, limit = 20) =>
-      listed.all({ conversation, before, limit }).map(infoOf),
+    list: (session: string, before = Number.MAX_SAFE_INTEGER, limit = 20) => listed.all({ conversation: session, before, limit }).map(infoOf),
     wait: (id: string, holder: string, reasons: WaitReason[]) =>
       void waited.run({
         id,
@@ -211,8 +209,11 @@ export const createTurnStore = (db: Database) => {
       const row = adopted.get({ id, holder, lease, now: Date.now() })
       return row ? infoOf(row) : undefined
     },
-    remove: (conversation: string) => void removed.run({ conversation }),
+    remove: (session: string) => void removed.run({ conversation: session }),
   }
 }
 
-export type TurnStore = ReturnType<typeof createTurnStore>
+type TurnStore = ReturnType<typeof createTurnStore>
+
+export { createTurnStore }
+export type { Ending, NewTurn, Stale, TurnStore }

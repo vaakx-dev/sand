@@ -1,6 +1,6 @@
 import { cli } from '@sand/config/contract'
 import { orchestrator } from '@sand/orchestrator/contract'
-import { turns } from '@sand/turns-contract/contract'
+import { turns } from '@sand/engine/contract'
 import { definePlugin } from 'drydock'
 import { createPrinter } from './print/printer'
 import { readFlags } from './run/flags'

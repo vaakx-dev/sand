@@ -1,5 +1,5 @@
 import { cli } from '@sand/config/contract'
-import { toolContent, turnContent } from '@sand/engine/contract'
+import { toolContent, turnPrompt } from '@sand/engine/contract'
 import { media } from '@sand/media/contract'
 import { server } from '@sand/server/contract'
 import { transfers } from '@sand/transfers/contract'
@@ -29,7 +29,7 @@ export default definePlugin({
       fromFile: path => fromFile(ctx.media, path, images),
       fromBytes: (data, name) => fromBytes(ctx.media, data, name, images),
     })
-    ctx.on(turnContent, content => labelImages(ctx.media, content))
+    ctx.on(turnPrompt, content => labelImages(ctx.media, content))
     ctx.on(toolContent, content => fitImages(ctx.media, content, images))
     const place: UploadPlace = { transfers: ctx.transfers, media: ctx.media, uploads: join(ctx.cli.home, 'uploads'), images, ...limits }
     ctx.watch(server, found =>

@@ -1,7 +1,8 @@
-import { type Entry, errorResult, type Message, openCalls, type ToolCallBlock, unrecorded } from '@sand/chats/contract'
+import { type Entry, errorResult, type Message, openCalls, type Session, sessions, type ToolCallBlock, unrecorded } from '@sand/chats/contract'
+import { providerThreads } from '@sand/provider-threads/contract'
 import { enrichTurnInfo } from '../agent'
-import type { Conversation, TurnEnding } from '../contract'
 import type { EngineContext } from '../context'
+import { type TurnEnding, turnLost } from '../contract'
 import type { Owned } from '../owned'
 import type { Stale } from '../store/turns'
 import type { Drive } from './run'
@@ -9,8 +10,8 @@ import type { Drive } from './run'
 const mostRecoveries = 3
 const handoverGraceMs = 5_000
 
-export interface RecoveryDeps<C extends Conversation> {
-  drive: Drive<C>
+interface RecoveryDeps {
+  drive: Drive
   running(): boolean
 }
 
@@ -19,62 +20,62 @@ const messages = (entries: Entry[]) => entries.flatMap(entry => (entry.type === 
 const interrupted = (call: ToolCallBlock, output: string | undefined) =>
   errorResult(call, output ? `${unrecorded}\n\nIts last output:\n${output}` : unrecorded)
 
-export const createRecovery = <C extends Conversation>(
-  ctx: EngineContext,
-  { conversations, stores, leases, announce, agentOf }: Owned<C>,
-  { drive, running }: RecoveryDeps<C>,
-) => {
-  const settle = (conversation: C, stale: Stale, rerun: (call: ToolCallBlock) => boolean) => {
-    const entries = conversation.path().filter(entry => entry.turn === stale.id)
+function createRecovery(ctx: EngineContext, { stores, leases, announce, agentOf }: Owned, { drive, running }: RecoveryDeps) {
+  const settle = (session: Session, stale: Stale, rerun: (call: ToolCallBlock) => boolean) => {
+    const entries = session.path().filter(entry => entry.turn === stale.id)
     const calls = openCalls(entries).map(open => open.call)
     for (const call of calls)
-      if (!rerun(call)) conversation.append('message', { role: 'user', content: [interrupted(call, stale.outputs[call.id])] }, { turn: stale.id })
+      if (!rerun(call)) session.append('message', { role: 'user', content: [interrupted(call, stale.outputs[call.id])] }, { turn: stale.id })
     return { calls, replied: !calls.length && messages(entries).at(-1)?.role === 'assistant' }
   }
 
   const lose = (stale: Stale) => {
-    const conversation = conversations.open(stale.conversation)
+    const session = ctx.get(sessions)?.open(stale.session)
     const lost = ctx.ledger.tx(() => {
       if (!stores.turns.lose(stale.id)) return false
-      if (stale.thread) conversations.abandon?.(stale.thread)
-      if (!conversation) return true
-      if (stale.partial) conversation.append('message', stale.partial, { turn: stale.id })
-      settle(conversation, stale, () => false)
-      conversation.append('turn-ending', { stopReason: 'lost' } satisfies TurnEnding, { turn: stale.id })
-      stores.pending.settle(conversation.id, 'user')
+      if (stale.thread) ctx.get(providerThreads)?.abandon(stale.thread)
+      if (!session) return true
+      if (stale.partial) session.append('message', stale.partial, { turn: stale.id })
+      settle(session, stale, () => false)
+      session.append('turn-ending', { stopReason: 'lost' } satisfies TurnEnding, { turn: stale.id })
+      stores.pending.settle(session.id, 'user')
       return true
     })
-    if (!lost || !conversation) return
+    if (!lost || !session) return
+    ctx.get(sessions)?.update(session.id, { seen: false })
     const info = stores.turns.get(stale.id)
-    if (info) conversations.lost?.(conversation, enrichTurnInfo(info, agentOf(conversation)))
+    if (info) ctx.emit(turnLost, session, enrichTurnInfo(info, agentOf(session)))
     announce.turn(stale.id)
-    announce.pending(conversation)
+    announce.pending(session)
   }
 
-  const rerunnable = (conversation: C) => {
+  const rerunnable = (session: Session) => {
     const secrets = ctx.tools.secrets()
-    return (call: ToolCallBlock) => ctx.tools.effect(call, conversation) === 'read' && !secrets.has(call.name)
+    return (call: ToolCallBlock) => ctx.tools.effect(call, session) === 'read' && !secrets.has(call.name)
   }
 
   const resume = (stale: Stale) => {
-    const conversation = conversations.open(stale.conversation)
-    if (!conversation || (!stale.handed && stale.recoveries >= mostRecoveries)) return lose(stale)
+    const session = ctx.get(sessions)?.open(stale.session)
+    if (!session || (!stale.handed && stale.recoveries >= mostRecoveries)) return lose(stale)
     const resumed = ctx.ledger.tx(() => {
       const info = stores.turns.adopt(stale.id, leases.holder, leases.until())
       if (!info) return undefined
-      const rerun = rerunnable(conversation)
-      const { calls, replied } = settle(conversation, stale, rerun)
-      if (stale.thread && !stale.handed && !calls.length && !replied) conversations.abandon?.(stale.thread)
-      return { conversation, info, calls: calls.filter(rerun), replied }
+      const rerun = rerunnable(session)
+      const { calls, replied } = settle(session, stale, rerun)
+      if (stale.thread && !stale.handed && !calls.length && !replied) ctx.get(providerThreads)?.abandon(stale.thread)
+      return { session, info, calls: calls.filter(rerun), replied }
     })
     if (!resumed) return lose(stale)
     drive.start(resumed)
   }
 
   const due = (released: ReadonlySet<string>) => (stale: Stale) =>
-    !stale.handed || released.has(stale.conversation) || Date.now() - stale.handed.at >= handoverGraceMs
+    !stale.handed || released.has(stale.session) || Date.now() - stale.handed.at >= handoverGraceMs
 
   return (released: ReadonlySet<string> = new Set()) => {
     if (running()) stores.turns.expired(leases.holder).filter(due(released)).forEach(resume)
   }
 }
+
+export { createRecovery }
+export type { RecoveryDeps }

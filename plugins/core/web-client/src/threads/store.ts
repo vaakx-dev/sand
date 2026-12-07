@@ -1,7 +1,7 @@
 import type { ContextUsage } from '@sand/compaction/contract'
 import type { SettingsState } from '@sand/model/contract'
 import type { SessionInfo, SessionSummary } from '@sand/chats/contract'
-import type { PendingItem } from '@sand/turns-contract/contract'
+import type { PendingItem } from '@sand/engine/contract'
 import { type DraftTarget, type Thread, threadChange, threadsChange } from '../contract'
 import type { Context } from 'drydock'
 import { nextFrame } from '../detached'

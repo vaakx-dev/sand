@@ -1,7 +1,7 @@
 import type { AgentSummary } from '@sand/agents/contract'
 import { notificationText, type Session } from '@sand/chats/contract'
 import { failure } from '@sand/orchestrator/contract'
-import type { TurnInfo, Turns } from '@sand/turns-contract/contract'
+import type { TurnInfo, Turns } from '@sand/engine/contract'
 import { timestamp } from '@sand/util'
 import type { Change, Filter, Handled, Handler, Kind, Pace, Watch, Watches } from '@sand/watches/contract'
 import { z } from 'zod'

@@ -1,9 +1,10 @@
+import { sessions } from '@sand/chats/contract'
 import type { Brief } from '@sand/provider-threads/contract'
-import { stepTools } from '@sand/turns-contract/contract'
-import type { TurnsContext } from './context'
+import type { EngineContext } from './context'
+import { stepTools } from './contract'
 
-export const sessionBrief = (ctx: TurnsContext): Brief => {
-  const session = (id: string) => ctx.sessions.require(id)
+function sessionBrief(ctx: EngineContext): Brief {
+  const session = (id: string) => ctx.get(sessions)!.require(id)
   return {
     system: (conversation, model) => ctx.context.system(session(conversation.id), model),
     tools(conversation, messages) {
@@ -13,3 +14,5 @@ export const sessionBrief = (ctx: TurnsContext): Brief => {
     kind: conversation => session(conversation.id).kind,
   }
 }
+
+export { sessionBrief }

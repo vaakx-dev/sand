@@ -1,5 +1,5 @@
 import type { Session } from '@sand/chats/contract'
-import { turnEnd, type SendResult } from '@sand/turns-contract/contract'
+import { turnEnd, type SendResult } from '@sand/engine/contract'
 import type { JobsContext } from './context'
 import type { Job } from './contract'
 

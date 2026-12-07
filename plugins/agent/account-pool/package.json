@@ -16,7 +16,7 @@
   "dependencies": {
     "@sand/accounts": "workspace:*",
     "@sand/chats": "workspace:*",
-    "@sand/turns-contract": "workspace:*",
+    "@sand/engine": "workspace:*",
     "@sand/usage": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   },

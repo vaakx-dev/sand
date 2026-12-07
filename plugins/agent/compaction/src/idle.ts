@@ -1,9 +1,8 @@
 import type { LLMRequest } from '@sand/accounts/contract'
 import { agents, isPersistent } from '@sand/agents/contract'
 import { type ChatKind, sessionArchive } from '@sand/chats/contract'
-import { engine } from '@sand/engine/contract'
+import { turnEnd, turns } from '@sand/engine/contract'
 import { providerThreads, stepSettle } from '@sand/provider-threads/contract'
-import { turnEnd } from '@sand/turns-contract/contract'
 import type { CompactionContext, Compactor } from './compact'
 import type { IdleShares } from './contract'
 import type { Tracker } from './measure/tracker'
@@ -44,7 +43,7 @@ export const idleCompact = (ctx: CompactionContext, compactor: Compactor, tracke
 
   const compact = async (id: string) => {
     timers.delete(id)
-    const conversation = ctx.get(engine)?.open(id)
+    const conversation = ctx.get(turns)?.open(id)
     const request = conversation && (await ctx.get(providerThreads)?.view(conversation))
     if (!request || !worthCompacting(id, request)) return
     void compactor.start(conversation, request, 'idle')

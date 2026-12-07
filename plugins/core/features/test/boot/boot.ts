@@ -3,7 +3,7 @@ import { calendars } from '@sand/calendar/contract'
 import { sessions } from '@sand/chats/contract'
 import { computers } from '@sand/computers/contract'
 import { connections } from '@sand/connections/contract'
-import { engine } from '@sand/engine/contract'
+import { turns } from '@sand/engine/contract'
 import { gitRepo } from '@sand/git/contract'
 import { gitRunner } from '@sand/git-runner/contract'
 import { startSand } from '@sand/harness'
@@ -21,7 +21,7 @@ const topLevel = [...core, ...addons]
 
 export const model = { id: 'fake', models: ['m'], replies: [[{ type: 'text' as const, text: 'Hello' }]] }
 
-const watched = { sessions, calendars, computers, engine, llm, tools, schedules, connections, gitRepo, gitRunner, htmlPages }
+const watched = { sessions, calendars, computers, turns, llm, tools, schedules, connections, gitRepo, gitRunner, htmlPages }
 
 type Name = keyof typeof watched
 

@@ -1,11 +1,11 @@
 import type { Usage } from '@sand/accounts/contract'
-import type { Message, StopReason, ToolCallBlock, ToolResultBlock } from '@sand/chats/contract'
-import type { Conversation, TurnInfo, TurnResult } from '../contract'
+import type { Message, Session, StopReason, ToolCallBlock, ToolResultBlock } from '@sand/chats/contract'
+import type { TurnInfo, TurnResult } from '../contract'
 import type { PartialReply } from './partial'
 
-export interface TurnRun<C extends Conversation> {
+interface TurnRun {
   info: TurnInfo
-  conversation: C
+  session: Session
   signal: AbortSignal
   partial: PartialReply
   usage: Usage
@@ -13,12 +13,12 @@ export interface TurnRun<C extends Conversation> {
   steps: number
 }
 
-export interface StepDone {
+interface StepDone {
   message: Message
   stopReason: StopReason
 }
 
-export interface TurnHooks {
+interface TurnHooks {
   step(): Promise<StepDone>
   tools(calls: ToolCallBlock[]): Promise<void>
   answer(results: ToolResultBlock[]): void
@@ -26,15 +26,17 @@ export interface TurnHooks {
   nudge(): boolean
 }
 
-export interface Resumption {
+interface Resumption {
   calls: ToolCallBlock[]
   replied: boolean
 }
 
-export interface Turn {
+interface Turn {
   signal: AbortSignal
   hooks: TurnHooks
   leaving(): boolean
 }
 
-export type TurnOutcome = Pick<TurnResult, 'stopReason'> & { handed?: true }
+type TurnOutcome = Pick<TurnResult, 'stopReason'> & { handed?: true }
+
+export type { Resumption, StepDone, Turn, TurnHooks, TurnOutcome, TurnRun }

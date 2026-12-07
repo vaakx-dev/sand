@@ -1,7 +1,7 @@
 import { type Peers, peers } from '@sand/devices-contract'
 import { backgroundJobs, jobEnd, jobStart, type Job } from '@sand/jobs/contract'
 import { server } from '@sand/server/contract'
-import { turnChange } from '@sand/turns-contract/contract'
+import { turnChange } from '@sand/engine/contract'
 import { joinDisposers } from '@sand/util'
 import type { OrchestratorContext } from './context'
 import { helloWorking, type Working, workingChange, workingReport } from './contract'

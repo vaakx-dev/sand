@@ -1,20 +1,33 @@
-import type { ContextReport, Delivery, LLMEvent, LLMRequest, NativeRef, Usage } from '@sand/accounts/contract'
-import type { AppendMeta, Entry, Message, Prompt, StopReason, ToolCallBlock, ToolResultBlock, ToolResultContent, UserContent } from '@sand/chats/contract'
-import type { Selection } from '@sand/model/contract'
+import type { ContextReport, Delivery, LLMRequest, NativeRef, Selection, SettingsPatch, ToolSpec, Usage } from '@sand/accounts/contract'
+import type {
+  AppendMeta,
+  Entry,
+  Message,
+  Prompt,
+  Session,
+  StopReason,
+  ToolCallBlock,
+  ToolResultBlock,
+  ToolResultContent,
+  UserContent,
+  WireSession,
+  WireSessionRef,
+} from '@sand/chats/contract'
+import { helloField, wireEvent } from '@sand/host-hub/contract'
 import { type Dispose, event, service } from 'drydock'
 
-export type ConversationRole = 'thread' | 'bot' | 'project' | 'internal' | 'sub'
+type ConversationRole = 'thread' | 'bot' | 'project' | 'internal' | 'sub'
 
-export interface AgentContext {
+interface AgentContext {
   role: ConversationRole
   parent?: string
   depth?: number
   ancestors?: string[]
 }
 
-export type AgentResolver = (conversation: Conversation) => AgentContext | undefined
+type AgentResolver = (conversation: Conversation) => AgentContext | undefined
 
-export interface Conversation {
+interface Conversation {
   id: string
   cwd: string
   role?: ConversationRole
@@ -24,7 +37,7 @@ export interface Conversation {
   entries(): Entry[]
 }
 
-export class Interruption extends Error {
+class Interruption extends Error {
   constructor(
     reason: string,
     readonly note: string,
@@ -33,19 +46,19 @@ export class Interruption extends Error {
   }
 }
 
-export type TurnStatus = 'running' | 'waiting' | 'completed' | 'interrupted' | 'failed' | 'lost'
+type TurnStatus = 'running' | 'waiting' | 'completed' | 'interrupted' | 'failed' | 'lost'
 
-export const turnOrigins = ['user', 'job', 'wake', 'review', 'agent', 'routine', 'print', 'cli', 'mcp', 'bot', 'project', 'resume'] as const
+const turnOrigins = ['user', 'job', 'wake', 'review', 'agent', 'routine', 'print', 'cli', 'mcp', 'bot', 'project', 'resume'] as const
 
-export type TurnOrigin = (typeof turnOrigins)[number]
+type TurnOrigin = (typeof turnOrigins)[number]
 
-export interface WaitReason {
+interface WaitReason {
   kind: 'secret' | 'question' | 'permission'
   call: string
   title: string
 }
 
-export interface TurnResult {
+interface TurnResult {
   stopReason: StopReason | 'interrupted' | 'error' | 'limited' | 'moved' | 'reloaded'
   usage: Usage
   text: string
@@ -55,15 +68,15 @@ export interface TurnResult {
   resetsAt?: number
 }
 
-export interface TurnEnding {
+interface TurnEnding {
   stopReason: TurnResult['stopReason'] | 'lost'
   error?: string
   resetsAt?: number
 }
 
-export interface TurnInfo {
+interface TurnInfo {
   id: string
-  conversation: string
+  session: string
   role?: ConversationRole
   parent?: string
   ordinal: number
@@ -83,24 +96,25 @@ export interface TurnInfo {
   pending?: string
 }
 
-export const priorities = ['user', 'lead', 'ask', 'watch', 'routine'] as const
+const priorities = ['user', 'lead', 'ask', 'watch', 'routine'] as const
 
-export type Priority = (typeof priorities)[number]
+type Priority = (typeof priorities)[number]
 
-export interface SendInput {
+interface SendInput {
   prompt: Prompt
   label?: string
   origin?: TurnOrigin
   priority?: Priority
   fresh?: boolean
   clientRequestId: string
+  settings?: SettingsPatch
 }
 
-export type SendResult = { disposition: 'started'; turn: string } | { disposition: 'steered' | 'queued'; pending: string; turn?: string }
+type SendResult = { disposition: 'started'; turn: string } | { disposition: 'steered' | 'queued'; pending: string; turn?: string }
 
-export type PendingKind = 'steer' | 'queue'
+type PendingKind = 'steer' | 'queue'
 
-export interface PendingItem {
+interface PendingItem {
   id: string
   kind: PendingKind
   label: string
@@ -114,18 +128,18 @@ export interface PendingItem {
 
 const SENDER_ORIGINS = new Set<TurnOrigin>(['user', 'cli', 'mcp', 'agent', 'bot', 'project'])
 
-export const stopsWaits = ({ kind, origin }: PendingItem) => kind === 'steer' && SENDER_ORIGINS.has(origin)
+const stopsWaits = ({ kind, origin }: PendingItem) => kind === 'steer' && SENDER_ORIGINS.has(origin)
 
-export type WaitUntil = 'end' | 'attention'
+type WaitUntil = 'end' | 'attention'
 
-export const freshEntry = 'fresh-context'
+const freshEntry = 'fresh-context'
 
-export interface RunOptions {
+interface RunOptions {
   origin?: TurnOrigin
   signal?: AbortSignal
 }
 
-export interface StepDone {
+interface StepDone {
   native?: NativeRef
   delivered?: Delivery
   usage: Usage
@@ -135,89 +149,134 @@ export interface StepDone {
   reply: string
 }
 
-export interface Step {
+interface Step {
   request: LLMRequest & { model: string }
   thread?: string
   settle(done: StepDone): void
   lost(error: unknown): boolean
 }
 
-export interface Conversations<C extends Conversation> {
-  open(id: string): C | undefined
-  select(conversation: C): Selection | undefined
-  step(conversation: C, turn: TurnInfo, signal: AbortSignal): Promise<Step>
-  abandon?(thread: string): void
-  prompt?(content: UserContent[], conversation: C): UserContent[] | Promise<UserContent[]>
-  ready?(prompt: Entry, conversation: C, signal: AbortSignal): void | Promise<void>
-  overflow?(conversation: C, turn: TurnInfo, error: unknown, signal: AbortSignal): boolean | undefined | Promise<boolean | undefined>
-  started?(conversation: C, prompt: Message, turn: TurnInfo): void
-  ended?(conversation: C, result: TurnResult, turn: TurnInfo): void
-  lost?(conversation: C, turn: TurnInfo): void
-  changed?(turn: TurnInfo): void
-  queued?(conversation: C): void
-  streamed?(event: LLMEvent, conversation: C): void
-  toolStarted?(call: ToolCallBlock, conversation: C): void
-  toolProgress?(call: ToolCallBlock, text: string, conversation: C): void
-  toolDone?(result: ToolResultBlock, call: ToolCallBlock, conversation: C): ToolResultBlock | Promise<ToolResultBlock>
-}
-
-export interface Runner<C extends Conversation> {
-  send(conversation: C, input: SendInput): Promise<SendResult>
-  run(conversation: C, prompt: Prompt, options?: RunOptions): Promise<TurnResult>
-  interrupt(conversation: C, turn?: string): boolean
-  current(conversation: C): TurnInfo | undefined
+interface Turns {
+  send(session: Session, input: SendInput): Promise<SendResult>
+  run(session: Session, prompt: Prompt, options?: RunOptions): Promise<TurnResult>
+  interrupt(session: Session, turn?: string): boolean
+  stop(session: string, interruption: Interruption): boolean
+  open(id: string): Session | undefined
+  current(session: Session): TurnInfo | undefined
   get(turn: string): TurnInfo | undefined
-  list(conversation: C, before?: number, limit?: number): TurnInfo[]
+  list(session: Session, before?: number, limit?: number): TurnInfo[]
   live(): TurnInfo[]
   wait(turn: string, until: WaitUntil, signal?: AbortSignal): Promise<TurnInfo>
-  follow(conversation: C, sent: SendResult, signal?: AbortSignal): Promise<TurnInfo | undefined>
-  pending(conversation: C): PendingItem[]
-  withdraw(conversation: C, pending: string): boolean
-  hold(conversation: C, pending: string, held: boolean): boolean
-  forget(conversation: string): void
-  detach(): void
-}
-
-export interface Engine {
-  attach<C extends Conversation>(conversations: Conversations<C>): Runner<C>
-  turn(id: string): TurnInfo | undefined
-  open(id: string): Conversation | undefined
-  send(id: string, input: SendInput): Promise<SendResult> | undefined
-  stop(conversation: string, interruption: Interruption): boolean
+  follow(session: Session, sent: SendResult, signal?: AbortSignal): Promise<TurnInfo | undefined>
+  reply(session: Session, turn: string): string | undefined
+  pending(session: Session): PendingItem[]
+  withdraw(session: Session, pending: string): boolean
+  hold(session: Session, pending: string, held: boolean): boolean
   resolveAgent(resolver: AgentResolver): Dispose
   agentOf(conversation: Conversation): AgentContext
 }
 
-export const engine = service<Engine>('engine')
+const turns = service<Turns>('turns')
 
-export interface ViewReset {
+interface ViewReset {
   keep: string | null
   thread?: string
 }
 
-export interface EntryView {
+interface EntryView {
   type: string
   message(entry: Entry, path: Entry[]): Message | undefined
   resets?(entry: Entry): ViewReset
 }
 
-export interface EntryViews {
+interface EntryViews {
   register(view: EntryView): Dispose
   get(type: string): EntryView | undefined
 }
 
-export const entryViews = service<EntryViews>('entryViews')
+const entryViews = service<EntryViews>('entryViews')
 
-export const conversationStop = event<(conversation: Conversation, interruption?: Interruption) => void>('conversation.stop')
+type HoldStep = 'send' | 'dispatch'
 
-export const turnOpen = event<(conversation: Conversation, turn: TurnInfo) => void>('conversation.turn.open')
+const turnStart = event<(session: Session, prompt: Message, info: TurnInfo) => void>('turn.start')
+const turnReady = event<(start: Entry, session: Session, signal: AbortSignal) => Promise<void> | void>('turn.ready')
+const turnEnd = event<(session: Session, result: TurnResult, info: TurnInfo) => void>('turn.end')
+const turnLost = event<(session: Session, info: TurnInfo) => void>('turn.lost')
+const turnChange = event<(info: TurnInfo) => void>('turn.change')
+const turnPending = event<(session: Session) => void>('turn.pending')
+const turnPrompt = event<(content: UserContent[], session: Session) => UserContent[] | Promise<UserContent[]>>('turn.prompt')
+const stepTools = event<(tools: ToolSpec[], session: Session) => ToolSpec[] | Promise<ToolSpec[]>>('step.tools')
+const toolStart = event<(call: ToolCallBlock, session: Session, started: number) => void>('tool.start')
+const toolProgress = event<(call: ToolCallBlock, text: string, session: Session) => void>('tool.progress')
+const toolResult = event<(result: ToolResultBlock, call: ToolCallBlock, session: Session) => ToolResultBlock>('tool.result')
+const toolContent = event<(content: ToolResultContent[], conversation: Conversation) => ToolResultContent[] | Promise<ToolResultContent[]>>('tool.content')
+const turnHold = event<(conversation: Conversation, origin: TurnOrigin, step: HoldStep) => true | undefined>('conversation.turn.hold')
+const conversationStop = event<(conversation: Conversation, interruption?: Interruption) => void>('conversation.stop')
 
-export type HoldStep = 'send' | 'dispatch'
+const turnStartWire = wireEvent<[session: WireSession, prompt: Message]>('turn.start')
+const turnEndWire = wireEvent<[session: WireSession, result: TurnResult]>('turn.end')
+const turnChangeWire = wireEvent<[session: WireSessionRef, info: TurnInfo]>('turn.change')
+const turnPendingWire = wireEvent<[session: string, pending: PendingItem[]]>('turn.pending')
+const toolStartWire = wireEvent<[call: ToolCallBlock, session: WireSessionRef, started: number]>('tool.start')
+const toolProgressWire = wireEvent<[call: ToolCallBlock, text: string, session: WireSessionRef]>('tool.progress')
+const toolResultWire = wireEvent<[result: ToolResultBlock, call: ToolCallBlock, session: WireSessionRef]>('tool.result')
 
-export const turnHold = event<(conversation: Conversation, origin: TurnOrigin, step: HoldStep) => true | undefined>('conversation.turn.hold')
+const helloTurns = helloField<Record<string, TurnInfo>>('turns')
 
-export const turnClose = event<(conversation: Conversation, result: TurnResult, turn: TurnInfo) => void>('conversation.turn.close')
-
-export const turnContent = event<(content: UserContent[], conversation: Conversation) => UserContent[] | Promise<UserContent[]>>('turn.content')
-
-export const toolContent = event<(content: ToolResultContent[], conversation: Conversation) => ToolResultContent[] | Promise<ToolResultContent[]>>('tool.content')
+export {
+  conversationStop,
+  entryViews,
+  freshEntry,
+  helloTurns,
+  Interruption,
+  priorities,
+  stepTools,
+  stopsWaits,
+  toolContent,
+  toolProgress,
+  toolProgressWire,
+  toolResult,
+  toolResultWire,
+  toolStart,
+  toolStartWire,
+  turnChange,
+  turnChangeWire,
+  turnEnd,
+  turnEndWire,
+  turnHold,
+  turnLost,
+  turnOrigins,
+  turnPending,
+  turnPendingWire,
+  turnPrompt,
+  turnReady,
+  turns,
+  turnStart,
+  turnStartWire,
+}
+export type {
+  AgentContext,
+  AgentResolver,
+  Conversation,
+  ConversationRole,
+  EntryView,
+  EntryViews,
+  HoldStep,
+  PendingItem,
+  PendingKind,
+  Priority,
+  RunOptions,
+  SendInput,
+  SendResult,
+  Step,
+  StepDone,
+  TurnEnding,
+  TurnInfo,
+  TurnOrigin,
+  TurnResult,
+  Turns,
+  TurnStatus,
+  ViewReset,
+  WaitReason,
+  WaitUntil,
+}
