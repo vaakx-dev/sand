@@ -1,75 +1,130 @@
 import { isRecord } from '@sand/util'
 import { addonFolders } from '@sand/util/release'
 import { readdir } from 'node:fs/promises'
-import { basename, isAbsolute, join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 
 type Table = Record<string, unknown>
 
-export type Found = readonly [id: string, dir: string, addon?: string]
-
-const skipped = (name: string) => name.startsWith('.') || name === 'node_modules'
-
-const readManifest = async (dir: string): Promise<Table> => {
-  try {
-    const manifest: unknown = await Bun.file(join(dir, 'package.json')).json()
-    return isRecord(manifest) ? manifest : {}
-  } catch {
-    return {}
-  }
+interface Discovered {
+  id: string
+  dir: string
+  sand: Table
+  contract?: string
+  addon?: string
 }
 
-const subfolders = async (dir: string) =>
-  (await readdir(dir, { withFileTypes: true }).catch(() => []))
-    .filter(entry => (entry.isDirectory() || entry.isSymbolicLink()) && !skipped(entry.name))
-    .map(entry => join(dir, entry.name))
+const TEMP_ROOT = normalizePath(resolve(tmpdir()))
+const builtinCache = new Map<string, Promise<Discovered[]>>()
 
-const nestedPlugins = async (dir: string): Promise<string[]> => {
-  const found = await Promise.all(
-    (await subfolders(dir)).map(async child => ((await Bun.file(join(child, 'package.json')).exists()) ? [child] : nestedPlugins(child))),
-  )
-  return found.flat()
+function normalizePath(path: string) {
+  return process.platform === 'win32' ? path.toLowerCase() : path
 }
 
-const builtinId = async (dir: string) => {
-  const { name } = await readManifest(dir)
-  return typeof name === 'string' ? name.replace(/^@sand\//, '') : basename(dir)
+function inTempDir(dir: string) {
+  const normalized = normalizePath(dir)
+  return normalized === TEMP_ROOT || normalized.startsWith(`${TEMP_ROOT}${sep}`)
 }
 
-export const builtinPlugins = async (root: string): Promise<Found[]> => {
-  const dirs = await nestedPlugins(root)
-  const ids = await Promise.all(dirs.map(builtinId))
-  return dirs.map((dir, index) => [ids[index]!, dir])
+function skipped(name: string) {
+  return name.startsWith('.') || name === 'node_modules'
 }
 
-const pluginsOfAddon = async (folder: string): Promise<Found[]> => (await builtinPlugins(folder)).map(([id, dir]) => [id, dir, basename(folder)])
-
-export const addonPlugins = async (root: string, build: string) => (await Promise.all((await addonFolders(root, build)).map(pluginsOfAddon))).flat()
-
-const ownPlugins = async (root: string): Promise<Found[]> => {
-  const folders = await subfolders(root)
-  const plugins = await Promise.all(folders.map(dir => Bun.file(join(dir, 'package.json')).exists()))
-  return folders.filter((_, index) => plugins[index]).map(dir => [basename(dir), dir])
-}
-
-export const userPlugins = async (root: string, table: unknown, build: string): Promise<Found[]> => {
-  const paths = Object.keys(isRecord(table) ? table : {})
-    .filter(id => isAbsolute(id))
-    .map((path): Found => [path, path])
-  return [...(await ownPlugins(root)), ...(await addonPlugins(root, build)), ...paths]
-}
-
-const fileIn = (dir: string, table: unknown, key: string) => {
+function fileIn(dir: string, table: unknown, key: string) {
   const file = isRecord(table) ? table[key] : undefined
   return typeof file === 'string' ? resolve(dir, file) : undefined
 }
 
-export const sandOf = async (dir: string): Promise<Table> => {
-  const { sand } = await readManifest(dir)
-  return isRecord(sand) ? sand : {}
+async function readManifest(dir: string): Promise<Table | undefined> {
+  try {
+    const text = await Bun.file(join(dir, 'package.json')).text()
+    const manifest: unknown = JSON.parse(text)
+    return isRecord(manifest) ? manifest : {}
+  } catch (error) {
+    if (isRecord(error) && error.code === 'ENOENT') return undefined
+    return {}
+  }
 }
 
-export const entryIn = (dir: string, sand: Table, place: string) => fileIn(dir, sand, place)
+function discoveredFrom(dir: string, manifest: Table, options?: { id?: string; addon?: string }): Discovered {
+  const id = options?.id ?? (typeof manifest.name === 'string' ? manifest.name.replace(/^@sand\//, '') : basename(dir))
+  const sand = isRecord(manifest.sand) ? manifest.sand : {}
+  const contract = fileIn(dir, manifest.exports, './contract')
+  return {
+    id,
+    dir,
+    sand,
+    ...(contract && { contract }),
+    ...(options?.addon && { addon: options.addon }),
+  }
+}
 
-export const runsNowhere = (sand: Table) => !['host', 'runtime', 'print', 'cli', 'web'].some(place => typeof sand[place] === 'string')
+async function subfolders(dir: string) {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+  return entries.filter(entry => (entry.isDirectory() || entry.isSymbolicLink()) && !skipped(entry.name)).map(entry => join(dir, entry.name))
+}
 
-export const contractFor = async (dir: string) => fileIn(dir, (await readManifest(dir)).exports, './contract')
+async function discoverTree(dir: string, addon?: string): Promise<Discovered[]> {
+  const children = await subfolders(dir)
+  const found = await Promise.all(
+    children.map(async child => {
+      const manifest = await readManifest(child)
+      return manifest !== undefined ? [discoveredFrom(child, manifest, { addon })] : discoverTree(child, addon)
+    }),
+  )
+  return found.flat()
+}
+
+function builtinPlugins(root: string): Promise<Discovered[]> {
+  const key = resolve(root)
+  if (inTempDir(key)) return discoverTree(key)
+  const cached = builtinCache.get(key)
+  if (cached) return cached
+  const pending = discoverTree(key).catch(error => {
+    builtinCache.delete(key)
+    throw error
+  })
+  builtinCache.set(key, pending)
+  return pending
+}
+
+async function addonPlugins(root: string, build: string): Promise<Discovered[]> {
+  const folders = await addonFolders(root, build)
+  const found = await Promise.all(folders.map(folder => discoverTree(folder, basename(folder))))
+  return found.flat()
+}
+
+async function ownPlugins(root: string): Promise<Discovered[]> {
+  const folders = await subfolders(root)
+  const manifests = await Promise.all(folders.map(readManifest))
+  return folders.flatMap((dir, index) => {
+    const manifest = manifests[index]
+    return manifest !== undefined ? [discoveredFrom(dir, manifest, { id: basename(dir) })] : []
+  })
+}
+
+async function pathPlugin(path: string): Promise<Discovered> {
+  const manifest = (await readManifest(path)) ?? {}
+  return discoveredFrom(path, manifest, { id: path })
+}
+
+async function userPlugins(root: string, table: unknown, build: string): Promise<Discovered[]> {
+  const paths = Object.keys(isRecord(table) ? table : {}).filter(id => isAbsolute(id))
+  const [own, addons, explicit] = await Promise.all([ownPlugins(root), addonPlugins(root, build), Promise.all(paths.map(pathPlugin))])
+  return [...own, ...addons, ...explicit]
+}
+
+async function sandOf(dir: string): Promise<Table> {
+  const manifest = await readManifest(dir)
+  return manifest && isRecord(manifest.sand) ? manifest.sand : {}
+}
+
+function entryIn(dir: string, sand: Table, place: string) {
+  return fileIn(dir, sand, place)
+}
+
+function runsNowhere(sand: Table) {
+  return !['host', 'runtime', 'print', 'cli', 'web'].some(place => typeof sand[place] === 'string')
+}
+
+export { addonPlugins, builtinPlugins, entryIn, runsNowhere, sandOf, userPlugins, type Discovered }

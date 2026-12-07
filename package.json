@@ -22,7 +22,7 @@
     "apps/*"
   ],
   "scripts": {
-    "check": "bun scripts/check.ts tsrs --noEmit && bun --bun vrui-check && bun scripts/deps.ts && bun scripts/comments.ts && bun run test",
+    "check": "bun scripts/check.ts static && bun run test",
     "postinstall": "bun scripts/ripgrep.ts",
     "sand": "bun apps/sand/src/main.ts",
     "bench:computer": "bun plugins/computer/tools/bench/main.ts",
