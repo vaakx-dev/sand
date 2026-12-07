@@ -1,3 +1,4 @@
+import { GITHUB_API_HEADERS } from '@sand/util/github'
 import { EtagCache, type CachedResponse } from './request'
 
 interface ApiAsset {
@@ -18,7 +19,6 @@ interface ApiRelease {
 
 const REPO = 'vaakx-dev/sand'
 const API_TIMEOUT = 20_000
-const API_HEADERS = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' }
 
 function apiUrl(path: string) {
   return `https://api.github.com/repos/${REPO}${path}`
@@ -33,11 +33,11 @@ class RepoApi {
   private readonly releaseLists = new EtagCache<ApiRelease[]>()
 
   tag(channel: string): Promise<CachedResponse<ApiRelease>> {
-    return this.tagReleases.get(apiUrl(`/releases/tags/${channel}`), API_TIMEOUT, readJson, API_HEADERS)
+    return this.tagReleases.get(apiUrl(`/releases/tags/${channel}`), API_TIMEOUT, readJson, GITHUB_API_HEADERS)
   }
 
   releases(): Promise<CachedResponse<ApiRelease[]>> {
-    return this.releaseLists.get(apiUrl('/releases?per_page=50'), API_TIMEOUT, readJson, API_HEADERS)
+    return this.releaseLists.get(apiUrl('/releases?per_page=50'), API_TIMEOUT, readJson, GITHUB_API_HEADERS)
   }
 }
 

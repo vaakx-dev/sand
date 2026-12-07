@@ -1,9 +1,9 @@
-import type { PcIdentity, Route } from '@sand/devices-contract'
+import { type PcIdentity, type Route, ticketSocketPath } from '@sand/devices-contract'
 import type { Hello } from '@sand/host-hub/contract'
 import type { Link } from '../link/link'
 import type { DialContext, DialRun } from './context'
 import type { PassedProbe } from './probe'
-import { claimedSocketPath, openSocket, ticketSocketPath } from './socket'
+import { claimedSocketPath, openSocket } from './socket'
 import { requestTicket } from './ticket'
 
 export interface Opened {

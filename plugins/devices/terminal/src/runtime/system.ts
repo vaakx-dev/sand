@@ -1,6 +1,6 @@
+import { hasChildren } from '@sand/machine'
 import { spawnIn } from '@sand/util/host'
 import type { Size } from '../contract'
-import { hasChildren } from './children'
 import { shellCommand, shellEnv } from './shell'
 import type { Pc, PtyEvents } from './terminals'
 

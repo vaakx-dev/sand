@@ -1,8 +1,8 @@
-import type { Busy, Capability, RemoteCalendar, RemoteEvent, Response, Source, SyncPage, When } from '@sand/calendar/contract'
+import { httpCodeOf, httpStatusOf, type Busy, type Capability, type RemoteCalendar, type RemoteEvent, type Response, type Source, type SyncPage, type When } from '@sand/calendar/contract'
 import type { Authorized } from '@sand/connections/contract'
 import { instant, sameWhen, type Range } from '@sand/ical'
 import { bodyOf, changes, eventOf, originOf, seriesOf } from './events'
-import { call, codeOf, pages, statusOf, type Entry, type Item, type Page, type Removed, type Schedule, type Time } from './graph'
+import { call, pages, type Entry, type Item, type Page, type Removed, type Schedule, type Time } from './graph'
 import { ianaZone } from './zones'
 
 const poll = 5 * 60_000
@@ -46,10 +46,10 @@ const actions: Record<Response, string | undefined> = { accepted: 'accept', decl
 
 const busy = new Set(['busy', 'tentative', 'oof'])
 
-const expired = (error: unknown) => statusOf(error) === 410 || /syncstate|resync/i.test(codeOf(error) ?? '')
+const expired = (error: unknown) => httpStatusOf(error) === 410 || /syncstate|resync/i.test(httpCodeOf(error) ?? '')
 
 const missing = (error: unknown) => {
-  if (statusOf(error) !== 404) throw error
+  if (httpStatusOf(error) !== 404) throw error
   return undefined
 }
 

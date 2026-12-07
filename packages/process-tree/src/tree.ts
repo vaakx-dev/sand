@@ -10,9 +10,9 @@ const drainGrace = 500
 const noPrompts = { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_EDITOR: 'true', GIT_PAGER: 'cat', PAGER: 'cat' }
 
 export interface SpawnOptions {
-  cwd: string
+  cwd?: string
   verbatim?: boolean
-  env?: Record<string, string>
+  env?: Record<string, string | undefined>
   killOnClose?: boolean
   priority?: ProcessPriority
   track?: Track
@@ -55,19 +55,27 @@ const lowerPosixPriority = (pid: number) => {
   } catch {}
 }
 
-export const spawn = <In extends 'pipe' | 'ignore'>(argv: string[], stdin: In, { cwd, verbatim = false, env = {}, killOnClose = false, priority, track }: SpawnOptions) => {
-  const child = spawnIn(cwd, () =>
+const mergedEnv = (overrides?: Record<string, string | undefined>) => {
+  const result: Record<string, string | undefined> = { ...process.env, ...noPrompts, ...overrides }
+  for (const [key, value] of Object.entries(result)) {
+    if (value === undefined) delete result[key]
+  }
+  return result
+}
+
+export const spawn = <In extends 'pipe' | 'ignore' | Blob>(argv: string[], stdin: In, { cwd, verbatim = false, env, killOnClose = false, priority, track }: SpawnOptions = {}) => {
+  const launch = () =>
     Bun.spawn(argv, {
-      cwd,
-      env: { ...process.env, ...noPrompts, ...env },
+      ...(cwd !== undefined && { cwd }),
+      env: mergedEnv(env),
       stdin,
       stdout: 'pipe',
       stderr: 'pipe',
       detached: !windows,
       windowsHide: true,
       windowsVerbatimArguments: verbatim,
-    }),
-  )
+    })
+  const child = cwd !== undefined ? spawnIn(cwd, launch) : launch()
   const job = windows ? jobObject(child.pid, { killOnClose, priority }) : undefined
   if (!windows && priority === 'below-normal') lowerPosixPriority(child.pid)
   const untrack = track?.(child.pid, job)

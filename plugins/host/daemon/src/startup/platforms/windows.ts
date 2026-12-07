@@ -41,11 +41,11 @@ export const windows: Platform = {
     const file = join(tmpdir(), `${entry.name}.xml`)
     await Bun.write(file, Buffer.from(`\ufeff${taskXml(entry, currentUser())}`, 'utf16le'))
     try {
-      mustRun(['schtasks', '/Create', '/TN', entry.name, '/XML', file, '/F'])
+      await mustRun(['schtasks', '/Create', '/TN', entry.name, '/XML', file, '/F'])
     } finally {
       await rm(file, { force: true })
     }
-    mustRun(['schtasks', '/Run', '/TN', entry.name])
+    await mustRun(['schtasks', '/Run', '/TN', entry.name])
   },
   uninstall: async ({ name }) => mustRun(['schtasks', '/Delete', '/TN', name, '/F']),
 }

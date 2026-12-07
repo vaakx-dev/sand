@@ -1,10 +1,19 @@
-import { chmod, rename, rm, writeFile } from 'node:fs/promises'
+import { serial } from '@sand/util'
+import { writePrivateAtomic } from '@sand/util/fs'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const ivBytes = 12
 const keyBytes = 32
 
 export type Keychain = typeof Bun.secrets
+export type KeychainChoice = Keychain | 'system' | 'off'
+
+const resolveKeychain = (choice: KeychainChoice): Keychain | undefined => {
+  if (choice === 'off') return undefined
+  if (choice === 'system') return Bun.env.SAND_KEYCHAIN === 'off' ? undefined : Bun.secrets
+  return choice
+}
 
 const keychainEntry = (name: string, home: string) => ({ service: 'sand', name: `${name} ${home}` })
 
@@ -26,14 +35,12 @@ const intoKeychain = async (keychain: Keychain, entry: ReturnType<typeof keychai
   }
 }
 
-const writeKeyFile = async (path: string, key: Uint8Array) => {
-  await writeFile(path, Buffer.from(key).toString('base64'), { mode: 0o600 })
-  await chmod(path, 0o600)
-}
+const writeKeyFile = (path: string, key: Uint8Array) => writePrivateAtomic(path, Buffer.from(key).toString('base64'))
 
 const importKey = (raw: BufferSource) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt'])
 
-export const openVault = async <T>(home: string, name: string, keychain: Keychain | undefined) => {
+export const openVault = async <T>(home: string, name: string, choice: KeychainChoice = 'system') => {
+  const keychain = resolveKeychain(choice)
   const path = join(home, `${name}.vault`)
   const keyPath = join(home, `${name}.key`)
   const entry = keychainEntry(name, home)
@@ -44,6 +51,7 @@ export const openVault = async <T>(home: string, name: string, keychain: Keychai
   if (!raw && (await Bun.file(path).exists())) throw new Error(`Can't open ${path}: its key is in neither the system keychain nor ${name}.key`)
   let key = raw && (await importKey(raw))
   let inKeychain = raw ? Boolean(stored.found) : stored.usable
+  const queue = serial()
 
   const create = async () => {
     const fresh = crypto.getRandomValues(new Uint8Array(keyBytes))
@@ -52,31 +60,32 @@ export const openVault = async <T>(home: string, name: string, keychain: Keychai
     return importKey(fresh)
   }
 
-  const clear = async () => {
-    if (!key) return
-    await rm(path, { force: true })
-    if (keychain && inKeychain) await keychain.delete(entry)
-    else await rm(keyPath, { force: true })
-    inKeychain = stored.usable
-    key = undefined
-  }
+  const clear = () =>
+    queue(async () => {
+      if (!key) return
+      await rm(path, { force: true })
+      if (keychain && inKeychain) await keychain.delete(entry)
+      else await rm(keyPath, { force: true })
+      inKeychain = stored.usable
+      key = undefined
+    })
 
-  const read = async (): Promise<T | undefined> => {
-    const file = Bun.file(path)
-    if (!key || !(await file.exists())) return undefined
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, ivBytes) }, key, bytes.subarray(ivBytes))
-    return JSON.parse(new TextDecoder().decode(plain))
-  }
+  const read = () =>
+    queue(async (): Promise<T | undefined> => {
+      const file = Bun.file(path)
+      if (!key || !(await file.exists())) return undefined
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, ivBytes) }, key, bytes.subarray(ivBytes))
+      return JSON.parse(new TextDecoder().decode(plain))
+    })
 
-  const write = async (data: T) => {
-    key ??= await create()
-    const iv = crypto.getRandomValues(new Uint8Array(ivBytes))
-    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(data))))
-    const temp = `${path}.${crypto.randomUUID()}`
-    await writeFile(temp, Buffer.concat([iv, sealed]), { mode: 0o600 })
-    await rename(temp, path)
-  }
+  const write = (data: T) =>
+    queue(async () => {
+      key ??= await create()
+      const iv = crypto.getRandomValues(new Uint8Array(ivBytes))
+      const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(data))))
+      await writePrivateAtomic(path, Buffer.concat([iv, sealed]))
+    })
 
   return { keychain: () => inKeychain, read, write, clear }
 }

@@ -109,7 +109,7 @@ const pickAll = async (sand: Sand) => ({
   weather: await sand.ask(loginPick, { source: '1password', item: 'weather1', vault: 'private1' }),
 })
 
-const storedData = async (home: string) => JSON.stringify(await openVault(home, 'logins', undefined).then(vault => vault.read()))
+const storedData = async (home: string) => JSON.stringify(await openVault(home, 'logins', 'off').then(vault => vault.read()))
 
 test("Settings shows each vault's status, unlocks Bitwarden with the master password, finds items by name and site only, and picks them without copying a value", async () => {
   const home = folder()

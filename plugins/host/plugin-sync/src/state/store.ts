@@ -1,5 +1,5 @@
-import { isRecord, serial } from '@sand/util'
-import { readState, writePrivateJson } from '@sand/util/fs'
+import { isRecord } from '@sand/util'
+import { jsonStore } from '@sand/util/fs'
 import { join } from 'node:path'
 import type { SyncFile } from '../types'
 
@@ -19,8 +19,6 @@ const syncFileOf = (data: unknown): SyncFile => {
   return { local: [...new Set(local)].sort(), bases: nested(data.bases), skipped: nested(data.skipped) }
 }
 
-const read = async (file: string): Promise<SyncFile> => (await readState(file, syncFileOf)) ?? empty()
-
 const same = (a: Record<string, string> | undefined, b: Record<string, string>) =>
   JSON.stringify(Object.entries(a ?? {}).sort()) === JSON.stringify(Object.entries(b).sort())
 
@@ -33,12 +31,11 @@ const keepPeers = (map: Record<string, Record<string, string>>, keep: Set<string
   Object.fromEntries(Object.entries(map).filter(([peer]) => keep.has(peer)))
 
 export const syncStore = async (home: string) => {
-  const file = join(home, 'plugin-sync.json')
-  let data = await read(file)
-  const queue = serial()
+  const store = jsonStore(join(home, 'plugin-sync.json'), { parse: syncFileOf, fallback: empty })
+  let data = await store.read()
   const save = (next: SyncFile) => {
     data = next
-    return queue(() => writePrivateJson(file, data))
+    return store.write(data)
   }
   return {
     get: (): SyncFile => data,

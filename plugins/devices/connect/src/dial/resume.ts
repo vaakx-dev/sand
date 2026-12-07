@@ -1,9 +1,8 @@
-import type { Route, SavedResume } from '@sand/devices-contract'
-import { newNonce } from '@sand/devices-identity'
+import { identityOf, type Route, type SavedResume } from '@sand/devices-contract'
+import { newNonce, provesPc } from '@sand/devices-identity'
 import { proofOf } from '../engine/hello'
 import type { DialContext, DialRun } from './context'
 import type { Opened } from './open'
-import { identityOf, provesPc } from './proof'
 import { claimedSocketPath, openSocket } from './socket'
 
 export interface Resumable {

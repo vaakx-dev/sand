@@ -14,7 +14,7 @@ export default definePlugin({
   inject: { paths },
   config: z.object({ keychain: z.boolean().default(true) }).default({ keychain: true }),
   async apply(ctx, { keychain }) {
-    const vault = await openVault<Data>(ctx.paths.home, 'connections', keychain && Bun.env.SAND_KEYCHAIN !== 'off' ? Bun.secrets : undefined)
+    const vault = await openVault<Data>(ctx.paths.home, 'connections', keychain ? 'system' : 'off')
     const runtime = createConnections(vault, (await vault.read()) ?? { entries: [], clients: {} }, {
       changed: () => ctx.emit(connectionsChange, runtime.service.accounts()),
       removed: account => ctx.emit(connectionRemoved, account),

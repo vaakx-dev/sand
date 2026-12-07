@@ -1,4 +1,3 @@
-import { serial } from '@sand/util'
 import type { Vault } from '@sand/vault'
 import type { Dispose } from 'drydock'
 import type { Account, Client, Connections, ConnectionState, FlowEnd, Kind, KindInfo, OAuth } from './contract'
@@ -27,10 +26,9 @@ export const createConnections = (vault: Vault<Data>, data: Data, events: Events
   const kinds = new Map<string, Kind>()
   const renewing = new Map<string, Promise<Tokens>>()
   let { entries, clients } = data
-  const persist = serial()
   const flows = createFlows(events.ended)
 
-  const save = () => persist(() => (entries.length || Object.keys(clients).length ? vault.write({ entries, clients }) : vault.clear()))
+  const save = () => (entries.length || Object.keys(clients).length ? vault.write({ entries, clients }) : vault.clear())
 
   const entry = (id: string) => {
     const found = entries.find(item => item.account.id === id)

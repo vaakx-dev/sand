@@ -1,8 +1,8 @@
-const first = 1_000
-const longest = 30_000
-const stable = 60_000
+import { backoffDelay } from '@sand/util'
 
-const backoffDelay = (failures: number) => Math.min(first * 2 ** failures, longest)
+const FIRST_MS = 1_000
+const LONGEST_MS = 30_000
+const STABLE_MS = 60_000
 
 export const createBackoff = (restart: () => void) => {
   let failures = 0
@@ -11,7 +11,7 @@ export const createBackoff = (restart: () => void) => {
 
   const schedule = () => {
     if (timer) return
-    const delay = backoffDelay(failures++)
+    const delay = backoffDelay(failures++, { baseMs: FIRST_MS, maxMs: LONGEST_MS })
     timer = setTimeout(() => {
       timer = undefined
       restart()
@@ -28,7 +28,7 @@ export const createBackoff = (restart: () => void) => {
     clearTimeout(calm)
     calm = setTimeout(() => {
       failures = 0
-    }, stable)
+    }, STABLE_MS)
   }
 
   const unhealthy = () => clearTimeout(calm)

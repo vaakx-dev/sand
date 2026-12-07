@@ -1,8 +1,8 @@
-import type { Capability, RemoteCalendar, Source, SyncPage, When } from '@sand/calendar/contract'
+import { httpStatusOf, type Capability, type RemoteCalendar, type Source, type SyncPage, type When } from '@sand/calendar/contract'
 import type { Authorized } from '@sand/connections/contract'
 import { zoneOf } from '@sand/ical'
 import { answers, bodyOf, eventOf, startOf } from './events'
-import { call, statusOf, type Entries, type Entry, type Events, type FreeBusy, type Item } from './google'
+import { call, type Entries, type Entry, type Events, type FreeBusy, type Item } from './google'
 
 const poll = 5 * 60_000
 
@@ -87,7 +87,7 @@ export const createSource = ({ fetch, api, readOnly }: Account): Source => {
     try {
       return pageOf(await list(calendar, query, signal), query)
     } catch (error) {
-      if (!token || statusOf(error) !== 410) throw error
+      if (!token || httpStatusOf(error) !== 410) throw error
       return sync(calendar, undefined, signal)
     }
   }
@@ -117,7 +117,7 @@ export const createSource = ({ fetch, api, readOnly }: Account): Source => {
     update: (calendar, event, notify) => patch(calendar, event.id, bodyOf(event), notify, zoneOf(event.start, 'UTC'), event.etag),
     async remove(calendar, event, notify) {
       await call(fetch, url(events(calendar, event.id), sendUpdates(notify)), { method: 'DELETE', etag: event.etag }).catch((error: unknown) => {
-        if (statusOf(error) !== 410) throw error
+        if (httpStatusOf(error) !== 410) throw error
       })
     },
     respond: (calendar, event, response, notify) =>

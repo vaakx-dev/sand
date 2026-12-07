@@ -43,12 +43,12 @@ export const linux: Platform = {
     const file = unitFile(entry)
     await mkdir(dirname(file), { recursive: true })
     await Bun.write(file, unit(entry, process.env.PATH ?? ''))
-    systemctl('daemon-reload')
-    systemctl('enable', '--now', unitName(entry))
+    await systemctl('daemon-reload')
+    await systemctl('enable', '--now', unitName(entry))
   },
   async uninstall(entry) {
-    systemctl('disable', '--now', unitName(entry))
+    await systemctl('disable', '--now', unitName(entry))
     await rm(unitFile(entry), { force: true })
-    systemctl('daemon-reload')
+    await systemctl('daemon-reload')
   },
 }

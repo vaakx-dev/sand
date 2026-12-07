@@ -34,6 +34,7 @@
     "@sand/host-hub": "workspace:*",
     "@sand/orchestrator": "workspace:*",
     "@sand/paths": "workspace:*",
+    "@sand/process-tree": "workspace:*",
     "@sand/server": "workspace:*",
     "@sand/settings": "workspace:*",
     "@sand/tools": "workspace:*",

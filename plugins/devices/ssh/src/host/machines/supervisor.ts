@@ -1,4 +1,4 @@
-import { errorMessage } from '@sand/util'
+import { backoffDelay, errorMessage } from '@sand/util'
 import type { Dispose } from 'drydock'
 import type { SshLinkState } from '../../contract'
 import type { Answers } from '../askpass/answers'
@@ -36,7 +36,8 @@ const firstDelay = 1000
 const longestDelay = 5 * 60_000
 const stableFor = 60_000
 
-const backoff = (failures: number, random: number) => Math.min(longestDelay, firstDelay * 2 ** failures) * (0.75 + random / 2)
+const backoff = (failures: number, random: () => number) =>
+  backoffDelay(failures, { baseMs: firstDelay, maxMs: longestDelay, jitter: [0.75, 1.25], random })
 
 export const createSupervisor = (deps: SupervisorDeps) => {
   let status: LinkStatus = { state: 'connecting' }
@@ -84,7 +85,7 @@ export const createSupervisor = (deps: SupervisorDeps) => {
         if (needsYou && !asked) deps.needsYou(errorMessage(opened.error))
         if (needsYou) return
       }
-      await deps.sleep(backoff(failures++, deps.random()), signal)
+      await deps.sleep(backoff(failures++, deps.random), signal)
     }
   }
 
