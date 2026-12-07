@@ -8,7 +8,6 @@ const native: ProviderCapabilities = { ...api, native: true, resume: true, recon
 
 const thread: ProviderThreadInfo = {
   id: 't',
-  owner: 'thread',
   conversation: 's',
   source: 'a',
   model: 'a/m',

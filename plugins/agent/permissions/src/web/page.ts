@@ -39,7 +39,7 @@ const deciders: Record<NonNullable<Decision['by']>, string> = {
 
 const decisionDetail = ({ outcome, by, title }: Decision) => `${outcomes[outcome]}${by ? ` ${deciders[by]}` : ''} · ${title}`
 
-const ruleWhere = ({ owner, title }: Rule) => (owner === 'bot' ? `Bot ${title}` : `Thread “${title}”`)
+const ruleWhere = ({ title }: Rule) => title
 
 const withDefault = (label: string, isDefault: boolean) => (isDefault ? `${label} (default)` : label)
 
@@ -63,7 +63,7 @@ const deadlineRow = ({ kit, setDeadline }: PageParts, settings: Sig<PermissionSe
 }
 
 const botRow = ({ kit, setBot }: PageParts, settings: Sig<PermissionSettings | undefined>, bot: Sig<AgentSummary>) => {
-  const mode = () => settings.get()?.modes.find(entry => entry.owner === 'bot' && entry.id === bot.get().id)?.mode ?? DEFAULT_BOT_MODE
+  const mode = () => settings.get()?.modes.find(entry => entry.id === bot.get().id)?.mode ?? DEFAULT_BOT_MODE
   return kit.settingsRow(
     {
       lead: kit.botFace(bot.get().id, bot.get().color, 16),

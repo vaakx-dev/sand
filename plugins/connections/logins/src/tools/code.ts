@@ -28,7 +28,7 @@ async function askUser(deps: ToolDeps, entry: Saved, site: string, prompt: strin
   const asked: CodeRequest = { id, login: entry.id, name: entry.name, site, prompt }
   conversation.append(codeEntry, asked)
   const done = context.wait({ kind: 'secret', call: context.call.id, title: `Sign in to ${entry.name}` })
-  deps.needs(conversation, `Sign in to ${entry.name}: ${prompt}`)
+  deps.needs(conversation.id, `Sign in to ${entry.name}: ${prompt}`)
   const outcome = await deps.codes.wait({ session: conversation.id, kind: 'code', ...asked }, CODE_TIMEOUT_MS, signal).finally(done)
   if (outcome.status !== 'answered') {
     conversation.append(answerEntry, { id, status: outcome.status, login: entry.id } satisfies AskAnswer)

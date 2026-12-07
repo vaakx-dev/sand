@@ -1,4 +1,4 @@
-import type { ContextRecord, Owner, Prompt, UserContent } from '@sand/chats/contract'
+import type { ContextRecord, Prompt, UserContent } from '@sand/chats/contract'
 import type { SessionSettings, SettingsPatch } from '@sand/model/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import type { IconName } from '@sand/ui-kit/contract'
@@ -75,7 +75,6 @@ export interface Command {
 }
 
 export interface ChatRef {
-  owner: Owner
   id: string
   pc?: string
 }

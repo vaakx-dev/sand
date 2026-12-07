@@ -21,8 +21,11 @@ export default definePlugin({
     const memories = agentMemories(ctx)
     const toasts = toastsOf(ctx)
 
-    const agentOf = ({ owner, session, draft }: Subject): string | undefined =>
-      !draft && hasMemory(owner) ? session : undefined
+    const agentOf = ({ session, draft }: Subject): string | undefined => {
+      if (draft) return undefined
+      const role = memories.role(session)
+      return role && hasMemory(role) ? session : undefined
+    }
 
     const renderSidebar = (subject: () => Subject) =>
       dynamicChild(

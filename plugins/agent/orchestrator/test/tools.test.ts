@@ -26,7 +26,7 @@ const agent = (depth: number) => {
   return chat
 }
 
-const asAgent = (session: Session) => sand.askAs({ device: 'sand', kind: 'agent', actor: { owner: session.owner, id: session.id } })
+const asAgent = (session: Session) => sand.askAs({ device: 'sand', kind: 'agent', actor: { id: session.id } })
 
 const use = async (session: Session, name: string, input: Record<string, unknown>) => {
   const registry = sand.app.get(tools)
@@ -98,7 +98,7 @@ const startSubagent = async (parent: Session) => {
     model: 'fake/m',
     origin: 'agent',
     clientRequestId: `sub-${Bun.randomUUIDv7()}`,
-    from: { owner: parent.owner, id: parent.id },
+    from: { id: parent.id },
     subagent: { call: `call-${Bun.randomUUIDv7()}`, limits: { depth: 3, tools: LIMITED } },
   })
   return sent.thread
@@ -118,12 +118,12 @@ test('a subagent tells the thread that started it its final reply when it finish
   const [first] = sand.sessions.require(subagent).path().filter(entry => entry.type === 'message')
   expect((first!.data as Message).content.at(-1)).toEqual({ type: 'context', records: [expect.objectContaining({ kind: 'thread', data: { id: parent.id, sent: true } })] })
   const threads = sand.app.get(orchestrator)!
-  expect(threads.starterOf(subagent)).toEqual({ owner: 'thread', id: parent.id })
+  expect(threads.starterOf(subagent)).toEqual({ id: parent.id })
 
   const started = await asAgent(parent)(threadStart, { prompt: 'own work', model: 'fake/m', origin: 'mcp', clientRequestId: 'own-work' })
   expect(started.turn).toBeDefined()
   expect(await sand.turns.wait(started.turn!, 'end')).toMatchObject({ status: 'completed' })
-  expect(threads.starterOf(started.thread)).toEqual({ owner: 'thread', id: parent.id })
+  expect(threads.starterOf(started.thread)).toEqual({ id: parent.id })
   await Bun.sleep(100)
   expect(await heard(parent, 0)).toEqual(notices)
 })

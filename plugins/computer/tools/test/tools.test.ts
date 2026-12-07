@@ -34,7 +34,6 @@ const desktop = () => {
 const run = async (name: string, input: Record<string, unknown>, chat = 'chat') => {
   const conversation: ToolContext['conversation'] = {
     id: chat,
-    owner: 'thread',
     cwd: sand.home,
     append() {
       throw new Error('Tests only read this conversation')

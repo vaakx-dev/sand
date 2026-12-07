@@ -1,5 +1,4 @@
-import type { ConversationRef, Owner } from '@sand/engine/contract'
-import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
+import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
 import { commandAct, SHELL_TOOL } from '@sand/shell/contract'
 import type { Act, Effect, Use } from '@sand/tools/contract'
 import { event, service } from 'drydock'
@@ -10,12 +9,11 @@ export type Mode = (typeof modes)[number]
 
 export interface ModeState {
   mode: Mode
-  from?: ConversationRef
+  from?: string
   strict: boolean
 }
 
 export interface ModeEntry {
-  owner: Owner
   id: string
   mode: Mode
 }
@@ -28,7 +26,6 @@ export type Vetted = Verdict | 'ask'
 
 export interface Rule {
   id: string
-  owner: Owner
   conversation: string
   title: string
   tool: string
@@ -51,7 +48,6 @@ export interface Blocked {
 
 export interface Decision {
   id: string
-  owner: Owner
   conversation: string
   title: string
   turn: string
@@ -78,7 +74,6 @@ export const answers = ['once', 'always', 'deny'] as const
 export type Answer = (typeof answers)[number]
 
 export interface DecisionQuery {
-  owner?: Owner
   conversation?: string
   before?: number
   limit?: number
@@ -92,9 +87,9 @@ export interface PermissionSettings {
 }
 
 export interface Permissions {
-  mode(conversation: ConversationRef): ModeState
-  vet(conversation: ConversationRef, tool: string, act: Act): Vetted
-  setMode(conversation: ConversationRef, mode: Mode): ModeState
+  mode(conversation: string): ModeState
+  vet(conversation: string, tool: string, act: Act): Vetted
+  setMode(conversation: string, mode: Mode): ModeState
   questions(): Decision[]
   answer(id: string, answer: Answer): Decision
   decisions(query?: DecisionQuery): Decision[]
@@ -107,7 +102,7 @@ export const permissions = service<Permissions>('permissions')
 
 export const permissionAsked = event<(decision: Decision) => void>('permission.asked')
 
-export const vetCommand = (found: Permissions | undefined, conversation: ConversationRef, command: string): Vetted =>
+export const vetCommand = (found: Permissions | undefined, conversation: string, command: string): Vetted =>
   found?.vet(conversation, SHELL_TOOL, commandAct(command)) ?? 'allow'
 
 export const strictness: Record<Mode, number> = { off: 0, auto: 1, ask: 2 }
@@ -116,13 +111,11 @@ export const deadlineLimits = { min: 1, max: 24 * 60 } as const
 
 export const DEFAULT_DEADLINE_MINUTES = 30
 
-const ref = schema(z => z.object({ owner: z.enum(['thread', 'bot', 'project']), id: z.string().min(1) }))
-
 export const helloQuestions = helloField<Decision[]>('permissions.questions')
 
 export const questionsWire = wireEvent<Decision[]>('permissions.questions')
 
-export const modeWire = wireEvent<ConversationRef>('permissions.mode')
+export const modeWire = wireEvent<string>('permissions.mode')
 
 export const settingsWire = wireEvent<PermissionSettings>('permissions.settings')
 
@@ -131,10 +124,14 @@ export const permissionAnswer = request('permissions.answer', {
   output: type<Decision>(),
 })
 
-export const permissionMode = request('permissions.mode', { input: z => ref(z), output: type<ModeState>(), callers: 'any' })
+export const permissionMode = request('permissions.mode', {
+  input: z => z.object({ id: z.string().min(1) }),
+  output: type<ModeState>(),
+  callers: 'any',
+})
 
 export const permissionModeSet = request('permissions.mode.set', {
-  input: z => ref(z).extend({ mode: z.enum(modes) }),
+  input: z => z.object({ id: z.string().min(1), mode: z.enum(modes) }),
   output: type<ModeState>(),
   callers: 'any',
 })

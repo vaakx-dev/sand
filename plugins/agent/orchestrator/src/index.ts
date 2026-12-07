@@ -1,5 +1,4 @@
 import { type HistoryReading, readHistory, readItem } from '@sand/chats/contract'
-import type { ConversationRef, Owner } from '@sand/engine/contract'
 import { definePlugin } from 'drydock'
 import { inject } from './context'
 import { createAnswer } from './answer'
@@ -42,14 +41,13 @@ export default definePlugin({
     const pcs = createPcs(ctx)
     const start = createStart(ctx, openReceipts(ctx.ledger), starters, callbacks, owners, pcs)
     const outbox = openOutbox(ctx.ledger)
-    const named = ({ owner, id }: ConversationRef): Partial<Record<Owner, string>> => ({ [owner]: id })
     const working = createWorking(ctx, starters)
     const liveOf = createLive(ctx, working)
-    const read = (conversation: ConversationRef, reading: HistoryReading, reader?: ConversationRef) => {
-      const session = owners.chat(conversation)
+    const read = (id: string, reading: HistoryReading, reader?: string) => {
+      const session = owners.chat(id)
       const entries = session.path()
-      const live = reader?.id === conversation.id ? undefined : liveOf(session, entries)
-      return { ...named(conversation), ...readHistory(entries, reading), ...(live && { live }) }
+      const live = reader === id ? undefined : liveOf(session, entries)
+      return { id, ...readHistory(entries, reading), ...(live && { live }) }
     }
     const threads: Orchestrator = {
       start,
@@ -65,10 +63,10 @@ export default definePlugin({
         return { ...(await ctx.turns.send(findThread(ctx, thread), message)), thread }
       },
       read,
-      item: (conversation, item, offset) => ({ ...named(conversation), ...readItem(owners.chat(conversation).path(), item, offset) }),
+      item: (id, item, offset) => ({ id, ...readItem(owners.chat(id).path(), item, offset) }),
       starterOf: starters.starterOf,
       elsewhere: starters.elsewhere,
-      started: starters.owned,
+      started: starters.started,
       sign: owners.sign,
       label: owners.label,
       parentOf: hierarchy.parentOf,

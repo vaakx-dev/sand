@@ -12,13 +12,13 @@ import { serveTurns } from './serve'
 const found = (info: EngineTurn | undefined) => info && turnOf(info)
 
 const attach = (ctx: TurnsContext): Runner<Session> => {
-  ctx.effect(() => ctx.providerThreads.brief('thread', sessionBrief(ctx)))
-  ctx.effect(() => ctx.tools.offer('thread', () => needs))
+  ctx.effect(() => ctx.providerThreads.brief(sessionBrief(ctx)))
+  ctx.effect(() => ctx.tools.offer(() => needs))
   const runner = ctx.engine.attach(sessionConversations(ctx))
   ctx.effect(() => runner.detach)
   ctx.on(sessionRemove, id => {
     runner.forget(id)
-    ctx.providerThreads.forget({ owner: 'thread', id })
+    ctx.providerThreads.forget(id)
   })
   return runner
 }
@@ -51,6 +51,6 @@ export default definePlugin({
     ctx.provide(turns, service)
     serveTurns(ctx, service, () => runner.live().map(turnOf))
     ctx.on(sessionBusy, session => service.current(session) !== undefined)
-    ctx.on(sessionArchive, session => ctx.providerThreads.release(session))
+    ctx.on(sessionArchive, session => ctx.providerThreads.release(session.id))
   },
 })

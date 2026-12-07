@@ -22,7 +22,7 @@ const linkedHost = () => {
 
 test('a runtime asks the host as one of its agents, and the host answers as that agent', async () => {
   const host = linkedHost()
-  const agent: Caller = { device: 'sand', kind: 'agent', actor: { owner: 'bot', id: 'b1' } }
+  const agent: Caller = { device: 'sand', kind: 'agent', actor: { id: 'b1' } }
 
   expect(await host.ask(whoAsked, {}, agent)).toEqual(agent)
 })

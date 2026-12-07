@@ -12,18 +12,18 @@ export interface DispatchDeps<C extends Conversation> {
 
 export const createDispatch = <C extends Conversation>(ctx: EngineContext, { stores, holds, announce }: Owned<C>, { opener, drive, running }: DispatchDeps<C>) => {
   const hold = (conversation: C, item: string) => {
-    stores.pending.hold(conversation, item, true)
+    stores.pending.hold(conversation.id, item, true)
     announce.pending(conversation)
   }
 
   return async (conversation: C) => {
-    if (!running() || stores.turns.current(conversation)) return
-    const next = stores.pending.next(conversation)
+    if (!running() || stores.turns.current(conversation.id)) return
+    const next = stores.pending.next(conversation.id)
     if (!next || (await holds.check(conversation, next.origin, 'dispatch'))) return
     const opening = await opener.prepare(conversation, next).catch(() => undefined)
     if (!opening) return hold(conversation, next.id)
     const started = ctx.ledger.tx(() =>
-      stores.turns.current(conversation) || !stores.pending.take(conversation, next) ? undefined : opener.open(opening, next),
+      stores.turns.current(conversation.id) || !stores.pending.take(conversation.id, next) ? undefined : opener.open(opening, next),
     )
     if (!started) return
     announce.pending(conversation)

@@ -1,4 +1,4 @@
-import type { ConversationRef } from '@sand/engine/contract'
+import type { ConversationRole } from '@sand/engine/contract'
 import type { InputOf } from '@sand/host-hub/contract'
 import type { Vault } from '@sand/vault'
 import {
@@ -58,9 +58,10 @@ export interface Data {
 
 export interface Deps {
   commands: Commands
-  responsible(conversation: ConversationRef): Responsible
-  title(conversation: ConversationRef): string
-  needs(conversation: ConversationRef, text: string): void
+  responsible(id: string): Responsible
+  role(id: string): ConversationRole
+  title(id: string): string
+  needs(id: string, text: string): void
   changed(): void
 }
 
@@ -169,22 +170,22 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
     return found
   }
 
-  const grantOf = (entry: Saved, conversation: ConversationRef): Grant | undefined => {
-    const { bot, lead, threads } = deps.responsible(conversation)
+  const grantOf = (entry: Saved, id: string): Grant | undefined => {
+    const { bot, lead, threads } = deps.responsible(id)
     if ([bot, lead].some(owner => owner && entry.bots.includes(owner))) return 'bot'
     return threads.some(thread => entry.threads.includes(thread)) ? 'thread' : undefined
   }
 
-  const accessOf = (entry: Saved, conversation: ConversationRef): Access => {
+  const accessOf = (entry: Saved, id: string): Access => {
     if (entry.ask) return 'ask'
-    return grantOf(entry, conversation) ? 'allowed' : 'unshared'
+    return grantOf(entry, id) ? 'allowed' : 'unshared'
   }
 
-  const refusals: Record<Exclude<Access, 'allowed'>, (name: string, owner: ConversationRef['owner']) => string> = {
+  const refusals: Record<Exclude<Access, 'allowed'>, (name: string, role: ConversationRole) => string> = {
     ask: name =>
       `Not used: the login ${name} is set to "Ask me every time", so agents can't use it. Tell the user: they can turn that off in the login's settings (Settings → Logins), or use it themselves.`,
-    unshared: (name, owner) =>
-      `Not used: the login ${name} isn't shared with this ${owner}. Tell the user: they can let it use the login in the login's settings (Settings → Logins), or use it themselves.`,
+    unshared: (name, role) =>
+      `Not used: the login ${name} isn't shared with this ${role}. Tell the user: they can let it use the login in the login's settings (Settings → Logins), or use it themselves.`,
   }
 
   const wants: Record<Exclude<Access, 'allowed'>, (name: string) => string> = {
@@ -192,25 +193,25 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
     unshared: name => `Wants the login ${name}, which isn't shared with it`,
   }
 
-  const granted = (entry: Saved, conversation: ConversationRef): Grant => {
-    const grant = entry.ask ? undefined : grantOf(entry, conversation)
+  const granted = (entry: Saved, id: string): Grant => {
+    const grant = entry.ask ? undefined : grantOf(entry, id)
     if (grant) return grant
     const refusal = entry.ask ? 'ask' : 'unshared'
-    deps.needs(conversation, wants[refusal](entry.name))
-    throw new Error(refusals[refusal](entry.name, conversation.owner))
+    deps.needs(id, wants[refusal](entry.name))
+    throw new Error(refusals[refusal](entry.name, deps.role(id)))
   }
 
   const record = async (entry: Saved, { conversation, action, site }: UseRequest, grant: Grant) => {
     if (once.has(entry.id)) return
-    const { bot } = deps.responsible(conversation)
+    const { bot } = deps.responsible(conversation.id)
     const shown = site ?? entry.site
     const use: Use = {
       login: entry.id,
       at: Date.now(),
       action,
-      owner: conversation.owner,
+      owner: deps.role(conversation.id),
       conversation: conversation.id,
-      title: deps.title(conversation),
+      title: deps.title(conversation.id),
       ...(bot && { bot }),
       ...(shown && { site: shown }),
       grant,
@@ -239,7 +240,7 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
 
   const use = async (id: string, request: UseRequest) => {
     const entry = find(id)
-    const grant = granted(entry, request.conversation)
+    const grant = granted(entry, request.conversation.id)
     const one = once.get(id)
     if (one) {
       once.delete(id)
@@ -252,7 +253,7 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
 
   const code = async (id: string, request: UseRequest) => {
     const entry = find(id)
-    const grant = granted(entry, request.conversation)
+    const grant = granted(entry, request.conversation.id)
     const found = await codeOf(entry)
     await record(entry, request, grant)
     return found
@@ -264,10 +265,10 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
 
   const remember = (found: string, name: string) => pass([found], name, Date.now() + codeLife)
 
-  const sharedWith = (conversation: ConversationRef | undefined): Allowed => {
-    if (!conversation) return { bots: [], threads: [] }
-    const { bot } = deps.responsible(conversation)
-    return bot ? { bots: [bot], threads: [] } : { bots: [], threads: [conversation.id] }
+  const sharedWith = (by: { id: string } | undefined): Allowed => {
+    if (!by) return { bots: [], threads: [] }
+    const { bot } = deps.responsible(by.id)
+    return bot ? { bots: [bot], threads: [] } : { bots: [], threads: [by.id] }
   }
 
   const common = (name: string, access: Allowed) => ({
@@ -289,13 +290,13 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
         }
       : { ...common(input.name, access), values: { kind: 'key', value: input.value } }
 
-  const add = async (input: InputOf<typeof loginAdd>, by?: ConversationRef) => {
+  const add = async (input: InputOf<typeof loginAdd>, by?: { id: string }) => {
     const entry = heldOf(input, sharedWith(by))
     await commit([...saved, entry])
     return loginOf(entry)
   }
 
-  const hold = (input: InputOf<typeof loginAdd>, by: ConversationRef) => {
+  const hold = (input: InputOf<typeof loginAdd>, by: { id: string }) => {
     const entry = heldOf(input, sharedWith(by))
     const until = Date.now() + onceLife
     once.set(entry.id, { entry, until })
@@ -303,7 +304,7 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
     return loginOf(entry)
   }
 
-  const pick = async ({ name, site, kind, ...pointer }: InputOf<typeof loginPick>, by?: ConversationRef) => {
+  const pick = async ({ name, site, kind, ...pointer }: InputOf<typeof loginPick>, by?: { id: string }) => {
     const item = await sources.item(pointer)
     const chosen = kind ?? item.kind
     if (!sources.kinds(pointer.source).includes(chosen)) throw new Error(`${sourceLabel(pointer.source)} keeps keys, not website logins`)
@@ -344,9 +345,9 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
     return state()
   }
 
-  const listed = (entry: Saved, by: ConversationRef | undefined): Listed => (by ? { ...loginOf(entry), access: accessOf(entry, by) } : loginOf(entry))
+  const listed = (entry: Saved, by: { id: string } | undefined): Listed => (by ? { ...loginOf(entry), access: accessOf(entry, by.id) } : loginOf(entry))
 
-  const state = (by?: ConversationRef): LoginsState => ({ logins: saved.map(entry => listed(entry, by)), keychain: vault.keychain(), sources: sources.statuses() })
+  const state = (by?: { id: string }): LoginsState => ({ logins: saved.map(entry => listed(entry, by)), keychain: vault.keychain(), sources: sources.statuses() })
 
   const service: Logins = {
     use,

@@ -22,7 +22,6 @@ const run = <Input extends z.ZodType>(tool: Tool<Input>, input: z.infer<Input>) 
     signal: new AbortController().signal,
     conversation: {
       id: 't1',
-      owner: 'thread',
       cwd,
       append() {
         throw new Error('search does not append')

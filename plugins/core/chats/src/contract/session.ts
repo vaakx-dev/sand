@@ -1,12 +1,7 @@
-import type { Actor } from '@sand/host-hub/contract'
 import type { AppendMeta, Entry } from './entry'
 import type { Message } from './message'
 
 export type ChatKind = 'thread' | 'agent' | 'quick'
-
-export type Owner = Actor['owner']
-
-export const ownerOf = (_kind: ChatKind): Owner => 'thread'
 
 export interface SessionInfo {
   id: string
@@ -76,7 +71,6 @@ export interface SyncedSummaries {
 }
 
 export interface Session extends SessionInfo {
-  owner: Owner
   append(type: string, data: unknown, meta?: AppendMeta): Entry
   entry(id: string): Entry | undefined
   entriesById(ids: string[]): Entry[]

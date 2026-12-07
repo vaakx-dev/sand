@@ -3,7 +3,7 @@ import type { Selection } from '@sand/model/contract'
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import fc from 'fast-check'
-import type { Conversation, Owner, TurnInfo, TurnStatus } from '../src/contract'
+import type { Conversation, TurnInfo, TurnStatus } from '../src/contract'
 import type { EngineContext } from '../src/context'
 import { createRecovery } from '../src/lifecycle/recover'
 import type { Owned } from '../src/owned'
@@ -11,7 +11,6 @@ import { createPendingStore } from '../src/store/pending'
 import { schema } from '../src/store/schema'
 import { createTurnStore } from '../src/store/turns'
 
-const OWNER: Owner = 'thread'
 const CONVERSATIONS = ['c1', 'c2', 'c3'] as const
 const HOLDERS = ['holder-a', 'holder-b'] as const
 const SELECTION: Selection = { source: 'fake', model: 'fake/m', speed: 'normal' }
@@ -55,10 +54,6 @@ function createMemoryDb() {
   return db
 }
 
-function conversationRef(id: string) {
-  return { owner: OWNER, id }
-}
-
 function actionArb(): fc.Arbitrary<Action> {
   const conversation = fc.constantFrom(...CONVERSATIONS)
   const holder = fc.constantFrom(...HOLDERS)
@@ -95,7 +90,7 @@ function latestOf(turns: TurnModel[], conversation: string): TurnModel | undefin
 }
 
 function assertInvariants(db: Database, store: ReturnType<typeof createTurnStore>, model: TurnModel[]) {
-  const liveRows = store.live(OWNER)
+  const liveRows = store.live()
   const liveByConversation = new Map<string, TurnInfo[]>()
   for (const turn of liveRows) {
     const bucket = liveByConversation.get(turn.conversation) ?? []
@@ -107,10 +102,10 @@ function assertInvariants(db: Database, store: ReturnType<typeof createTurnStore
     const live = liveByConversation.get(conversation) ?? []
     expect(live.length).toBeLessThanOrEqual(1)
 
-    const current = store.current(conversationRef(conversation))
+    const current = store.current(conversation)
     expect(current?.id).toBe(live[0]?.id)
 
-    const listed = store.list(conversationRef(conversation), Number.MAX_SAFE_INTEGER, 200)
+    const listed = store.list(conversation, Number.MAX_SAFE_INTEGER, 200)
     const expected = model.filter(turn => turn.conversation === conversation)
     expect(listed.length).toBe(expected.length)
     for (let index = 0; index < listed.length; index++) {
@@ -119,7 +114,7 @@ function assertInvariants(db: Database, store: ReturnType<typeof createTurnStore
   }
 
   for (const turn of model) {
-    const stored = store.get(OWNER, turn.id)!
+    const stored = store.get(turn.id)!
     expect(stored).toBeDefined()
     expect(stored.status).toBe(turn.status)
     if (turn.ended) {
@@ -149,12 +144,12 @@ test('turn store and lease transitions never create duplicate active turns or co
         for (const action of actions) {
           const now = Date.now()
           if (action.kind === 'open') {
-            const existing = turns.current(conversationRef(action.conversation))
+            const existing = turns.current(action.conversation)
             if (existing) continue
             const id = `t-${++nextId}`
             const opened = turns.open({
               id,
-              conversation: conversationRef(action.conversation),
+              conversation: action.conversation,
               origin: 'user',
               selection: SELECTION,
               prompt: 'run',
@@ -256,7 +251,7 @@ test('turn store and lease transitions never create duplicate active turns or co
               latest.status = 'lost'
             }
           } else if (action.kind === 'enqueue') {
-            pending.add(conversationRef(action.conversation), {
+            pending.add(action.conversation, {
               kind: action.pendingKind,
               prompt: 'next',
               label: 'next',
@@ -265,8 +260,8 @@ test('turn store and lease transitions never create duplicate active turns or co
               fresh: false,
             })
           } else if (action.kind === 'settle') {
-            pending.settle(conversationRef(action.conversation), 'user')
-            expect(pending.steers(conversationRef(action.conversation))).toEqual([])
+            pending.settle(action.conversation, 'user')
+            expect(pending.steers(action.conversation)).toEqual([])
           }
 
           assertInvariants(db, turns, model)
@@ -283,7 +278,6 @@ function fakeConversation(id: string, initialEntries: Entry[]): Conversation {
   const list = [...initialEntries]
   return {
     id,
-    owner: OWNER,
     cwd: '/tmp',
     append(type, data, meta) {
       const entry: Entry = {
@@ -350,7 +344,7 @@ test('recovery converges every expired turn to either resumed or terminal lost w
             conversations.set(cid, conv)
             turns.open({
               id: tid,
-              conversation: conversationRef(cid),
+              conversation: cid,
               origin: 'user',
               selection: SELECTION,
               prompt: 'go',
@@ -363,7 +357,7 @@ test('recovery converges every expired turn to either resumed or terminal lost w
             if (spec.recoveries > 0) db.query('update turns set recoveries = $recoveries where id = $id').run({ id: tid, recoveries: spec.recoveries })
             if (spec.cancelled) turns.cancel(tid)
             if (spec.hasSteer) {
-              pending.add(conversationRef(cid), { kind: 'steer', prompt: 'wait', label: 'wait', origin: 'user', priority: 'user', fresh: false })
+              pending.add(cid, { kind: 'steer', prompt: 'wait', label: 'wait', origin: 'user', priority: 'user', fresh: false })
             }
           }
 
@@ -377,13 +371,13 @@ test('recovery converges every expired turn to either resumed or terminal lost w
 
           const owned = {
             conversations: {
-              owner: OWNER,
               open: (id: string) => conversations.get(id),
               lost: (_conv: Conversation, info: TurnInfo) => lostTurns.push(info.id),
             },
             stores: { turns, pending },
             leases: { holder: 'new-holder', until: () => now + LEASE_MS },
             announce: { turn: () => {}, pending: () => {} },
+            agentOf: () => ({ role: 'thread' }),
           } as unknown as Owned<Conversation>
 
           const recover = createRecovery(ctx, owned, {
@@ -401,19 +395,19 @@ test('recovery converges every expired turn to either resumed or terminal lost w
 
           recover()
 
-          expect(turns.expired(OWNER, 'new-holder')).toEqual([])
+          expect(turns.expired('new-holder')).toEqual([])
 
           for (let index = 0; index < cases.length; index++) {
             const spec = cases[index]!
             const cid = `conv-${index}`
             const tid = `turn-${index}`
-            const info = turns.get(OWNER, tid)!
+            const info = turns.get(tid)!
             const shouldLose = spec.cancelled || (!spec.handed && spec.recoveries >= 3)
             if (shouldLose) {
               expect(info.status).toBe('lost')
               expect(info.ended).toBeDefined()
               expect(lostTurns).toContain(tid)
-              expect(pending.steers(conversationRef(cid))).toEqual([])
+              expect(pending.steers(cid)).toEqual([])
             } else {
               expect(info.status).toBe('running')
               expect(info.ended).toBeUndefined()

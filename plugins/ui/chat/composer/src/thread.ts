@@ -1,4 +1,3 @@
-import { ownerOf } from '@sand/chats/contract'
 import { pcs, pcsChange, wire } from '@sand/devices-contract'
 import { type EffectiveSettings, type SessionSettings, type SettingsPatch } from '@sand/model/contract'
 import { modelButton } from '@sand/model-panel/contract'
@@ -55,7 +54,7 @@ export const threadTarget = (ctx: ComposerContext): Target => {
   const name = changes.read(() => ctx.threads.current()?.info.title || 'New chat')
   const chat = changes.read((): ChatRef | undefined => {
     const current = ctx.threads.current()
-    return current && { owner: ownerOf(current.info.kind), id: current.id, pc: sendDevice(ctx) }
+    return current && { id: current.id, pc: sendDevice(ctx) }
   })
 
   return {

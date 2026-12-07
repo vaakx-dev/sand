@@ -12,7 +12,7 @@ const gate = { type: 'call', name: 'gate' } as const
 
 const firstText = (body: string): string => JSON.parse(body).messages[0].content[0].text
 
-const compactOf = (session: string) => sand.ask(contextCompact, { session, owner: 'thread' })
+const compactOf = (session: string) => sand.ask(contextCompact, { session })
 
 test('compacting a chat on request needs an idle chat, and its next turn carries on from the summary', async () => {
   sand = await startSand([{ id: 'a', api: 'anthropic', models: ['m'], replies: [[gate], [said('a1')], [said('a2')], [said('the summary')], [said('a3')]] }])

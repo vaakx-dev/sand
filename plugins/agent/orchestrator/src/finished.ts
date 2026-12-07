@@ -1,6 +1,5 @@
 import { agentNotify, agentRemove } from '@sand/agents/contract'
 import { type Session, sessionRemove } from '@sand/chats/contract'
-import type { ConversationRef } from '@sand/engine/contract'
 import { server } from '@sand/server/contract'
 import { turnEnd, type TurnInfo, turnLost, type TurnResult, turnStart } from '@sand/turns-contract/contract'
 import { carrying } from '@sand/usage-resume/contract'
@@ -39,14 +38,11 @@ function reportFor(session: Session, result: TurnResult, info: TurnInfo): Report
 }
 
 function reportFinished(ctx: OrchestratorContext, { callbacks, waits, owners, stopped, answered, outbox }: Reporting) {
-  const archived = ({ id }: ConversationRef) => Boolean(ctx.sessions.open(id)?.archived)
+  const archived = (id: string) => Boolean(ctx.sessions.open(id)?.archived)
 
   const carriedOn = (result: TurnResult, info: TurnInfo) => Boolean(ctx.get(carrying)?.continues(result, info.selection))
 
-  const targetOf = (id: string): Starter => {
-    const target = ctx.sessions.open(id)
-    return { owner: target?.owner ?? 'thread', id }
-  }
+  const targetOf = (id: string): Starter => ({ id })
 
   const tell = async ({ to, thread, text, clientRequestId, asks }: Finish) => {
     if (asks) return void (await owners.deliver(to, { text, clientRequestId, asks }))
@@ -61,7 +57,7 @@ function reportFinished(ctx: OrchestratorContext, { callbacks, waits, owners, st
   }
 
   const deliverCallback = async (row: TurnCallback, { thread, text, clientRequestId, quiet, wasAnswered }: Delivery) => {
-    const to: ConversationRef = { owner: row.target.owner, id: row.target.id }
+    const to = row.target.id
     if (row.target.pc) {
       tellAway(row.target.pc, { to, thread, text, clientRequestId })
       callbacks.remove(row.requestId, row.target.id)

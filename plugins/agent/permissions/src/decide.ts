@@ -1,10 +1,9 @@
-import type { ConversationRef } from '@sand/engine/contract'
 import type { Act } from '@sand/tools/contract'
 import { isAbsolute, relative, resolve } from 'node:path'
 import type { Rule } from './contract'
 
 export interface Asked {
-  chain: ConversationRef[]
+  chain: string[]
   strict: boolean
   cwd: string
   tool: string
@@ -34,8 +33,7 @@ const free = (asked: Asked) => {
   return uses === 'agents'
 }
 
-const matches = (rule: Rule, { chain, tool }: Ruled) =>
-  rule.tool === tool && chain.some(({ owner, id }) => rule.owner === owner && rule.conversation === id)
+const matches = (rule: Rule, { chain, tool }: Ruled) => rule.tool === tool && chain.includes(rule.conversation)
 
 export const ruleFor = (rules: Rule[], asked: Ruled) => {
   const found = rules.filter(rule => matches(rule, asked))

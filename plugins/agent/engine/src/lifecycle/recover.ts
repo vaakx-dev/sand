@@ -1,4 +1,5 @@
 import { type Entry, errorResult, type Message, openCalls, type ToolCallBlock, unrecorded } from '@sand/chats/contract'
+import { enrichTurnInfo } from '../agent'
 import type { Conversation, TurnEnding } from '../contract'
 import type { EngineContext } from '../context'
 import type { Owned } from '../owned'
@@ -20,7 +21,7 @@ const interrupted = (call: ToolCallBlock, output: string | undefined) =>
 
 export const createRecovery = <C extends Conversation>(
   ctx: EngineContext,
-  { conversations, stores, leases, announce }: Owned<C>,
+  { conversations, stores, leases, announce, agentOf }: Owned<C>,
   { drive, running }: RecoveryDeps<C>,
 ) => {
   const settle = (conversation: C, stale: Stale, rerun: (call: ToolCallBlock) => boolean) => {
@@ -40,12 +41,12 @@ export const createRecovery = <C extends Conversation>(
       if (stale.partial) conversation.append('message', stale.partial, { turn: stale.id })
       settle(conversation, stale, () => false)
       conversation.append('turn-ending', { stopReason: 'lost' } satisfies TurnEnding, { turn: stale.id })
-      stores.pending.settle(conversation, 'user')
+      stores.pending.settle(conversation.id, 'user')
       return true
     })
     if (!lost || !conversation) return
-    const info = stores.turns.get(conversations.owner, stale.id)
-    if (info) conversations.lost?.(conversation, info)
+    const info = stores.turns.get(stale.id)
+    if (info) conversations.lost?.(conversation, enrichTurnInfo(info, agentOf(conversation)))
     announce.turn(stale.id)
     announce.pending(conversation)
   }
@@ -74,6 +75,6 @@ export const createRecovery = <C extends Conversation>(
     !stale.handed || released.has(stale.conversation) || Date.now() - stale.handed.at >= handoverGraceMs
 
   return (released: ReadonlySet<string> = new Set()) => {
-    if (running()) stores.turns.expired(conversations.owner, leases.holder).filter(due(released)).forEach(resume)
+    if (running()) stores.turns.expired(leases.holder).filter(due(released)).forEach(resume)
   }
 }

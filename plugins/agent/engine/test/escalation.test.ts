@@ -1,7 +1,7 @@
 import { startSand, type Sand } from '@sand/harness'
 import type { Reply } from '@sand/replay/contract'
 import { afterEach, expect, test } from 'bun:test'
-import { turnClose, type TurnInfo } from '../src/contract'
+import { engine, turnClose, type AgentContext, type TurnInfo } from '../src/contract'
 
 let sand: Sand | undefined
 
@@ -24,17 +24,18 @@ async function startWithWaitTool(replies: Reply[]) {
     stop()
     return 'approved'
   })
-  return { sand, closed }
-}
-
-function childChat(role: 'sub' | 'internal', parent: string) {
-  const chat = sand!.chat('fake/m')
-  chat.append('agent-child', { role, parent })
-  return chat
+  const children = new Map<string, AgentContext>()
+  sand.app.get(engine)!.resolveAgent(conversation => children.get(conversation.id))
+  const childChat = (role: 'sub' | 'internal', parent: string) => {
+    const chat = sand!.chat('fake/m')
+    children.set(chat.id, { role, parent })
+    return chat
+  }
+  return { sand, closed, childChat }
 }
 
 test('child turns (sub and internal) never auto-notify or wake their parent on wait or turnEnd', async () => {
-  const { sand, closed } = await startWithWaitTool([waitCall, done, waitCall, done, waitCall, done, waitCall, done])
+  const { sand, closed, childChat } = await startWithWaitTool([waitCall, done, waitCall, done, waitCall, done, waitCall, done])
   const parent = sand.chat('fake/m')
   const sub = childChat('sub', parent.id)
   const internal = childChat('internal', parent.id)

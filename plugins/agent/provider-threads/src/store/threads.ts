@@ -1,13 +1,10 @@
 import type { Effort, NativeRef, Speed } from '@sand/accounts/contract'
 import type { Selection } from '@sand/model/contract'
-import type { ConversationRef, Owner } from '@sand/engine/contract'
 import type { Database } from 'bun:sqlite'
 import type { ProviderThreadInfo, Segment, ThreadStatus } from '../contract'
-import { type Key, keyOf } from './key'
 
 interface Row {
   id: string
-  owner: Owner
   conversation: string
   source: string
   model: string
@@ -25,7 +22,7 @@ interface Row {
 }
 
 export interface NewThread {
-  conversation: ConversationRef
+  conversation: string
   selection: Selection
   system: string
   seen: Segment[]
@@ -43,7 +40,6 @@ export interface Settled {
 
 const infoOf = (row: Row): ProviderThreadInfo => ({
   id: row.id,
-  owner: row.owner,
   conversation: row.conversation,
   source: row.source,
   model: row.model,
@@ -61,17 +57,17 @@ const infoOf = (row: Row): ProviderThreadInfo => ({
 })
 
 const insertSql = `insert into provider_threads (id, owner, conversation, source, model, generation, status, system, seen, effort, speed, context, context_window, used, created)
-  values ($id, $owner, $conversation, $source, $model,
+  values ($id, 'thread', $conversation, $source, $model,
     (select coalesce(max(generation), 0) + 1 from provider_threads
-      where owner = $owner and conversation = $conversation and model = $model),
+      where conversation = $conversation and model = $model),
     'idle', $system, $seen, $effort, $speed, $context, $window, $used, $created)
   returning *`
 
 export const createThreadStore = (db: Database) => {
   const insert = db.query<Row, Record<string, string | number | null>>(insertSql)
-  const any = db.query<{ id: string }, Key>('select id from provider_threads where owner = $owner and conversation = $conversation limit 1')
-  const open = db.query<Row, Key>(
-    "select * from provider_threads where owner = $owner and conversation = $conversation and status != 'retired' order by used desc",
+  const any = db.query<{ id: string }, { conversation: string }>('select id from provider_threads where conversation = $conversation limit 1')
+  const open = db.query<Row, { conversation: string }>(
+    "select * from provider_threads where conversation = $conversation and status != 'retired' order by used desc",
   )
   const activated = db.query("update provider_threads set status = 'active', used = $used, source = $source, effort = $effort, speed = $speed where id = $id")
   const settled = db.query("update provider_threads set status = 'idle', seen = $seen, context = $context, context_window = coalesce($window, context_window), native = coalesce($native, native) where id = $id")
@@ -80,16 +76,16 @@ export const createThreadStore = (db: Database) => {
   const briefed = db.query('update provider_threads set system = $system where id = $id')
   const retired = db.query("update provider_threads set status = 'retired' where id = $id")
   const doubted = db.query("update provider_threads set status = 'uncertain' where id = $id and native is not null and status != 'retired'")
-  const removed = db.query('delete from provider_threads where owner = $owner and conversation = $conversation')
+  const removed = db.query('delete from provider_threads where conversation = $conversation')
   const nativeRows = db.query<{ native: string }, []>('select distinct native from provider_threads where native is not null')
 
   return {
-    open: (conversation: ConversationRef) => open.all(keyOf(conversation)).map(infoOf),
-    known: (conversation: ConversationRef) => !!any.get(keyOf(conversation)),
+    open: (conversation: string) => open.all({ conversation }).map(infoOf),
+    known: (conversation: string) => !!any.get({ conversation }),
     create({ conversation, selection, system, seen, context = 0, window, used }: NewThread) {
       const row = insert.get({
         id: Bun.randomUUIDv7(),
-        ...keyOf(conversation),
+        conversation,
         source: selection.source,
         model: selection.model,
         system,
@@ -111,7 +107,7 @@ export const createThreadStore = (db: Database) => {
     rebrief: (id: string, system: string) => void briefed.run({ id, system }),
     retire: (id: string) => void retired.run({ id }),
     doubt: (id: string) => void doubted.run({ id }),
-    remove: (conversation: ConversationRef) => void removed.run(keyOf(conversation)),
+    remove: (conversation: string) => void removed.run({ conversation }),
     natives: () => new Set(nativeRows.all().map(row => (JSON.parse(row.native) as NativeRef).id)),
   }
 }

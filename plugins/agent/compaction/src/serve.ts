@@ -1,4 +1,4 @@
-import { engine, type Conversation, type ConversationRef } from '@sand/engine/contract'
+import { engine, type Conversation } from '@sand/engine/contract'
 import type { Server } from '@sand/server/contract'
 import { joinDisposers } from '@sand/util'
 import type { Context } from 'drydock'
@@ -22,17 +22,17 @@ interface IdleSetting {
 
 interface Actions {
   read(conversation: Conversation): Promise<ContextUsage | undefined>
-  compact(conversation: ConversationRef): Promise<Compacted>
+  compact(session: string): Promise<Compacted>
   idle: IdleSetting
 }
 
 export const serveContext = (ctx: Context, server: Server, { read, compact, idle }: Actions) =>
   joinDisposers(
-    server.handle(contextGet, ({ session, owner }) => {
-      const conversation = ctx.get(engine)?.open({ owner, id: session })
+    server.handle(contextGet, ({ session }) => {
+      const conversation = ctx.get(engine)?.open(session)
       return conversation ? read(conversation) : undefined
     }),
-    server.handle(contextCompact, ({ session, owner }) => compact({ owner, id: session })),
+    server.handle(contextCompact, ({ session }) => compact(session)),
     server.hello(helloIdleShares, idle.current),
     server.handle(idleSharesSet, async next => {
       const saved = await idle.set(next)

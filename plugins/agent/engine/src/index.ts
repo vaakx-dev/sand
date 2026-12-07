@@ -2,7 +2,7 @@ import { runtimeDrain, runtimeRelease } from '@sand/host-runtimes/contract'
 import { definePlugin } from 'drydock'
 import { resolveAgentContext } from './agent'
 import { attachConversations } from './attach'
-import { type AgentResolver, type Conversation, engine, type Engine, entryViews, type Interruption, type Owner, type SendInput, type SendResult } from './contract'
+import { type AgentResolver, type Conversation, engine, type Engine, entryViews, type Interruption, type SendInput, type SendResult } from './contract'
 import { inject } from './context'
 import { createLeases } from './lifecycle/lease'
 import { openStores } from './store'
@@ -28,7 +28,7 @@ export default definePlugin({
     ctx.provide(entryViews, createViews())
     const stores = openStores(ctx.ledger)
     const leases = createLeases(ctx, stores.turns)
-    const attached = new Map<Owner, Attached>()
+    let attached: Attached | undefined
     const resolvers: AgentResolver[] = []
     const agentOf = (conversation: Conversation) => resolveAgentContext(conversation, resolvers)
     const dispatches = ctx.cli.place === 'runtime'
@@ -45,21 +45,22 @@ export default definePlugin({
 
     const service: Engine = {
       attach(conversations) {
-        const { owner } = conversations
-        if (attached.has(owner)) throw new Error(`${owner} conversations are already attached`)
-        const found = attachConversations(ctx, { stores, leases, ready, running, agentOf }, conversations, () => attached.delete(owner))
+        if (attached) throw new Error('Conversations are already attached')
+        const found = attachConversations(ctx, { stores, leases, ready, running, agentOf }, conversations, () => {
+          attached = undefined
+        })
         const send = (id: string, input: SendInput) => {
           const conversation = conversations.open(id)
           return conversation && found.runner.send(conversation, input)
         }
-        attached.set(owner, { ...found, open: id => conversations.open(id), send })
+        attached = { ...found, open: id => conversations.open(id), send }
         found.recover()
         return found.runner
       },
-      turn: (owner, id) => stores.turns.get(owner, id),
-      open: ({ owner, id }) => attached.get(owner)?.open(id),
-      send: ({ owner, id }, input) => attached.get(owner)?.send(id, input),
-      stop: (id, interruption) => [...attached.values()].map(found => found.stop(id, interruption)).some(Boolean),
+      turn: id => stores.turns.get(id),
+      open: id => attached?.open(id),
+      send: (id, input) => attached?.send(id, input),
+      stop: (id, interruption) => attached?.stop(id, interruption) ?? false,
       resolveAgent(resolver) {
         resolvers.push(resolver)
         return () => {
@@ -77,14 +78,14 @@ export default definePlugin({
       })
       ctx.on(runtimeRelease, ids => {
         const released = new Set(ids)
-        setTimeout(() => attached.forEach(found => found.recover(released)))
+        setTimeout(() => attached?.recover(released))
       })
-      every(dispatchEvery, () => attached.forEach(found => found.sweep()))
+      every(dispatchEvery, () => attached?.sweep())
     }
-    every(recoverEvery, () => attached.forEach(found => found.recover()))
+    every(recoverEvery, () => attached?.recover())
     void ctx.settled().then(() => {
       settled = true
-      attached.forEach(found => found.sweep())
+      attached?.sweep()
     })
     stores.receipts.prune()
     every(pruneEvery, stores.receipts.prune)

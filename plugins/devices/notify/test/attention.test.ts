@@ -25,10 +25,9 @@ afterEach(async () => {
   sand = host = home = undefined
 })
 
-function stubSession(id: string, options: { owner?: 'thread' | 'bot' | 'project'; kind?: 'chat' | 'agent'; parent?: string | null; title?: string } = {}): Session {
+function stubSession(id: string, options: { kind?: 'chat' | 'agent'; parent?: string | null; title?: string } = {}): Session {
   return {
     id,
-    owner: options.owner ?? 'thread',
     kind: options.kind ?? 'chat',
     cwd: '/tmp',
     parent: options.parent ?? null,
@@ -94,7 +93,7 @@ function harness(records: AgentSummary[], sessionList: Session[]) {
     agentOf: (conversation: Conversation) => {
       const found = byId.get(conversation.id)
       if (found) return { role: found.role, ...(found.parent && { parent: found.parent }) }
-      return { role: conversation.role ?? conversation.owner, ...(conversation.parent && { parent: conversation.parent }) }
+      return { role: conversation.role ?? 'thread', ...(conversation.parent && { parent: conversation.parent }) }
     },
   } as unknown as Engine
 
@@ -125,7 +124,7 @@ test('top-level roles (bot, project, thread) and system notices reach the user v
   const bot = stubAgent('bot-1', 'bot', 'Errands')
   const project = stubAgent('proj-1', 'project', 'Atlas')
   const thread = stubAgent('thread-1', 'thread', 'Garden plan')
-  const { attention, pushed, sent } = harness([bot, project, thread], [stubSession('bot-1', { owner: 'bot' }), stubSession('proj-1', { owner: 'project' }), stubSession('thread-1')])
+  const { attention, pushed, sent } = harness([bot, project, thread], [stubSession('bot-1'), stubSession('proj-1'), stubSession('thread-1')])
 
   await attention.routeAttention({ agentId: bot.id, role: 'bot' }, { kind: 'routine', title: 'Call Ana', text: 'Time to call Ana.' })
   await attention.routeAttention({ agentId: project.id, role: 'project' }, { kind: 'paused', title: 'Atlas', text: 'Reached monthly budget' })
@@ -150,7 +149,7 @@ test('child roles (internal and sub) never notify the user and never auto-notify
   const { attention, pushed, sent } = harness(
     [lead, internal, sub, orphan],
     [
-      stubSession(lead.id, { owner: 'project', title: 'Atlas' }),
+      stubSession(lead.id, { title: 'Atlas' }),
       stubSession(internal.id, { parent: lead.id, title: 'Docs' }),
       stubSession(sub.id, { kind: 'agent', parent: lead.id, title: 'Link checker' }),
       stubSession(orphan.id, { kind: 'agent', parent: null }),
@@ -186,7 +185,7 @@ test('child turns (internal and sub) never push to the user or wake their parent
       },
     ],
     {
-      plugins: ['devices/notify'],
+      plugins: ['core/agents', 'devices/notify'],
       host,
     },
   )
@@ -196,18 +195,17 @@ test('child turns (internal and sub) never push to the user or wake their parent
     return 'approved'
   })
 
+  const lead = sand.sessions.require(sand.agent({ role: 'project', name: 'Lead', model: 'fake/m' }).id)
+  const sub = sand.sessions.require(sand.agent({ role: 'sub', parent: lead.id, name: 'Sub', model: 'fake/m' }).id)
+  const internal = sand.sessions.require(sand.agent({ role: 'internal', parent: lead.id, name: 'Internal', model: 'fake/m' }).id)
   const parent = sand.chat('fake/m')
-  const sub = sand.chat('fake/m')
-  sub.append('agent-child', { role: 'sub', parent: parent.id })
-  const internal = sand.chat('fake/m')
-  internal.append('agent-child', { role: 'internal', parent: parent.id })
 
   await sand.turns.run(sub, 'Run sub task', { origin: 'agent' })
   await sand.turns.run(internal, 'Run internal task', { origin: 'job' })
 
   expect(pushed).toEqual([])
-  expect(parent.path().filter(entry => entry.type === 'message')).toEqual([])
-  expect(sand.turns.list(parent)).toEqual([])
+  expect(lead.path().filter(entry => entry.type === 'message')).toEqual([])
+  expect(sand.turns.list(lead)).toEqual([])
 
   await sand.turns.run(parent, 'Run top-level task', { origin: 'user' })
   await until(() => pushed.length === 1)

@@ -9,7 +9,7 @@ import type { Tracker } from './tracker'
 
 const threadOf = (session: string | undefined, { actor }: Caller) => {
   if (session) return session
-  if (actor?.owner !== 'thread') throw new Error('Name the thread to merge')
+  if (!actor) throw new Error('Name the thread to merge')
   return actor.id
 }
 
@@ -19,6 +19,6 @@ export const serveChanges = (server: Server, deps: ChangesDeps, tracker: Tracker
     server.handle(changesPatch, input => patchOf(deps, input)),
     server.handle(changesMerge, ({ session }, caller) => {
       const id = threadOf(session, caller)
-      return mergeThread(deps, id, caller.actor?.owner === 'thread' && caller.actor.id === id)
+      return mergeThread(deps, id, caller.actor?.id === id)
     }),
   )

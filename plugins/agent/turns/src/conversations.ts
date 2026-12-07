@@ -17,7 +17,7 @@ import {
 } from '@sand/turns-contract/contract'
 import type { TurnsContext } from './context'
 
-export const turnOf = ({ owner, conversation, ...info }: EngineTurn): TurnInfo => ({ ...info, session: conversation })
+export const turnOf = ({ conversation, ...info }: EngineTurn): TurnInfo => ({ ...info, session: conversation })
 
 export const sessionConversations = (ctx: TurnsContext): Conversations<Session> => {
   const unseen = (session: Session) => {
@@ -29,7 +29,6 @@ export const sessionConversations = (ctx: TurnsContext): Conversations<Session> 
   }
 
   return {
-    owner: 'thread',
     open: id => ctx.sessions.open(id),
     select: session => ctx.modelSettings.select(session),
     step: (session, turn, signal) => ctx.providerThreads.step(session, turn, signal),

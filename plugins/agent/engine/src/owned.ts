@@ -33,7 +33,7 @@ export const createAnnounce = <C extends Conversation>(
   const pendingWatchers = new Set<Queued<C>>()
   return {
     turn(id) {
-      const stored = stores.turns.get(conversations.owner, id)
+      const stored = stores.turns.get(id)
       if (!stored) return
       const conversation = conversations.open(stored.conversation)
       const info = conversation ? enrichTurnInfo(stored, agentOf(conversation)) : stored

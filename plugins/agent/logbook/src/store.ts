@@ -74,12 +74,18 @@ const UPSERT = `insert into logbook (id, at, updated, removed, project, author, 
   on conflict (id) do update set at = $at, updated = $updated, removed = $removed, project = $project, author = $author,
     title = $title, details = $details, links = $links, tags = $tags`
 
+const authorOf = (raw: string | null): Author | null => {
+  if (!raw) return null
+  const { id, name } = JSON.parse(raw) as Author
+  return { id, name }
+}
+
 const entryOf = (row: Row): Entry => ({
   id: row.id,
   at: row.at,
   updated: row.updated,
   project: row.project,
-  author: row.author ? (JSON.parse(row.author) as Author) : null,
+  author: authorOf(row.author),
   title: row.title,
   details: row.details,
   links: JSON.parse(row.links) as string[],

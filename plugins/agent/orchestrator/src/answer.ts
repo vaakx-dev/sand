@@ -1,4 +1,3 @@
-import type { ConversationRef } from '@sand/engine/contract'
 import { untilAborted } from '@sand/util'
 import type { OrchestratorContext } from './context'
 import { type ThreadState, waitThread as waitAway } from './contract'
@@ -10,7 +9,7 @@ import type { Waits } from './waits'
 
 export const createAnswer =
   (ctx: OrchestratorContext, waits: Waits, pcs: Pcs, answered: Set<string>) =>
-  (thread: string, by: ConversationRef, signal: AbortSignal) =>
+  (thread: string, by: string, signal: AbortSignal) =>
     waits.during(by, thread, async (): Promise<ThreadState> => {
       const heard = heardBy(ctx, by, item => !item.held)
       const until = AbortSignal.any([signal, heard.signal])

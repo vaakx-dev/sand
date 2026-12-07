@@ -1,7 +1,7 @@
 import { statelessCaps, ThreadLost } from '@sand/accounts/contract'
 import type { Message } from '@sand/chats/contract'
 import { contextLimits } from '@sand/compaction/contract'
-import type { Conversation, ConversationRef, Owner, StepDone, TurnInfo } from '@sand/engine/contract'
+import type { Conversation, StepDone, TurnInfo } from '@sand/engine/contract'
 import type { Selection } from '@sand/model/contract'
 import type { Dispose } from 'drydock'
 import { adoption, contextOf } from './adopt'
@@ -41,11 +41,10 @@ const same = (thread: ProviderThreadInfo, { model }: Selection) => thread.model 
 const promptOf = (path: Path, id: string) => (path.entries[path.index.get(id) ?? -1]?.data as Message | undefined)?.content ?? []
 
 export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number): ProviderThreads => {
-  const briefs = new Map<Owner, Brief>()
-  const briefOf = ({ owner }: Conversation) => {
-    const found = briefs.get(owner)
-    if (!found) throw new Error(`Nothing briefs the models of ${owner} conversations`)
-    return found
+  let currentBrief: Brief | undefined
+  const briefOf = () => {
+    if (!currentBrief) throw new Error('Nothing briefs the models of conversations')
+    return currentBrief
   }
   const capsOf = (model: string) => ctx.llm.caps?.(model) ?? statelessCaps()
 
@@ -57,7 +56,7 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
   }
 
   const create = async ({ conversation, brief }: Step, selection: Selection, window?: number) =>
-    stores.threads.create({ conversation, selection, system: await brief.system(conversation, selection.model), seen: [], used: Date.now(), ...(window && { window }) })
+    stores.threads.create({ conversation: conversation.id, selection, system: await brief.system(conversation, selection.model), seen: [], used: Date.now(), ...(window && { window }) })
 
   const rebrief = async ({ conversation, brief }: Step, thread: ProviderThreadInfo) => {
     const system = await brief.system(conversation, thread.model)
@@ -67,7 +66,7 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
 
   const adopt = async ({ conversation, brief, path }: Step, target: Selection) => {
     const { system, ...found } = adoption(path, target)
-    return stores.threads.create({ conversation, ...found, system: system ?? (await brief.system(conversation, found.selection.model)) })
+    return stores.threads.create({ conversation: conversation.id, ...found, system: system ?? (await brief.system(conversation, found.selection.model)) })
   }
 
   const usableOf = (thread: ProviderThreadInfo) => {
@@ -87,7 +86,7 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
 
   const handOver = async (step: Step, thread: ProviderThreadInfo, strategy: HandoffStrategy) => {
     const budget = budgetOf(roomFor(thread, await nativeFor(step, thread, strategy), step.current, strategy))
-    const made = madeBy(ctx, step.path, step.conversation.owner)
+    const made = madeBy(ctx, step.path)
     return ctx.ledger.tx(() => {
       const seen = handOff(stores.handoffs, { ...step, thread, strategy, made, budget })
       if (!seen) return thread
@@ -100,8 +99,8 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
     const { conversation, turn, path } = step
     const { selection } = turn
     const history = historyBefore(path, turn.prompt)
-    const open = stores.threads.open(conversation)
-    const threads = open.length || !history || stores.threads.known(conversation) ? open : [await adopt(step, selection)]
+    const open = stores.threads.open(conversation.id)
+    const threads = open.length || !history || stores.threads.known(conversation.id) ? open : [await adopt(step, selection)]
     const target = threads.find(thread => same(thread, selection))
     const compacted = !!target && compactedSince(target.id, target.seen, path)
     const candidate = target && {
@@ -134,7 +133,7 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
   }
 
   const prepare = async (conversation: Conversation, turn: TurnInfo, signal: AbortSignal): Promise<Plan> => {
-    const brief = briefOf(conversation)
+    const brief = briefOf()
     const build = (thread: ProviderThreadInfo) => buildRequest(ctx, stores.handoffs, brief, conversation, thread, turn.selection)
     let thread = await choose(stepOf(conversation, brief, turn))
     let built = await build(thread)
@@ -168,14 +167,16 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
     return true
   }
 
-  const release = (conversation: ConversationRef) =>
+  const release = (conversation: string) =>
     stores.threads.open(conversation).forEach(thread => ctx.llm.release?.(thread.id))
 
   return {
-    brief(owner, brief): Dispose {
-      if (briefs.has(owner)) throw new Error(`${owner} conversations are already briefed`)
-      briefs.set(owner, { ...brief, tools: async (conversation, messages) => ctx.waterfall(briefTools, await brief.tools(conversation, messages), conversation) })
-      return () => void briefs.delete(owner)
+    brief(brief): Dispose {
+      if (currentBrief) throw new Error('Conversations are already briefed')
+      currentBrief = { ...brief, tools: async (conversation, messages) => ctx.waterfall(briefTools, await brief.tools(conversation, messages), conversation) }
+      return () => {
+        currentBrief = undefined
+      }
     },
     async step(conversation, turn, signal) {
       const plan = await prepare(conversation, turn, signal)
@@ -192,8 +193,8 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
     abandon: thread => stores.threads.doubt(thread),
     active: conversation => stores.threads.open(conversation)[0],
     async view(conversation) {
-      const thread = stores.threads.open(conversation)[0]
-      return thread && (await buildRequest(ctx, stores.handoffs, briefOf(conversation), conversation, thread, thread)).request
+      const thread = stores.threads.open(conversation.id)[0]
+      return thread && (await buildRequest(ctx, stores.handoffs, briefOf(), conversation, thread, thread)).request
     },
     release,
     forget(conversation) {

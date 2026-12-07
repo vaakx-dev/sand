@@ -22,7 +22,7 @@ const lead = (parts: RowParts, chat: PcChat): Pick<PaletteItem, 'face' | 'icon'>
   return tint ? { face: { id: chat.chat, tint } } : { icon: 'message' }
 }
 
-const hitId = (chat: PcChat, hit: MessageHit) => `message:${chat.pc}:${chat.owner}:${hit.entry}:${hit.block}`
+const hitId = (chat: PcChat, hit: MessageHit) => `message:${chat.pc}:${chat.role}:${hit.entry}:${hit.block}`
 
 const chatRow = (parts: RowParts, chat: PcChat, hit: MessageHit): PaletteItem => ({
   id: hitId(chat, hit),
@@ -44,7 +44,7 @@ const matchRow = (parts: RowParts, chat: PcChat, hit: MessageHit): PaletteItem =
 })
 
 const moreRow = (parts: RowParts, chat: PcChat, more: number): PaletteItem => ({
-  id: `message-more:${chat.pc}:${chat.owner}:${chat.chat}`,
+  id: `message-more:${chat.pc}:${chat.role}:${chat.chat}`,
   label: `${more} more`,
   nested: true,
   page: () => parts.more(chat),

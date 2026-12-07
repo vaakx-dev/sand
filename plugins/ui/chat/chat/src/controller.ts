@@ -1,4 +1,3 @@
-import { ownerOf } from '@sand/chats/contract'
 import { composer } from '@sand/composer/contract'
 import { pcsChange } from '@sand/devices-contract'
 import { panel } from '@sand/panel/contract'
@@ -232,8 +231,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     return itemNode(view.rowList, found.spot.key)
   }
 
-  const shownChat = (thread: Thread): ShownChat => ({
-    owner: ownerOf(thread.info.kind),
+  const shownChat = (): ShownChat => ({
     conversation: id,
     frame: root,
     scroller,
@@ -392,7 +390,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
       }),
       effect(() => {
         const thread = view.visible.get() && untrack(shownThread)
-        return thread ? ctx.shownChats.add(shownChat(thread)) : undefined
+        return thread ? ctx.shownChats.add(shownChat()) : undefined
       }),
     )
     const unchanged = showing() && lastSnapshot && sameKey(lastSnapshot, snapshotOf(ctx.threads.get(id)))

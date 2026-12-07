@@ -7,7 +7,7 @@ const hit = (text: string): MessageHit => ({ entry: text, block: 0, role: 'user'
 
 const chat = (title: string, fit: Fit, weight: number, said: string[], matches = said.length): PcChat => ({
   pc: 'home',
-  owner: 'thread',
+  role: 'thread',
   chat: title,
   title,
   at: Date.now(),

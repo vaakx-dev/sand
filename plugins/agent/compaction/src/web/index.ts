@@ -12,7 +12,7 @@ export default definePlugin({
   apply(ctx) {
     const compact = async (chat: ChatRef | undefined) => {
       if (!chat) throw new Error('Open a chat to compact it')
-      await ctx.wire.call(contextCompact, { session: chat.id, owner: chat.owner }, chat.pc, { timeout: compactTimeoutMs })
+      await ctx.wire.call(contextCompact, { session: chat.id }, chat.pc, { timeout: compactTimeoutMs })
     }
     ctx.watch(composer, found => found?.command({ name: 'compact', description: 'Summarize the chat so far to free up context', run: compact }))
     idleSettings(ctx)

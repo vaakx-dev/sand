@@ -1,7 +1,6 @@
-import type { ChatOwner, Fit } from './contract'
+import type { ConversationRole, Fit } from './contract'
 
 export interface Scope {
-  owner?: ChatOwner
   chat?: string
 }
 
@@ -17,11 +16,11 @@ const FITS: Record<Fit, (words: string[]) => string> = {
   prefixes: words => words.map(word => starred(word, word)).join(' '),
 }
 
-const chatText = (owner: ChatOwner, chat: string) => `${owner} ${chat}`
+const chatText = (role: ConversationRole, chat: string) => `${role} ${chat}`
 
 const fitMatch = (fit: Fit, words: string[]) => FITS[fit](words)
 
-const scopedMatch = (words: string, { owner, chat }: Scope) =>
-  [`text : (${words})`, ...(owner ? [`chat : ${quoted(owner)}`] : []), ...(chat ? [`chat : ${quoted(chat)}`] : [])].join(' AND ')
+const scopedMatch = (words: string, { chat }: Scope) =>
+  [`text : (${words})`, ...(chat ? [`chat : ${quoted(chat)}`] : [])].join(' AND ')
 
 export { chatText, fitMatch, scopedMatch }

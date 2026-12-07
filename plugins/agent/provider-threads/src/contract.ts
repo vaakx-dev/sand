@@ -1,6 +1,6 @@
 import type { Effort, LLMRequest, NativeRef, Speed, ToolSpec } from '@sand/accounts/contract'
 import type { ChatKind, Message } from '@sand/chats/contract'
-import type { Conversation, ConversationRef, Owner, Step, StepDone, TurnInfo } from '@sand/engine/contract'
+import type { Conversation, Step, StepDone, TurnInfo } from '@sand/engine/contract'
 import { event, service, type Dispose } from 'drydock'
 
 export type Segment = { entries: [from: string, to: string] } | { summary: string } | { handoff: string; to: string }
@@ -9,7 +9,6 @@ export type ThreadStatus = 'idle' | 'active' | 'uncertain' | 'retired'
 
 export interface ProviderThreadInfo {
   id: string
-  owner: Owner
   conversation: string
   source: string
   model: string
@@ -42,13 +41,13 @@ export interface Brief {
 }
 
 export interface ProviderThreads {
-  brief(owner: Owner, brief: Brief): Dispose
+  brief(brief: Brief): Dispose
   step(conversation: Conversation, turn: TurnInfo, signal: AbortSignal): Promise<Step>
   abandon(thread: string): void
-  active(conversation: ConversationRef): ProviderThreadInfo | undefined
+  active(conversation: string): ProviderThreadInfo | undefined
   view(conversation: Conversation): Promise<LLMRequest | undefined>
-  release(conversation: ConversationRef): void
-  forget(conversation: ConversationRef): void
+  release(conversation: string): void
+  forget(conversation: string): void
 }
 
 export const providerThreads = service<ProviderThreads>('providerThreads')

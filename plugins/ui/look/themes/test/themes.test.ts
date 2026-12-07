@@ -13,7 +13,7 @@ const tidepool: Theme = { name: 'Tidepool', base: '#10263a', accent: '#4fd1c5', 
 
 const paper: Theme = { name: 'Paper', base: '#ece6da', accent: '#3355dd', scene: 'halftone' }
 
-const agent = { device: 'page', kind: 'browser' as const, actor: { owner: 'thread' as const, id: 'thread-1' } }
+const agent = { device: 'page', kind: 'browser' as const, actor: { id: 'thread-1' } }
 
 test('a theme set from settings or the CLI is kept across restarts, and reset brings back sand’s look', async () => {
   const first = await start()

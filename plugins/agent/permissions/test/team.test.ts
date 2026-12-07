@@ -1,6 +1,5 @@
 import { type Message, textOf } from '@sand/chats/contract'
 import { notifySend, type Push } from '@sand/devices-notify/contract'
-import type { ConversationRef } from '@sand/engine/contract'
 import { startHost, startSand, type Sand, type TestHost } from '@sand/harness'
 import { until } from '@sand/harness/until'
 import { hub } from '@sand/host-hub/contract'
@@ -51,14 +50,9 @@ const start = async (replies: Source['replies']) => {
     },
   })
   const roster = sand.app.get(agents)!
-  const refOf = (id: string): ConversationRef | undefined => {
-    const found = roster.get(id)
-    if (!found) return undefined
-    return { owner: 'thread', id: found.id }
-  }
-  const atlas = roster.create({ role: 'project', name: 'Atlas' })
-  const docs = roster.create({ role: 'internal', parent: atlas.id, name: 'Docs' })
-  return { sand, pushed, ran, atlas: refOf(atlas.id)!, docs: refOf(docs.id)! }
+  const atlas = roster.create({ role: 'project', name: 'Atlas' }).id
+  const docs = roster.create({ role: 'internal', parent: atlas, name: 'Docs' }).id
+  return { sand, pushed, ran, atlas, docs }
 }
 
 const service = () => sand!.app.get(permissions)!
@@ -83,8 +77,8 @@ const idle = (id: string, text: string) => until(() => sand!.app.get(agents)!.ge
 
 const tell = (id: string, prompt: string) => sand!.turns.send(sand!.sessions.require(id), { prompt, clientRequestId: prompt })
 
-const asLead = async (lead: ConversationRef, input: Record<string, unknown>) => {
-  const conversation = { ...lead, cwd: '.', append: () => ({}) as never, path: () => [], entries: () => [] }
+const asLead = async (lead: string, input: Record<string, unknown>) => {
+  const conversation = { id: lead, cwd: '.', append: () => ({}) as never, path: () => [], entries: () => [] }
   const context = { cwd: '.', signal: new AbortController().signal, conversation, turn: 't', progress() {}, wait: () => () => {}, messaged: new AbortController().signal }
   const result = await sand!.app.get(tools)!.run({ type: 'tool_call', id: 'answer', name: 'permission_answer', input }, context)
   return result.content.map(block => (block.type === 'text' ? block.text : '')).join('')
@@ -98,16 +92,15 @@ const notices = (id: string) =>
 
 test("a Team Lead and its workers take their Project Lead's mode as a ceiling, and can be narrowed but never loosened past it", async () => {
   const { sand, atlas, docs } = await start([said('Started.')])
-  const { thread: worker } = await sand.app.get(orchestrator)!.start({
+  const { thread: helper } = await sand.app.get(orchestrator)!.start({
     prompt: 'Check the links',
     cwd: sand.home,
     model: 'fake/m',
     origin: 'agent',
     clientRequestId: 'worker',
-    from: docs,
+    from: { id: docs },
     subagent: { call: 'call-1', limits: { depth: 1 } },
   })
-  const helper: ConversationRef = { owner: 'thread', id: worker }
 
   service().setMode(atlas, 'ask')
   expect(service().mode(docs)).toEqual({ mode: 'ask', strict: false, from: atlas })
@@ -137,43 +130,43 @@ test("a Team Lead's question goes to its Project Lead, never the user, which all
     said('Mailed the list.'),
   ])
   const roster = sand.app.get(agents)!
-  const harbor: ConversationRef = { owner: 'thread', id: roster.create({ role: 'project', name: 'Harbor' }).id }
-  const ops: ConversationRef = { owner: 'thread', id: roster.create({ role: 'internal', parent: harbor.id, name: 'Ops' }).id }
+  const harbor = roster.create({ role: 'project', name: 'Harbor' }).id
+  const ops = roster.create({ role: 'internal', parent: harbor, name: 'Ops' }).id
   service().setMode(docs, 'ask')
 
   const first = nextAsk()
-  await tell(docs.id, 'Mail the team')
+  await tell(docs, 'Mail the team')
   const team = await first
-  await idle(atlas.id, 'Docs wants to mail the team.')
-  expect(notices(atlas.id)[0]).toContain(`Child agent Docs (fromChildId: ${docs.id}): Allow send_mail? send_mail team\n\nAnswer it with permission_answer, question ${team.id}.`)
+  await idle(atlas, 'Docs wants to mail the team.')
+  expect(notices(atlas)[0]).toContain(`Child agent Docs (fromChildId: ${docs}): Allow send_mail? send_mail team\n\nAnswer it with permission_answer, question ${team.id}.`)
   expect(await asLead(atlas, { question: team.id, answer: 'allow' })).toBe('Allowed send_mail for Docs.')
-  await idle(docs.id, 'Mailed the team.')
+  await idle(docs, 'Mailed the team.')
   expect(ran).toEqual(['team'])
 
   service().setMode(atlas, 'ask')
   const second = nextAsk()
-  await tell(docs.id, 'Mail the board')
+  await tell(docs, 'Mail the board')
   const board = await second
-  await idle(atlas.id, 'Docs wants to mail the board.')
+  await idle(atlas, 'Docs wants to mail the board.')
   expect(service().questions()).toEqual([])
   expect(await asLead(atlas, { question: board.id, answer: 'allow' })).toContain("That call is beyond your own permissions, so you can't allow it")
   expect(await asLead(harbor, { question: board.id, answer: 'deny' })).toBe("Only a Team Lead's own Project Lead answers its questions")
   expect(await asLead(ops, { question: board.id, answer: 'deny' })).toBe('Unknown tool: permission_answer')
   expect(await asLead(atlas, { question: board.id, answer: 'deny' })).toBe('Denied send_mail for Docs.')
-  await idle(docs.id, 'The board was not mailed.')
+  await idle(docs, 'The board was not mailed.')
   expect(ran).toEqual(['team'])
   expect(pushed).toEqual([])
 
   const own = nextAsk()
-  await tell(atlas.id, 'Mail the press')
+  await tell(atlas, 'Mail the press')
   const press = await own
   expect(service().questions().map(question => question.id)).toEqual([press.id])
   service().answer(press.id, 'always')
-  await idle(atlas.id, 'Mailed the press.')
-  await tell(docs.id, 'Mail the list')
-  await idle(docs.id, 'Mailed the list.')
+  await idle(atlas, 'Mailed the press.')
+  await tell(docs, 'Mail the list')
+  await idle(docs, 'Mailed the list.')
 
   expect(ran).toEqual(['team', 'press', 'list'])
-  expect(service().decisions({ conversation: docs.id }).map(({ outcome, by }) => `${outcome} ${by}`)).toEqual(['allowed rule', 'denied lead', 'allowed lead'])
-  expect(pushed).toEqual([{ kind: 'needs', title: 'Atlas', text: 'Allow send_mail? send_mail press', agentId: atlas.id, role: 'project' }])
+  expect(service().decisions({ conversation: docs }).map(({ outcome, by }) => `${outcome} ${by}`)).toEqual(['allowed rule', 'denied lead', 'allowed lead'])
+  expect(pushed).toEqual([{ kind: 'needs', title: 'Atlas', text: 'Allow send_mail? send_mail press', agentId: atlas, role: 'project' }])
 })

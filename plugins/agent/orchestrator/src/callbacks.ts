@@ -1,4 +1,3 @@
-import type { Owner } from '@sand/engine/contract'
 import type { Ledger } from '@sand/ledger/contract'
 import type { Starter } from './contract'
 
@@ -14,14 +13,13 @@ interface CallbackRecord {
   request_id: string
   thread: string
   turn_id: string | null
-  target_owner: Owner
   target_id: string
   target_pc: string | null
   created_at: number
 }
 
 function callbackOf(row: CallbackRecord): TurnCallback {
-  const target: Starter = { owner: row.target_owner, id: row.target_id, ...(row.target_pc && { pc: row.target_pc }) }
+  const target: Starter = { id: row.target_id, ...(row.target_pc && { pc: row.target_pc }) }
   return {
     requestId: row.request_id,
     thread: row.thread,
@@ -40,13 +38,13 @@ function openCallbacks(ledger: Ledger) {
     'update turn_callbacks set turn_id = $turnId where thread = $thread and request_id = $requestId and turn_id is null',
   )
   const byTurn = ledger.db.query<CallbackRecord, { thread: string; turnId: string }>(
-    `select request_id, thread, turn_id, target_owner, target_id, target_pc, created_at
+    `select request_id, thread, turn_id, target_id, target_pc, created_at
      from turn_callbacks
      where thread = $thread and turn_id = $turnId
      order by created_at, target_id`,
   )
   const all = ledger.db.query<CallbackRecord, []>(
-    `select request_id, thread, turn_id, target_owner, target_id, target_pc, created_at
+    `select request_id, thread, turn_id, target_id, target_pc, created_at
      from turn_callbacks
      order by created_at, request_id, target_id`,
   )
@@ -64,7 +62,7 @@ function openCallbacks(ledger: Ledger) {
             requestId,
             thread,
             turnId: turnId ?? null,
-            targetOwner: target.owner,
+            targetOwner: 'thread',
             targetId: target.id,
             targetPc: target.pc ?? null,
             createdAt,

@@ -82,8 +82,8 @@ class MessageSearch {
     return searched
   }
 
-  async inChat({ pc, owner, chat }: PcChat, query: string) {
-    const { chats } = await this.#wire.call(messagesSearch, { query, owner, chat, limit: mostHits }, pc)
+  async inChat({ pc, role, chat }: PcChat, query: string) {
+    const { chats } = await this.#wire.call(messagesSearch, { query, role, chat, limit: mostHits }, pc)
     return chats[0]?.hits ?? []
   }
 }

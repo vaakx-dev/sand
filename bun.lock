@@ -3100,6 +3100,7 @@
       "name": "@sand/panel-memory",
       "version": "0.0.0",
       "dependencies": {
+        "@sand/agents": "workspace:*",
         "@sand/devices-contract": "workspace:*",
         "@sand/features": "workspace:*",
         "@sand/memory": "workspace:*",
@@ -3305,7 +3306,6 @@
       "version": "0.0.0",
       "dependencies": {
         "@sand/devices-contract": "workspace:*",
-        "@sand/engine": "workspace:*",
         "@sand/reactive": "workspace:*",
         "@sand/ui-kit": "workspace:*",
         "@sand/util": "workspace:*",

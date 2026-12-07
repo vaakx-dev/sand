@@ -4,12 +4,10 @@ import type { Selection } from '@sand/model/contract'
 import { emptyUsage } from '@sand/usage/contract'
 import { databaseBusy } from '@sand/util'
 import type { Database } from 'bun:sqlite'
-import type { ConversationRef, Owner, TurnEnding, TurnInfo, TurnOrigin, TurnStatus, WaitReason } from '../contract'
-import { keyOf } from './key'
+import type { TurnEnding, TurnInfo, TurnOrigin, TurnStatus, WaitReason } from '../contract'
 
 interface Row {
   id: string
-  owner: Owner
   conversation: string
   ordinal: number
   status: TurnStatus
@@ -38,7 +36,7 @@ interface Row {
 
 export interface NewTurn {
   id: string
-  conversation: ConversationRef
+  conversation: string
   origin: TurnOrigin
   selection: Selection
   prompt: string
@@ -57,7 +55,6 @@ export interface Ending {
 
 export interface Stale {
   id: string
-  owner: Owner
   conversation: string
   thread?: string
   partial?: Message
@@ -66,7 +63,7 @@ export interface Stale {
   handed?: { at: number }
 }
 
-type StaleRow = Pick<Row, 'id' | 'owner' | 'conversation' | 'provider_thread' | 'partial' | 'outputs' | 'recoveries' | 'handed' | 'lease'>
+type StaleRow = Pick<Row, 'id' | 'conversation' | 'provider_thread' | 'partial' | 'outputs' | 'recoveries' | 'handed' | 'lease'>
 
 const waitsOf = (waiting: string | null): WaitReason[] => (waiting ? JSON.parse(waiting) : [])
 
@@ -74,7 +71,6 @@ const infoOf = (row: Row): TurnInfo => {
   const waiting = waitsOf(row.waiting).at(-1)
   return {
     id: row.id,
-    owner: row.owner,
     conversation: row.conversation,
     ordinal: row.ordinal,
     status: row.status,
@@ -96,7 +92,6 @@ const infoOf = (row: Row): TurnInfo => {
 
 const staleOf = (row: StaleRow): Stale => ({
   id: row.id,
-  owner: row.owner,
   conversation: row.conversation,
   ...(row.provider_thread && { thread: row.provider_thread }),
   ...(row.partial && { partial: JSON.parse(row.partial) }),
@@ -106,14 +101,12 @@ const staleOf = (row: StaleRow): Stale => ({
 })
 
 const insertSql = `insert into turns (id, owner, conversation, ordinal, status, origin, source, model, effort, speed, prompt, holder, lease, usage, started, pending)
-  values ($id, $owner, $conversation, (select coalesce(max(ordinal), 0) + 1 from turns where owner = $owner and conversation = $conversation), 'running',
+  values ($id, 'thread', $conversation, (select coalesce(max(ordinal), 0) + 1 from turns where conversation = $conversation), 'running',
     $origin, $source, $model, $effort, $speed, $prompt, $holder, $lease, $usage, $started, $pending)
   returning *`
 
 const finishSql = `update turns set status = $status, stop_reason = $stopReason, error = $error, detail = $detail, ended = $ended, partial = null, outputs = null
   where id = $id and holder = $holder and ended is null`
-
-type Key = ReturnType<typeof keyOf>
 
 const unlessBusy = <T>(write: () => T) => {
   try {
@@ -126,14 +119,14 @@ const unlessBusy = <T>(write: () => T) => {
 
 export const createTurnStore = (db: Database) => {
   const insert = db.query<Row, Record<string, string | number | null>>(insertSql)
-  const byId = db.query<Row, { id: string; owner: Owner }>('select * from turns where id = $id and owner = $owner')
-  const open = db.query<Row, Key & { now: number }>(
-    'select * from turns where owner = $owner and conversation = $conversation and ended is null and lease > $now order by ordinal desc limit 1',
+  const byId = db.query<Row, { id: string }>('select * from turns where id = $id')
+  const open = db.query<Row, { conversation: string; now: number }>(
+    'select * from turns where conversation = $conversation and ended is null and lease > $now order by ordinal desc limit 1',
   )
-  const live = db.query<Row, { owner: Owner; now: number }>('select * from turns where owner = $owner and ended is null and lease > $now')
-  const opened = db.query<{ id: string }, Key & { pending: string }>('select id from turns where owner = $owner and conversation = $conversation and pending = $pending')
-  const listed = db.query<Row, Key & { before: number; limit: number }>(
-    'select * from turns where owner = $owner and conversation = $conversation and ordinal < $before order by ordinal desc limit $limit',
+  const live = db.query<Row, { now: number }>('select * from turns where ended is null and lease > $now')
+  const opened = db.query<{ id: string }, { conversation: string; pending: string }>('select id from turns where conversation = $conversation and pending = $pending')
+  const listed = db.query<Row, { conversation: string; before: number; limit: number }>(
+    'select * from turns where conversation = $conversation and ordinal < $before order by ordinal desc limit $limit',
   )
   const waited = db.query('update turns set status = $status, waiting = $waiting where id = $id and holder = $holder and ended is null')
   const stepped = db.query('update turns set step = step + 1 where id = $id')
@@ -146,17 +139,17 @@ export const createTurnStore = (db: Database) => {
     'update turns set lease = $lease where holder = $holder and ended is null and handed = 0 returning id, cancel',
   )
   const cancelled = db.query('update turns set cancel = 1 where id = $id and ended is null')
-  const expired = db.query<StaleRow, { owner: Owner; holder: string; now: number }>(
-    'select id, owner, conversation, provider_thread, partial, outputs, recoveries, handed, lease from turns where owner = $owner and ended is null and lease <= $now and holder != $holder',
+  const expired = db.query<StaleRow, { holder: string; now: number }>(
+    'select id, conversation, provider_thread, partial, outputs, recoveries, handed, lease from turns where ended is null and lease <= $now and holder != $holder',
   )
   const handedOver = db.query('update turns set handed = 1, lease = $now where id = $id and holder = $holder and ended is null and cancel = 0')
   const adopted = db.query<Row, { id: string; holder: string; lease: number; now: number }>(
     `update turns set holder = $holder, lease = $lease, status = 'running', waiting = null, recoveries = recoveries + 1 - handed, handed = 0
       where id = $id and ended is null and lease <= $now and cancel = 0
-        and not exists (select 1 from turns later where later.owner = turns.owner and later.conversation = turns.conversation and later.ordinal > turns.ordinal)
+        and not exists (select 1 from turns later where later.conversation = turns.conversation and later.ordinal > turns.ordinal)
       returning *`,
   )
-  const removed = db.query('delete from turns where owner = $owner and conversation = $conversation')
+  const removed = db.query('delete from turns where conversation = $conversation')
   const lost = db.query(
     "update turns set status = 'lost', stop_reason = 'lost', ended = $now, partial = null, outputs = null where id = $id and ended is null and lease <= $now",
   )
@@ -166,7 +159,7 @@ export const createTurnStore = (db: Database) => {
       const row = insert.get({
         ...turn,
         pending: pending ?? null,
-        ...keyOf(conversation),
+        conversation,
         source: selection.source,
         model: selection.model,
         effort: selection.effort ?? null,
@@ -175,18 +168,18 @@ export const createTurnStore = (db: Database) => {
       })
       return infoOf(row!)
     },
-    current(conversation: ConversationRef) {
-      const row = open.get({ ...keyOf(conversation), now: Date.now() })
+    current(conversation: string) {
+      const row = open.get({ conversation, now: Date.now() })
       return row ? infoOf(row) : undefined
     },
-    get(owner: Owner, id: string) {
-      const row = byId.get({ id, owner })
+    get(id: string) {
+      const row = byId.get({ id })
       return row ? infoOf(row) : undefined
     },
-    from: (conversation: ConversationRef, pending: string) => opened.get({ ...keyOf(conversation), pending })?.id,
-    live: (owner: Owner) => live.all({ owner, now: Date.now() }).map(infoOf),
-    list: (conversation: ConversationRef, before = Number.MAX_SAFE_INTEGER, limit = 20) =>
-      listed.all({ ...keyOf(conversation), before, limit }).map(infoOf),
+    from: (conversation: string, pending: string) => opened.get({ conversation, pending })?.id,
+    live: () => live.all({ now: Date.now() }).map(infoOf),
+    list: (conversation: string, before = Number.MAX_SAFE_INTEGER, limit = 20) =>
+      listed.all({ conversation, before, limit }).map(infoOf),
     wait: (id: string, holder: string, reasons: WaitReason[]) =>
       void waited.run({
         id,
@@ -211,14 +204,14 @@ export const createTurnStore = (db: Database) => {
       }).changes > 0,
     renew: (holder: string, lease: number) => unlessBusy(() => renewed.all({ holder, lease })),
     cancel: (id: string) => void cancelled.run({ id }),
-    expired: (owner: Owner, holder: string) => expired.all({ owner, holder, now: Date.now() }).map(staleOf),
+    expired: (holder: string) => expired.all({ holder, now: Date.now() }).map(staleOf),
     lose: (id: string) => lost.run({ id, now: Date.now() }).changes > 0,
     handOver: (id: string, holder: string) => handedOver.run({ id, holder, now: Date.now() }).changes > 0,
     adopt(id: string, holder: string, lease: number) {
       const row = adopted.get({ id, holder, lease, now: Date.now() })
       return row ? infoOf(row) : undefined
     },
-    remove: (conversation: ConversationRef) => void removed.run(keyOf(conversation)),
+    remove: (conversation: string) => void removed.run({ conversation }),
   }
 }
 

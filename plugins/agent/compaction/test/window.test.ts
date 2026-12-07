@@ -28,7 +28,7 @@ test('the window the provider reports outranks the catalog, so a chat well insid
 
   expect(second).toMatchObject({ text: 'two' })
   expect(summarized('wide')).toBe(0)
-  expect(await sand.ask(contextGet, { session: chat.id, owner: 'thread' })).toMatchObject({ window: 1_000_000, limit: 900_000 })
+  expect(await sand.ask(contextGet, { session: chat.id })).toMatchObject({ window: 1_000_000, limit: 900_000 })
 })
 
 test('a long first turn starts compacting at the threshold as soon as its first step reports the window, before the turn ends', async () => {
@@ -50,7 +50,7 @@ test('a long first turn starts compacting at the threshold as soon as its first 
 
   expect(compactingAfterMs).toBeLessThan(STEP_MS)
   expect(await reply).toMatchObject({ text: 'Done.' })
-  expect(await sand.ask(contextGet, { session: chat.id, owner: 'thread' })).toMatchObject({ window: 100_000, limit: 80_000 })
+  expect(await sand.ask(contextGet, { session: chat.id })).toMatchObject({ window: 100_000, limit: 80_000 })
 })
 
 test('with no window known, a huge chat is left alone until the provider says it is too long, then it compacts, retries and learns the window', async () => {
@@ -75,5 +75,5 @@ test('with no window known, a huge chat is left alone until the provider says it
   expect(before).toBe(0)
   expect(second).toMatchObject({ text: 'two' })
   expect(summarized('blind')).toBe(1)
-  expect(await sand.ask(contextGet, { session: chat.id, owner: 'thread' })).toMatchObject({ window: 200_000, limit: 180_000 })
+  expect(await sand.ask(contextGet, { session: chat.id })).toMatchObject({ window: 200_000, limit: 180_000 })
 })

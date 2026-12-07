@@ -196,7 +196,7 @@ function duringWaits<Value>(
 ): Promise<Value> {
   if (!orchestrator || !actor || !ids.length) return work()
   const [head, ...rest] = ids
-  return orchestrator.duringWait(actor, head!, () => duringWaits(orchestrator, actor, rest, work))
+  return orchestrator.duringWait(actor.id, head!, () => duringWaits(orchestrator, actor, rest, work))
 }
 
 async function awaitTargets(
@@ -301,13 +301,9 @@ async function runAgent(input: AgentInput, context: McpToolContext, getOrchestra
 }
 
 function chatOf({ thread, bot, project }: z.output<typeof compactInput>) {
-  const given = [
-    thread !== undefined && ({ session: thread, owner: 'thread' } as const),
-    bot !== undefined && ({ session: bot, owner: 'bot' } as const),
-    project !== undefined && ({ session: project, owner: 'project' } as const),
-  ].filter((entry): entry is Exclude<typeof entry, false> => Boolean(entry))
+  const given = [thread, bot, project].filter((id): id is string => id !== undefined)
   if (given.length !== 1) throw new Error('Give exactly one of thread, bot or project')
-  return given[0]!
+  return { session: given[0]! }
 }
 
 function pageText(page: HistoryRead, reading: HistoryReading) {

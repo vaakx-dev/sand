@@ -1,6 +1,6 @@
 import { llm, llmLimits } from '@sand/accounts/contract'
 import { noteBlock, type Session, sessions } from '@sand/chats/contract'
-import { type Conversation, type ConversationRef, engine, type HoldStep, turnClose, turnHold, turnOpen, type TurnInfo, type TurnOrigin, type TurnResult } from '@sand/engine/contract'
+import { type Conversation, engine, type HoldStep, turnClose, turnHold, turnOpen, type TurnInfo, type TurnOrigin, type TurnResult } from '@sand/engine/contract'
 import { modelSettings, type Selection } from '@sand/model/contract'
 import { scheduleChange, scheduleRemove, schedules, type Schedule } from '@sand/schedules/contract'
 import { server } from '@sand/server/contract'
@@ -33,30 +33,30 @@ export default definePlugin({
       if (schedule.owner === plans.owner) ctx.get(server)?.broadcast(resumesChange, plans.list())
     }
 
-    const resume = async (conversation: ConversationRef, key: string, note = CONTINUE) => {
-      const sent = ctx.engine.send(conversation, { prompt: [noteBlock('sand', note)], origin: 'resume', clientRequestId: key })
+    const resume = async (id: string, key: string, note = CONTINUE) => {
+      const sent = ctx.engine.send(id, { prompt: [noteBlock('sand', note)], origin: 'resume', clientRequestId: key })
       await sent?.catch(error => ctx.report(error))
     }
 
-    const usageBack = (conversation: Conversation, turn: string) => {
-      const selection = ctx.engine.turn(conversation.owner, turn)?.selection
+    const usageBack = (turn: string) => {
+      const selection = ctx.engine.turn(turn)?.selection
       return !!selection && !!ctx.get(accountPool)?.spare({ model: selection.model, source: '' })
     }
 
     const hold = (conversation: Conversation, origin: TurnOrigin, step: HoldStep) => {
-      const found = plans.of(conversation)
+      const found = plans.of(conversation.id)
       if (!found || origin === 'resume') return undefined
-      if (!found.resume && (usageBack(conversation, found.turn) || (origin === 'user' && step === 'send'))) plans.forget(conversation)
+      if (!found.resume && (usageBack(found.turn) || (origin === 'user' && step === 'send'))) plans.forget(conversation.id)
       return true
     }
 
     const release = () =>
       plans.waiting().forEach(found => {
-        const conversation = ctx.engine.open(found)
+        const conversation = ctx.engine.open(found.id)
         const session = ctx.get(sessions)?.open(found.id)
         const first = session && ctx.get(turns)?.pending(session)[0]
-        if (!conversation || !session || !first || !usageBack(conversation, found.turn)) return
-        plans.forget(found)
+        if (!conversation || !session || !first || !usageBack(found.turn)) return
+        plans.forget(found.id)
         ctx.get(turns)?.hold(session, first.id, false)
       })
 
@@ -76,7 +76,7 @@ export default definePlugin({
 
     const move = (session: Session, offered: Alternative, key: string) => {
       ctx.get(modelSettings)?.change(session, { model: offered.model })
-      return resume({ owner: session.owner, id: session.id }, key, switched(offered.account))
+      return resume(session.id, key, switched(offered.account))
     }
 
     const switchTo = async ({ turn, model }: { turn: string; model: string }) => {
@@ -97,19 +97,19 @@ export default definePlugin({
 
     const carryOn = (conversation: Conversation, result: TurnResult, turn: TurnInfo) => {
       const next = nextOf(result, turn.selection)
-      if (next?.kind === 'carry') void resume({ owner: conversation.owner, id: conversation.id }, `carry-on:${turn.id}`, next.note)
-      if (next?.kind === 'wait') plans.plan({ owner: conversation.owner, id: conversation.id, turn: turn.id, resume: true, at: next.at })
+      if (next?.kind === 'carry') void resume(conversation.id, `carry-on:${turn.id}`, next.note)
+      if (next?.kind === 'wait') plans.plan({ id: conversation.id, turn: turn.id, resume: true, at: next.at })
     }
 
     ctx.effect(() =>
       ctx.schedules.handle(plans.owner, async (schedule, fire) => {
         const found = plans.plannedOf(schedule.data)
-        if (found.resume) await resume(found, fire.key)
+        if (found.resume) await resume(found.id, fire.key)
       }),
     )
     ctx.on(scheduleChange, announce)
     ctx.on(scheduleRemove, announce)
-    ctx.on(turnOpen, conversation => plans.forget(conversation))
+    ctx.on(turnOpen, conversation => plans.forget(conversation.id))
     ctx.on(turnClose, carryOn)
     ctx.provide(carrying, { continues: (result, selection) => nextOf(result, selection) !== undefined })
     ctx.on(turnHold, hold)

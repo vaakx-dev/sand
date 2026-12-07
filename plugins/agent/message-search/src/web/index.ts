@@ -36,7 +36,7 @@ export default definePlugin({
     const matchRowsFor = async (found: Palette, chat: PcChat, query: string) => chatMatchRows(partsFor(found, query), chat, await search.inChat(chat, query))
 
     const matchesPage = (found: Palette, chat: PcChat, query: string): PalettePage => ({
-      id: `messages:${chat.pc}:${chat.owner}:${chat.chat}`,
+      id: `messages:${chat.pc}:${chat.role}:${chat.chat}`,
       title: chat.title,
       placeholder: `Search in ${chat.title}`,
       filter: false,

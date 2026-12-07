@@ -50,7 +50,7 @@ export const handOff = (handoffs: HandoffStore, { conversation, turn, path, thre
   const selected = select(items.map(renderItem(clips)), coverageText(coverage), budget)
   const text = handoffText(selected.context, selected.items)
   const id = handoffs.create({
-    conversation,
+    conversation: conversation.id,
     turn: turn.id,
     thread: thread.id,
     generation: thread.generation,

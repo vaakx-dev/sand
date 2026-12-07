@@ -1,13 +1,12 @@
 import { type Agents, isPersistent } from '@sand/agents/contract'
-import type { ConversationRef } from '@sand/engine/contract'
 import type { Orchestrator } from '@sand/orchestrator/contract'
 import { type Mode, type ModeState, strictness } from './contract'
 import type { Stores } from './store'
 
 export interface Scope extends ModeState {
-  chain: ConversationRef[]
-  home: ConversationRef
-  lead?: ConversationRef
+  chain: string[]
+  home: string
+  lead?: string
 }
 
 export interface Finders {
@@ -16,46 +15,43 @@ export interface Finders {
 }
 
 interface Found {
-  at: ConversationRef
+  at: string
   mode: Mode
 }
 
 const MAX_DEPTH = 32
 
-const same = (a: ConversationRef, b: ConversationRef) => a.owner === b.owner && a.id === b.id
-
 export const createScopes = (stores: Stores, { orchestrator, agents }: Finders) => {
-  const starterOf = (at: ConversationRef) => (at.owner === 'thread' ? orchestrator()?.starterOf(at.id) : undefined)
+  const starterOf = (at: string): string | undefined => orchestrator()?.starterOf(at)?.id
 
-  const leadOf = (at: ConversationRef): ConversationRef | undefined => orchestrator()?.parentOf(at)
+  const leadOf = (at: string): string | undefined => agents?.()?.get(at)?.parent ?? undefined
 
-  const chainOf = (at: ConversationRef, chain: ConversationRef[] = []): ConversationRef[] => {
-    if (chain.length >= MAX_DEPTH || chain.some(seen => same(seen, at))) return chain
+  const chainOf = (at: string, chain: string[] = []): string[] => {
+    if (chain.length >= MAX_DEPTH || chain.includes(at)) return chain
     const next = starterOf(at)
     return next ? chainOf(next, [...chain, at]) : [...chain, at]
   }
 
-  const explicit = (chain: ConversationRef[]): Found | undefined =>
+  const explicit = (chain: string[]): Found | undefined =>
     chain.flatMap(at => {
       const mode = stores.modes.get(at)
       return mode ? [{ at, mode }] : []
     })[0]
 
-  const isPersistentRef = (at: ConversationRef) => {
-    if (at.owner === 'bot' || at.owner === 'project') return true
-    const role = agents?.()?.get(at.id)?.role
+  const isPersistentAgent = (id: string) => {
+    const role = agents?.()?.get(id)?.role
     return role !== undefined && isPersistent(role)
   }
 
-  const strictAfter = (chain: ConversationRef[]) => chain.slice(1).some(isPersistentRef)
+  const strictAfter = (chain: string[]) => chain.slice(1).some(isPersistentAgent)
 
-  const stricter = (own: Found | undefined, lead: ConversationRef, ceiling: Scope): Found | undefined => {
+  const stricter = (own: Found | undefined, lead: string, ceiling: Scope): Found | undefined => {
     if (ceiling.mode === 'off') return own
     if (own && strictness[own.mode] >= strictness[ceiling.mode]) return own
     return { at: ceiling.from ?? lead, mode: ceiling.mode }
   }
 
-  const scopeOf = (conversation: ConversationRef): Scope => {
+  const scopeOf = (conversation: string): Scope => {
     const own = chainOf(conversation)
     const home = own.at(-1)!
     const lead = leadOf(home)
@@ -64,10 +60,10 @@ export const createScopes = (stores: Stores, { orchestrator, agents }: Finders) 
     return {
       mode: found?.mode ?? 'off',
       chain: ceiling ? [...own, ...ceiling.chain] : own,
-      home: found && own.some(at => same(at, found.at)) ? found.at : home,
+      home: found && own.includes(found.at) ? found.at : home,
       strict: strictAfter(own),
       ...(lead && { lead }),
-      ...(found && !same(found.at, conversation) && { from: found.at }),
+      ...(found && found.at !== conversation && { from: found.at }),
     }
   }
 

@@ -96,7 +96,7 @@ const waitFor = async (client: Logs, input: { target?: number | string }, { fold
   const context: ToolContext = {
     cwd: '/work/tiles',
     signal: new AbortController().signal,
-    conversation: { id: 't1', owner: 'thread', cwd: '/work/tiles', append() {
+    conversation: { id: 't1', cwd: '/work/tiles', append() {
         throw new Error('checks do not write')
       }, path: () => [], entries: () => [] },
     call: { type: 'tool_call', id: 'c1', name: 'pr_checks', input },

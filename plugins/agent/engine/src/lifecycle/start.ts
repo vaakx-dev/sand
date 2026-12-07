@@ -47,7 +47,7 @@ export const createOpener = <C extends Conversation>(ctx: EngineContext, { conve
     const entry = conversation.append('message', user, { turn: id, at })
     const info = stores.turns.open({
       id,
-      conversation,
+      conversation: conversation.id,
       origin,
       selection,
       prompt: entry.id,

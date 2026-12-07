@@ -57,12 +57,12 @@ test('search finds words said in threads and bots as they arrive, words side by 
   const found = await search('release check')
   expect(titles(found)).toEqual(['Errands', 'Newer plan', 'Older plan', 'Words apart', 'Word starts'])
   expect(found.chats.map(chat => chat.fit)).toEqual(['phrase', 'phrase', 'phrase', 'words', 'prefixes'])
-  expect(found.chats[0]).toMatchObject({ owner: 'bot', chat: bot.id, matches: 1, hits: [{ role: 'assistant', block: 0, excerpt: { text: 'Your Release checklist is in the drawer.' } }] })
+  expect(found.chats[0]).toMatchObject({ role: 'bot', chat: bot.id, matches: 1, hits: [{ role: 'assistant', block: 0, excerpt: { text: 'Your Release checklist is in the drawer.' } }] })
   expect(marked(found.chats[0]!.hits[0]!.excerpt)).toEqual(['Release', 'check'])
-  expect(found.chats[1]).toMatchObject({ owner: 'thread', chat: newer.id, hits: [{ excerpt: { text: 'Release checks passed on main.' } }] })
+  expect(found.chats[1]).toMatchObject({ role: 'thread', chat: newer.id, hits: [{ excerpt: { text: 'Release checks passed on main.' } }] })
   expect(found.indexing).toBeUndefined()
 
-  expect(titles(await search('rÉlease chécklist', { owner: 'thread' }))).toEqual(['Older plan', 'Words apart'])
+  expect(titles(await search('rÉlease chécklist', { role: 'thread' }))).toEqual(['Older plan', 'Words apart'])
   await sand.sessions.remove(newer.id)
   await sand.ask(agentDelete, { agentId: bot.id })
   expect(titles(await search('release check'))).toEqual(['Older plan', 'Words apart', 'Word starts'])
@@ -144,4 +144,28 @@ test('messages written while message search was off are found once it starts, an
     .find(block => block.type === 'tool_result')
   expect(result?.type === 'tool_result' && result.content).toEqual([{ type: 'text', text: expect.stringContaining(`"link":"thread:${painted.id}"`) }])
   expect(JSON.stringify(result)).toContain('The gazebo paint is teal.')
+})
+
+test('message_search with role bot matches messages in a bot chat and excludes regular threads', async () => {
+  const call: Reply = [{ type: 'call', name: 'message_search', input: { query: 'quarterly budget', role: 'bot' } }]
+  const sand = await start({ replies: [call, [{ type: 'text', text: 'Found it in Finance.' }]] })
+  thread(sand, 'Team sync', [message('user', 'We reviewed the quarterly budget in this thread.')])
+  const bot = await sand.ask(agentCreate, { role: 'bot', name: 'Finance' })
+  sand.sessions.require(bot.id).append('message', message('assistant', 'The quarterly budget is approved.'))
+
+  const asking = sand.chat('fake/m')
+  await sand.turns.run(asking, 'Which bot discussed the quarterly budget?')
+
+  const result = asking
+    .messages()
+    .flatMap(said => said.content)
+    .find(block => block.type === 'tool_result')
+  const payload = result?.type === 'tool_result' && result.content[0]?.type === 'text' ? JSON.parse(result.content[0].text) : undefined
+  expect(payload?.chats).toHaveLength(1)
+  expect(payload?.chats[0]).toMatchObject({
+    role: 'bot',
+    chat: bot.id,
+    title: 'Finance',
+    said: [{ excerpt: 'The quarterly budget is approved.' }],
+  })
 })

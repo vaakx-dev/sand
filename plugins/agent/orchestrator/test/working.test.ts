@@ -68,7 +68,7 @@ const registerSpawnRemote = (instance: Sand) => {
       cwd: String(folder),
       origin: 'agent',
       clientRequestId: context.call.id,
-      from: { owner: context.conversation.owner, id: context.conversation.id },
+      from: { id: context.conversation.id },
       subagent: { call: context.call.id, limits: { depth: 1 }, pc: String(pc) },
     })
     return `Started ${sent.thread}.`

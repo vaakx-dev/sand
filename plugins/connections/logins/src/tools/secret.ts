@@ -55,7 +55,7 @@ async function runRequestSecret(deps: ToolDeps, { title, reason, placeholder, si
   const asked: SecretRequest = { id, title, reason, ...(placeholder && { placeholder }), ...(site && { site }), ...(once && { once }) }
   conversation.append(secretEntry, asked)
   const done = context.wait({ kind: 'secret', call: context.call.id, title })
-  deps.needs(conversation, `${title}: ${reason}`)
+  deps.needs(conversation.id, `${title}: ${reason}`)
   const outcome = await deps.secrets.wait({ session: conversation.id, kind: 'secret', ...asked }, SECRET_TIMEOUT_MS, signal).finally(done)
   if (outcome.status !== 'answered') {
     conversation.append(answerEntry, { id, status: outcome.status } satisfies AskAnswer)

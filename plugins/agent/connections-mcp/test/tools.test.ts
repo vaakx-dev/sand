@@ -38,7 +38,7 @@ beforeAll(async () => {
 
 afterAll(() => sand.stop())
 
-const agent = () => ({ call: sand.askAs({ device: 'sand', kind: 'agent', actor: { owner: 'bot', id: 'helper' } }) })
+const agent = () => ({ call: sand.askAs({ device: 'sand', kind: 'agent', actor: { id: 'helper' } }) })
 
 test('an agent connects and disconnects accounts, and never gets a password or client secret back', async () => {
   const unset = await connectionTool.run({ action: 'list' }, agent())

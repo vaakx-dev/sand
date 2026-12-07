@@ -1,6 +1,5 @@
 import { agentLimits, type AgentMeta } from '@sand/agents/contract'
 import type { Session } from '@sand/chats/contract'
-import type { ConversationRef } from '@sand/engine/contract'
 import { worktrees } from '@sand/worktrees/contract'
 import { existsSync } from 'node:fs'
 import type { Callbacks } from './callbacks'
@@ -57,7 +56,7 @@ export const createStart = (ctx: OrchestratorContext, receipts: Receipts, starte
     return (cwd, project) => ctx.sessions.agent({ parent: from.id, cwd, project, title: title ?? '', origin: subagent.call })
   }
 
-  const homeOf = (from: ConversationRef) => {
+  const homeOf = (from: { id: string }) => {
     const starter = parentOf(ctx, { from })
     return starter && { cwd: starter.cwd, project: starter.project }
   }
@@ -107,19 +106,19 @@ export const createStart = (ctx: OrchestratorContext, receipts: Receipts, starte
       branch,
       base,
       clientRequestId,
-      prompt: owners.sign(input.prompt, from),
+      prompt: owners.sign(input.prompt, from.id),
       model: input.model,
       effort: input.effort,
       speed: input.speed,
       origin: 'agent',
-      from: { owner: from.owner, id: from.id },
+      from: from.id,
       subagent: { call, limits },
     })
     starters.put(sent.thread, { ...from, pc }, 'subagent')
     return sent
   }
 
-  const signedHere = ({ prompt, from }: StartInput) => (from?.pc ? prompt : owners.sign(prompt, from))
+  const signedHere = ({ prompt, from }: StartInput) => (from?.pc ? prompt : owners.sign(prompt, from?.id))
 
   return async (input: StartInput, adopt?: Adopt): Promise<Sent> => {
     const { subagent } = input

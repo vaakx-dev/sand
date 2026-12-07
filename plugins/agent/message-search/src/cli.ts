@@ -33,8 +33,8 @@ const askedOf = (args: string[], values: CliValues): Asked | undefined => {
 
 const matchesText = (matches: number) => (matches === 1 ? '1 match' : `${matches} matches`)
 
-const chatLines = ({ owner, chat, title, at, matches, hits }: ChatHits) => [
-  `${title || 'Untitled'} · ${exactTime(at)} · ${matchesText(matches)} · ${owner} ${chat}`,
+const chatLines = ({ role, chat, title, at, matches, hits }: ChatHits) => [
+  `${title || 'Untitled'} · ${exactTime(at)} · ${matchesText(matches)} · ${role} ${chat}`,
   ...hits.map(hit => `  ${hit.excerpt.text}`),
 ]
 

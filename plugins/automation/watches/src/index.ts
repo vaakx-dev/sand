@@ -34,8 +34,7 @@ export default definePlugin({
     const vet = (subject: string, commandLine: string) => {
       const agent = ctx.get(agents)?.get(subject)
       if (!agent) return 'allow'
-      const owner = agent.role === 'bot' || agent.role === 'project' ? agent.role : 'thread'
-      return vetCommand(ctx.get(permissions), { owner, id: subject }, commandLine)
+      return vetCommand(ctx.get(permissions), subject, commandLine)
     }
     ctx.watch(shellRunner, runner => (runner ? service.kind(command(runner, vet)) : undefined))
   },

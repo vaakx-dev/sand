@@ -1,9 +1,7 @@
 import type { ContextReport, Delivery, LLMEvent, LLMRequest, NativeRef, Usage } from '@sand/accounts/contract'
-import type { AppendMeta, Entry, Message, Owner, Prompt, StopReason, ToolCallBlock, ToolResultBlock, ToolResultContent, UserContent } from '@sand/chats/contract'
+import type { AppendMeta, Entry, Message, Prompt, StopReason, ToolCallBlock, ToolResultBlock, ToolResultContent, UserContent } from '@sand/chats/contract'
 import type { Selection } from '@sand/model/contract'
 import { type Dispose, event, service } from 'drydock'
-
-export type { Owner }
 
 export type ConversationRole = 'thread' | 'bot' | 'project' | 'internal' | 'sub'
 
@@ -18,7 +16,6 @@ export type AgentResolver = (conversation: Conversation) => AgentContext | undef
 
 export interface Conversation {
   id: string
-  owner: Owner
   cwd: string
   role?: ConversationRole
   parent?: string | null
@@ -26,8 +23,6 @@ export interface Conversation {
   path(): Entry[]
   entries(): Entry[]
 }
-
-export type ConversationRef = Pick<Conversation, 'owner' | 'id'>
 
 export class Interruption extends Error {
   constructor(
@@ -68,7 +63,6 @@ export interface TurnEnding {
 
 export interface TurnInfo {
   id: string
-  owner: Owner
   conversation: string
   role?: ConversationRole
   parent?: string
@@ -149,7 +143,6 @@ export interface Step {
 }
 
 export interface Conversations<C extends Conversation> {
-  owner: Owner
   open(id: string): C | undefined
   select(conversation: C): Selection | undefined
   step(conversation: C, turn: TurnInfo, signal: AbortSignal): Promise<Step>
@@ -187,9 +180,9 @@ export interface Runner<C extends Conversation> {
 
 export interface Engine {
   attach<C extends Conversation>(conversations: Conversations<C>): Runner<C>
-  turn(owner: Owner, id: string): TurnInfo | undefined
-  open(conversation: ConversationRef): Conversation | undefined
-  send(conversation: ConversationRef, input: SendInput): Promise<SendResult> | undefined
+  turn(id: string): TurnInfo | undefined
+  open(id: string): Conversation | undefined
+  send(id: string, input: SendInput): Promise<SendResult> | undefined
   stop(conversation: string, interruption: Interruption): boolean
   resolveAgent(resolver: AgentResolver): Dispose
   agentOf(conversation: Conversation): AgentContext

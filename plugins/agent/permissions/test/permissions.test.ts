@@ -6,7 +6,7 @@ import type { Source } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { z } from 'zod'
-import { type Decision, permissionAsked, permissions } from '../src/contract'
+import { type Decision, permissionAsked, permissionModeSet, permissions } from '../src/contract'
 
 type Sand = Awaited<ReturnType<typeof startSand>>
 
@@ -88,7 +88,7 @@ test('ask mode lets reads through, waits on a send, and saves a rule when the us
   ])
   const ran = register(sand)
   const chat = sand.chat('fake/m')
-  service(sand).setMode({ owner: 'thread', id: chat.id }, 'ask')
+  service(sand).setMode(chat.id, 'ask')
 
   const asked = nextAsk(sand)
   const first = sand.turns.run(chat, 'mail bob')
@@ -129,7 +129,7 @@ test('an unanswered question denies its call at the deadline, and a late allow l
   ])
   const ran = register(sand)
   const chat = sand.chat('fake/m')
-  service(sand).setMode({ owner: 'thread', id: chat.id }, 'ask')
+  service(sand).setMode(chat.id, 'ask')
   service(sand).setDeadline(0.002)
 
   const asked = nextAsk(sand)
@@ -164,7 +164,7 @@ test('auto mode asks the text model, tells the agent what it blocked, and asks t
   )
   const ran = register(sand)
   const chat = sand.chat('fake/m')
-  service(sand).setMode({ owner: 'thread', id: chat.id }, 'auto')
+  service(sand).setMode(chat.id, 'auto')
 
   const asked = nextAsk(sand)
   const turn = sand.turns.run(chat, 'mail the team')
@@ -183,11 +183,11 @@ test('a thread a bot started asks before using a saved login, even past an allow
   const sand = await start([[call('sign_in', { to: 'bank' })], [said('Signed in.')]], [], ['core/agents'])
   const ran = register(sand)
   const bot = await sand.ask(agentCreate, { role: 'bot', name: 'Ada' })
-  service(sand).setMode({ owner: 'thread', id: bot.id }, 'ask')
+  service(sand).setMode(bot.id, 'ask')
 
   const asked = nextAsk(sand)
-  const { thread, turn } = await sand.app.get(orchestrator)!.start({ prompt: 'sign in to the bank', cwd: sand.home, model: 'fake/m', origin: 'bot', clientRequestId: 'r1', from: { owner: 'thread', id: bot.id } })
-  expect(service(sand).mode({ owner: 'thread', id: thread })).toEqual({ mode: 'ask', strict: true, from: { owner: 'thread', id: bot.id } })
+  const { thread, turn } = await sand.app.get(orchestrator)!.start({ prompt: 'sign in to the bank', cwd: sand.home, model: 'fake/m', origin: 'bot', clientRequestId: 'r1', from: { id: bot.id } })
+  expect(service(sand).mode(thread)).toEqual({ mode: 'ask', strict: true, from: bot.id })
   const question = await asked
   expect(question).toMatchObject({ tool: 'sign_in', once: true })
   service(sand).answer(question.id, 'always')
@@ -206,7 +206,7 @@ test('a question about a tool that says nothing of its calls still reads as plai
     run: () => 'posted',
   })
   const chat = sand.chat('fake/m')
-  service(sand).setMode({ owner: 'thread', id: chat.id }, 'ask')
+  service(sand).setMode(chat.id, 'ask')
   const asked = nextAsk(sand)
   const turn = sand.turns.run(chat, 'tell the team about lunch')
   const question = await asked
@@ -216,4 +216,21 @@ test('a question about a tool that says nothing of its calls still reads as plai
   expect(question.summary).not.toContain('{')
   service(sand).answer(question.id, 'deny')
   await turn
+})
+
+test('setting a bot mode through permissionModeSet applies when that bot runs a tool', async () => {
+  const sand = await start([[call('send_mail', { to: 'bob' })], [said('Sent.')]], [], ['core/agents'])
+  const ran = register(sand)
+  const bot = await sand.ask(agentCreate, { role: 'bot', name: 'Ada' })
+
+  expect(await sand.ask(permissionModeSet, { id: bot.id, mode: 'ask' })).toEqual({ mode: 'ask', strict: false })
+  expect(service(sand).settings().modes).toContainEqual({ id: bot.id, mode: 'ask' })
+
+  const asked = nextAsk(sand)
+  const turn = sand.turns.run(sand.sessions.require(bot.id), 'mail bob')
+  const question = await asked
+  expect(question).toMatchObject({ conversation: bot.id, tool: 'send_mail', outcome: 'waiting' })
+  service(sand).answer(question.id, 'once')
+  expect(await turn).toMatchObject({ text: 'Sent.' })
+  expect(ran).toEqual(['send_mail bob'])
 })
