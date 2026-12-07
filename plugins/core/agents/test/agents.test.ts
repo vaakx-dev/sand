@@ -193,13 +193,24 @@ test('enforces workplace comms discovery rules per role', async () => {
   const idsOf = (id: string) => service.discover(id).map(agent => agent.id).sort()
 
   expect(idsOf(intA1.id)).toEqual([projectA.id, intA2.id].sort())
-  expect(idsOf(projectA.id)).toEqual([projectB.id, intA1.id, intA2.id, subA.id].sort())
+  expect(idsOf(projectA.id)).toEqual([projectB.id, botA.id, botB.id, intA1.id, intA2.id, subA.id].sort())
   expect(idsOf(botA.id)).toEqual([botB.id, projectA.id, projectB.id].sort())
   expect(idsOf(thread.id)).toEqual([subT.id])
   expect(idsOf(subT.id)).toEqual([thread.id])
 
+  expect(service.canMessage(projectA.id, botA.id)).toBe(true)
+  expect(service.canMessage(botA.id, projectA.id)).toBe(true)
+  expect(service.canMessage(projectA.id, thread.id)).toBe(false)
+  expect(service.canMessage(projectA.id, intB1.id)).toBe(false)
+  expect(service.canMessage(intA1.id, botA.id)).toBe(false)
+  expect(service.canMessage(subA.id, botA.id)).toBe(false)
+  expect(service.canMessage(thread.id, botA.id)).toBe(false)
   expect(service.canMessage(intA1.id, intB1.id)).toBe(false)
+
+  const sent = await service.send(botA.id, 'ping from project', { from: projectA.id })
+  expect(sent.disposition).toBe('started')
   await expect(service.send(intB1.id, 'hello', { from: intA1.id })).rejects.toThrow('cannot message')
+  await expect(service.send(botA.id, 'hello', { from: intA1.id })).rejects.toThrow('cannot message')
 })
 
 test('internal agents can list and message same-parent siblings and their parent', async () => {
