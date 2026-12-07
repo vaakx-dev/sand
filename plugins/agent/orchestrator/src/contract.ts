@@ -1,10 +1,11 @@
+import type { AgentMeta } from '@sand/agents/contract'
 import { type HistoryItem, type HistoryItemPage, type HistoryPage, type HistoryReading, historyReading, notificationText, type Prompt, promptInput, type Session, threadLinkNote } from '@sand/chats/contract'
 import { type ConversationRef, type Owner, priorities } from '@sand/engine/contract'
 import { type Actor, helloField, request, type Request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { type Priority, type SendResult, type TurnOrigin, type TurnStatus, type WaitReason, type WaitUntil } from '@sand/turns-contract/contract'
-import { type Role, roles, type SessionSettings, sessionSettings, type SettingsPatch } from '@sand/model/contract'
+import { roles, type SessionSettings, sessionSettings, type SettingsPatch } from '@sand/model/contract'
 import { duration, errorMessage, plurals, timestamp } from '@sand/util'
-import { type Dispose, event, service } from 'drydock'
+import { event, service } from 'drydock'
 
 export const outsideOrigins = ['cli', 'mcp'] as const
 
@@ -53,13 +54,6 @@ export interface Live {
 export type HistoryRead = Named & HistoryPage & { live?: Live }
 
 export type ItemRead = Named & HistoryItemPage
-
-export interface AgentMeta {
-  name?: string
-  depth: number
-  tools?: string[]
-  role?: Role
-}
 
 export type Starter = ConversationRef & { pc?: string }
 
@@ -174,17 +168,6 @@ export interface SendInput {
   from?: ConversationRef
 }
 
-export interface OwnerKind {
-  label(id: string): string | undefined
-  project?(id: string): string | undefined
-}
-
-export interface Hierarchy {
-  parentOf?(ref: ConversationRef): ConversationRef | undefined
-  hasChildren?(ref: ConversationRef): boolean
-  actingOf?(ref: ConversationRef): ConversationRef | undefined
-}
-
 export interface Working {
   subagents: number[]
   background: number[]
@@ -205,8 +188,6 @@ export interface Orchestrator {
   started(owner: Owner): Record<string, string>
   sign(prompt: Prompt, from: ConversationRef | undefined): Prompt
   label(conversation: ConversationRef): string | undefined
-  owner(owner: Owner, kind: OwnerKind): Dispose
-  hierarchy(provider: Hierarchy): Dispose
   parentOf(conversation: ConversationRef): ConversationRef | undefined
   hasChildren(conversation: ConversationRef): boolean
   actingOf(conversation: ConversationRef): ConversationRef | undefined
@@ -214,14 +195,6 @@ export interface Orchestrator {
 }
 
 export const orchestrator = service<Orchestrator>('orchestrator')
-
-export interface AgentLimits {
-  child(parent: Session | undefined, name?: string, tools?: string[]): AgentMeta
-  give(session: Session, meta: AgentMeta): void
-  covers(caller: Session, target: Session): boolean
-}
-
-export const agentLimits = service<AgentLimits>('agentLimits')
 
 export const subagentStarted = event<(subagent: string, starter: ConversationRef) => void>('subagent.started')
 

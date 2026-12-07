@@ -46,7 +46,7 @@ test("a starter's work counts only its own running subagents and background comm
       { id: 'child', models: ['m'], replies: [createChild('sub', 'Grand', 'grand/m'), HOLD], api: 'anthropic' },
       { id: 'grand', models: ['m'], replies: [HOLD], api: 'anthropic' },
     ],
-    { plugins: ['core/watch', 'core/agents', 'agent/subagents', 'agent/jobs', 'agent/mcp-server', 'agent/threads-mcp'] },
+    { plugins: ['core/watch', 'core/agents', 'agent/jobs', 'agent/mcp-server', 'agent/threads-mcp'] },
   )
   const parent = sand.sessions.require(sand.agent({ role: 'bot', name: 'Parent', model: 'parent/m' }).id)
   await sand.turns.run(parent, 'Go')
@@ -81,10 +81,10 @@ test('a subagent on another PC counts as working, live, while it sits idle waiti
       { id: 'child', models: ['m'], replies: [HOLD], api: 'anthropic' },
       { id: 'parent', models: ['m'], replies: [spawnRemote('box'), said('Started it.'), said('Noted.')], api: 'anthropic' },
     ],
-    { plugins: ['core/watch', 'agent/subagents'] },
+    { plugins: ['core/watch', 'core/agents'] },
   )
   box = await startSand([{ id: 'child', models: ['m'], replies: [spawnRemote('home'), said('Started it.'), said('Noted.')], api: 'anthropic' }], {
-    plugins: ['core/watch', 'agent/subagents'],
+    plugins: ['core/watch', 'core/agents'],
   })
   registerSpawnRemote(sand)
   registerSpawnRemote(box)

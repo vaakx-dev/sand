@@ -1,4 +1,4 @@
-import { agents, type Agents } from '@sand/agents/contract'
+import { agentLimits, agents, type AgentLimits, type Agents } from '@sand/agents/contract'
 import type { Session } from '@sand/chats/contract'
 import type { Conversation } from '@sand/engine/contract'
 import { paths } from '@sand/paths/contract'
@@ -12,11 +12,21 @@ import { roleFromSession, roleIntro } from './roles'
 import { compose } from './system'
 
 const SHARED_FILE = Bun.file(join(import.meta.dir, 'shared.md')).text()
+const FINDER_NOTE =
+  'Read-only mode: look and change nothing. Tools that write, delete, send or spend are blocked. Report what you find or say when something is missing.'
 
 function introFor(session: Session, registry: Agents | undefined): string {
   const agent = registry?.get(session.id)
   const role = agent?.role ?? roleFromSession(session)
-  return roleIntro(role, { name: agent?.name })
+  return roleIntro(role, { name: agent?.name ?? (session.title || undefined) })
+}
+
+async function limitNotes(session: Session, limits: AgentLimits | undefined): Promise<string[]> {
+  if (!limits || session.kind !== 'agent') return []
+  const info = limits.meta(session)
+  if (!info) return []
+  const rolePrompt = info.name ? await limits.rolePrompt(session, info.name) : undefined
+  return [...(info.role === 'finder' ? [FINDER_NOTE] : []), ...(rolePrompt ? [`# Your role\n\n${rolePrompt}`] : [])]
 }
 
 export default definePlugin({
@@ -25,8 +35,12 @@ export default definePlugin({
   config: z.object({ instructions: z.string().optional() }),
   apply(ctx, config) {
     let registry: Agents | undefined
+    let limits: AgentLimits | undefined
     ctx.watch(agents, found => {
       registry = found
+    })
+    ctx.watch(agentLimits, found => {
+      limits = found
     })
 
     const written = createInstructions(ctx.tools, ctx.paths, config.instructions)
@@ -34,7 +48,8 @@ export default definePlugin({
     ctx.provide(context, {
       async system(session, model) {
         const intro = introFor(session, registry)
-        const base = await ctx.waterfall(promptBase, [intro, ...(await shared(session))], session)
+        const extra = await limitNotes(session, limits)
+        const base = await ctx.waterfall(promptBase, [intro, ...extra, ...(await shared(session))], session)
         const project = await written.project(session.cwd, session.project)
         return compose(written, session, model, base, [project && `# Project instructions\n\n${project}`])
       },

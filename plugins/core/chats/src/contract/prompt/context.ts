@@ -1,5 +1,12 @@
-import type { ContextRecord, ModelContent, UserContent } from '../message'
+import { uuid } from '@sand/util'
+import type { ContextRecord, ModelContent, Prompt, UserContent } from '../message'
 import { isModelContent } from './content'
+
+export interface PromptSender {
+  kind: string
+  id: string
+  label: string
+}
 
 export interface ContextLink {
   start: number
@@ -50,6 +57,13 @@ export const contextLabel = (label: string) => {
 }
 
 export const contextLink = ({ kind, id, label }: Pick<ContextRecord, 'kind' | 'id' | 'label'>) => `[${contextLabel(label)}](${scheme}${kind}/${id})`
+
+export function signedPrompt(prompt: Prompt, { kind, id, label }: PromptSender): UserContent[] {
+  const record: ContextRecord = { v: 1, id: uuid(), kind, label: label || kind, data: { id, sent: true } }
+  const link = contextLink(record)
+  const content: UserContent[] = typeof prompt === 'string' ? [{ type: 'text', text: `${link} ${prompt}` }] : [{ type: 'text', text: link }, ...prompt]
+  return [...content, { type: 'context', records: [record] }]
+}
 
 export const contextLinks = (text: string): ContextLink[] =>
   [...text.matchAll(linkPattern)].flatMap(({ 0: link, 1: label, 2: kind, 3: id, index }) =>

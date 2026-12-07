@@ -28,7 +28,6 @@ const DETAIL_FIELDS: Record<string, string> = {
 }
 
 const TRACKED_ACTIONS = new Set<AgentAction>(['create', 'send', 'wait', 'stop'])
-
 const ACTIONS = new Set<string>(['list', 'create', 'send', 'update', 'stop', 'delete', 'wait'])
 
 function firstSentence(text: string): string {
@@ -118,7 +117,6 @@ function agentRenderer(kit: Kit, views: ToolViews, watch: ChildWatch, act: Child
 
   const outcome = (child: ChildState): ToolBadge | undefined => {
     if (child.running) return undefined
-    if (child.cancelled) return { text: kit.statusLabel('cancelled'), tone: 'neutral' }
     if (child.failed) return { text: kit.statusLabel('failed'), tone: 'danger' }
     return undefined
   }

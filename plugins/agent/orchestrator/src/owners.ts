@@ -1,32 +1,18 @@
-import { type ContextRecord, contextLink, type Prompt, type UserContent } from '@sand/chats/contract'
-import type { ConversationRef, Owner } from '@sand/engine/contract'
-import { uuid } from '@sand/util'
+import { agents } from '@sand/agents/contract'
+import { signedPrompt, type Prompt } from '@sand/chats/contract'
+import type { ConversationRef } from '@sand/engine/contract'
 import type { OrchestratorContext } from './context'
-import { failure, type Notice, type OwnerKind } from './contract'
+import { failure, type Notice } from './contract'
 
-const signed = (prompt: Prompt, record: ContextRecord): UserContent[] => {
-  const link = contextLink(record)
-  const content: UserContent[] = typeof prompt === 'string' ? [{ type: 'text', text: `${link} ${prompt}` }] : [{ type: 'text', text: link }, ...prompt]
-  return [...content, { type: 'context', records: [record] }]
-}
-
-export const createOwners = (ctx: OrchestratorContext) => {
-  const kinds = new Map<Owner, OwnerKind>()
-
-  const register = (owner: Owner, kind: OwnerKind) => {
-    kinds.set(owner, kind)
-    return () => void (kinds.get(owner) === kind && kinds.delete(owner))
-  }
-
+function createOwners(ctx: OrchestratorContext) {
   const chatOf = ({ owner, id }: ConversationRef) => {
     const session = ctx.sessions.open(id)
     return session?.owner === owner ? session : undefined
   }
 
-  ctx.effect(() => register('thread', { label: id => ctx.sessions.open(id)?.title }))
+  const label = ({ id }: ConversationRef) => ctx.get(agents)?.get(id)?.name || ctx.sessions.open(id)?.title
 
   return {
-    register,
     async deliver(to: ConversationRef, { text, clientRequestId, asks }: Notice) {
       const session = chatOf(to)
       if (session) await ctx.turns.send(session, { prompt: text, origin: asks ? 'agent' : 'job', clientRequestId })
@@ -41,18 +27,17 @@ export const createOwners = (ctx: OrchestratorContext) => {
     },
     sign(prompt: Prompt, from: ConversationRef | undefined): Prompt {
       if (!from) return prompt
-      const kind = kinds.get(from.owner)
-      if (!kind) throw failure('invalid_request', `Nothing speaks for ${from.owner} conversations`)
-      return signed(prompt, { v: 1, id: uuid(), kind: from.owner, label: kind.label(from.id) || from.owner, data: { id: from.id, sent: true } })
+      return signedPrompt(prompt, { kind: from.owner, id: from.id, label: label(from) || from.owner })
     },
     chat(conversation: ConversationRef) {
       const session = chatOf(conversation)
       if (!session) throw failure('not_found', `No ${conversation.owner} ${conversation.id}`)
       return session
     },
-    label: ({ owner, id }: ConversationRef) => kinds.get(owner)?.label(id),
-    home: (from: ConversationRef | undefined) => from && kinds.get(from.owner)?.project?.(from.id),
+    label,
   }
 }
 
-export type Owners = ReturnType<typeof createOwners>
+type Owners = ReturnType<typeof createOwners>
+
+export { createOwners, type Owners }

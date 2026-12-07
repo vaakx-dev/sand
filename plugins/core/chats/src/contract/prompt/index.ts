@@ -1,6 +1,6 @@
 export { callsOf, errorResult, refused, secretMark, skip, truncated, unrecorded } from './calls'
 export { isModelContent, promptContent } from './content'
-export { contextLabel, contextLink, contextLinks, isContextRecord, linkedRecords, projectContext, type ContextLink, type ContextProjection, type ContextProjector } from './context'
+export { contextLabel, contextLink, contextLinks, isContextRecord, linkedRecords, projectContext, signedPrompt, type ContextLink, type ContextProjection, type ContextProjector, type PromptSender } from './context'
 export { feedbackLine, feedbackOnly, internalNoteBlock, isInternalFeedback, noteBlock, stopFeedback } from './feedback'
 export { fileText } from './file'
 export { imageLabel, isImageLabel } from './image'

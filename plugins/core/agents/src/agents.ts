@@ -1,5 +1,5 @@
 import type { LLM } from '@sand/accounts/contract'
-import { type ChatKind, contextLink, type ContextRecord, type Entry, type Prompt, type Session, sessionEntry, sessionRemove, type Sessions, type UserContent } from '@sand/chats/contract'
+import { type ChatKind, type Entry, type Session, sessionEntry, sessionRemove, type Sessions, signedPrompt } from '@sand/chats/contract'
 import { turnHold, type WaitReason } from '@sand/engine/contract'
 import { backgroundJobs, jobEnd, jobStart, type BackgroundJobs, type Job } from '@sand/jobs/contract'
 import type { Ledger } from '@sand/ledger/contract'
@@ -110,13 +110,6 @@ function withSpend({ hold: _hold, limit: _limit, ...summary }: AgentSummary, spe
 
 function spendKey({ spent, spentOwn, hold, limit }: AgentSummary): string {
   return JSON.stringify([spent, spentOwn, hold, limit])
-}
-
-function signedPrompt(prompt: Prompt, from: string, label: string): UserContent[] {
-  const record: ContextRecord = { v: 1, id: uuid(), kind: 'thread', label, data: { id: from, sent: true } }
-  const link = contextLink(record)
-  const content: UserContent[] = typeof prompt === 'string' ? [{ type: 'text', text: `${link} ${prompt}` }] : [{ type: 'text', text: link }, ...prompt]
-  return [...content, { type: 'context', records: [record] }]
 }
 
 function toChildSummary(
@@ -846,7 +839,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
         throw new Error(`Agent ${from} cannot message ${agentId}`)
       }
       const sender = from ? summaries.get(from) : undefined
-      const delivered = from ? signedPrompt(prompt, from, sender?.name || sessions.open(from)?.title || 'Agent') : prompt
+      const delivered = from ? signedPrompt(prompt, { kind: 'thread', id: from, label: sender?.name || sessions.open(from)?.title || 'Agent' }) : prompt
       hops.enter(agentId, from)
       try {
         await pendingDirs.get(agentId)

@@ -17,7 +17,7 @@ const start = async (replies: Source['replies'] = [], agentReplies: Source['repl
       { id: 'fake', models: ['m'], replies, api: 'anthropic' },
       { id: 'aide', models: ['m'], replies: agentReplies, api: 'anthropic' },
     ],
-    { plugins: ['calendar/calendar', 'calendar/local', 'core/agents', 'agent/mcp-server', 'agent/threads-mcp', 'core/watch', 'agent/subagents'] },
+    { plugins: ['calendar/calendar', 'calendar/local', 'core/agents', 'agent/mcp-server', 'agent/threads-mcp', 'core/watch'] },
   )
   return sand
 }

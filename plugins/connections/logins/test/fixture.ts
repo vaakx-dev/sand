@@ -16,7 +16,7 @@ export const said = (text: string) => ({ type: 'text', text }) as const
 
 export const call = (name: string, input: Record<string, unknown> = {}) => ({ type: 'call', name, input }) as const
 
-export const plugins = ['connections/logins', 'agent/shell', 'computer/computers', 'core/agents', 'core/watch', 'agent/subagents']
+export const plugins = ['connections/logins', 'agent/shell', 'computer/computers', 'core/agents', 'core/watch']
 
 export const start = async (replies: Source['replies'], options: SandOptions = {}, agentReplies: Source['replies'] = []) => {
   const sand = await startSand(

@@ -1,7 +1,8 @@
+import { agentLimits } from '@sand/agents/contract'
 import type { Actor } from '@sand/host-hub/contract'
 import type { OrchestratorContext } from './context'
 import type { Prompt } from '@sand/chats/contract'
-import { agentLimits, failure, messageOut, reachRefusal } from './contract'
+import { failure, messageOut, reachRefusal } from './contract'
 import type { Adopt } from './start'
 
 export const adoptBy = (ctx: OrchestratorContext, actor: Actor | undefined): Adopt | undefined => {

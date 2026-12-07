@@ -38,7 +38,7 @@ export default definePlugin({
     const waits = createWaits()
     const answered = new Set<string>()
     const owners = createOwners(ctx)
-    const hierarchy = createHierarchy(ctx.sessions, starters)
+    const hierarchy = createHierarchy(ctx, starters)
     const pcs = createPcs(ctx)
     const start = createStart(ctx, openReceipts(ctx.ledger), starters, owners, pcs)
     const outbox = openOutbox(ctx.ledger)
@@ -71,8 +71,6 @@ export default definePlugin({
       started: starters.owned,
       sign: owners.sign,
       label: owners.label,
-      owner: owners.register,
-      hierarchy: hierarchy.register,
       parentOf: hierarchy.parentOf,
       hasChildren: hierarchy.hasChildren,
       actingOf: hierarchy.actingOf,
