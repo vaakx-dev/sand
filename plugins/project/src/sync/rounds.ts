@@ -1,9 +1,8 @@
-import type { Peers, PeerView } from '@sand/devices-contract'
+import { createPeerStatus, type Peers, type PeerView } from '@sand/devices-contract'
 import { errorMessage } from '@sand/util'
 import type { Registry } from '../registry/registry'
 import { fingerprint } from './clean'
 import { exchange } from './exchange'
-import { createStatus } from './status'
 
 interface Peer {
   pc: PeerView
@@ -15,7 +14,11 @@ interface Peer {
 
 export const createRounds = (linked: () => Peers | undefined, projects: Registry) => {
   const peers = new Map<string, Peer>()
-  const report = createStatus()
+  const status = createPeerStatus({
+    label: 'project sync',
+    failedMessage: (pc, detail) => `project sync: ${pc.name} could not sync projects: ${detail}`,
+    offlineMessage: (_pc, detail) => `project sync: ${detail}`,
+  })
   let stopped = false
 
   const once = async (found: Peers, peer: Peer, force: boolean) => {
@@ -23,7 +26,7 @@ export const createRounds = (linked: () => Peers | undefined, projects: Registry
     if (!force && peer.agreed === fingerprint(local)) return
     const outcome = await exchange(found, peer.pc, local)
     if (stopped) return
-    report(peer.pc, outcome)
+    status.report(peer.pc, outcome.state === 'ok' ? undefined : outcome.error)
     if (outcome.state !== 'ok') {
       peer.agreed = undefined
       return

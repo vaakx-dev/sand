@@ -1,8 +1,8 @@
 import { appsFolder, readPointer } from '@sand/boot'
 import { buildStamp, bunFolder, readBuildBun, validVersion } from '@sand/util/release'
-import { readdir, rename, rm, stat } from 'node:fs/promises'
+import { readdir, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { exists, samePath } from '@sand/util/fs'
+import { exists, replaceFile, samePath } from '@sand/util/fs'
 import { readyFile } from './prepare'
 
 const unfinishedAge = 20 * 60 * 1000
@@ -23,7 +23,7 @@ const removable = async (folder: string, name: string) => {
 
 const moveAside = async (path: string) => {
   const doomed = join(dirname(path), `${oldPrefix}${crypto.randomUUID()}`)
-  return rename(path, doomed).then(
+  return replaceFile(path, doomed).then(
     () => doomed,
     () => undefined,
   )

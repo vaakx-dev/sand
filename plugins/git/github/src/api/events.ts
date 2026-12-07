@@ -1,4 +1,4 @@
-import { sseFrames, untilAborted } from '@sand/util'
+import { backoffDelay, sseFrames, untilAborted } from '@sand/util'
 import type { PullRef } from '../contract'
 import type { Client } from './client'
 import { apiUrl, githubHost } from './endpoint'
@@ -39,7 +39,7 @@ const endingOf = (data: string): Ending => {
   }
 }
 
-const backoffMs = (failures: number) => Math.min(MOST_BACKOFF_MS, 1_000 * 2 ** failures) * (0.5 + Math.random() / 2)
+const backoffMs = (failures: number) => backoffDelay(failures, { baseMs: 1_000, maxMs: MOST_BACKOFF_MS, jitter: [0.5, 1] })
 
 const pause = (ms: number, signal: AbortSignal) => untilAborted(Bun.sleep(ms), signal).catch(() => {})
 

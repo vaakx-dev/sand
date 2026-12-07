@@ -38,10 +38,11 @@ export default definePlugin({
         name: 'sandbox',
         summary: 'start a throwaway sand for testing and print its paired link',
         usage: [
-          'sand sandbox     start a throwaway sand from this build in a temp home, on a free port and off the network,',
-          '                 with your plugins, model and sandbox.toml settings, and print a link that opens it paired',
+          'sand sandbox [--json]  start a throwaway sand from this build in a temp home, on a free port and off the network,',
+          '                       with your plugins, model and sandbox.toml settings, and print a link that opens it paired',
         ].join('\n'),
-        run: () => sandbox(ctx.daemon, ctx.cli.home),
+        options: { json: { type: 'boolean', help: 'sand sandbox: print JSON with home, pid, url and pairUrl' } },
+        run: (_args, values) => sandbox(ctx.daemon, ctx.cli.home, values.json === true ? 'json' : 'text'),
       }),
     )
   },

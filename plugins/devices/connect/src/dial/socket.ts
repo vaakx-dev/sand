@@ -1,7 +1,7 @@
-import { deviceParams, devicePaths, type Route, type Signer, socketRefused, type TicketRefusal } from '@sand/devices-contract'
+import { deviceParams, devicePaths, isTicketRefusal, type Route, type Signer, socketRefused, type TicketRefusal } from '@sand/devices-contract'
 import { ticketProof } from '@sand/devices-identity'
 import { type Hello, hello } from '@sand/host-hub/contract'
-import { AccessRefused, isRefusal } from '../errors/access-refused'
+import { AccessRefused } from '../errors/access-refused'
 import { type Link, type LinkListener, openLink } from '../link/link'
 import { callTimeout, probeTimeout } from '../timing'
 import type { DialContext, DialRun } from './context'
@@ -13,8 +13,6 @@ export interface Greeted {
 }
 
 const pathWith = (params: Record<string, string>) => `${devicePaths.socket}?${new URLSearchParams(params)}`
-
-export const ticketSocketPath = (ticket: string) => pathWith({ [deviceParams.ticket]: ticket })
 
 export interface Claim {
   key: string
@@ -41,7 +39,7 @@ const refusalWatch = (listener: LinkListener) => {
   const watched: LinkListener = {
     ...listener,
     event(link, name, payload) {
-      if (name === socketRefused.id && isRefusal(payload)) refusal = payload
+      if (name === socketRefused.id && isTicketRefusal(payload)) refusal = payload
       else listener.event(link, name, payload)
     },
   }

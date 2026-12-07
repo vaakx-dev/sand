@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { readState, writePrivateJson } from '../src/fs'
+import { jsonStore, readState, writePrivateAtomic, writePrivateJson } from '../src/fs'
 
 const DAMAGED = /^drafts\.json\.damaged-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/
 
@@ -40,6 +40,39 @@ test('concurrent writePrivateJson calls to the same path leave valid JSON and no
     const saved = JSON.parse(await Bun.file(file).text())
     expect(typeof saved.count).toBe('number')
     expect(await readdir(home)).toEqual(['server.json'])
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('writePrivateAtomic replaces binary payloads atomically without leaving temp files', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'sand-private-bin-'))
+  try {
+    const file = join(home, 'secret.bin')
+    const payload = new Uint8Array([1, 2, 3, 4, 255])
+    await writePrivateAtomic(file, payload)
+    expect(new Uint8Array(await Bun.file(file).arrayBuffer())).toEqual(payload)
+    expect(await readdir(home)).toEqual(['secret.bin'])
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('jsonStore creates missing folders, serializes writes in order, and falls back on missing or damaged files', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'sand-json-store-'))
+  try {
+    const file = join(home, 'nested', 'state.json')
+    const store = jsonStore<{ count: number }>(file, {
+      parse: data => z.object({ count: z.number() }).safeParse(data).data,
+      fallback: () => ({ count: 0 }),
+    })
+
+    expect(await store.read()).toEqual({ count: 0 })
+    await Promise.all([store.write({ count: 1 }), store.write({ count: 2 }), store.write({ count: 3 })])
+    expect(await store.read()).toEqual({ count: 3 })
+
+    await Bun.write(file, '{broken')
+    expect(await store.read()).toEqual({ count: 0 })
   } finally {
     await rm(home, { recursive: true, force: true })
   }

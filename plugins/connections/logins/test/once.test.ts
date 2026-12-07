@@ -46,7 +46,7 @@ test('a one-time secret works for one use and is never saved; one the user choos
 
     await sand.stop()
     stopped = true
-    const stored = JSON.stringify(await openVault(home, 'logins', undefined).then(vault => vault.read()))
+    const stored = JSON.stringify(await openVault(home, 'logins', 'off').then(vault => vault.read()))
     expect(stored).toContain(values.token)
     expect(stored).not.toContain(values.code)
     expect((await leaksIn(home, { code: values.code })).found).toEqual([])

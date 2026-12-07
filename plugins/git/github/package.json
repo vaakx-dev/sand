@@ -19,6 +19,7 @@
     "@sand/devices-contract": "workspace:*",
     "@sand/git-runner": "workspace:*",
     "@sand/host-hub": "workspace:*",
+    "@sand/process-tree": "workspace:*",
     "@sand/server": "workspace:*",
     "@sand/threads-home": "workspace:*",
     "@sand/tools": "workspace:*",

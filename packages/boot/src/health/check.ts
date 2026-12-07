@@ -4,6 +4,7 @@ export interface HealthOutcome {
   ok: boolean
   report?: HostHealth
   error?: string
+  exited?: boolean
 }
 
 export const isHealthy = (report: HostHealth) => report.runtime === 'ready' && report.web && !report.failedPlugins.length

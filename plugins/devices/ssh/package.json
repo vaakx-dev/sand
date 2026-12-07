@@ -21,6 +21,7 @@
     "@sand/host-gateway": "workspace:*",
     "@sand/host-hub": "workspace:*",
     "@sand/devices-notify": "workspace:*",
+    "@sand/process-tree": "workspace:*",
     "@sand/settings": "workspace:*",
     "@sand/util": "workspace:*",
     "@sand/vault": "workspace:*",

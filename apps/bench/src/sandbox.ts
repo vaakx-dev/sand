@@ -62,6 +62,14 @@ const settings = ({ replies, gapMs }: Script, addons: string[]) =>
     '',
   ].join('\n')
 
+const parseSandboxHome = (out: string) => {
+  try {
+    const parsed = JSON.parse(out) as { home?: string }
+    if (parsed.home) return parsed.home
+  } catch {}
+  return printed(out, /throwaway sand \(pid \d+\) in (.+)$/m).replace(/^~(?=[\\/])/, homedir())
+}
+
 const printed = (out: string, pattern: RegExp) => {
   const found = out.match(pattern)?.[1]?.trim()
   if (!found) throw new Error(`sand printed no ${pattern}:\n${out}`)
@@ -104,9 +112,12 @@ class Sand {
     cpSync(join(REPO, 'docs/images/phone-chat.png'), join(folder, 'plot.png'))
     await Bun.write(join(folder, 'package.json'), JSON.stringify({ name: 'bench-seed', type: 'module', sand: { runtime: `./${plugin}` } }))
     await Bun.write(join(home, 'sandbox.toml'), settings(script, addons))
-    const out = await this.run(home, 'sandbox')
-    rmSync(home, { recursive: true, force: true })
-    return printed(out, /throwaway sand \(pid \d+\) in (.+)$/m).replace(/^~(?=[\\/])/, homedir())
+    try {
+      const out = await this.run(home, 'sandbox', '--json').catch(() => this.run(home, 'sandbox'))
+      return parseSandboxHome(out)
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
   }
 
   async seed(plan: Plan) {

@@ -1,7 +1,7 @@
 import type { PcIdentity, ResumeStore, Route, Signer, Transport } from '@sand/devices-contract'
+import type { ExpectedPc } from '@sand/devices-identity'
 import type { hello, InputOf } from '@sand/host-hub/contract'
 import type { LinkListener } from '../link/link'
-import type { ExpectedPc } from './proof'
 
 export interface DialContext {
   signer: Signer

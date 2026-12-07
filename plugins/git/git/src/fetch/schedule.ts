@@ -1,3 +1,4 @@
+import { backoffDelay } from '@sand/util'
 import type { Dispose } from 'drydock'
 import type { FetchInfo } from '../status/remote'
 import { type FetchOutcome, fetchOrigin } from './origin'
@@ -34,7 +35,7 @@ export const createFetches = (fetched: (commonDir: string) => void): Fetches => 
     return created
   }
 
-  const pause = (schedule: Schedule) => (schedule.failures ? Math.min(interval * 2 ** schedule.failures, ceiling) : interval)
+  const pause = (schedule: Schedule) => backoffDelay(schedule.failures, { baseMs: interval, maxMs: ceiling })
 
   const plan = (schedule: Schedule) => {
     clearTimeout(schedule.timer)

@@ -4,6 +4,7 @@ import { event, service, type Dispose } from 'drydock'
 import type { z } from 'zod'
 
 export type { Attendee, Event, Person, Range, Recurrence, Response, Status, When } from '@sand/ical'
+export { type CalendarFetch, calendarJsonCall, type CalendarJsonCallOptions, httpCodeOf, httpStatusOf, ProviderHttpError } from './http'
 
 export const capabilities = ['read', 'write', 'invite', 'freebusy'] as const
 

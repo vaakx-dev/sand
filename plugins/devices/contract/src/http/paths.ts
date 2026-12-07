@@ -17,6 +17,10 @@ export const deviceParams = {
   challenge: 'challenge',
 } as const
 
+export const identityPath = (nonce: string) => `${devicePaths.identity}?${deviceParams.nonce}=${encodeURIComponent(nonce)}`
+
+export const ticketSocketPath = (ticket: string) => `${devicePaths.socket}?${deviceParams.ticket}=${encodeURIComponent(ticket)}`
+
 export const joinRequestPath = (id: string) => `${devicePaths.joinRequest}/${encodeURIComponent(id)}`
 
 export const viaPath = (pc: string, path: string) => `${devicePaths.via}/${encodeURIComponent(pc)}${path}`

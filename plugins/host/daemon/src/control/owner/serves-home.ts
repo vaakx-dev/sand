@@ -1,8 +1,8 @@
 import { appsFolder } from '@sand/boot'
+import { processCommandLine } from '@sand/machine'
 import { trimSlash } from '@sand/util'
 import { defaultHome } from '@sand/util/fs'
 import { resolve } from 'node:path'
-import { commandLine } from './command-line'
 
 const sandMain = 'apps/sand/src/main.ts'
 const serveWord = /\sserve(\s|$)/
@@ -28,7 +28,7 @@ const servesThis = (line: string, home: string) => {
 }
 
 export const servesHome = async (pid: number, home: string) => {
-  const line = await commandLine(pid)
+  const line = await processCommandLine(pid)
   if (!line) return false
   const text = comparable(line)
   return text.includes(sandMain) && serveWord.test(text) && servesThis(text, home)

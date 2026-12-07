@@ -1,4 +1,4 @@
-import { isPcUnavailable } from '@sand/devices-contract'
+import { createPeerStatus } from '@sand/devices-contract'
 import { errorMessage } from '@sand/util'
 import { pluginsExchange, type PluginManifest } from '../contract'
 import { parseManifest } from '../state/parse'
@@ -18,30 +18,12 @@ interface PeerRounds {
   stopped(): boolean
 }
 
-type PeerState = 'ok' | 'offline' | 'failed'
-
-const stateOf = (error: unknown): PeerState => {
-  if (!error) return 'ok'
-  return isPcUnavailable(error) ? 'offline' : 'failed'
-}
-
-const createStatus = () => {
-  const states = new Map<string, PeerState>()
-  return (record: PeerPc, error?: unknown) => {
-    const state = stateOf(error)
-    const previous = states.get(record.id)
-    if (previous === state) return
-    if (!previous && state === 'offline') return
-    states.set(record.id, state)
-    if (state === 'offline') console.error(`plugin sync: ${record.name} isn't connected`)
-    else if (error) console.error(`plugin sync: ${record.name} could not share plugins: ${errorMessage(error)}`)
-    else if (previous) console.error(`plugin sync: ${record.name} is back in sync`)
-  }
-}
-
 export const createPeerRounds = ({ link, store, manifest, recompute, stopped }: PeerRounds) => {
   const known = new Map<string, KnownPeer>()
-  const report = createStatus()
+  const status = createPeerStatus({
+    label: 'plugin sync',
+    failedMessage: (record, detail) => `plugin sync: ${record.name} could not share plugins: ${detail}`,
+  })
   let current: Promise<void> | undefined
   let next: Promise<void> | undefined
 
@@ -51,9 +33,9 @@ export const createPeerRounds = ({ link, store, manifest, recompute, stopped }: 
       if (answer.device !== record.id) throw new Error('it answered for a different PC')
       if (stopped()) return
       known.set(record.id, { name: record.name, manifest: answer })
-      report(record)
+      status.report(record)
     } catch (error) {
-      if (!stopped()) report(record, error)
+      if (!stopped()) status.report(record, error)
     }
   }
 

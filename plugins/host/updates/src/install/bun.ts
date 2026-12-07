@@ -1,4 +1,5 @@
 import { allowThroughFirewall } from '@sand/boot/setup'
+import { runCommand } from '@sand/process-tree'
 import { moveFresh } from '@sand/util/fs'
 import { bunBinary, validVersion } from '@sand/util/release'
 import { chmod, mkdir, rm } from 'node:fs/promises'
@@ -8,15 +9,8 @@ const versionTimeout = 15_000
 
 const bunVersion = async (file: string) => {
   try {
-    const proc = Bun.spawn([file, '--version'], {
-      stdin: 'ignore',
-      stdout: 'pipe',
-      stderr: 'ignore',
-      windowsHide: true,
-      timeout: versionTimeout,
-    })
-    const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
-    return code === 0 ? out.trim() : undefined
+    const { code, stdout } = await runCommand([file, '--version'], { timeoutMs: versionTimeout })
+    return code === 0 ? stdout.trim() : undefined
   } catch {
     return undefined
   }

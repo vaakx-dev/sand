@@ -1,9 +1,5 @@
 import { errorMessage } from '@sand/util'
-
-interface CacheEntry<T> {
-  etag: string
-  value: T
-}
+import { createEtagStore, formatResetClock, githubRateLimitResetAt, isGitHubRateLimited } from '@sand/util/github'
 
 type CachedResponse<T> =
   | { status: 'fresh'; value: T }
@@ -12,20 +8,9 @@ type CachedResponse<T> =
 
 class GithubError extends Error {}
 
-function retryAt(headers: Headers) {
-  const after = Number(headers.get('retry-after'))
-  if (after > 0) return Date.now() + after * 1000
-  const reset = Number(headers.get('x-ratelimit-reset'))
-  if (reset > 0) return reset * 1000
-}
-
-function limited({ status, headers }: Response) {
-  return status === 429 || (status === 403 && (headers.get('x-ratelimit-remaining') === '0' || headers.has('retry-after')))
-}
-
 function limitError(headers: Headers) {
-  const at = retryAt(headers)
-  const when = at ? `after ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'later'
+  const at = githubRateLimitResetAt(headers)
+  const when = at ? `after ${formatResetClock(at)}` : 'later'
   return new GithubError(`GitHub is limiting how often this network can ask it for updates; try again ${when}`)
 }
 
@@ -46,7 +31,7 @@ async function send(url: string, timeout: number, headers: Record<string, string
     signal: AbortSignal.timeout(timeout),
     redirect: 'follow',
   })
-  if (limited(response)) throw limitError(response.headers)
+  if (isGitHubRateLimited(response)) throw limitError(response.headers)
   return response
 }
 
@@ -67,7 +52,7 @@ async function githubGet<T>(
 }
 
 class EtagCache<T> {
-  private readonly entries = new Map<string, CacheEntry<T>>()
+  private readonly entries = createEtagStore<T>()
 
   async get(
     url: string,
@@ -87,7 +72,7 @@ class EtagCache<T> {
       if (!response.ok) throw statusError(response.status, url)
       const value = await read(response)
       const etag = response.headers.get('etag')
-      if (etag) this.entries.set(url, { etag, value })
+      if (etag) this.entries.set(url, etag, value)
       else this.entries.delete(url)
       return { status: 'fresh', value }
     } catch (error) {

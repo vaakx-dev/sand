@@ -1,3 +1,4 @@
+import { runCommand } from '@sand/process-tree'
 import { oneLine } from '@sand/util'
 import type { z } from 'zod'
 import type { LoginKind, LoginValues, SignIn, SourceItem } from '../contract'
@@ -51,13 +52,13 @@ export const cliOf = (source: Source, path: string, credential: string | undefin
     const found = Bun.which(path)
     if (!found) throw new Error(`${source.label} needs its ${source.command} CLI: install it, or set ${source.command} in [plugins.logins] in sand.toml to its path`)
     const secrets = { ...(credential && { [source.credential]: credential }), ...extra }
-    const env = { ...Bun.env }
-    delete env[source.credential]
-    const child = Bun.spawn([found, ...args], { env: { ...env, ...secrets }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', timeout })
-    const [out, error, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
-    if (code === 0) return out
-    if (child.signalCode) throw new Error(`${source.label} didn't answer within 2 minutes`)
-    const said = scrubbed(error.trim() || out.trim(), Object.values(secrets))
+    const { stdout, stderr, code, timedOut, aborted } = await runCommand([found, ...args], {
+      env: { [source.credential]: undefined, ...secrets },
+      timeoutMs: timeout,
+    })
+    if (code === 0) return stdout
+    if (timedOut || aborted) throw new Error(`${source.label} didn't answer within 2 minutes`)
+    const said = scrubbed(stderr.trim() || stdout.trim(), Object.values(secrets))
     const known = source.errors.find(([pattern]) => pattern.test(said))?.[1]
     throw new Error(known ?? `${source.label}: ${redact(oneLine(said, shownChars)) || `${source.command} failed with exit code ${code}`}`)
   }

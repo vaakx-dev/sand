@@ -1,6 +1,5 @@
 import type { ConversationRef } from '@sand/engine/contract'
 import type { InputOf } from '@sand/host-hub/contract'
-import { serial } from '@sand/util'
 import type { Vault } from '@sand/vault'
 import {
   type Access,
@@ -122,7 +121,6 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
   const fetched = new Map<string, Print[]>()
   const once = new Map<string, { entry: Held; until: number }>()
   let passing: (Print & { until: number })[] = []
-  const persist = serial()
 
   const printsOf = (values: string[], name: string) => values.filter(value => value.length >= shortest).map(value => redactor.print(value, markOf(name)))
 
@@ -137,7 +135,7 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
   const write = () => {
     held = heldPrints()
     const credentials = sources.credentials()
-    return persist(() => (saved.length || Object.keys(credentials).length ? vault.write({ saved, credentials }) : vault.clear()))
+    return saved.length || Object.keys(credentials).length ? vault.write({ saved, credentials }) : vault.clear()
   }
 
   const prune = () => {

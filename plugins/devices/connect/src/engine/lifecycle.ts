@@ -8,6 +8,7 @@ import {
   type Route,
   routesChange,
 } from '@sand/devices-contract'
+import { backoffDelay } from '@sand/util'
 import type { DialContext, DialRun } from '../dial/context'
 import { type DialOutcome, dial } from '../dial/dial'
 import type { Opened } from '../dial/open'
@@ -15,11 +16,10 @@ import type { LinkListener } from '../link/link'
 import type { RouteBook } from '../routes/book'
 import { isPublishedRoutes } from '../routes/valid'
 import { timer } from '../time/timer'
-import { drainMax, restartRetry, restartWindow, steadyAfter, wakeGrace } from '../timing'
+import { backoffBase, backoffMax, drainMax, restartRetry, restartWindow, steadyAfter, wakeGrace } from '../timing'
 import { transportOf } from '../transport/pick'
 import { type Active, connectedStatus } from './active'
 import type { attemptLog } from './attempts'
-import { backoffDelay } from './backoff'
 import { healthWatch } from './health'
 import { publishedOf } from './hello'
 import { upgrader } from './upgrade'
@@ -130,7 +130,7 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
 
   const retryDelay = () => {
     const restarting = lostAt !== undefined && Date.now() - lostAt < restartWindow
-    return restarting ? restartRetry : backoffDelay(failures)
+    return restarting ? restartRetry : backoffDelay(failures, { baseMs: backoffBase, maxMs: backoffMax, jitter: [0.5, 1] })
   }
 
   const scheduleRetry = (cause: string) => {

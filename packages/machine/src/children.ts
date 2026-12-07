@@ -6,7 +6,7 @@ const PROCESS_ID_OFFSET = 8
 const PARENT_ID_OFFSET = 32
 const INVALID_HANDLE = -1
 
-const kernel = () =>
+const loadKernel = () =>
   dlopen('kernel32.dll', {
     CreateToolhelp32Snapshot: { args: [FFIType.u32, FFIType.u32], returns: FFIType.i64 },
     Process32FirstW: { args: [FFIType.i64, FFIType.ptr], returns: FFIType.i32 },
@@ -14,8 +14,10 @@ const kernel = () =>
     CloseHandle: { args: [FFIType.i64], returns: FFIType.i32 },
   }).symbols
 
+let kernel: ReturnType<typeof loadKernel> | undefined
+
 const windowsChildren = (pid: number) => {
-  const { CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, CloseHandle } = kernel()
+  const { CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, CloseHandle } = (kernel ??= loadKernel())
   const snapshot = CreateToolhelp32Snapshot(SNAPSHOT_PROCESSES, 0)
   if (Number(snapshot) === INVALID_HANDLE) return true
   const entry = new DataView(new ArrayBuffer(ENTRY_SIZE))
@@ -32,8 +34,10 @@ const windowsChildren = (pid: number) => {
 }
 
 const unixChildren = async (pid: number) => {
-  const query = Bun.spawn(['pgrep', '-P', String(pid)], { stdout: 'ignore', stderr: 'ignore' })
+  const query = Bun.spawn(['pgrep', '-P', String(pid)], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
   return (await query.exited) !== 1
 }
 
-export const hasChildren = async (pid: number) => (process.platform === 'win32' ? windowsChildren(pid) : unixChildren(pid))
+const hasChildren = async (pid: number) => (process.platform === 'win32' ? windowsChildren(pid) : unixChildren(pid))
+
+export { hasChildren }

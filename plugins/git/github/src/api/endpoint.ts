@@ -1,9 +1,9 @@
+import { GITHUB_API_HEADERS } from '@sand/util/github'
+
 export const githubHost = 'github.com'
 export const apiUrl = 'https://api.github.com'
 
 export const apiHeaders = (token: string): Record<string, string> => ({
   authorization: `Bearer ${token}`,
-  accept: 'application/vnd.github+json',
-  'x-github-api-version': '2022-11-28',
-  'user-agent': 'sand',
+  ...GITHUB_API_HEADERS,
 })

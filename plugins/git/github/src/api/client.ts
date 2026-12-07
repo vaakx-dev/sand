@@ -1,8 +1,7 @@
+import { createEtagStore, createGitHubRateLimiter, formatResetClock } from '@sand/util/github'
 import { apiHeaders, apiUrl } from './endpoint'
-import { reachError, rejectedError, restError, unreadableError } from './errors'
-import { createEtags } from './etags'
+import { GitHubError, reachError, rejectedError, restError, unreadableError } from './errors'
 import { createLimit } from './limit'
-import { createRate } from './rate'
 
 const timeoutMs = 30_000
 const most = 4
@@ -31,10 +30,12 @@ const readJson = async (response: Response): Promise<unknown> => {
   }
 }
 
+const limitError = (until: number) => new GitHubError(`This PC has used up its GitHub rate limit until ${formatResetClock(until)}; try again then.`)
+
 export const createClient = (deps: ClientDeps): Client => {
   const limit = createLimit(most)
-  const rate = createRate()
-  const etags = createEtags()
+  const rate = createGitHubRateLimiter(limitError)
+  const etags = createEtagStore()
   let lastToken: string | undefined
 
   const tokenFor = async () => {
@@ -71,7 +72,7 @@ export const createClient = (deps: ClientDeps): Client => {
       }
       const init: RequestInit = { method: verb, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }
       return exchange(`${apiUrl}${path}`, init, extra, async response => {
-        if (response.status === 304 && cached) return cached.body as T
+        if (response.status === 304 && cached) return cached.value as T
         const data = await readJson(response)
         if (!response.ok) throw restError(response.status, data)
         const etag = verb === 'GET' ? response.headers.get('etag') : null

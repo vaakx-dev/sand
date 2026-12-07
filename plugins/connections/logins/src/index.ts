@@ -38,7 +38,7 @@ export default definePlugin({
     .prefault({}),
   async apply(ctx, { keychain, bw, bws, op }) {
     await rm(join(ctx.paths.home, 'secrets'), { recursive: true, force: true }).catch(error => ctx.report(error))
-    const vault = await openVault<Data>(ctx.paths.home, 'logins', keychain && Bun.env.SAND_KEYCHAIN !== 'off' ? Bun.secrets : undefined)
+    const vault = await openVault<Data>(ctx.paths.home, 'logins', keychain ? 'system' : 'off')
     const agentRegistry = () => ctx.get(agents)
     const threads = () => ctx.get(sessions)
     const title = (conversation: ConversationRef) =>

@@ -5,6 +5,7 @@ export { callerAllowed } from './callers'
 export { createHandlers, type Handlers } from './handlers'
 export { hashHelloTags, hashHelloValue, type HelloTags } from './hello'
 export { parseInput, rejectedInput } from './input'
+export { createRpcLink, parseServerMessage, type RpcLink, type RpcLinkOptions } from './rpc'
 export { nothingAnswers, unanswered } from './unanswered'
 export { pageZod, schema, type Zod } from './zod'
 

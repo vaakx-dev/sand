@@ -1,10 +1,9 @@
-import { type AttemptResult, deviceParams, devicePaths, type IdentityReply, type PcIdentity, type Route, type Signer } from '@sand/devices-contract'
-import { isIdentityReply, newNonce } from '@sand/devices-identity'
+import { type AttemptResult, devicePaths, identityOf, identityPath, type IdentityReply, type PcIdentity, type Route, type Signer } from '@sand/devices-contract'
+import { isIdentityReply, newNonce, provesPc } from '@sand/devices-identity'
 import { errorMessage } from '@sand/util'
 import { probeTimeout } from '../timing'
 import { attemptResultOf } from './classify'
 import type { DialContext } from './context'
-import { identityOf, provesPc } from './proof'
 import { type Claim, signClaim } from './socket'
 
 export interface PassedProbe {
@@ -25,8 +24,6 @@ export interface FailedProbe {
 }
 
 export type Probe = PassedProbe | FailedProbe
-
-const identityPath = (nonce: string) => `${devicePaths.identity}?${deviceParams.nonce}=${encodeURIComponent(nonce)}`
 
 const claimFor = (reply: IdentityReply, signer: Signer) => {
   if (!reply.signedSocket) return undefined

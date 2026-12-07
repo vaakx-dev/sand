@@ -55,11 +55,11 @@ export const mac: Platform = {
     const file = plistFile(entry)
     await mkdir(dirname(file), { recursive: true })
     await Bun.write(file, launchAgent(entry, process.env.PATH ?? ''))
-    unload(entry)
-    mustRun(['launchctl', 'bootstrap', domain(), file])
+    await unload(entry)
+    await mustRun(['launchctl', 'bootstrap', domain(), file])
   },
   async uninstall(entry) {
-    unload(entry)
+    await unload(entry)
     await rm(plistFile(entry), { force: true })
   },
 }

@@ -1,7 +1,7 @@
 import { copyPlugin } from '@sand/plugin-files'
 import { errorMessage, serial } from '@sand/util'
-import { removeQuietly } from '@sand/util/fs'
-import { mkdir, rename, rm } from 'node:fs/promises'
+import { moveFresh, removeQuietly } from '@sand/util/fs'
+import { mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Version, VersionSource, VersionTarget } from './contract'
 import { contentHash } from './content'
@@ -52,7 +52,7 @@ export const createVersionStore = async (home: string, changed: () => void) => {
       const version: Version = { id: Bun.randomUUIDv7(), at: Date.now(), hash: stored, source }
       const folder = folderOf(info.key, version.id)
       await mkdir(dirname(folder), { recursive: true })
-      await rename(copy, folder)
+      await moveFresh(copy, folder)
       list.push(version)
       await prune(info.key)
       return true

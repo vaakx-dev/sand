@@ -1,6 +1,4 @@
-import { serial } from '@sand/util'
-import { readState, writePrivateJson } from '@sand/util/fs'
-import { mkdir } from 'node:fs/promises'
+import { jsonStore } from '@sand/util/fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 
@@ -20,19 +18,14 @@ export type Machine = z.infer<typeof machineSchema>
 
 const fileSchema = z.object({ machines: z.array(machineSchema) })
 
-const readMachines = async (file: string) => (await readState(file, data => fileSchema.safeParse(data).data?.machines)) ?? []
-
 export const openStore = async (home: string) => {
-  const folder = join(home, 'ssh')
-  const file = join(folder, 'machines.json')
-  const machines = new Map((await readMachines(file)).map(machine => [machine.pc, machine]))
-  const queue = serial()
+  const store = jsonStore(join(home, 'ssh', 'machines.json'), {
+    parse: data => fileSchema.safeParse(data).data,
+    fallback: () => ({ machines: [] }),
+  })
+  const machines = new Map((await store.read()).machines.map(machine => [machine.pc, machine]))
 
-  const write = () =>
-    queue(async () => {
-      await mkdir(folder, { recursive: true })
-      await writePrivateJson(file, { machines: [...machines.values()] })
-    })
+  const write = () => store.write({ machines: [...machines.values()] })
 
   return {
     list: () => [...machines.values()],

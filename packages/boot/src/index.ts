@@ -1,7 +1,7 @@
 export { accessOf, callerOf, runtimeEnv, socketCallerOf, upstreamSocketUrl, upstreamUrl } from './channel'
 export { healthText, type HealthOutcome } from './health/check'
 export { parseHealth } from './health/parse'
-export { waitHealthy } from './health/wait'
+export { isAlive, waitHealthy, type WaitHealthyOptions } from './health/wait'
 export {
   appMain,
   appRoot,

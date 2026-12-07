@@ -1,4 +1,4 @@
-import { isPcUnavailable, peers, type Peers } from '@sand/devices-contract'
+import { createPeerSync, isPcUnavailable, peers, type Peers } from '@sand/devices-contract'
 import { media } from '@sand/media/contract'
 import { paths } from '@sand/paths/contract'
 import { server } from '@sand/server/contract'
@@ -64,10 +64,6 @@ export default definePlugin({
           )
         : undefined,
     )
-    ctx.watch(peers, linked => {
-      if (!linked) return
-      for (const pc of linked.connected()) void exchange(linked, pc).catch(reportFailure)
-      return linked.onOpen(pc => void exchange(linked, pc).catch(reportFailure))
-    })
+    ctx.watch(peers, linked => (linked ? createPeerSync(linked, { sync: exchange, onError: reportFailure }) : undefined))
   },
 })
