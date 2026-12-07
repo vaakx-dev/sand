@@ -58,12 +58,16 @@ export default definePlugin({
         })
     }
 
-    const userFacing = (conversation: Conversation) => conversation.role !== 'internal' && conversation.role !== 'sub'
+    const userFacing = (conversation: Conversation, turn: TurnInfo) => {
+      const role = turn.role ?? conversation.role
+      return role !== 'internal' && role !== 'sub'
+    }
 
     ctx.on(turnOpen, conversation => forget(conversation.id))
     ctx.on(turnClose, (conversation, result, turn) => {
+      if (!userFacing(conversation, turn)) return
       if (result.stopReason === 'end_turn') start(conversation, turn)
-      else if (result.stopReason === 'max_tokens' && userFacing(conversation)) publish(conversation.id, { turn: turn.id, text: CONTINUE_GUESS })
+      else if (result.stopReason === 'max_tokens') publish(conversation.id, { turn: turn.id, text: CONTINUE_GUESS })
     })
     ctx.watch(server, found => found?.handle(guessRead, ({ session }) => guesses.get(session) ?? null))
   },
