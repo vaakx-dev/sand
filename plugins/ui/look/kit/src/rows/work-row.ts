@@ -1,7 +1,7 @@
 import type { Row, Status } from '@sand/ui-shell/contract'
 import { clock, derive, div, dynamicChild, p, read, span, type Child, type MaybeReactive, type Props } from '@vaakx-dev/vrui'
 import { rowButton } from '../buttons/button'
-import { largeRowTitle, metaLine, rowTitle } from '../heads/text'
+import { metaLine, rowTitle } from '../heads/text'
 import { dot, elapsed, spinner } from '../marks/marks'
 import { runLooks } from '../marks/status'
 import { toneText, type Tone } from '../marks/tones'
@@ -77,16 +77,16 @@ export type WorkRowProps = Props<HTMLButtonElement> & {
 const placeView = ({ mark, label }: RowPlaceProps) =>
   span({ class: 'inline-flex max-w-1/2 shrink-0 items-center gap-1.5' }, mark ?? null, span({ class: 'min-w-0 truncate' }, label))
 
-const secondLine = (large: boolean, { detail, place, trail }: Pick<WorkRowBody, 'detail' | 'place' | 'trail'>) => {
+const secondLine = (_large: boolean, { detail, place, trail }: Pick<WorkRowBody, 'detail' | 'place' | 'trail'>) => {
   if (!detail && !place && !trail) return null
   const left = detail ? span({ class: 'min-w-0 truncate' }, detail) : (place ? placeView(place) : null)
   const trailing = trail ? span({ class: 'flex min-w-0 flex-1 items-center justify-end gap-2' }, trail) : null
-  return div({ class: ['flex min-w-0 items-center gap-1.5 text-neutral-500', large ? 'text-sm' : 'text-xs'] }, left, trailing)
+  return div({ class: 'flex min-w-0 items-center gap-1.5 text-xs text-neutral-500' }, left, trailing)
 }
 
 const metaOf = ({ end, status, at }: Pick<WorkRowBody, 'end' | 'status' | 'at'>) => end ?? statusTime(status, at)
 
-const titleOf = (title: Child, large: boolean, quiet: boolean) => span({ class: ['flex min-w-0 flex-1', quiet && 'opacity-60'] }, large ? largeRowTitle(title) : rowTitle(title))
+const titleOf = (title: Child, _large: boolean, quiet: boolean) => span({ class: ['flex min-w-0 flex-1', quiet && 'opacity-60'] }, rowTitle(title))
 
 const leadOf = (lead: Child | undefined, quiet: boolean) => (lead && quiet ? span({ class: 'flex shrink-0 opacity-50 grayscale' }, lead) : (lead ?? null))
 
@@ -152,7 +152,7 @@ export const workRow = ({ current = false, large = false, surface = 'page', clas
     {
       'aria-current': () => (read(current) ? 'page' : 'false'),
       ...props,
-      class: ['ui-row group items-start px-2 py-2 transition-colors', large ? 'min-h-10' : 'min-h-8', placeLook(current, surface), extra],
+      class: ['ui-row ui-rail-row ui-touch-target group items-start', large ? 'min-h-10' : 'min-h-8', placeLook(current, surface), extra],
     },
     body,
   )

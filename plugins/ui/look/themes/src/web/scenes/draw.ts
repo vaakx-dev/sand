@@ -40,7 +40,7 @@ export interface Column {
 
 export const columnOf = (w: number, h: number): Column => {
   const desk = !isPhone(w)
-  const side = desk ? 288 : 0
+  const side = desk ? 240 : 0
   const main = w - side
   const width = Math.min(768, main)
   const left = desk ? side + (main - width) / 2 + 16 : -2000

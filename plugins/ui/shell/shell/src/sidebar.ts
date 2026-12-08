@@ -37,14 +37,14 @@ const phoneList = (model: Model) => {
   const menu = model.kit.contextMenu()
   return div(
     { class: 'flex min-h-0 flex-1 flex-col' },
-    div({ class: 'flex h-12 shrink-0 items-center justify-between px-2' }, brand(model, true), model.kit.closeButton({ title: 'Hide the sidebar', onClick: () => model.setDrawer(false) })),
+    div({ class: 'flex h-12 shrink-0 items-center justify-between px-3' }, brand(model, true), model.kit.closeButton({ title: 'Hide the sidebar', onClick: () => model.setDrawer(false) })),
     scroller(
-      { class: 'overscroll-contain', style: { scrollbarWidth: 'none' } },
+      { class: 'overscroll-contain px-3', style: { scrollbarWidth: 'none' } },
       navList(model, true),
       groupList(model, menu, { phone: true }),
     ),
-    div({ class: 'shrink-0 px-2 pb-1' }, quietNavList(model, true)),
-    div({ class: 'shrink-0 px-2 pb-2' }, footRow(model, true)),
+    div({ class: 'shrink-0 px-3 pb-1' }, quietNavList(model, true)),
+    div({ class: 'shrink-0 px-3 pb-2' }, footRow(model, true)),
     menu.view(),
   )
 }
@@ -73,8 +73,8 @@ export const sidebar = (model: Model, screen: Derive<Built | undefined>) => {
     {
       'aria-label': 'Sidebar',
       'data-part': 'sidebar',
-      class: () => ['flex h-full shrink-0 flex-col border-r border-neutral-800 px-2 py-2', drawerLook(model)],
-      style: { width: '18rem', ...drawerStyle(model) },
+      class: () => ['ui-rail flex h-full shrink-0 flex-col px-2 py-2', drawerLook(model)],
+      style: { width: '15rem', ...drawerStyle(model) },
     },
     appList(model, screenNav),
     dynamicChild(screenNav, shown => (shown ? screenList(model, shown) : null)),
