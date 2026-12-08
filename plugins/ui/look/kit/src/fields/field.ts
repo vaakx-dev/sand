@@ -35,7 +35,7 @@ const searchInput = ({ class: extra, ...props }: Props<HTMLInputElement>, size?:
 
 export const searchField = (props: Props<HTMLInputElement>) =>
   label(
-    { class: 'ui-input flex h-8 min-w-0 flex-1 items-center gap-2 px-3 text-neutral-500 touch:min-h-10' },
+    { class: 'ui-input flex h-10 min-w-0 flex-1 items-center gap-2 px-3 text-neutral-500 md:h-8 touch:min-h-10' },
     icon('search', 'md'),
     searchInput(props, 'md:text-sm touch:text-base'),
   )

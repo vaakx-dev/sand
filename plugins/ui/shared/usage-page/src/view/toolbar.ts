@@ -18,7 +18,7 @@ const refreshButton = ({ delayed, icon, iconButton, spinner }: Kit, model: Usage
 const checkedText = ({ metaLine }: Kit, model: UsageModel) => {
   const updated = derive(() => lastChecked(model.plans.get()))
   return span(
-    { class: 'ui-section-meta ui-metric shrink-0 text-neutral-500', title: () => (updated.get() ? exactTime(updated.get()) : '') },
+    { class: 'ui-section-meta ui-metric hidden shrink-0 text-neutral-500 sm:inline', title: () => (updated.get() ? exactTime(updated.get()) : '') },
     metaLine(() => {
       model.now.get()
       return updated.get() ? `Checked ${agoText(updated.get())}` : ''
@@ -26,13 +26,12 @@ const checkedText = ({ metaLine }: Kit, model: UsageModel) => {
   )
 }
 
-export const toolbar = (kit: Kit, model: UsageModel) =>
-  div(
-    { class: 'flex min-w-0 items-center gap-2' },
-    div(
-      { class: 'flex min-w-0 flex-1 flex-col items-end text-right' },
-      dynamicChild(model.notices, notices => div({ class: 'contents' }, offlineNotes(kit, notices, model.now))),
-      checkedText(kit, model),
-    ),
-    refreshButton(kit, model),
+export const headerRefresh = (kit: Kit, model: UsageModel) =>
+  div({ class: 'flex shrink-0 items-center gap-2' }, checkedText(kit, model), refreshButton(kit, model))
+
+export const noticesBar = (kit: Kit, model: UsageModel) =>
+  dynamicChild(model.notices, notices =>
+    notices.length
+      ? div({ class: 'flex min-w-0 flex-col gap-1 px-1' }, offlineNotes(kit, notices, model.now))
+      : null,
   )

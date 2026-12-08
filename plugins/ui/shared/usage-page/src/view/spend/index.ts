@@ -16,7 +16,7 @@ const periodPicker = ({ segmented }: Kit, model: UsageModel) =>
     pageRanges.map(value => ({ value, label: rangeLabel(value) })),
     model.range,
     value => model.range.set(value),
-    { label: 'Period' },
+    { label: 'Period', fill: true, class: 'w-full sm:w-auto' },
   )
 
 const ORIGIN_LABELS: Record<PageOrigin, string> = { all: 'All', sand: 'In sand', outside: 'Outside sand' }
@@ -26,7 +26,7 @@ const originPicker = ({ segmented }: Kit, model: UsageModel) =>
     pageOrigins.map(value => ({ value, label: ORIGIN_LABELS[value] })),
     model.origin,
     value => model.origin.set(value),
-    { label: 'Where' },
+    { label: 'Where', fill: true, class: 'w-full sm:w-auto' },
   )
 
 const unpricedText = (models: string[]) =>
@@ -54,7 +54,7 @@ const spendBody = (kit: Kit, usage: Merged | undefined) => {
 export const spendSection = (kit: Kit, model: UsageModel) =>
   usageSection(
     'Spend',
-    div({ class: 'flex items-center gap-2' }, pcFilter(kit, model), periodPicker(kit, model)),
-    div({ class: 'flex' }, originPicker(kit, model)),
+    div({ class: 'flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center' }, pcFilter(kit, model), periodPicker(kit, model)),
+    div({ class: 'flex w-full sm:w-auto' }, originPicker(kit, model)),
     dynamicChild(model.usage, usage => spendBody(kit, usage)),
   )

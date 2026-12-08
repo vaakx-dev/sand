@@ -1,7 +1,7 @@
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Route, type Subject } from '@sand/ui-shell/contract'
 import { byOrder } from '@sand/util'
-import { derive, div, dynamicChild, list, sig, stored, type Derive, type Sig } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, list, show, sig, span, stored, type Derive, type Sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { panel, type PanelTab } from './contract'
 
@@ -20,21 +20,25 @@ export default definePlugin({
       return shown.find(tab => tab.id === picked.get()) ?? shown[0]
     }
 
-    const tabButton = (tab: Sig<PanelTab>, active: () => boolean) =>
-      ctx.kit.plainButton(
+    const tabButton = (tab: Sig<PanelTab>, active: () => boolean) => {
+      const phone = () => ctx.shell.state() === 'phone'
+      return ctx.kit.plainButton(
         {
           role: 'tab',
           title: () => tab.get().label,
           'aria-label': () => tab.get().label,
           'aria-selected': () => String(active()),
           class: [
-            'ui-pill inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors',
+            'ui-pill inline-flex shrink-0 items-center justify-center gap-1.5 transition-colors',
+            () => (phone() ? 'ui-touch-target h-10 px-3 text-sm' : 'h-8 w-8'),
             () => (active() ? 'bg-neutral-800 font-semibold text-neutral-100' : 'text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100'),
           ],
           onClick: () => picked.set(tab.get().id),
         },
         ctx.kit.icon(tab.get().icon),
+        show(phone, () => span({ class: 'whitespace-nowrap' }, () => tab.get().label)),
       )
+    }
 
     const tabBar = (subject: () => Subject) => {
       const active = derive(() => activeOf(subject()))
@@ -54,7 +58,7 @@ export default definePlugin({
         shown,
         tab => tab.id,
         tab => tabButton(tab, () => active.get() === tab.get()),
-        div({ role: 'tablist', 'aria-label': 'Panel tabs', class: 'flex min-w-0 flex-1 items-center gap-1' }),
+        div({ role: 'tablist', 'aria-label': 'Panel tabs', class: 'flex min-w-0 flex-1 items-center gap-1 overflow-x-auto' }),
       )
 
     const frame = (subject: () => Subject) =>

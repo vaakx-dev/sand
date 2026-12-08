@@ -39,7 +39,7 @@ const fenced: Parser = (lines, start, scope) => {
       const live = liveCodeBlock(scope.kit, language, indent.length, closing, body)
       return { node: live.node, next, code: live }
     }
-    return { node: streamingCodeBlock(scope.kit, code), next }
+    return { node: streamingCodeBlock(scope.kit, code, language), next }
   }
   const renderer = scope.code(language)
   return { node: renderer ? renderedCode(renderer, code) : codeBlock(scope.kit, code, language), next, closed: index < lines.length }
