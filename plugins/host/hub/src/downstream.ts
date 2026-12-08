@@ -1,5 +1,5 @@
 import type { Runtimes, RuntimeView } from '@sand/host-runtimes/contract'
-import { type Client, type HelloKnown, send } from './client'
+import { type Client, type HelloKnown, send, sendResult } from './client'
 import type { Hello } from './contract'
 import { peek } from './frames'
 import type { Greetings } from './greetings'
@@ -24,7 +24,7 @@ export const createDownstream = (runtimes: Runtimes, greetings: Pick<Greetings, 
       client.waiting.delete(frame.id)
       const known = client.hellos.get(frame.id)
       if (known) client.hellos.delete(frame.id)
-      return send(client, known ? helloResult(raw, client, runtime, known) : raw)
+      return sendResult(client, frame.id, known ? helloResult(raw, client, runtime, known) : raw)
     }
     if (currentOnly.has(frame.name) && runtimes.current()?.id !== runtime.id) return
     send(client, raw)

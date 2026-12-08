@@ -78,6 +78,12 @@ export const createReceiver = ({ runtimes, handlers, upstream }: ReceiveOptions)
     if (handlers.has(request.type)) return void local(client, request, handlers)
     client.queue = client.queue
       .then(() => forward(client, request, raw))
-      .catch(error => console.error(`hub could not forward ${request.type}: ${errorMessage(error)}`))
+      .catch(error => {
+        const message = errorMessage(error)
+        console.error(`hub could not forward ${request.type}: ${message}`)
+        client.waiting.delete(request.id)
+        client.hellos.delete(request.id)
+        answer(client, request.id, { error: message })
+      })
   }
 }

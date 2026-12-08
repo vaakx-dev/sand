@@ -38,6 +38,7 @@ export const createListen =
       websocket: {
         data: {} as SocketData,
         maxPayloadLength,
+        backpressureLimit: maxPayloadLength,
         perMessageDeflate: true,
         idleTimeout: wsIdleTimeoutSecs,
         sendPings: true,
