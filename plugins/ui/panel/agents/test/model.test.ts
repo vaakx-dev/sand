@@ -65,7 +65,8 @@ describe('agents panel model', () => {
     expect(groupChildren([idle, parent], '').internal.map(item => item.id)).toEqual(['js-engine', 'other'])
     expect(groupChildren([idle, parent], 'js-vm').internal.map(item => item.id)).toEqual(['js-engine'])
     expect(childBadgeOf(parent)).toEqual({ label: '2 subagents', tone: 'run' })
-    expect(childFaceState(parent)).toBe('running')
+    expect(childFaceState(parent)).toBeUndefined()
+    expect(childFaceState({ ...parent, status: 'working' })).toBe('running')
     expect(childBadgeOf({ ...parent, waitingDescendants: 1 })).toEqual({ label: 'Waiting · 1', tone: 'warning' })
     expect(childFaceState({ ...parent, waitingDescendants: 1 })).toBe('waiting')
     expect(descendantRowsOf(parent.id, parent.activeDescendantList).map(({ item, depth }) => [item.id, depth])).toEqual([

@@ -60,7 +60,7 @@ test('an agent line summarizes active children, own status, and earliest start t
     activeDescendants: 2,
     activeChildren: [child({ id: 'c1', updated: 300 }), child({ id: 'c2', updated: 450 })],
   })
-  expect(statusLine(replying)).toBe('Working · 2 subs')
+  expect(statusLine(replying)).toBe('2 subs')
   expect(workingSince(replying)).toBe(300)
   expect(botStatus(replying)).toBe('running')
 
@@ -69,7 +69,7 @@ test('an agent line summarizes active children, own status, and earliest start t
   expect(workingSince(oneChild)).toBe(200)
   expect(botStatus(oneChild)).toBe('running')
 
-  expect(statusLine(agent({ status: 'working' }))).toBe('Working')
+  expect(statusLine(agent({ status: 'working' }))).toBe('Check the harbour schedule')
   expect(workingSince(agent({ status: 'working' }))).toBe(500)
   expect(statusLine(agent({ status: 'failed' }))).toBe('Failed')
   expect(statusLine(agent())).toBe('Check the harbour schedule')
@@ -81,7 +81,8 @@ test('an agent shows waiting when itself, its chat, or an active child needs the
   expect(botStatus(busy, { childWaiting: true })).toBe('waiting')
   expect(faceStateOf(busy, { childWaiting: true })).toBe('waiting')
   expect(botStatus(busy, { childWaiting: false })).toBe('running')
-  expect(faceStateOf(busy, { childWaiting: false })).toBe('running')
+  expect(faceStateOf(busy, { childWaiting: false })).toBeUndefined()
+  expect(faceStateOf(agent({ status: 'working' }))).toBe('running')
 
   const asking = agent({
     activeChildren: [child({ id: 'c2', name: 'Tide tables', status: 'waiting' })],
@@ -114,7 +115,7 @@ test('a top-level agent reflects active and waiting descendants at any depth and
 
   expect(working(withGrandchildren)).toBe(true)
   expect(botStatus(withGrandchildren)).toBe('running')
-  expect(faceStateOf(withGrandchildren)).toBe('running')
+  expect(faceStateOf(withGrandchildren)).toBeUndefined()
   expect(workingSince(withGrandchildren)).toBe(120)
   expect(statusLine(withGrandchildren)).toBe('2 subs')
 
@@ -149,13 +150,13 @@ test('a top-level agent reflects active and waiting descendants at any depth and
   expect(statusLine(summaryOnly)).toBe('1 agent needs you')
 })
 
-test('activityChips breaks down own work, internal bots, subagents, and background jobs and marks job-only agents running', async () => {
+test('activityChips lists only active bots, subagents, and background jobs without status dots', async () => {
   const jobOnly = agent({ status: 'idle', activeJobs: 1, busySince: 900 })
   expect(working(jobOnly)).toBe(true)
   expect(botStatus(jobOnly)).toBe('running')
-  expect(faceStateOf(jobOnly)).toBe('running')
+  expect(faceStateOf(jobOnly)).toBeUndefined()
   expect(workingSince(jobOnly)).toBe(900)
-  expect(activityChips(jobOnly)).toEqual([{ kind: 'job', icon: 'term', label: '1 job', tone: 'warning' }])
+  expect(activityChips(jobOnly)).toEqual([{ kind: 'job', icon: 'term', label: '1 job' }])
 
   const mixed = agent({
     status: 'working',
@@ -166,13 +167,13 @@ test('activityChips breaks down own work, internal bots, subagents, and backgrou
     busySince: 400,
   })
   expect(activityChips(mixed)).toEqual([
-    { kind: 'working', icon: 'working', label: 'Working', tone: 'info' },
-    { kind: 'internal', icon: 'bot', label: '1 bot', tone: 'info' },
-    { kind: 'subagent', icon: 'sparkles', label: '3 subs', tone: 'success' },
-    { kind: 'job', icon: 'term', label: '2 jobs', tone: 'warning' },
+    { kind: 'internal', icon: 'bot', label: '1 bot' },
+    { kind: 'subagent', icon: 'sparkles', label: '3 subs' },
+    { kind: 'job', icon: 'term', label: '2 jobs' },
   ])
-  expect(statusLine(mixed)).toBe('Working · 1 bot · 3 subs · 2 jobs')
+  expect(statusLine(mixed)).toBe('1 bot · 3 subs · 2 jobs')
 
+  expect(activityChips(agent({ status: 'working' }))).toEqual([])
   expect(activityChips(agent())).toEqual([])
 
   const { document, window } = parseHTML('<html><body></body></html>')
@@ -189,14 +190,9 @@ test('activityChips breaks down own work, internal bots, subagents, and backgrou
   })
   const { kit } = await import('../../../look/kit/src/kit')
   const view = activityChipsView(kit, activityChips(mixed))
-  expect(view.children.length).toBe(4)
-  expect(view.textContent).toBe('Working1 bot3 subs2 jobs')
-  expect(view.children[0]?.className).toContain('ui-pill')
-  expect(view.children[0]?.className).toContain('ui-metric')
-  expect(view.children[0]?.className).toContain('bg-neutral-800')
-  expect(view.children[0]?.className).toContain('text-neutral-400')
-  expect(view.children[0]?.querySelector('.ui-status-dot')?.className).toContain('bg-neutral-100')
-  expect(view.children[2]?.querySelector('.ui-status-dot')?.className).toContain('bg-neutral-100')
-  expect(view.children[3]?.querySelector('.ui-status-dot')?.className).toContain('bg-neutral-600')
+  expect(view.children.length).toBe(3)
+  expect(view.textContent).toBe('1 bot3 subs2 jobs')
+  expect(view.querySelectorAll('.ui-status-dot').length).toBe(0)
+  expect(view.querySelectorAll('svg').length).toBe(3)
 })
 
