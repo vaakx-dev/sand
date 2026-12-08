@@ -88,8 +88,6 @@ const missing = ({ window, state, resetAt }: Gauge) => {
   return resetAt ? `There isn't enough usage in sand yet to forecast the ${name} limit.` : `The ${name} limit starts with your next message.`
 }
 
-const CHART_COLOR = colorVar('neutral', 100)
-
 const limitForecast = (kit: Kit, gauge: Gauge, hovered: Sig<number | undefined>) => {
   const { forecast } = gauge
   const name = kit.rowName(gauge.window.label)
@@ -101,7 +99,7 @@ const limitForecast = (kit: Kit, gauge: Gauge, hovered: Sig<number | undefined>)
       span({ class: 'flex min-w-0 items-baseline gap-3' }, name, readout(kit, forecast, hovered)),
       span({ class: 'ui-section-meta text-neutral-400' }, verdict(forecast)),
     ),
-    forecastChart(kit, labelOf(gauge), forecast, CHART_COLOR, hovered),
+    forecastChart(kit, labelOf(gauge), forecast, kit.providerColor(gauge.plan.provider), hovered),
   )
 }
 
@@ -110,7 +108,7 @@ const limitRow = (kit: Kit, gauge: Sig<Gauge>) => {
   return dynamicChild(gauge, shown => limitForecast(kit, shown, hovered))
 }
 
-const legendColor = (shown: Forecasted | undefined) => (shown?.limits.some(gauge => gauge.forecast) ? CHART_COLOR : '')
+const legendColor = (kit: Kit, shown: Forecasted | undefined) => (shown?.limits.some(gauge => gauge.forecast) ? kit.providerColor(shown.plan.provider) : '')
 
 const body = (kit: Kit, shown: Derive<Forecasted | undefined>) =>
   div(
@@ -121,7 +119,7 @@ const body = (kit: Kit, shown: Derive<Forecasted | undefined>) =>
       gauge => limitRow(kit, gauge),
       div({ class: 'flex flex-col gap-4' }),
     ),
-    dynamicChild(derive(() => legendColor(shown.get())), color => (color ? div({ class: 'px-1' }, legend(kit, color)) : null)),
+    dynamicChild(derive(() => legendColor(kit, shown.get())), color => (color ? div({ class: 'px-1' }, legend(kit, color)) : null)),
   )
 
 export const forecastSection = ({ kit, gauges, chosen }: ForecastProps) => {

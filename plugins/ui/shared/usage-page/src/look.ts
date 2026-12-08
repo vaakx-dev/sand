@@ -1,6 +1,6 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import type { PoolState } from '@sand/usage/contract'
-import { colorVar, span } from '@vaakx-dev/vrui'
+import { span } from '@vaakx-dev/vrui'
 
 export type Tone = 'even' | 'ahead' | 'out'
 
@@ -14,7 +14,7 @@ interface Shaded {
 }
 
 const PACE_MARGIN = 0.05
-const OPACITIES = [1, 0.72, 0.48, 0.3, 0.18]
+const OPACITIES = [1, 0.6, 0.35, 0.2]
 
 export const TONE_TEXT: Record<Tone, string> = {
   even: 'text-neutral-100',
@@ -41,13 +41,16 @@ export const toneOf = (state: PoolState, outAt?: number): Tone => {
   return outAt !== undefined || aheadOfPace(state) ? 'ahead' : 'even'
 }
 
-export const modelShades = <T extends Shaded>(_kit: Kit, ranked: T[]) => {
-  const color = colorVar('neutral', 100)
+export const modelShades = <T extends Shaded>(kit: Kit, ranked: T[]) => {
+  const providers = [...new Set(ranked.map(model => model.provider))]
+  const ranks = new Map<string, number>()
   const shades = new Map<T, Shade>()
-  ranked.forEach((model, index) => {
-    shades.set(model, { color, opacity: OPACITIES[Math.min(index, OPACITIES.length - 1)] ?? 0.18 })
-  })
-  return (model: T): Shade => shades.get(model) ?? { color, opacity: 1 }
+  for (const model of ranked) {
+    const rank = ranks.get(model.provider) ?? 0
+    ranks.set(model.provider, rank + 1)
+    shades.set(model, { color: kit.providerColor(model.provider, providers.indexOf(model.provider)), opacity: OPACITIES[Math.min(rank, OPACITIES.length - 1)] ?? 1 })
+  }
+  return (model: T): Shade => shades.get(model) ?? { color: kit.providerColor(model.provider), opacity: 1 }
 }
 
 export const swatch = ({ color, opacity }: Shade) => span({ class: 'h-2 w-2 shrink-0 rounded-sm', style: { backgroundColor: color, opacity } })
