@@ -4,9 +4,28 @@ import { ReleaseFinder } from '../src/github/release'
 const STAMP_URL = 'https://github.example/v1.2.0/sand-build.json'
 const NEXT_STAMP_URL = 'https://github.example/v1.3.0/sand-build.json'
 const APK_URL = 'https://github.example/v1.2.0/sand.apk'
+const BUNDLE_SHA = 'a'.repeat(64)
+const APK_SHA = 'b'.repeat(64)
 
 const stamp = { id: 'abc1234', time: 1_700_000_000_000, commit: 'f00dfeed', committedAt: 1_764_000_000_000, hash: 'abc1234', modules: 'm', links: {}, bun: '1.3.0' }
 const nextStamp = { ...stamp, id: 'def5678', commit: 'cafebabe', committedAt: 1_765_000_000_000, hash: 'def5678' }
+
+function manifest(overrides: Partial<Record<string, unknown>> = {}) {
+  return {
+    tag: 'v1.2.0',
+    name: 'v1.2.0',
+    publishedAt: 1_764_000_000_000,
+    build: stamp,
+    bundle: { size: 4096, sha256: BUNDLE_SHA },
+    catalog: true,
+    android: { sha256: APK_SHA.toUpperCase() },
+    ...overrides,
+  }
+}
+
+function isManifestUrl(url: string) {
+  return url.endsWith('/sand-release.json')
+}
 
 function asset(name: string, url: string, digest?: string) {
   return { name, browser_download_url: url, size: 10, digest }
@@ -37,8 +56,101 @@ function mockFetch(handler: (url: string, headers: Headers) => Response | Promis
 }
 
 function serveGithub(releases: unknown[]) {
-  mockFetch(url => Response.json(url === STAMP_URL ? stamp : releases))
+  mockFetch(url => {
+    if (isManifestUrl(url)) return new Response(null, { status: 404 })
+    return Response.json(url === STAMP_URL ? stamp : releases)
+  })
 }
+
+test('static manifest resolves release, dev and nightly in one request without hitting api.github.com', async () => {
+  const urls: string[] = []
+  mockFetch(url => {
+    urls.push(url)
+    if (url === 'https://github.com/vaakx-dev/sand/releases/latest/download/sand-release.json') return Response.json(manifest())
+    if (url === 'https://github.com/vaakx-dev/sand/releases/download/dev/sand-release.json') return Response.json(manifest({ tag: 'dev', name: 'Dev f00dfee', android: undefined }))
+    if (url === 'https://github.com/vaakx-dev/sand/releases/download/nightly/sand-release.json') return Response.json(manifest({ tag: 'nightly', name: 'Nightly 2026-01-01', catalog: false }))
+    throw new Error(`unexpected fetch: ${url}`)
+  })
+
+  const finder = new ReleaseFinder()
+  const stable = await finder.find('release')
+  const dev = await finder.find('dev')
+  const nightly = await finder.find('nightly')
+
+  expect(urls).toEqual([
+    'https://github.com/vaakx-dev/sand/releases/latest/download/sand-release.json',
+    'https://github.com/vaakx-dev/sand/releases/download/dev/sand-release.json',
+    'https://github.com/vaakx-dev/sand/releases/download/nightly/sand-release.json',
+  ])
+  expect(stable).toEqual({
+    channel: 'release',
+    tag: 'v1.2.0',
+    name: 'v1.2.0',
+    publishedAt: 1_764_000_000_000,
+    notesUrl: 'https://github.com/vaakx-dev/sand/releases/tag/v1.2.0',
+    build: stamp,
+    bundleUrl: 'https://github.com/vaakx-dev/sand/releases/download/v1.2.0/sand.tar.gz',
+    bundleSize: 4096,
+    bundleSha256: BUNDLE_SHA,
+    catalogUrl: 'https://github.com/vaakx-dev/sand/releases/download/v1.2.0/sand-addons.json',
+    android: {
+      url: 'https://github.com/vaakx-dev/sand/releases/download/v1.2.0/sand.apk',
+      sha256: APK_SHA,
+      versionCode: 1_764_000_000,
+    },
+  })
+  expect(dev.android).toBeUndefined()
+  expect(dev.bundleUrl).toBe('https://github.com/vaakx-dev/sand/releases/download/dev/sand.tar.gz')
+  expect(nightly.catalogUrl).toBeUndefined()
+})
+
+test('static manifest caches ETag and reuses the release on 304 without reparsing', async () => {
+  const ifNoneMatch: (string | null)[] = []
+  let calls = 0
+  mockFetch((url, headers) => {
+    expect(isManifestUrl(url)).toBe(true)
+    calls++
+    const sent = headers.get('if-none-match')
+    ifNoneMatch.push(sent)
+    if (calls === 1) return Response.json(manifest(), { headers: { etag: '"m-1"' } })
+    if (calls === 2 && sent === '"m-1"') return new Response(null, { status: 304 })
+    return Response.json(manifest({ tag: 'v1.3.0', name: 'v1.3.0', build: nextStamp }), { headers: { etag: '"m-2"' } })
+  })
+
+  const finder = new ReleaseFinder()
+  const first = await finder.find('release')
+  const second = await finder.find('release')
+  const third = await finder.find('release')
+
+  expect(ifNoneMatch).toEqual([null, '"m-1"', '"m-1"'])
+  expect(second).toEqual(first)
+  expect(third.tag).toBe('v1.3.0')
+  expect(third.build.id).toBe('def5678')
+})
+
+test('a malformed static manifest rejects instead of silently falling back', async () => {
+  mockFetch(() => Response.json({ tag: 'dev' }))
+
+  await expect(new ReleaseFinder().find('dev')).rejects.toThrow('not a sand release manifest')
+})
+
+test('api.github.com fallback backs off until x-ratelimit-reset instead of hammering GitHub', async () => {
+  let apiCalls = 0
+  const resetSeconds = Math.ceil((Date.now() + 120_000) / 1000)
+  mockFetch(url => {
+    if (isManifestUrl(url)) return new Response(null, { status: 404 })
+    apiCalls++
+    return new Response(null, {
+      status: 403,
+      headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(resetSeconds) },
+    })
+  })
+
+  const finder = new ReleaseFinder()
+  await expect(finder.find('dev')).rejects.toThrow('limiting how often this network can ask')
+  await expect(finder.find('dev')).rejects.toThrow('limiting how often this network can ask')
+  expect(apiCalls).toBe(1)
+})
 
 test('a release that ships the Android app offers its APK, checksum and version code', async () => {
   serveGithub([release([asset('sand.apk', APK_URL, 'sha256:ABCDEF')])])
@@ -56,6 +168,7 @@ test('repeat checks send If-None-Match and reuse the cached release on 304 witho
   const ifNoneMatch: (string | null)[] = []
   let stampCalls = 0
   mockFetch((url, headers) => {
+    if (isManifestUrl(url)) return new Response(null, { status: 404 })
     if (url === STAMP_URL) {
       stampCalls++
       return Response.json(stamp)
@@ -80,6 +193,7 @@ test('a 200 with a new ETag refreshes the cache and fetches the updated stamp', 
   let apiCalls = 0
   let stampCalls = 0
   mockFetch((url, headers) => {
+    if (isManifestUrl(url)) return new Response(null, { status: 404 })
     if (url === STAMP_URL) {
       stampCalls++
       return Response.json(stamp)
@@ -113,6 +227,7 @@ test('a 200 with a new ETag refreshes the cache and fetches the updated stamp', 
 test('a 304 still fetches the stamp when a previous stamp fetch failed', async () => {
   let stampCalls = 0
   mockFetch((url, headers) => {
+    if (isManifestUrl(url)) return new Response(null, { status: 404 })
     if (url === STAMP_URL) {
       stampCalls++
       if (stampCalls === 1) return new Response(null, { status: 500 })
@@ -136,6 +251,7 @@ test('a 404 or a 200 without an ETag drops the cached ETag', async () => {
   const ifNoneMatch: (string | null)[] = []
   let apiCalls = 0
   mockFetch((url, headers) => {
+    if (isManifestUrl(url)) return new Response(null, { status: 404 })
     if (url === STAMP_URL) return Response.json(stamp)
     apiCalls++
     ifNoneMatch.push(headers.get('if-none-match'))

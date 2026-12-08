@@ -47,3 +47,12 @@ runs:
         ./gradlew testReleaseUnitTest assembleRelease --no-daemon || ./gradlew testReleaseUnitTest assembleRelease --no-daemon
         mkdir -p "${{ inputs.assets }}"
         cp app/build/outputs/apk/release/app-release.apk "${{ inputs.assets }}/sand.apk"
+        if [ -f "${{ inputs.assets }}/sand-release.json" ]; then
+          bun -e '
+            const [apk, manifestPath] = process.argv.slice(1)
+            const sha256 = new Bun.CryptoHasher("sha256").update(await Bun.file(apk).bytes()).digest("hex")
+            const manifest = await Bun.file(manifestPath).json()
+            manifest.android = { sha256 }
+            await Bun.write(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+          ' "${{ inputs.assets }}/sand.apk" "${{ inputs.assets }}/sand-release.json"
+        fi

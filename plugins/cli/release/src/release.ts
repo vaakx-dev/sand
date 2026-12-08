@@ -1,6 +1,17 @@
 import { appRoot } from '@sand/boot'
 import { compare } from '@sand/util'
-import { type AddonCatalog, addonCatalogAsset, type AppFile, appVersion, bundleAsset, hashApp, stampAsset } from '@sand/util/release'
+import {
+  type AddonCatalog,
+  addonCatalogAsset,
+  androidAsset,
+  type AppFile,
+  appVersion,
+  bundleAsset,
+  hashApp,
+  releaseAsset,
+  type ReleaseManifest,
+  stampAsset,
+} from '@sand/util/release'
 import { mkdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { inside, packAddon } from './addon'
@@ -8,6 +19,23 @@ import { packBundle } from './bundle'
 import { buildHistory } from './history'
 import { type Addon, splitWorkspace } from './split'
 import { contractStub, type Stub } from './stub'
+
+interface ReleaseOptions {
+  tag?: string
+  name?: string
+}
+
+const USAGE = 'usage: sand release-assets <folder> [--tag <tag>] [--name <name>]'
+
+function sha256(bytes: Uint8Array): string {
+  return new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
+}
+
+async function androidSha256(folder: string): Promise<string | undefined> {
+  const file = Bun.file(join(folder, androidAsset))
+  if (!(await file.exists())) return undefined
+  return sha256(await file.bytes())
+}
 
 const coreFiles = (files: AppFile[], addons: Addon[], stubs: Stub[]) => {
   const folders = addons.flatMap(addon => addon.packages.map(workspace => workspace.path))
@@ -17,8 +45,8 @@ const coreFiles = (files: AppFile[], addons: Addon[], stubs: Stub[]) => {
   return [...core, ...manifests].toSorted((a, b) => compare(a.path, b.path))
 }
 
-const releaseAssets = async ([folder]: string[]) => {
-  if (!folder) throw new Error('usage: sand release-assets <folder>')
+const releaseAssets = async ([folder]: string[], options: ReleaseOptions = {}) => {
+  if (!folder) throw new Error(USAGE)
   const out = resolve(folder)
   await mkdir(out, { recursive: true })
   const root = appRoot(Bun.main)
@@ -34,7 +62,20 @@ const releaseAssets = async ([folder]: string[]) => {
   const { stamp, bytes } = await packBundle(root, parts, await buildHistory(root))
   await Bun.write(join(out, bundleAsset), bytes)
   await Bun.write(join(out, stampAsset), JSON.stringify(stamp))
-  console.log(`build ${stamp.id} (Bun ${stamp.bun}): ${join(out, bundleAsset)} (${bytes.length} bytes), ${join(out, stampAsset)}`)
+  const tag = options.tag ?? `v${version}`
+  const name = options.name ?? tag
+  const apkHash = await androidSha256(out)
+  const manifest: ReleaseManifest = {
+    tag,
+    name,
+    publishedAt: Date.now(),
+    build: stamp,
+    bundle: { size: bytes.length, sha256: sha256(bytes) },
+    catalog: true,
+    ...(apkHash && { android: { sha256: apkHash } }),
+  }
+  await Bun.write(join(out, releaseAsset), `${JSON.stringify(manifest, null, 2)}\n`)
+  console.log(`build ${stamp.id} (Bun ${stamp.bun}): ${join(out, bundleAsset)} (${bytes.length} bytes), ${join(out, stampAsset)}, ${join(out, releaseAsset)}`)
   for (const { listing, bytes: addonBytes, pictures } of packed) {
     await Bun.write(join(out, listing.file), addonBytes)
     for (const picture of pictures) await Bun.write(join(out, picture.file), picture.bytes)

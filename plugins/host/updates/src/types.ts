@@ -2,7 +2,7 @@ import type { HealthOutcome } from '@sand/boot'
 import type { HostApp } from '@sand/host-daemon/contract'
 import type { Runtimes } from '@sand/host-runtimes/contract'
 import type { Upgrade } from '@sand/ledger/contract'
-import type { BuildInfo } from '@sand/util/release'
+import type { BuildInfo, ReleaseManifest } from '@sand/util/release'
 import type { BuildAddons, HomeNotice, UpdateChannel, UpdateState } from './contract'
 import type { GithubRelease } from './github/release'
 
@@ -39,7 +39,7 @@ export interface UpdaterDeps {
   cleanup(keep: string[]): Promise<void>
   restart(): void
   changed(state: UpdateState): void
-  announce(channel: UpdateChannel, build: string): void
+  announce(channel: UpdateChannel, release: GithubRelease): void
 }
 
 export interface Updater {
@@ -50,7 +50,7 @@ export interface Updater {
   later(): Promise<UpdateState>
   setChannel(channel: UpdateChannel): Promise<UpdateState>
   apply(build: string): Promise<UpdateState>
-  heard(channel: UpdateChannel, build: string): UpdateState
+  heard(channel: UpdateChannel, build: string, release?: ReleaseManifest): UpdateState
   repair(): Promise<UpdateState & { target: BuildInfo }>
   start(): void
   stop(): void
