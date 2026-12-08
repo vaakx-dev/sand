@@ -251,12 +251,23 @@ label.ui-input:focus-within,
 .ui-settings-row {
   min-height: 44px;
   padding: 8px 14px;
-  gap: 8px 20px;
+  gap: 6px 12px;
 }
 
 .ui-settings-label {
-  flex: 1 1 240px;
+  flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
+}
+
+@media (min-width: 640px) {
+  .ui-settings-row {
+    gap: 8px 20px;
+  }
+
+  .ui-settings-label {
+    flex-basis: 240px;
+  }
 }
 
 .ui-settings-title {
@@ -270,6 +281,10 @@ label.ui-input:focus-within,
   line-height: 1.4;
   margin-top: 2px;
   color: var(--ui-muted);
+}
+
+.ui-settings-desc:empty {
+  display: none;
 }
 
 [data-part="settings"] .ui-control,

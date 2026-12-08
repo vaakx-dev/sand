@@ -14,8 +14,6 @@ const loads: Choice<ToolLoad>[] = [
 
 const countText = (group: GroupState) => (group.tools.length === 1 ? '1 tool' : `${group.tools.length} tools`)
 
-const loadsFor = (fallback: ToolLoad) => loads.map(choice => (choice.value === fallback ? { ...choice, label: `${choice.label} (default)` } : choice))
-
 const groupRow = ({ segmented, settingsRow }: Kit, group: Sig<GroupState>, choose: Choose) => {
   const { name, label, load } = untrack(() => group.get())
   return settingsRow(
@@ -24,7 +22,7 @@ const groupRow = ({ segmented, settingsRow }: Kit, group: Sig<GroupState>, choos
       detail: group.map(countText),
       reset: { changed: () => group.get().chosen !== load, run: () => choose(name, load) },
     },
-    segmented(loadsFor(load), group.map(value => value.chosen), value => choose(name, value), { label: `How ${label} tools load` }),
+    segmented(loads, group.map(value => value.chosen), value => choose(name, value), { label: `How ${label} tools load` }),
   )
 }
 
