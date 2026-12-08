@@ -14,11 +14,12 @@ const fingerprint = (value: string) => {
 const notYet = () => ''
 
 export const codeBlock = (kit: Kit, code: string, language: string) =>
-  kit.ownedByNode(() => div({ class: 'mb-3 last:mb-0', 'data-code': fingerprint(code) }, kit.codeBlock({ copy: () => code, class: 'whitespace-pre' }, highlight(tildeHome(code), language))))
+  kit.ownedByNode(() => div({ class: 'mb-3 last:mb-0', 'data-code': fingerprint(code) }, kit.codeBlock({ copy: () => code, language, class: 'whitespace-pre' }, highlight(tildeHome(code), language))))
 
 export const renderedCode = (renderer: CodeRenderer, code: string) => div({ class: 'mb-3 last:mb-0' }, renderer.render(code))
 
-export const streamingCodeBlock = (kit: Kit, code: string) => kit.ownedByNode(() => div({ class: 'mb-3 last:mb-0', 'data-code': 'streaming' }, kit.codeBlock({ copy: notYet, class: 'whitespace-pre' }, tildeHome(code))))
+export const streamingCodeBlock = (kit: Kit, code: string, language = '') =>
+  kit.ownedByNode(() => div({ class: 'mb-3 last:mb-0', 'data-code': 'streaming' }, kit.codeBlock({ copy: notYet, language, class: 'whitespace-pre' }, tildeHome(code))))
 
 export interface LiveCodeBlock extends StreamingCode {
   at(source: string): void
@@ -28,7 +29,7 @@ export const liveCodeBlock = (kit: Kit, language: string, indent: number, closin
   const lines = span()
   const tail = sig('')
   const node = kit.ownedByNode(() =>
-    div({ class: 'mb-3 last:mb-0', 'data-code': 'streaming-live' }, kit.codeBlock({ copy: notYet, class: 'whitespace-pre' }, lines, span(tail))),
+    div({ class: 'mb-3 last:mb-0', 'data-code': 'streaming-live' }, kit.codeBlock({ copy: notYet, language, class: 'whitespace-pre' }, lines, span(tail))),
   )
   let consumed = ''
   let lineBuf = initialLines.at(-1) ?? ''

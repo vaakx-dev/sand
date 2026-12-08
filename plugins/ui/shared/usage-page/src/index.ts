@@ -35,11 +35,19 @@ export default definePlugin({
       refreshLimits: () => ctx.get(limits)?.refresh().catch(() => {}) ?? Promise.resolve(),
     }
 
+    const headerAction = sig<(() => HTMLElement) | undefined>(undefined)
+    const setHeaderAction = (action: () => HTMLElement) => {
+      headerAction.set(action)
+      return () => {
+        if (headerAction.get() === action) headerAction.set(undefined)
+      }
+    }
+
     const usage: UsageView = {
       id: kind,
       label,
       order: 0,
-      body: () => import('./view/page').then(({ usagePage }) => () => ctx.kit.pageBody({}, usagePage(ctx.kit, parts))),
+      body: () => import('./view/page').then(({ usagePage }) => () => ctx.kit.pageBody({}, usagePage(ctx.kit, parts, setHeaderAction))),
     }
     const views = sig<UsageView[]>([usage])
     ctx.provide(usageViews, {
@@ -84,7 +92,12 @@ export default definePlugin({
                 const chosen = () => route().id ?? kind
                 const view = derive(() => viewOf(route().id))
                 return {
-                  head: () => switcher(frame, chosen),
+                  head: () =>
+                    div(
+                      { class: 'flex min-w-0 flex-1 items-center justify-between gap-2' },
+                      switcher(frame, chosen),
+                      dynamicChild(() => (chosen() === kind ? headerAction.get() : undefined), action => action?.() ?? null),
+                    ),
                   column: true,
                   ready: () => bodies.settled(view.get().body),
                   main: () => div({ class: 'flex min-h-0 min-w-0 flex-1 flex-col' }, dynamicChild(() => bodies.value(view.get().body), body => body?.() ?? null)),

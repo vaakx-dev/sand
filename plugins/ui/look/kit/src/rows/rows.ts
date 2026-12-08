@@ -34,11 +34,34 @@ const openerHover = surfaceFill('group').hover
 const opener = (onOpen: () => void, label: HTMLElement) =>
   rowButton({ class: ['ui-row -mx-2 -my-1.5 flex-1 gap-3 px-2 py-1.5 transition-colors', openerHover], onClick: onOpen }, label, opensMark())
 
+const switchIn = (controls: Child[]) => {
+  const switches = controls.filter(
+    (control): control is HTMLButtonElement => control instanceof HTMLButtonElement && control.getAttribute('role') === 'switch',
+  )
+  return switches.length === 1 ? switches[0] : undefined
+}
+
+const toggleRowClick = (toggle: HTMLButtonElement) => (event: MouseEvent) => {
+  const target = event.target as Element | null
+  if (target?.closest('button, a, input, select, textarea, [role="button"], [role="switch"]')) return
+  if (!toggle.disabled) toggle.click()
+}
+
 export const settingsRow = ({ title, detail, lead, reset, onOpen, class: extra, ...props }: SettingsRowProps, ...controls: Child[]) => {
   const shown = controls.filter(control => control !== null && control !== undefined)
   const label = rowLabel({ title, detail, reset })
+  const toggle = !onOpen && !props.onClick ? switchIn(shown) : undefined
   return div(
-    { ...props, class: ['flex flex-wrap items-center gap-x-4 gap-y-1.5', rowShell, extra] },
+    {
+      ...props,
+      ...(toggle && { onClick: toggleRowClick(toggle) }),
+      class: [
+        'flex flex-wrap items-center gap-x-4 gap-y-1.5',
+        rowShell,
+        toggle && ['min-h-12 cursor-pointer transition-colors sm:min-h-10', openerHover],
+        extra,
+      ],
+    },
     lead ?? null,
     onOpen ? opener(onOpen, label) : label,
     shown.length ? div({ class: 'ml-auto flex shrink-0 flex-wrap items-center gap-2' }, ...shown) : null,

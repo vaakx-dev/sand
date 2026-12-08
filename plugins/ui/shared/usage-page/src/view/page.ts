@@ -1,10 +1,11 @@
 import type { Kit } from '@sand/ui-kit/contract'
-import { derive, div, dynamicChild } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, scoped } from '@vaakx-dev/vrui'
+import type { Dispose } from 'drydock'
 import { usageModel, type UsageDeps, type UsageModel } from '../model'
 import { forecastSection } from './forecast'
 import { plansSection } from './plans'
 import { spendSection } from './spend'
-import { toolbar } from './toolbar'
+import { headerRefresh, noticesBar } from './toolbar'
 
 type BodyState = 'ready' | 'waiting' | 'empty' | 'missing'
 
@@ -25,11 +26,12 @@ const bodyOf = (kit: Kit, state: BodyState, model: UsageModel) => {
   return state === 'empty' ? kit.emptyState({ text: 'No usage yet.' }) : null
 }
 
-export const usagePage = (kit: Kit, deps: UsageDeps) => {
+export const usagePage = (kit: Kit, deps: UsageDeps, registerHeadAction?: (render: () => HTMLElement) => Dispose) => {
   const model = usageModel(deps)
+  if (registerHeadAction) scoped(registerHeadAction(() => headerRefresh(kit, model)))
   return div(
-    { class: 'flex w-full flex-col gap-8' },
-    toolbar(kit, model),
+    { class: 'flex w-full flex-col gap-6' },
+    noticesBar(kit, model),
     div(
       { class: ['transition', () => (model.busy.get() && model.usage.get() ? 'opacity-75' : '')] },
       dynamicChild(
