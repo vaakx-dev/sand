@@ -13,9 +13,9 @@ const noBlur = 'backdrop-filter: none; -webkit-backdrop-filter: none;'
 
 const phoneFrost = ({ side, panel }: Frost) => `
 @media (pointer: coarse), (max-width: 600px) {
-  ${part('app')} .bg-neutral-950 { background-color: ${mix('neutral', 950, Math.min(96, side + 18))} !important; ${noBlur} }
+  ${part('sidebar')}, ${part('app')} .bg-neutral-950 { background-color: ${mix('neutral', 950, Math.min(96, side + 18))} !important; ${noBlur} }
   ${part('app')} .bg-neutral-800 { background-color: ${mix('neutral', 800, Math.min(94, panel + 20))} !important; ${noBlur} }
-  ${part('sidebar')}, ${part('aside')} { ${blur(12)} }
+  ${part('aside')} { ${blur(12)} }
   ${part('sheet')}, ${part('main')} > ${part('header')} { ${blur(10)} }
 }
 `

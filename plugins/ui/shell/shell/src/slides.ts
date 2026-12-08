@@ -93,7 +93,7 @@ const coverSlides = ({ layers, phone, shownAsides }: SlideParts) => {
 const shellSlides = (parts: SlideParts) => {
   const drawer = drawerSlide(parts)
   const covers = coverSlides(parts)
-  return { ...drawer, ...covers, axisOf, covered: derive(() => drawer.drawerOpen.get() || Boolean(covers.coverAside.get())) }
+  return { ...drawer, ...covers, axisOf, covered: derive(() => (drawer.drawerOpen.get() && !drawer.drawer.moving()) || Boolean(covers.coverAside.get())) }
 }
 
 export { shellSlides, type Axis }

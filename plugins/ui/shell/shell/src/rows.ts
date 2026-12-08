@@ -214,7 +214,8 @@ const rowView = (model: Model, menu: ContextMenu, row: () => ShellRow, look: Row
   )
 }
 
-const listedRow = (model: Model, menu: ContextMenu, row: () => ShellRow, look: RowLook) => div({ style: offscreenRow }, rowView(model, menu, row, look))
+const listedRow = (model: Model, menu: ContextMenu, row: () => ShellRow, look: RowLook) =>
+  look.phone ? rowView(model, menu, row, look) : div({ style: offscreenRow }, rowView(model, menu, row, look))
 
 export const singleRow = (model: Model, row: () => ShellRow) => {
   const menu = model.kit.contextMenu()
