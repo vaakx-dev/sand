@@ -1,6 +1,5 @@
 import { div, list, type Child, type Derive, type Props, type Sig } from '@vaakx-dev/vrui'
 import { rowButton } from '../buttons/button'
-import { metaLook, rowNameLook } from '../heads/text'
 import { opensMark } from '../marks/marks'
 import { banner } from '../notes/banner'
 import { surfaceFill } from '../surface'
@@ -24,9 +23,9 @@ interface LabelParts {
 
 const rowLabel = ({ title, detail, reset }: LabelParts) =>
   div(
-    { class: 'flex min-w-24 flex-1 flex-col gap-px' },
-    div({ class: 'flex min-w-0 items-center gap-1' }, div({ class: ['min-w-0', rowNameLook] }, title), reset ? resetButton(reset) : null),
-    detail ? div({ class: metaLook }, detail) : null,
+    { class: 'ui-settings-label flex flex-col' },
+    div({ class: 'flex min-w-0 items-center gap-1' }, div({ class: 'ui-settings-title min-w-0' }, title), reset ? resetButton(reset) : null),
+    detail ? div({ class: 'ui-settings-desc' }, detail) : null,
   )
 
 const openerHover = surfaceFill('group').hover
@@ -56,9 +55,8 @@ export const settingsRow = ({ title, detail, lead, reset, onOpen, class: extra, 
       ...props,
       ...(toggle && { onClick: toggleRowClick(toggle) }),
       class: [
-        'flex flex-wrap items-center gap-x-4 gap-y-1.5',
-        rowShell,
-        toggle && ['min-h-12 cursor-pointer transition-colors sm:min-h-10', openerHover],
+        'ui-settings-row flex flex-wrap items-center',
+        toggle && ['cursor-pointer transition-colors', openerHover],
         extra,
       ],
     },

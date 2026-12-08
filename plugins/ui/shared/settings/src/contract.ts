@@ -20,6 +20,7 @@ export interface SettingsPage {
   parent?: string
   items?: SettingsItem[]
   dot?: () => boolean
+  summary?: () => string
   body: Lazy<SettingsBody>
 }
 

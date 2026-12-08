@@ -2,7 +2,7 @@ import { input, label, textarea, type Child, type Props, type Sig } from '@vaakx
 import { paneHead } from '../heads/page-head'
 import { icon } from '../icons/lucide'
 
-const inputSizes = { sm: 'h-8 text-sm touch:min-h-10 touch:text-base', md: 'h-12 text-base' }
+const inputSizes = { sm: 'h-8 text-sm touch:min-h-8 touch:text-base', md: 'h-10 text-base' }
 
 const fieldLook = 'ui-input w-full min-w-0 px-3 text-neutral-100 outline-none placeholder:text-neutral-500'
 
@@ -35,7 +35,7 @@ const searchInput = ({ class: extra, ...props }: Props<HTMLInputElement>, size?:
 
 export const searchField = (props: Props<HTMLInputElement>) =>
   label(
-    { class: 'ui-input flex h-10 min-w-0 flex-1 items-center gap-2 px-3 text-neutral-500 md:h-8 touch:min-h-10' },
+    { class: 'ui-input flex h-8 min-w-0 flex-1 items-center gap-2 px-3 text-neutral-500 touch:min-h-8' },
     icon('search', 'md'),
     searchInput(props, 'md:text-sm touch:text-base'),
   )

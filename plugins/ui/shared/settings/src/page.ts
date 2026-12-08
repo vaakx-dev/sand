@@ -1,5 +1,5 @@
 import type { Kit } from '@sand/ui-kit/contract'
-import { colorVar, derive, div, dynamicChild, effect, onRaf, untrack, type Derive } from '@vaakx-dev/vrui'
+import { colorVar, derive, div, dynamicChild, effect, h1, onRaf, untrack, type Derive } from '@vaakx-dev/vrui'
 import { settingAttribute, type SettingsPage } from './contract'
 import { whenFound } from './integrations/appear'
 import type { PageLoads } from './load'
@@ -37,7 +37,9 @@ export const pageView = (kit: Kit, { store, loads, page }: PageParts) => {
       found => div({ class: 'contents' }, ...found.map(section => loads.show(section.body))),
     )
   const content = (shown: SettingsPage | undefined) =>
-    shown ? kit.pageBody({}, sections(shown, true), loads.show(shown.body), sections(shown, false)) : kit.pageBody({})
+    shown
+      ? kit.pageBody({}, h1({ class: 'ui-page-h1 hidden sm:block' }, shown.label), sections(shown, true), loads.show(shown.body), sections(shown, false))
+      : kit.pageBody({})
   const root = div({ 'data-part': 'settings', class: 'flex min-h-0 min-w-0 flex-1 flex-col bg-neutral-900' }, dynamicChild(page, content))
   effect(() => {
     const shown = page.get()

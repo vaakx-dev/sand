@@ -31,7 +31,7 @@ export const menuPopup = (request: MenuRequest, close: () => void) => {
     close,
     { class: 'top-0 left-0', onKeyDown: arrowKeys },
     dynamicChild(current, step =>
-      step ? div({ class: 'w-64' }, stepView(step, control, back, 'sm')) : div({ class: 'flex flex-col' }, ...menuItems(actions, control, 'sm')),
+      step ? div({ class: step.kind === 'confirm' ? '' : 'w-64' }, stepView(step, control, back, 'sm')) : div({ class: 'flex flex-col' }, ...menuItems(actions, control, 'sm')),
     ),
   )
   return div(

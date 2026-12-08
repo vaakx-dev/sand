@@ -48,7 +48,7 @@ const themePage = (kit: Kit, model: ThemeModel, links: PageLinks) => {
 
   return div(
     { class: 'flex flex-col gap-8' },
-    kit.pageSection({ ...settingMark('theme-appearance'), title: 'Appearance', reset }, div({ class: 'grid grid-cols-3 gap-x-2 sm:gap-x-3', role: 'radiogroup', 'aria-label': 'Appearance' }, ...APPEARANCES.map(tile))),
+    kit.pageSection({ ...settingMark('theme-appearance'), title: 'Appearance', reset }, div({ class: 'grid grid-cols-3 gap-x-2 p-3 sm:gap-x-3', role: 'radiogroup', 'aria-label': 'Appearance' }, ...APPEARANCES.map(tile))),
     kit.pageSection({}, kit.settingsRow({ ...settingMark('theme-css'), title: 'Custom CSS', detail: () => (cssLines() ? plural(cssLines(), 'line', 'lines') : 'None'), onOpen: links.css })),
     div(
       { class: () => (customised(current.get()) ? '' : 'hidden') },

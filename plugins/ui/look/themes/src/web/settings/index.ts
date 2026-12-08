@@ -7,6 +7,12 @@ import { themeItems } from './items'
 
 const page = 'theme'
 
+const appearanceLabel = (mode: string | undefined) => {
+  if (mode === 'light') return 'Light'
+  if (mode === 'dark') return 'Dark'
+  return 'System'
+}
+
 export const themeSettings = (model: ThemeModel) =>
   definePlugin({
     name: 'themes-settings',
@@ -23,6 +29,7 @@ export const themeSettings = (model: ThemeModel) =>
                 group: 'everyday',
                 order: 10,
                 items: themeItems,
+                summary: () => appearanceLabel(model.saved.get()?.mode),
                 body: () => import('./page').then(({ themePage }) => () => themePage(ctx.kit, model, { css: () => found.open(`${page}-css`) })),
               }),
               found.page({ id: `${page}-css`, label: 'Custom CSS', parent: page, group: 'everyday', body: () => import('./css').then(({ cssPage }) => () => cssPage(ctx.kit, model)) }),

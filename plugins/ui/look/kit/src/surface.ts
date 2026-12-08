@@ -45,4 +45,4 @@ export const placeLook = (active: MaybeReactive<boolean>, surface: Surface = 'pa
 
 export const focusRing = 'outline-none'
 
-export const floatingEdge = 'shadow-xl'
+export const floatingEdge = 'ui-floating'

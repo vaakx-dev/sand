@@ -11,7 +11,7 @@ export interface ConfirmButtonProps {
   class?: ClassValue
 }
 
-const dangerTone = 'border border-danger-500/30 bg-danger-500/10 font-medium text-danger-400 hover:bg-danger-500/20'
+const dangerTone = 'border border-neutral-700 bg-neutral-800 font-semibold text-neutral-100 hover:bg-neutral-700'
 
 export const confirm = (event: MouseEvent) => {
   const at = belowOf(event)
