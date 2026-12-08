@@ -1,10 +1,9 @@
+import { actionButton, barRow, buildStatusButton, devicePickerButton, toolbarRow } from '@sand/device-screen/web'
 import type { Kit, MenuSpec } from '@sand/ui-kit/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
-import { button, div, span } from '@vaakx-dev/vrui'
 import type { AndroidKey, BuildPhase } from '../contract'
-import { actionButton, barRow } from './controls'
-import type { StreamController } from './stream'
 import type { AndroidStore } from './store'
+import type { StreamController } from './stream'
 
 interface ToolbarParts {
   kit: Kit
@@ -149,31 +148,22 @@ const topToolbar = ({ kit, store, stream, cwd }: ToolbarParts) => {
   const menu = kit.contextMenu()
   const phase = (): BuildPhase => store.buildStatus.get()?.phase ?? 'idle'
 
-  return div(
-    { class: 'flex shrink-0 items-center gap-1.5 border-b border-neutral-800 px-2 py-1.5' },
-    button(
-      {
-        type: 'button',
-        class: 'ui-control inline-flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-neutral-100',
-        title: 'Switch or manage Android devices',
-        onClick: event => menu.openBelow(event, () => deviceMenu(store, stream)),
+  return toolbarRow(
+    devicePickerButton({
+      title: 'Switch or manage Android devices',
+      active: () => Boolean(store.selectedSerial.get()),
+      label: () => deviceLabel(store),
+      onClick: event => menu.openBelow(event, () => deviceMenu(store, stream)),
+    }),
+    buildStatusButton({
+      title: () => store.buildStatus.get()?.summary ?? 'Build and install debug APK',
+      dotClass: () => BUILD_DOT[phase()],
+      label: () => BUILD_LABEL[phase()],
+      onClick: () => {
+        const dir = cwd()
+        if (dir) void store.runBuild(dir, 'install_run')
       },
-      span({ class: () => ['h-1.5 w-1.5 shrink-0 rounded-full', store.selectedSerial.get() ? 'bg-success-400' : 'bg-neutral-600'] }),
-      span({ class: 'min-w-0 flex-1 truncate text-left' }, () => deviceLabel(store)),
-    ),
-    button(
-      {
-        type: 'button',
-        title: () => store.buildStatus.get()?.summary ?? 'Build and install debug APK',
-        class: 'ui-control inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-neutral-200',
-        onClick: () => {
-          const dir = cwd()
-          if (dir) void store.runBuild(dir, 'install_run')
-        },
-      },
-      span({ class: () => ['h-1.5 w-1.5 shrink-0 rounded-full', BUILD_DOT[phase()]] }),
-      span(() => BUILD_LABEL[phase()]),
-    ),
+    }),
     kit.iconButton({
       title: 'Screenshot to chat',
       'aria-label': 'Screenshot to chat',

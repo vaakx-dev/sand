@@ -1,3 +1,4 @@
+import { screenContainer } from '@sand/device-screen/web'
 import { wire } from '@sand/devices-contract'
 import { panel } from '@sand/panel/contract'
 import { kit } from '@sand/ui-kit/contract'
@@ -21,6 +22,7 @@ export default definePlugin({
     const store = createAndroidStore(ctx, ctx.wire)
     const frameSinks = new Set<(frame: VideoFrame) => void>()
     const imageSinks = new Set<(url: string) => void>()
+    let latestImageUrl: string | undefined
 
     const stream = createStreamController(ctx.wire, {
       onVideoFrame: frame => {
@@ -35,6 +37,7 @@ export default definePlugin({
         }
       },
       onImageUrl: url => {
+        latestImageUrl = url
         for (const sink of activeImageSinks()) sink(url)
       },
     })
@@ -60,10 +63,12 @@ export default definePlugin({
 
     const ensureStream = (serial: string | undefined, device?: string) => {
       if (!serial || (!activePanelView && !store.pipOpen.get())) {
+        latestImageUrl = undefined
         if (stream.mode.get() !== 'idle') void stream.stop()
         return
       }
       if (stream.serial.get() !== serial || stream.mode.get() === 'idle' || stream.mode.get() === 'error') {
+        latestImageUrl = undefined
         void stream.start(serial, device)
       }
     }
@@ -72,8 +77,12 @@ export default definePlugin({
       effect(() => {
         const serial = store.selectedSerial.get()
         const pipOn = store.pipOpen.get()
+        if (pipOn && latestImageUrl) pip.setImageUrl(latestImageUrl)
         if (pipOn || activePanelView) ensureStream(serial)
-        else if (stream.mode.get() !== 'idle') void stream.stop()
+        else if (stream.mode.get() !== 'idle') {
+          latestImageUrl = undefined
+          void stream.stop()
+        }
       }),
     )
 
@@ -88,6 +97,7 @@ export default definePlugin({
             activePanelView = true
             frameSinks.add(screen.drawFrame)
             imageSinks.add(screen.setImageUrl)
+            if (latestImageUrl) screen.setImageUrl(latestImageUrl)
             const current = subject()
             void store.refreshDevices(current.device)
             void store.refreshBuild(current.cwd, current.device)
@@ -102,7 +112,7 @@ export default definePlugin({
           },
         },
         topToolbar({ kit: ctx.kit, store, stream, cwd: () => subject().cwd }),
-        div({ class: 'flex min-h-0 flex-1 flex-col p-2 pb-1' }, screen.view),
+        screenContainer(screen.view),
         hardwareBar(stream, store),
         toolsDrawer(ctx.kit, store),
       )

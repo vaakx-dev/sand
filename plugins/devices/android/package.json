@@ -30,6 +30,7 @@
     "@sand/attachments": "workspace:*",
     "@sand/composer": "workspace:*",
     "@sand/config": "workspace:*",
+    "@sand/device-screen": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/host-gateway": "workspace:*",
     "@sand/host-hub": "workspace:*",

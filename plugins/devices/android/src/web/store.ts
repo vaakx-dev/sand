@@ -1,6 +1,6 @@
 import { attachmentsUpload } from '@sand/attachments/contract'
 import { composer } from '@sand/composer/contract'
-import type { Wire } from '@sand/devices-contract'
+import { wireHello, type Wire } from '@sand/devices-contract'
 import { filesList } from '@sand/project/contract'
 import { toastsOf } from '@sand/toasts/contract'
 import { uploadBlob } from '@sand/transfers/contract'
@@ -413,8 +413,13 @@ const createAndroidStore = (ctx: Context, wire: Wire) => {
     }),
   )
 
-  void refreshDevices()
-  void refreshEnv()
+  const syncOnConnect = () => {
+    void refreshDevices()
+    void refreshEnv()
+  }
+
+  ctx.on(wireHello, syncOnConnect)
+  syncOnConnect()
 
   return {
     devices,

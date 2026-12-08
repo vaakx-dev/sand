@@ -10,6 +10,8 @@
     "feature": "ios",
     "host": "./src/host/index.ts",
     "runtime": "./src/runtime/index.ts",
+    "web": "./src/web/index.ts",
+    "webTier": "defer:panel",
     "label": "iOS Simulator",
     "summary": "Xcode Simulators, live screen streaming, xcodebuild, semantic UI driving, app tools, and log stream",
     "features": {
@@ -25,15 +27,25 @@
     }
   },
   "dependencies": {
+    "@sand/attachments": "workspace:*",
+    "@sand/composer": "workspace:*",
+    "@sand/device-screen": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/host-gateway": "workspace:*",
     "@sand/host-hub": "workspace:*",
     "@sand/host-runtimes": "workspace:*",
     "@sand/media": "workspace:*",
+    "@sand/panel": "workspace:*",
     "@sand/process-tree": "workspace:*",
+    "@sand/project": "workspace:*",
     "@sand/skills": "workspace:*",
+    "@sand/toasts": "workspace:*",
     "@sand/tools": "workspace:*",
+    "@sand/transfers": "workspace:*",
+    "@sand/ui-kit": "workspace:*",
+    "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",
+    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
     "zod": "^4.6.5"
   }

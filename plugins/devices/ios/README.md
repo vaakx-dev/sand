@@ -1,5 +1,7 @@
 iOS Simulator lets your agents build, install, stream, and drive iOS apps on local Xcode Simulators.
 
+![Live iOS Simulator stream with accessibility ref overlay, build status, hardware controls, and Logs crash card in the side panel](media/panel.png)
+
 ## What it adds
 
 - **Simulators and runtimes**: Check your Xcode setup, list simulators and installed runtimes, boot, shut down, erase, create, or open Simulator.

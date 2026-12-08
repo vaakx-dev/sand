@@ -1,0 +1,13 @@
+{
+  "name": "@sand/device-screen",
+  "version": "0.0.0",
+  "description": "Shared VRUI panel primitives for live mobile device stream tabs (Android and iOS)",
+  "type": "module",
+  "exports": {
+    "./web": "./src/web/index.ts"
+  },
+  "dependencies": {
+    "@sand/ui-kit": "workspace:*",
+    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11"
+  }
+}
