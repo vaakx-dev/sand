@@ -55,6 +55,7 @@ export const createShelf = (ctx: ShelfContext, attachable: Derive<boolean>, uplo
     const shown = {
       files: picker({ multiple: true }),
       camera: picker({ accept: 'image/*', capture: 'environment' }),
+      video: picker({ accept: 'video/*', capture: 'environment' }),
       library: picker({ accept: 'image/*,video/*', multiple: true }),
     }
     return span(
@@ -69,6 +70,7 @@ export const createShelf = (ctx: ShelfContext, attachable: Derive<boolean>, uplo
       },
       shown.files,
       shown.camera,
+      shown.video,
       shown.library,
     )
   }

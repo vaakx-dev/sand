@@ -5,7 +5,7 @@ import { mediaView, type ImageSource, type MediaView } from '@sand/media/web/con
 import { deferredExtensions } from '@sand/web/contract'
 import { div, dynamicChild, sig } from '@vaakx-dev/vrui'
 import type { TranscriptContext } from './context'
-import type { ImageOptions, MediaImage } from './contract'
+import type { ImageOptions, MediaImage, MediaVideo } from './contract'
 
 const replyHeight = 320
 const RESERVED_IMAGE_BOX =
@@ -32,12 +32,18 @@ export const chatImages = (ctx: TranscriptContext) => {
 
   const image: MediaImage = (block, thread, options = {}) => show({ block }, thread, block.name, options)
 
+  const video: MediaVideo = (block, thread, options = {}) => {
+    if (!block.mediaId) return unshown(block.name)
+    const source = { hash: block.mediaId, mediaType: block.mediaType ?? 'video/mp4', name: block.name }
+    return dynamicChild(view, found => (found ? found.video(source, thread, options) : unshown(block.name)))
+  }
+
   const replyImage =
     (thread: string): MarkdownImage =>
     (src, alt) =>
       div({ class: RESERVED_IMAGE_BOX }, show({ src }, thread, alt || src, { alt, class: 'block max-w-full rounded-md', maxHeight: replyHeight }))
 
-  return { image, replyImage }
+  return { image, video, replyImage }
 }
 
 export type Images = ReturnType<typeof chatImages>

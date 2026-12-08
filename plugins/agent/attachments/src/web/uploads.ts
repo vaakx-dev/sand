@@ -122,6 +122,7 @@ export const createUploads = (ctx: ShelfContext) => {
 
   const remember = (file: File, content: UserContent) => {
     if (content.type === 'image') ctx.get(mediaView)?.remember(content.hash, file)
+    if (content.type === 'file' && content.mediaId) ctx.get(mediaView)?.remember(content.mediaId, file)
   }
 
   const failed = (job: Running, error: unknown) => (job.signal.aborted ? 'Removed' : errorMessage(error))

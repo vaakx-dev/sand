@@ -1,6 +1,6 @@
 import type { ContextLink, ContextRecord } from '@sand/chats/contract'
 import type { Markdown, NodeOptions } from '@sand/markdown/contract'
-import type { FileOpener, Item, MediaImage, RendererRegistry, Row, Surface } from '../contract'
+import type { FileOpener, Item, MediaImage, MediaVideo, RendererRegistry, Row, Surface } from '../contract'
 import { selectingIn, type Kit } from '@sand/ui-kit/contract'
 import { div, media, sig, type Child } from '@vaakx-dev/vrui'
 
@@ -9,6 +9,7 @@ export interface RowContext extends Surface {
   registry: RendererRegistry
   markdown: Markdown
   media: MediaImage
+  video: MediaVideo
   prose: NodeOptions
   fileOpener: FileOpener
   chip(link: ContextLink, record?: ContextRecord): Child
@@ -29,7 +30,7 @@ const HIDDEN_ON_TOUCH: Record<Space, string> = { kept: 'touch:pointer-events-non
 
 export const row = <T>(key: string, data: T, view: Row<T>['view']): Row<T> => ({ key, data, view })
 
-export const pressable = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('a, button, input, textarea'))
+export const pressable = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('a, button, input, textarea, video'))
 
 export const tapReveal = () => {
   const tapped = sig(false)

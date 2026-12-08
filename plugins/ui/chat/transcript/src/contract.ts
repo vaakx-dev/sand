@@ -1,7 +1,7 @@
 import type { LiveBlock } from '@sand/accounts/contract'
 import type { ContextUsage } from '@sand/compaction/contract'
-import type { Entry, ImageBlock, ToolCallBlock, ToolResultBlock, UserPart } from '@sand/chats/contract'
-import type { ImageOptions as ShownImageOptions } from '@sand/media/web/contract'
+import type { Entry, FileBlock, ImageBlock, ToolCallBlock, ToolResultBlock, UserPart } from '@sand/chats/contract'
+import type { ImageOptions as ShownImageOptions, VideoOptions as ShownVideoOptions } from '@sand/media/web/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import type { ContextMenu, IconName } from '@sand/ui-kit/contract'
 import type { ToolProgress } from '@sand/web-client/contract'
@@ -166,6 +166,8 @@ export interface TranscriptParts {
 export type ImageOptions = Omit<ShownImageOptions, 'open'>
 
 export type MediaImage = (block: ImageBlock, thread: string | undefined, options?: ImageOptions) => HTMLElement
+
+export type MediaVideo = (block: FileBlock, thread: string | undefined, options?: ShownVideoOptions) => HTMLElement
 
 export type TruncatedAt = 'before' | 'after'
 

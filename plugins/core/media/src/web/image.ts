@@ -1,8 +1,8 @@
 import type { ImageBlock } from '@sand/chats/contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import { div, dynamicChild, img, sig } from '@vaakx-dev/vrui'
-import type { ImageOptions, ImageSource, MediaView } from './contract'
-import type { Link, Signer } from './sign'
+import { div, dynamicChild, el, img, sig } from '@vaakx-dev/vrui'
+import type { ImageOptions, ImageSource, MediaView, VideoOptions, VideoSource } from './contract'
+import type { Link, Signer, SignSource } from './sign'
 import { boxStyle, boxWidth, scaledSrc, sizeOf } from './size'
 
 type Shown = { kind: 'signing' } | { kind: 'ready'; link: Link } | { kind: 'failed' }
@@ -43,47 +43,76 @@ const picture = (source: ImageSource, link: Link, options: ImageOptions, broke: 
   })
 }
 
+const videoElement = (link: Link, options: VideoOptions, broke: () => void) => {
+  const { style, ...props } = options.props ?? {}
+  return el('video', {
+    ...props,
+    class: options.class,
+    src: link.src,
+    controls: true,
+    playsInline: true,
+    preload: 'metadata',
+    ...(options.title !== undefined && { title: options.title }),
+    ...(style && { style }),
+    onError: broke,
+  })
+}
+
+const signedState = (signer: Signer, source: SignSource, thread: string | undefined, directUrl?: string) => {
+  const first = (): Shown => {
+    if (directUrl) return { kind: 'ready', link: { src: directUrl, expires: Infinity } }
+    const link = signer.cached(source, thread)
+    return link ? { kind: 'ready', link } : signing
+  }
+  const start = first()
+  const shown = sig(start)
+  let resigned = false
+
+  const sign = (again: boolean) =>
+    signer.sign(source, thread, again).then(
+      link => shown.set({ kind: 'ready', link }),
+      () => shown.set({ kind: 'failed' }),
+    )
+
+  const resign = () => {
+    shown.set(signing)
+    void sign(true)
+  }
+
+  const broke = () => {
+    if (directUrl || resigned) return shown.set({ kind: 'failed' })
+    resigned = true
+    resign()
+  }
+
+  const retry = () => {
+    resigned = false
+    if (directUrl) shown.set(first())
+    else resign()
+  }
+
+  if (start.kind === 'signing') void sign(false)
+  return { shown, broke, retry }
+}
+
 export const createImages = (kit: Kit, signer: Signer): MediaView => ({
   remember: (hash, blob) => signer.remember(hash, blob),
   image(source, thread, options = {}) {
-    const direct = 'src' in source && unsigned.test(source.src)
-    const first = (): Shown => {
-      if (direct) return { kind: 'ready', link: { src: source.src, expires: Infinity } }
-      const link = signer.cached(source, thread)
-      return link ? { kind: 'ready', link } : signing
-    }
-    const start = first()
-    const shown = sig(start)
-    let resigned = false
-
-    const sign = (again: boolean) =>
-      signer.sign(source, thread, again).then(
-        link => shown.set({ kind: 'ready', link }),
-        () => shown.set({ kind: 'failed' }),
-      )
-
-    const resign = () => {
-      shown.set(signing)
-      void sign(true)
-    }
-
-    const broke = () => {
-      if (direct || resigned) return shown.set({ kind: 'failed' })
-      resigned = true
-      resign()
-    }
-
-    const retry = () => {
-      resigned = false
-      if (direct) shown.set(first())
-      else resign()
-    }
-
-    if (start.kind === 'signing') void sign(false)
+    const directUrl = 'src' in source && unsigned.test(source.src) ? source.src : undefined
+    const { shown, broke, retry } = signedState(signer, source, thread, directUrl)
     return dynamicChild(shown, state => {
       if (state.kind === 'failed') return kit.errorState({ text: 'Image unavailable', retry })
       if (state.kind === 'signing') return placeholder(kit, source, options)
       return picture(source, state.link, options, broke)
+    })
+  },
+  video(source: VideoSource, thread, options = {}) {
+    const { shown, broke, retry } = signedState(signer, { video: source }, thread)
+    return dynamicChild(shown, state => {
+      if (state.kind === 'failed') return kit.errorState({ text: 'Video unavailable', retry })
+      if (state.kind === 'signing')
+        return div({ class: 'flex h-40 w-64 items-center justify-center bg-neutral-950' }, kit.loadingState({ flush: true }))
+      return videoElement(state.link, options, broke)
     })
   },
 })
