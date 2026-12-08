@@ -152,7 +152,7 @@ const footButton = (model: Model, item: Sig<NavItem>, phone: boolean) => {
       'aria-label': label,
       active: current,
       'aria-current': () => (current() ? 'page' : 'false'),
-      class: phone && 'h-10 w-10',
+      class: phone && 'h-12 w-12',
       ...navActions(model, item),
     },
     withDot(icon(item.get().icon, phone ? 20 : 16), () => item.get().dot?.() ?? false),
@@ -267,7 +267,7 @@ const foldHeading = (model: Model, menu: ContextMenu, key: string, fold: Fold, g
   return button(
     {
       type: 'button',
-      class: 'ui-section-head group flex w-full min-w-0 items-center gap-2 px-2 pt-3 pb-1 text-left text-neutral-400',
+      class: 'ui-section-head group flex w-full min-w-0 items-center gap-2 px-2 pt-3 pb-1 text-left text-neutral-400 touch:min-h-12',
       'aria-expanded': () => String(open()),
       ...itemMenu(menu, group, () => model.toggleFold(key)),
     },
@@ -289,7 +289,7 @@ const folderView = (model: Model, menu: ContextMenu, folder: Sig<RowFolder>, loo
         type: 'button',
         'data-folder': () => folder.get().name,
         'aria-expanded': () => String(open()),
-        class: ['ui-row group flex w-full min-w-0 items-center gap-2 px-2 text-left text-xs font-medium text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100', look.phone ? 'py-2' : 'py-1.5'],
+        class: ['ui-row group flex w-full min-w-0 items-center gap-2 px-2 text-left text-xs font-medium text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100 touch:min-h-12', look.phone ? 'py-2' : 'py-1.5'],
         onClick: () => model.toggleFolder(key),
       },
       span({ class: 'inline-flex shrink-0 text-neutral-500 group-hover:text-neutral-200' }, dynamicChild(open, shown => model.kit.icon(shown ? 'folder-open' : 'folder', 'sm'))),

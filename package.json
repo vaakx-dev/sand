@@ -110,6 +110,7 @@
       "ui-metric",
       "ui-panel",
       "ui-pill",
+      "ui-round-action",
       "ui-row",
       "ui-section-head",
       "ui-section-meta",
@@ -118,7 +119,8 @@
       "ui-status-dot",
       "ui-switch",
       "ui-switch-thumb",
-      "ui-tile"
+      "ui-tile",
+      "ui-touch-target"
     ],
     "shades": {
       "text-neutral": [100, 200, 400, 500, 600, 900],

@@ -9,7 +9,7 @@ export const toggleSwitch = ({ on, class: extra, ...props }: Props<HTMLButtonEle
       'aria-checked': () => String(read(on)),
       ...props,
       class: [
-        'ui-switch group inline-flex shrink-0 items-center cursor-pointer disabled:pointer-events-none disabled:opacity-40',
+        'ui-switch ui-touch-target group inline-flex shrink-0 items-center cursor-pointer disabled:pointer-events-none disabled:opacity-40',
         focusRing,
         () => (read(on) ? 'justify-end' : 'justify-start'),
         extra,

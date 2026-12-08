@@ -22,9 +22,9 @@ export type ListRowProps = Omit<Props<HTMLButtonElement>, 'title'> & {
   surface?: Surface
 }
 
-const compact = 'ui-row min-h-8 px-2'
+const compact = 'ui-row min-h-8 px-2 touch:min-h-12'
 
-const shapes: Record<Surface, string> = { page: compact, raised: compact, group: 'ui-row px-3 py-1.5' }
+const shapes: Record<Surface, string> = { page: compact, raised: compact, group: 'ui-row px-3 py-1.5 touch:min-h-12' }
 
 const titleOf = (surface: Surface, tone: ListRowProps['tone'], large: boolean) => {
   if (tone === 'danger') return plainRowTitle

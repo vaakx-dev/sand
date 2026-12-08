@@ -21,7 +21,7 @@ const picked = 'ui-segment-active'
 export const segmented = <T>(choices: Choice<T>[], active: MaybeReactive<T | undefined>, choose: (value: T) => void, { label, fill = false, class: extra }: SegmentedOptions = {}) =>
   div(
     {
-      class: ['ui-control ui-segmented flex min-h-8 flex-wrap items-center gap-px', extra],
+      class: ['ui-control ui-segmented flex min-h-8 flex-wrap items-center gap-px touch:min-h-10', extra],
       role: 'radiogroup',
       ...(label && { 'aria-label': label }),
     },

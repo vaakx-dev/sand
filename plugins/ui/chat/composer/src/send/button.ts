@@ -58,7 +58,7 @@ export const sendControl = (kit: Kit, model: Model, actions: () => MenuAction[],
   const look = derive(() => lookOf(model))
   const context = contextMenu()
   return span(
-    { class: 'ml-1 inline-flex h-8 shrink-0 items-center' },
+    { class: 'ml-1 inline-flex h-8 shrink-0 items-center touch:h-10' },
     roundButton(
       {
         title: () => titleOf(model, look.get()),
