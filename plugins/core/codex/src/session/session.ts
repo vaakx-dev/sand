@@ -197,7 +197,7 @@ export const openSession = async (needs: SessionNeeds, setup: AppSetup, output: 
     pid: server.pid,
     prompt(content: ModelContent[], effort) {
       early = []
-      request('turn/start', { input: inputItems(content, media), model: setup.model, ...(effort && { effort }), summary: 'auto' })
+      request('turn/start', { input: inputItems(content, media), model: setup.model, ...(effort && { effort }), summary: effort === 'none' ? 'none' : 'auto' })
     },
     steer(content: ModelContent[]) {
       if (turnId) return steerTurn(turnId, content)

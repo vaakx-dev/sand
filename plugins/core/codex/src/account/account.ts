@@ -6,21 +6,27 @@ import { limitsOf } from './limits'
 
 const DEVICE_TIMEOUT_MS = 15 * 60_000
 
+const OPTIONAL_REASONING = new Set(['gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-terra', 'gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-5.6-sol', 'gpt-5.6-cyber'])
+
 const planOf = (account: Json) => {
   if (account.type === 'apiKey') return 'API'
   const plan = textOf(account.planType)
   return plan && capital(plan)
 }
 
+const offeredEfforts = (name: string, entry: Json) => {
+  const listed = Array.isArray(entry.supportedReasoningEfforts) ? entry.supportedReasoningEfforts.map(level => fieldsOf(level).reasoningEffort) : []
+  return listed.length && OPTIONAL_REASONING.has(name) ? ['none', ...listed] : listed
+}
+
 const modelOf = (entry: Json): PlanModel[] => {
   const name = textOf(entry.model) ?? textOf(entry.id)
   if (!name || entry.hidden === true) return []
-  const offered = Array.isArray(entry.supportedReasoningEfforts) ? entry.supportedReasoningEfforts.map(level => fieldsOf(level).reasoningEffort) : []
   return [
     {
       name,
       label: textOf(entry.displayName) ?? name,
-      ...levelsOf(offered, entry.defaultReasoningEffort),
+      ...levelsOf(offeredEfforts(name, entry), entry.defaultReasoningEffort),
       images: Array.isArray(entry.inputModalities) && entry.inputModalities.includes('image'),
     },
   ]

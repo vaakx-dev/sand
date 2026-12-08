@@ -134,3 +134,16 @@ test('a Codex turn that hit a busy or dropped server is provider trouble, and on
     [false, false],
   ])
 })
+
+test('a Codex turn at none effort asks for no reasoning summary', async () => {
+  const { session, sent } = await opened()
+
+  session.send([{ type: 'text', text: 'Title this' }], 'none')
+  session.send([{ type: 'text', text: 'Think through this' }], 'low')
+
+  const starts = sent.filter(({ method }) => method === 'turn/start').map(({ params }) => ({ effort: params.effort, summary: params.summary }))
+  expect(starts).toEqual([
+    { effort: 'none', summary: 'none' },
+    { effort: 'low', summary: 'auto' },
+  ])
+})
