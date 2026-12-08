@@ -45,7 +45,7 @@ const panel: Aside = {
   label: 'Fixture panel',
   icon: 'panel',
   order: 1,
-  shows: route => route.kind === 'fixture',
+  shows: route => route.kind === 'fixture' && route.id !== 'chat',
   render: () => div({ class: 'p-2' }, 'Panel content'),
 }
 

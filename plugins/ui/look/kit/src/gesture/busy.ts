@@ -1,4 +1,6 @@
-export const editing = (target: EventTarget | null) => target instanceof Element && target.closest('input, textarea, select, [contenteditable]') !== null
+export const elementOf = (target: EventTarget | null) => (target instanceof Element ? target : target instanceof Node ? target.parentElement : null)
+
+export const editing = (target: EventTarget | null) => Boolean(elementOf(target)?.closest('input, textarea, select, [contenteditable]'))
 
 const covers = ({ left, right, top, bottom }: DOMRect, x: number, y: number) => x >= left && x <= right && y >= top && y <= bottom
 

@@ -375,3 +375,29 @@ test('opening sand again lands in the last chat', async () => {
     await fresh.browser.close()
   }
 }, 30_000)
+
+test('a cold-load swipe left opens the deferred side panel without opening the sidebar first', async () => {
+  const fresh = await touchBrowser()
+  try {
+    const size = phones[0]!
+    const mid = size.height / 2
+    const chatUrl = new URL(sand.url)
+    chatUrl.search = '?view=fixture&id=chat'
+    const phone = await openAt(fresh.context, chatUrl.href, size)
+    const { page } = phone
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    page.on('console', message => {
+      if (message.type() === 'error') errors.push(message.text())
+    })
+    expect(await screen(page, 'fixture/chat')).toBe('fixture/chat')
+    await swipe(phone, [size.width - 60, mid], [30, mid])
+    expect(await cover(page, 'Side panel', true)).toBe(true)
+    await swipe(phone, [60, mid], [size.width - 30, mid])
+    expect(await cover(page, 'Side panel', false)).toBe(false)
+    expect(await drawer(page)).toBe(false)
+    expect(errors).toEqual([])
+  } finally {
+    await fresh.browser.close()
+  }
+}, 30_000)

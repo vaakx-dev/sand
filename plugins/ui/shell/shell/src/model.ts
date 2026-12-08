@@ -1,5 +1,5 @@
 import type { Kit } from '@sand/ui-kit/contract'
-import { derive, sig, stored } from '@vaakx-dev/vrui'
+import { derive, div, effect, sig, stored, untrack } from '@vaakx-dev/vrui'
 import { screenKey } from './address'
 import type { Aside, Fold, NavItem, Place, Route, RouteSpec, ShellSection } from './contract'
 import { routeHistory } from './history'
@@ -35,6 +35,12 @@ const DEFERRED_ASIDES: readonly AsideToggle[] = [
   { id: 'panel', kind: 'panel', label: 'Side panel', icon: 'panel', order: 20 },
 ]
 
+const deferredCover = (kit: Kit, spec: AsideToggle): Aside => ({
+  ...spec,
+  shows: () => true,
+  render: () => div({ class: 'flex min-h-0 flex-1 items-center justify-center' }, kit.loadingState()),
+})
+
 const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[]) => Promise<void> = () => Promise.resolve()) => {
   const navs = registry<NavItem>()
   const sections = registry<ShellSection>()
@@ -43,6 +49,7 @@ const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[])
   const places: Record<Place, ReturnType<typeof registry<Placed>>> = { overlay: registry(), top: registry() }
   const toggledFolds = stored<string[]>('sand.shell.toggled-groups', [])
   const openFolders = stored<Record<string, boolean>>('sand.shell.open-folders', {})
+  const deferredCovers = new Map(DEFERRED_ASIDES.filter(spec => spec.kind !== 'card').map(spec => [spec.id, deferredCover(kit, spec)]))
 
   const width = sig(window.innerWidth)
   const height = sig(window.innerHeight)
@@ -51,17 +58,22 @@ const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[])
   const layers = layerStack()
   const history = routeHistory({ kit, routes, phone, layers })
   const asidesOf = (route: Route) => asides.items.get().filter(spec => spec.shows(route))
+  const pendingAsidesOf = (route: Route) => {
+    if (!history.subjectOf(route)) return []
+    const registered = new Set(asides.items.get().map(spec => spec.id))
+    return DEFERRED_ASIDES.filter(spec => !registered.has(spec.id))
+  }
   const toggleAsidesOf = (route: Route): AsideToggle[] => {
     const shown: AsideToggle[] = asidesOf(route)
-    if (!history.subjectOf(route)) return shown
-    const registered = new Set(asides.items.get().map(spec => spec.id))
-    const pending = DEFERRED_ASIDES.filter(spec => !registered.has(spec.id))
+    const pending = pendingAsidesOf(route)
     return pending.length ? [...shown, ...pending].toSorted((left, right) => (left.order ?? 0) - (right.order ?? 0)) : shown
   }
   const shownAsides = derive(() => asidesOf(history.current.get()))
+  const pendingCovers = derive(() => pendingAsidesOf(history.current.get()).flatMap(spec => deferredCovers.get(spec.id) ?? []))
   const toggleAsides = derive(() => toggleAsidesOf(history.current.get()))
+  const loadingCover = sig<string | undefined>(undefined)
   const layout = shellLayout({ width, height, phone, current: history.current, screen: history.screen, shownAsides })
-  const slides = shellSlides({ layers, width, phone, state: layout.state, shownAsides })
+  const slides = shellSlides({ layers, width, phone, state: layout.state, shownAsides, pendingCovers, loadingCover })
   const phoneCardFor = sig<{ id: string; route: string } | undefined>(undefined)
   const phoneCard = derive(() => {
     if (!phone.get()) return undefined
@@ -70,9 +82,25 @@ const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[])
     return shownAsides.get().find(spec => spec.kind === 'card' && spec.id === open.id)
   })
 
+  let pendingRequest = 0
+  const cancelLoadingCover = () => {
+    pendingRequest += 1
+    loadingCover.set(undefined)
+  }
+  effect(() => {
+    history.current.get()
+    slides.drawerOpen.get()
+    untrack(cancelLoadingCover)
+  })
+
   const asideShown = (spec: Pick<Aside, 'id' | 'kind'>) => {
     if (!phone.get()) return layout.shownOnDesk(spec)
     return spec.kind === 'card' ? phoneCard.get()?.id === spec.id : slides.coverId.get() === spec.id
+  }
+  const preloadAside = (id: string) => {
+    if (asides.items.get().some(found => found.id === id)) return
+    const group = ASIDE_GROUPS[id]
+    if (group) void loadDeferred(group)
   }
   const showAsideNow = (id: string, show: boolean) => {
     const spec = asides.items.get().find(found => found.id === id)
@@ -90,8 +118,27 @@ const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[])
     return true
   }
   const showAside = (id: string, show: boolean) => {
-    if (showAsideNow(id, show) || !show) return
-    void loadDeferred(ASIDE_GROUPS[id]).then(() => showAsideNow(id, true))
+    if (!show) {
+      if (loadingCover.get() === id) cancelLoadingCover()
+      showAsideNow(id, false)
+      return
+    }
+    if (showAsideNow(id, true)) {
+      cancelLoadingCover()
+      return
+    }
+    const request = ++pendingRequest
+    const routeKey = screenKey(history.current.get())
+    if (phone.get() && deferredCovers.has(id)) {
+      phoneCardFor.set(undefined)
+      loadingCover.set(id)
+    }
+    void loadDeferred(ASIDE_GROUPS[id]).then(() => {
+      if (pendingRequest !== request) return
+      loadingCover.set(undefined)
+      if (screenKey(history.current.get()) !== routeKey) return
+      showAsideNow(id, true)
+    })
   }
   const open = (route: Route, replace = false) => {
     const group = ROUTE_GROUPS[route.kind]
@@ -108,6 +155,7 @@ const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[])
     history.prefetch(route)
   }
   const showChat = () => {
+    cancelLoadingCover()
     phoneCardFor.set(undefined)
     slides.showChat()
   }
@@ -139,6 +187,7 @@ const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[])
     toggleAsides,
     toggleAsidesOf,
     asideShown,
+    preloadAside,
     showAside,
     foldOpen: (key: string, fold: Fold) => toggledFolds.get().includes(key) !== (fold === 'open'),
     toggleFold: (key: string) => toggledFolds.update(keys => (keys.includes(key) ? keys.filter(other => other !== key) : [...keys, key])),
