@@ -1,69 +1,105 @@
-import { collectScope, onRaf, sig, type Sig } from '@vaakx-dev/vrui'
+import { collectScope, onTimeout, sig, type Sig } from '@vaakx-dev/vrui'
 
-const RESPONSE_MS = 300
-const FREQUENCY = (2 * Math.PI) / RESPONSE_MS
-const STIFFNESS = FREQUENCY * FREQUENCY
-const DAMPING = 2 * FREQUENCY
-const STEP_MS = 4
-const LONGEST_FRAME_MS = 50
+const BASE_MS = 320
+const MIN_MS = 180
+const MAX_MS = 360
 const REST = 0.001
-const REST_SPEED = REST / 16
+const EASE = 'cubic-bezier(0.25, 0.9, 0.35, 1)'
 
-const clamp = (value: number) => Math.min(Math.max(value, 0), 1)
+const clamp = (value: number, low = 0, high = 1) => Math.min(Math.max(value, low), high)
 
-const nextFrame = (frame: (time: number) => void) => collectScope(() => onRaf(frame)).value
+const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 2
+
+const settleDuration = (distance: number, velocity: number, toward: boolean) => {
+  const base = BASE_MS * Math.sqrt(distance)
+  const raw = toward && velocity > 0 ? Math.min(base, (distance / velocity) * 1.5) : base
+  return Math.round(clamp(raw, MIN_MS, MAX_MS))
+}
+
+const wait = (fn: () => void, ms: number) => collectScope(() => onTimeout(fn, ms)).value
 
 class Slide {
   readonly #position: Sig<number>
+  readonly #visual: Sig<number>
   readonly #moving: Sig<boolean>
+  readonly #transitionMs: Sig<number>
+  #from: number
   #target: number
-  #velocity = 0
+  #startedAt = 0
+  #durationMs = 0
   #held = false
-  #lastFrame = 0
   #stop: (() => void) | undefined
   readonly #rested: (at: number) => void
 
   constructor(at: number, rested: (at: number) => void = () => {}) {
-    this.#position = sig(at)
+    const start = clamp(at)
+    this.#position = sig(start)
+    this.#visual = sig(start)
     this.#moving = sig(false)
-    this.#target = at
+    this.#transitionMs = sig(0)
+    this.#from = start
+    this.#target = start
     this.#rested = rested
   }
 
   at() {
+    if (!this.#held && this.#stop !== undefined && this.#durationMs > 0) {
+      const progress = clamp((performance.now() - this.#startedAt) / this.#durationMs)
+      return this.#from + (this.#target - this.#from) * easeOut(progress)
+    }
     return this.#position.get()
+  }
+
+  visual() {
+    return this.#visual.get()
+  }
+
+  shown() {
+    return this.#position.get() > 0 || this.#visual.get() > 0
   }
 
   moving() {
     return this.#moving.get()
   }
 
+  transition(property: string) {
+    const ms = this.#transitionMs.get()
+    return ms > 0 ? `${property} ${ms}ms ${EASE}` : 'none'
+  }
+
   hold(at: number) {
-    this.#held = true
-    this.#velocity = 0
+    const next = clamp(at)
     this.#halt()
+    this.#held = true
+    this.#from = next
+    this.#durationMs = 0
+    this.#transitionMs.set(0)
     this.#moving.set(true)
-    this.#position.set(clamp(at))
+    this.#position.set(next)
+    this.#visual.set(next)
   }
 
   release(velocity: number) {
     this.#held = false
-    this.#velocity = velocity
-    this.#run()
+    this.#animate(velocity)
   }
 
   aim(target: number) {
-    this.#target = target
-    if (!this.#held) this.#run()
+    this.#target = clamp(target)
+    if (!this.#held) this.#animate(0)
   }
 
   place(at: number) {
+    const next = clamp(at)
     this.#halt()
     this.#held = false
-    this.#velocity = 0
-    this.#target = at
+    this.#from = next
+    this.#target = next
+    this.#durationMs = 0
+    this.#transitionMs.set(0)
     this.#moving.set(false)
-    this.#position.set(at)
+    this.#position.set(next)
+    this.#visual.set(next)
   }
 
   #halt() {
@@ -71,48 +107,31 @@ class Slide {
     this.#stop = undefined
   }
 
-  #run() {
-    if (this.#stop) return
-    if (this.#resting(this.#position.get())) return this.#settle()
+  #animate(velocity: number) {
+    const current = this.at()
+    const delta = this.#target - current
+    const distance = Math.abs(delta)
+    if (distance < REST) return this.#settle()
+    const toward = delta * velocity > 0
+    const duration = settleDuration(distance, Math.abs(velocity), toward)
+    this.#halt()
+    this.#from = current
+    this.#startedAt = performance.now()
+    this.#durationMs = duration
     this.#moving.set(true)
-    this.#lastFrame = performance.now()
-    this.#next()
-  }
-
-  #next() {
-    this.#stop = nextFrame(time => this.#frame(time))
-  }
-
-  #frame(time: number) {
-    const elapsed = Math.min(Math.max(time - this.#lastFrame, 0), LONGEST_FRAME_MS)
-    this.#lastFrame = time
-    const position = this.#advance(this.#position.get(), elapsed)
-    if (this.#resting(position)) return this.#settle()
-    this.#position.set(position)
-    this.#next()
-  }
-
-  #advance(start: number, elapsed: number) {
-    let position = start
-    for (let left = elapsed; left > 0; left -= STEP_MS) {
-      const step = Math.min(left, STEP_MS)
-      this.#velocity += (STIFFNESS * (this.#target - position) - DAMPING * this.#velocity) * step
-      position += this.#velocity * step
-      if (position === clamp(position)) continue
-      position = clamp(position)
-      this.#velocity = 0
-    }
-    return position
-  }
-
-  #resting(position: number) {
-    return Math.abs(this.#target - position) < REST && Math.abs(this.#velocity) < REST_SPEED
+    this.#transitionMs.set(duration)
+    this.#position.set(current)
+    this.#visual.set(this.#target)
+    this.#stop = wait(() => this.#settle(), duration)
   }
 
   #settle() {
-    this.#stop = undefined
-    this.#velocity = 0
+    this.#halt()
+    this.#from = this.#target
+    this.#durationMs = 0
+    this.#transitionMs.set(0)
     this.#position.set(this.#target)
+    this.#visual.set(this.#target)
     this.#moving.set(false)
     this.#rested(this.#target)
   }

@@ -30,7 +30,7 @@ const drawerSlide = ({ layers, width, phone, state }: SlideParts) => {
   return {
     drawer,
     drawerOpen,
-    drawerShown: derive(() => drawer.at() > 0),
+    drawerShown: derive(() => drawer.shown()),
     drawerReach: derive(() => (phone.get() ? width.get() : SIDE_WIDTH)),
     setDrawer(open: boolean) {
       if (open === drawerOpen.get()) return
@@ -58,6 +58,7 @@ const coverSlides = ({ layers, phone, shownAsides, pendingCovers, loadingCover }
   const coverAside = derive(() => coverAsides.get().find(spec => spec.id === coverId.get()))
 
   const slides = new Map<string, Slide>()
+  const shown = new Map<string, Derive<boolean>>()
   const coverSlide = (id: string) => {
     const found = slides.get(id)
     if (found) return found
@@ -65,7 +66,14 @@ const coverSlides = ({ layers, phone, shownAsides, pendingCovers, loadingCover }
     slides.set(id, made)
     return made
   }
-  const sliding = (stack: Aside[]) => (spec: Aside) => !stack.includes(spec) && coverSlide(spec.id).at() > 0
+  const coverShown = (id: string) => {
+    const found = shown.get(id)
+    if (found) return found
+    const made = derive(() => coverSlide(id).shown())
+    shown.set(id, made)
+    return made
+  }
+  const sliding = (stack: Aside[]) => (spec: Aside) => !stack.includes(spec) && coverShown(spec.id).get()
   effect(() => {
     const ids = coverIds.get()
     untrack(() => {
@@ -105,7 +113,7 @@ const coverSlides = ({ layers, phone, shownAsides, pendingCovers, loadingCover }
 const shellSlides = (parts: SlideParts) => {
   const drawer = drawerSlide(parts)
   const covers = coverSlides(parts)
-  return { ...drawer, ...covers, axisOf, covered: derive(() => (drawer.drawerOpen.get() && !drawer.drawer.moving()) || Boolean(covers.coverAside.get())) }
+  return { ...drawer, ...covers, axisOf, covered: derive(() => drawer.drawerOpen.get() || Boolean(covers.coverAside.get())) }
 }
 
 export { shellSlides, type Axis }

@@ -165,7 +165,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
 
   const grow = () => {
     const thread = shownThread()
-    if (!thread || !scroller.clientHeight) return false
+    if (!thread || !scroller.clientHeight || settling) return false
     if (follow.pinned() && scroller.scrollHeight > scroller.clientHeight) return false
     if (view.above < fetchWithin && ctx.threads.older(id)) void ctx.threads.page(id)
     if (!view.above) return false
@@ -245,6 +245,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
 
   let queued: (() => void) | undefined
   let queuedPump: (() => void) | undefined
+  let settling = false
   let look: ChatLook = {}
   let lastSnapshot: unknown[] | undefined
   let lastPartsVersion = untrack(() => parts.version.get())
@@ -294,9 +295,27 @@ export const chatController = (ctx: ChatContext, id: string) => {
     queued = undefined
     queuedPump?.()
     queuedPump = undefined
+    settling = false
   }
 
-  const schedulePump = () => {
+  const schedulePump = (afterPaint = false) => {
+    if (afterPaint) {
+      queuedPump?.()
+      queuedPump = undefined
+      settling = true
+      queuedPump = collectScope(() =>
+        onRaf(() => {
+          queuedPump = collectScope(() =>
+            onRaf(() => {
+              queuedPump = undefined
+              settling = false
+              edge.pump()
+            }),
+          ).value
+        }),
+      ).value
+      return
+    }
     queuedPump ??= collectScope(() =>
       onRaf(() => {
         queuedPump = undefined
@@ -330,11 +349,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
       const message = errorMessage(error)
       return showSlot(`render:${message}`, () => failed(kit, message, () => render()))
     }
-    if (tail) {
-      if (wasShowing) follow.scheduleEnd()
-      else follow.toEnd()
-    }
-    schedulePump()
+    if (tail) follow.scheduleEnd()
+    schedulePump(tail && !wasShowing)
   }
 
   const scheduleRender = () => {
@@ -401,7 +417,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     )
     const unchanged = showing() && lastSnapshot && sameKey(lastSnapshot, snapshotOf(ctx.threads.get(id)))
     if (unchanged) {
-      if (follow.pinned()) follow.toEnd()
+      if (follow.pinned()) follow.scheduleEnd()
       schedulePump()
       return
     }

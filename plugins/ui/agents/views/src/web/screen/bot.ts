@@ -121,7 +121,9 @@ function botScreens(parts: Parts) {
     render(route: () => Route) {
       return agentScreen(parts, route)
     },
-    prefetch() {},
+    prefetch(route: Route) {
+      if (route.id && !parts.ctx.threads.get(route.id)?.loaded) void parts.ctx.threads.load(route.id)
+    },
   }
 }
 

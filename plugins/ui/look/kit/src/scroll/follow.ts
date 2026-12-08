@@ -75,7 +75,13 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     },
     resume() {
       paused = false
-      backToPlace()
+      if (pinned || !anchor?.row.isConnected) return scheduleEnd()
+      if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return backToPlace()
+      cancelEnd()
+      stopEnd = onRaf(() => {
+        stopEnd = undefined
+        if (!paused) backToPlace()
+      }, scroller)
     },
   }
 }

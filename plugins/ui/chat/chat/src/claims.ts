@@ -20,8 +20,11 @@ export const claims = () => {
 
   return (node: HTMLElement, claim: Claim) =>
     onMount(node, () => {
-      const check = () => (node.offsetWidth > 0 ? appear(claim) : leave(claim))
-      if (node.checkVisibility()) appear(claim)
+      const check = (entries: ResizeObserverEntry[]) => {
+        const width = entries.at(-1)?.contentRect.width ?? 0
+        if (width > 0) appear(claim)
+        else leave(claim)
+      }
       const observer = resizeObserver(node, check)
       return () => {
         observer.disconnect()
