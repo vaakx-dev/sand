@@ -8,9 +8,10 @@ const input = z.object({ name: z.string().describe('Name of the skill to load') 
 
 const intro = "Load a skill before doing a task it covers. The result includes the skill's folder for any files it references."
 
-export const describeSkills = (list: Skill[]) => `${intro}
+export const skillsSection = (list: Skill[]) => `## Skills
 
-Available skills:
+Load a skill with the \`skill\` tool before doing a task it covers. The result includes the skill's folder for any files it references.
+
 ${list.map(skill => `- ${skill.name}: ${skill.description}`).join('\n')}`
 
 export const skillTool = (skillsOf: (conversation: Conversation) => Promise<Skill[]>): Tool<typeof input> => ({

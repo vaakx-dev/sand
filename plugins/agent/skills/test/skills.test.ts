@@ -36,15 +36,32 @@ const fromThreadAndBot = async (prompt: string) => {
   return sand.requests('fake').map(body => JSON.parse(body))
 }
 
-const skillTool = (request: { tools: { name: string; description: string }[] }) => request.tools.find(tool => tool.name === 'skill')
+const skillTool = (request: { tools?: { name: string; description: string }[] }) => request.tools?.find(tool => tool.name === 'skill')
+
+const systemText = (request: { system?: string | { text: string }[] }) =>
+  typeof request.system === 'string' ? request.system : (request.system ?? []).map(part => part.text).join('\n')
 
 const firstBlock = (request: { messages: { content: { text: string }[] }[] }) => request.messages.at(-1)!.content[0]!.text
 
-test('threads and bots both list the skills a plugin registers after start', async () => {
-  const [thread, fromBot] = (await fromThreadAndBot('Hi')).map(skillTool)
+test('threads and bots both list the skills a plugin registers after start in the system prompt without duplicating them on the skill tool', async () => {
+  const [thread, fromBot] = await fromThreadAndBot('Hi')
 
-  expect(thread?.description).toContain('- verify: Check that a change works')
-  expect(fromBot?.description).toEqual(thread!.description)
+  expect(systemText(thread)).toContain('## Skills')
+  expect(systemText(thread)).toContain('- verify: Check that a change works')
+  expect(systemText(fromBot)).toContain('- verify: Check that a change works')
+  expect(skillTool(thread)?.description).not.toContain('- verify:')
+  expect(skillTool(fromBot)?.description).toEqual(skillTool(thread)!.description)
+})
+
+test('omits the Skills section and skill tool when no skills are available', async () => {
+  sand = await startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies: [[said('ok')]] }], {
+    plugins: ['core/watch', 'agent/skills'],
+  })
+  await sand.turns.run(sand.chat('fake/m'), 'Hi')
+  const [request] = sand.requests('fake').map(body => JSON.parse(body))
+
+  expect(systemText(request)).not.toContain('## Skills')
+  expect(skillTool(request)).toBeUndefined()
 })
 
 test('a $mention loads the skill into the prompt for threads and bots alike', async () => {
