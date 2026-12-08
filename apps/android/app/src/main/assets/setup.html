@@ -61,11 +61,25 @@
 
     const RETRY_FIRST_MS = 2000
     const RETRY_LONGEST_MS = 30000
+    const PROBE_TIMEOUT_MS = 5000
     let retryMs = RETRY_FIRST_MS
     let retryTimer
+    let probeController
+    let probeSeq = 0
     let checking = false
 
-    const reachable = () => fetch(location.href, { cache: 'no-store' }).then(response => response.ok, () => false)
+    const reachable = () => {
+      probeController?.abort()
+      const controller = new AbortController()
+      probeController = controller
+      const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS)
+      return fetch(location.href, { cache: 'no-store', signal: controller.signal })
+        .then(response => response.ok, () => false)
+        .finally(() => {
+          clearTimeout(timer)
+          if (probeController === controller) probeController = undefined
+        })
+    }
     const retryLater = () => {
       clearTimeout(retryTimer)
       retryTimer = setTimeout(check, retryMs)
@@ -73,12 +87,19 @@
     }
     const check = async () => {
       if (checking) return
+      const seq = ++probeSeq
       checking = true
-      if (await reachable()) return location.reload()
+      const ok = await reachable()
+      if (seq !== probeSeq) return
+      if (ok) return location.reload()
       checking = false
       retryLater()
     }
     const retrySoon = () => {
+      probeSeq++
+      probeController?.abort()
+      probeController = undefined
+      checking = false
       retryMs = RETRY_FIRST_MS
       clearTimeout(retryTimer)
       check()
@@ -87,6 +108,10 @@
 
     if (document.body.dataset.state === 'unreachable') {
       window.sandApp.addEventListener('message', heard)
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') retrySoon()
+      })
+      window.addEventListener('online', retrySoon)
       send({ kind: 'ready' })
       retryLater()
     }

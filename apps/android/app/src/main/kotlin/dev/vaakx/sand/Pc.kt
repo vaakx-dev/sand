@@ -41,13 +41,19 @@ private fun signed(identity: Identity, clientNonce: String) = try {
 private fun identityOf(reply: JSONObject) =
     Identity(reply.getString("id"), reply.getString("nonce"), reply.getString("publicKey"), reply.getString("signature"), reply.optInt("appProtocol"))
 
-private fun identity(route: String, clientNonce: String): Identity? = try {
-    val connection = URL("$route/identity?nonce=$clientNonce").openConnection() as HttpURLConnection
-    connection.connectTimeout = PROBE_TIMEOUT_MS
-    connection.readTimeout = PROBE_TIMEOUT_MS
-    if (connection.responseCode == HttpURLConnection.HTTP_OK) identityOf(JSONObject(connection.inputStream.bufferedReader().readText())) else null
-} catch (error: Exception) {
-    null
+private fun identity(route: String, clientNonce: String): Identity? {
+    var connection: HttpURLConnection? = null
+    return try {
+        connection = (URL("$route/identity?nonce=$clientNonce").openConnection() as HttpURLConnection).apply {
+            connectTimeout = PROBE_TIMEOUT_MS
+            readTimeout = PROBE_TIMEOUT_MS
+        }
+        if (connection.responseCode == HttpURLConnection.HTTP_OK) identityOf(JSONObject(connection.inputStream.bufferedReader().readText())) else null
+    } catch (error: Exception) {
+        null
+    } finally {
+        connection?.disconnect()
+    }
 }
 
 class Pc(context: Context) {
@@ -70,7 +76,7 @@ class Pc(context: Context) {
 
     fun follow(routes: List<String>) {
         prefs.edit { putString(ROUTES, JSONArray(routes).toString()) }
-        if (reach.current()?.route != routes.first()) reach.forget()
+        if (reach.current()?.route != routes.firstOrNull()) reach.forget()
     }
 
     fun forget() = reach.forget()

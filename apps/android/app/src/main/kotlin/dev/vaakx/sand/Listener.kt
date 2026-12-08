@@ -20,6 +20,7 @@ class Listener : Service() {
     private val pause = Object()
     @Volatile private var running = true
     @Volatile private var inbox: Inbox? = null
+    @Volatile private var waitMs = FIRST_WAIT_MS
     private var loop: Thread? = null
     private var defaultNetwork: Network? = null
 
@@ -67,6 +68,7 @@ class Listener : Service() {
     }
 
     private fun redial() {
+        waitMs = FIRST_WAIT_MS
         pc.forget()
         inbox?.drop()
         synchronized(pause) { pause.notifyAll() }
@@ -83,7 +85,7 @@ class Listener : Service() {
     }
 
     private fun listen() {
-        var waitMs = FIRST_WAIT_MS
+        waitMs = FIRST_WAIT_MS
         while (running) {
             val token = Notices.token(this) ?: break
             val attempt = Inbox(pc, token).also { inbox = it }
@@ -95,8 +97,11 @@ class Listener : Service() {
             wakeLock.release()
             showConnection(this, R.string.reaching)
             if (ending == Ending.REFUSED) Notices.refused(this, token)
-            else synchronized(pause) { if (running) pause.wait(waitMs) }
-            waitMs = minOf(waitMs * 2, LONGEST_WAIT_MS)
+            else {
+                val delay = waitMs
+                waitMs = minOf(delay * 2, LONGEST_WAIT_MS)
+                synchronized(pause) { if (running) pause.wait(delay) }
+            }
         }
         if (running) stopSelf()
     }
