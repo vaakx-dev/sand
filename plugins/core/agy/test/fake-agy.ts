@@ -37,7 +37,7 @@ const serve = async (log: string, agent: string | undefined) => {
   const sessions = new Map<string, string>()
   const write = (message: unknown) => process.stdout.write(`${JSON.stringify(message)}\n`)
   const update = (sessionId: string, sessionUpdate: string, text: string) => write({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: { sessionUpdate, content: { type: 'text', text } } } })
-  const loaded = (cwd: string) => !!agent && existsSync(join(cwd, '.agents', 'agents', `${agent}.md`))
+  const loaded = () => !!agent && existsSync(join(process.cwd(), '.agents', 'agents', `${agent}.md`))
   const configOptions = [
     { id: 'model', category: 'model', currentValue: 'gemini-test', options: [{ value: 'gemini-test', name: 'Gemini Test' }] },
     { id: 'thought_level', category: 'thought_level', currentValue: 'high', options: ['low', 'high'].map(value => ({ value, name: value })) },
@@ -53,7 +53,7 @@ const serve = async (log: string, agent: string | undefined) => {
     if (method === 'session/set_config_option') return { configOptions }
     if (method === 'session/prompt') {
       const sessionId = String(params.sessionId)
-      const aside = loaded(sessions.get(sessionId) ?? '')
+      const aside = agent === 'sand-aside' && loaded()
       update(sessionId, 'agent_thought_chunk', 'Thinking it over')
       update(sessionId, 'agent_message_chunk', aside ? ASIDE_REPLY : DEFAULT_REPLY)
       return { stopReason: 'end_turn', usage: { inputTokens: aside ? ASIDE_AGENT_TOKENS : DEFAULT_AGENT_TOKENS, outputTokens: 4 } }

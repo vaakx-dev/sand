@@ -1,9 +1,8 @@
 import type { AppAsk, AppSetup } from '@sand/accounts/contract'
 import { type Block, textOf, type Message } from '@sand/chats/contract'
-import { mkdir, rename, unlink } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { ASIDE_AGENT, ensureAgentFile } from './agents'
 
-const AGENT = 'sand-aside'
+const AGENT = ASIDE_AGENT
 
 const AGENT_FILE = `---
 name: ${AGENT}
@@ -22,26 +21,7 @@ const TOOL_DETAIL_KEYS = ['path', 'command', 'pattern', 'query', 'url', 'title']
 
 const TOOL_DETAIL_CHARS = 60
 
-const WRITE_ATTEMPTS = 3
-
-const WRITE_RETRY_MS = 25
-
-const RETRYABLE_WRITE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES'])
-
 const SPEAKERS: Record<Message['role'], string> = { user: 'User', assistant: 'Assistant' }
-
-const writing = new Map<string, Promise<void>>()
-
-function errorCode(error: unknown): string | undefined {
-  if (!error || typeof error !== 'object' || !('code' in error)) return undefined
-  return typeof error.code === 'string' ? error.code : undefined
-}
-
-function readText(file: string): Promise<string | undefined> {
-  return Bun.file(file)
-    .text()
-    .catch(() => undefined)
-}
 
 function toolDetail(input: unknown): string {
   if (!input || typeof input !== 'object') return ''
@@ -77,42 +57,8 @@ function asidePrompt({ question, messages }: AppAsk): string {
   return `<chat>\n${recentChat(messages)}\n</chat>\n\n${question}`
 }
 
-async function moveIntoPlace(tmp: string, file: string, attempt = 1): Promise<void> {
-  try {
-    await rename(tmp, file)
-  } catch (error) {
-    if ((await readText(file)) === AGENT_FILE) return
-    const code = errorCode(error)
-    if (!code || !RETRYABLE_WRITE_CODES.has(code) || attempt >= WRITE_ATTEMPTS) throw error
-    await Bun.sleep(WRITE_RETRY_MS)
-    await moveIntoPlace(tmp, file, attempt + 1)
-  }
-}
-
-async function writeAgentFile(file: string): Promise<void> {
-  if ((await readText(file)) === AGENT_FILE) return
-  await mkdir(dirname(file), { recursive: true })
-  const tmp = `${file}.${crypto.randomUUID()}.tmp`
-  await Bun.write(tmp, AGENT_FILE)
-  try {
-    await moveIntoPlace(tmp, file)
-  } finally {
-    await unlink(tmp).catch(() => {})
-  }
-}
-
-function ensureAgentFile(file: string): Promise<void> {
-  const pending = writing.get(file)
-  if (pending) return pending
-  const run = writeAgentFile(file).finally(() => {
-    if (writing.get(file) === run) writing.delete(file)
-  })
-  writing.set(file, run)
-  return run
-}
-
 async function asideSetup({ model }: AppSetup, workspace: string): Promise<AppSetup> {
-  await ensureAgentFile(join(workspace, '.agents', 'agents', `${AGENT}.md`))
+  await ensureAgentFile(workspace, AGENT, AGENT_FILE)
   return { model, effort: EFFORT, system: '', tools: [], cwd: workspace, persist: false }
 }
 

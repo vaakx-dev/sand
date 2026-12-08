@@ -23,7 +23,7 @@ const CAPS: ProviderCapabilities = {
   cacheTtlMs: 60 * 60_000,
 }
 
-function antigravity(media: Media, asides: string, pool: AcpPool): Provider {
+function antigravity(media: Media, workspace: string, pool: AcpPool): Provider {
   return {
     id: 'agy',
     label: 'Antigravity',
@@ -42,8 +42,8 @@ function antigravity(media: Media, asides: string, pool: AcpPool): Provider {
         usage: () => readLimits(folder),
         history: agyHistory(folder),
         blank: (session, values) => blankConversation(conversationFile(folder, session), values),
-        open: (setup, output, resume) => openSession(setup, output, { media, folder, asides, report, connect: startAcp, pool }, resume),
-        aside: (setup, ask, signal) => askAside(setup, ask, { media, folder, asides, report, connect: startAcp, pool }, signal),
+        open: (setup, output, resume) => openSession(setup, output, { media, folder, workspace, report, connect: startAcp, pool }, resume),
+        aside: (setup, ask, signal) => askAside(setup, ask, { media, folder, workspace, report, connect: startAcp, pool }, signal),
       }
     },
   }
@@ -54,9 +54,9 @@ export default definePlugin({
   description: 'Adds Antigravity (agy) to Settings → Accounts so sand can run Gemini models with sand’s own tools and prompt',
   inject: { cli, media },
   apply(ctx) {
-    const asides = join(ctx.cli.home, 'apps', 'agy')
+    const workspace = join(ctx.cli.home, 'apps', 'agy')
     const pool = createAcpPool(startAcp)
     ctx.effect(() => () => void pool.close())
-    ctx.watch(llmPlans, plans => plans?.register(appPlan(antigravity(ctx.media, asides, pool), plans)))
+    ctx.watch(llmPlans, plans => plans?.register(appPlan(antigravity(ctx.media, workspace, pool), plans)))
   },
 })

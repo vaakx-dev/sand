@@ -25,7 +25,7 @@ const turnOutput = () => {
 const chatThenAside = async (folder: string, said: string, ask: AppAsk) => {
   const { output, finished } = turnOutput()
   const setup = { model: 'gemini-test', system: 'Be brief.', tools: [], cwd: folder, persist: true }
-  const session = await openSession(setup, output, { media, asides: join(folder, 'asides'), report() {}, connect: startAcp })
+  const session = await openSession(setup, output, { media, workspace: join(folder, 'asides'), report() {}, connect: startAcp })
   session.send([{ type: 'text', text: said }])
   await finished
   const reply = await session.aside!(ask)
