@@ -62,7 +62,7 @@ import { stableGutter } from './scroll/gutter'
 import { jumpButton } from './scroll/jump'
 import { deviceCode, waitingLine } from './setup/device-code'
 import { setupColumn, setupFooter, setupFrame, setupHeading, setupNote, setupScreen } from './setup/setup'
-import { overlay, screenOverlay, sheet, sheetBody, sheetFoot, sheetStep } from './sheets/overlay'
+import { dragDismiss, overlay, screenOverlay, sheet, sheetBody, sheetFoot, sheetStep } from './sheets/overlay'
 import { viewerShell } from './sheets/viewer'
 import { zoomControls } from './zoom/controls'
 import { fitZoom, zoomStage } from './zoom/fit'
@@ -136,6 +136,7 @@ export const kit = {
   dockFade,
   doneMark,
   dot,
+  dragDismiss,
   dropdown,
   editable,
   elapsed,

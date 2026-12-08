@@ -1,13 +1,17 @@
 import type { MenuAction } from '@sand/ui-shell/contract'
-import { mount, stopThen } from '@vaakx-dev/vrui'
-import { controlButton } from '../buttons/button'
+import { mount, stopThen, type ClassValue } from '@vaakx-dev/vrui'
+import { controlButton, type ButtonProps } from '../buttons/button'
 import { placeLook } from '../surface'
 import { belowOf, menuLayer } from './menu'
 
 export interface ConfirmButtonProps {
   action: MenuAction
   disabled?: () => boolean
+  size?: ButtonProps['size']
+  class?: ClassValue
 }
+
+const dangerTone = 'border border-danger-500/30 bg-danger-500/10 font-medium text-danger-400 hover:bg-danger-500/20'
 
 export const confirm = (event: MouseEvent) => {
   const at = belowOf(event)
@@ -17,9 +21,9 @@ export const confirm = (event: MouseEvent) => {
   }
 }
 
-export const confirmButton = ({ action, disabled }: ConfirmButtonProps) =>
+export const confirmButton = ({ action, disabled, size = 'sm', class: extra }: ConfirmButtonProps) =>
   controlButton(
-    placeLook(false, 'group'),
-    { size: 'sm', disabled, 'aria-haspopup': 'dialog', onClick: stopThen((event: MouseEvent) => confirm(event)(action)) },
+    action.danger ? dangerTone : placeLook(false, 'group'),
+    { size, class: extra, disabled, 'aria-haspopup': 'dialog', onClick: stopThen((event: MouseEvent) => confirm(event)(action)) },
     action.label,
   )

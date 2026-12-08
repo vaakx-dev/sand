@@ -1,7 +1,7 @@
 import type { AgentSummary, AgentUpdatePatch, Computer, TopLevelAgentRole } from '@sand/agents/contract'
 import type { SavedFolder } from '@sand/folders/contract'
 import type { Subject } from '@sand/ui-shell/contract'
-import { derive, div, dynamicChild, show, sig, span, type Child } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, show, sig, type Child } from '@vaakx-dev/vrui'
 import { deleteAction, switchRole } from '../actions'
 import type { Parts } from '../parts'
 import { agentName } from '../work'
@@ -142,11 +142,16 @@ function editorForAgent(parts: Parts, id: string, done: () => void) {
       setBudget: next => budget.set(next),
     }),
     div(
-      { class: 'flex w-full items-center gap-2 border-t border-neutral-800 pt-3' },
-      kit.secondaryAction({ size: 'sm', onClick: pause }, () => (paused() ? 'Resume' : 'Pause')),
-      kit.confirmButton({ action: { ...remove, label: 'Delete' } }),
-      span({ class: 'flex-1' }),
-      kit.primaryAction({ size: 'sm', disabled: () => saving.get(), onClick: () => void save() }, () => (saving.get() ? 'Saving…' : 'Save')),
+      { class: 'flex w-full flex-col gap-2 border-t border-neutral-800 pt-3' },
+      div(
+        { class: 'flex w-full items-center justify-between gap-2' },
+        kit.secondaryAction({ size: 'md', class: 'touch:h-10', onClick: pause }, () => (paused() ? 'Resume' : 'Pause')),
+        kit.confirmButton({ action: { ...remove, label: 'Delete' }, size: 'md', class: 'touch:h-10' }),
+      ),
+      kit.primaryAction(
+        { size: 'md', class: 'ui-sheet-primary w-full', disabled: () => saving.get(), onClick: () => void save() },
+        () => (saving.get() ? 'Saving…' : 'Save'),
+      ),
     ),
   )
 }
