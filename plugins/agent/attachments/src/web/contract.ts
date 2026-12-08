@@ -9,7 +9,7 @@ export type Upload =
   | { phase: 'done'; sent: number; content: UserContent }
   | { phase: 'failed'; sent: number; error: string }
 
-export type PickSource = 'files' | 'camera' | 'library'
+export type PickSource = 'files' | 'camera' | 'video' | 'library'
 
 export interface ShelfPlace {
   device(): string | undefined

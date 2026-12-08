@@ -10,6 +10,7 @@ import { shelves, type Held, type Progress, type Shelves, type Upload } from './
 import { refuseStrayDrops } from './drop'
 import { createShelf } from './shelf'
 import { createUploads, type Uploads } from './uploads'
+import { isVideoFile } from './video'
 
 const pictures = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 
@@ -34,7 +35,7 @@ const progressOf = (uploads: Uploads, items: Held[], device: string | undefined)
 
 const previews = (ctx: ShelfContext) => {
   const hashes = new WeakMap<File, string>()
-  const imageHash = (file: File) => {
+  const localHash = (file: File) => {
     const known = hashes.get(file)
     if (known) return known
     const hash = `local-${uuid()}`
@@ -42,10 +43,13 @@ const previews = (ctx: ShelfContext) => {
     ctx.get(mediaView)?.remember(hash, file)
     return hash
   }
-  return (file: File): UserContent =>
-    pictures.has(file.type) && ctx.get(mediaView)
-      ? { type: 'image', hash: imageHash(file), size: file.size, mediaType: file.type, name: file.name }
-      : { type: 'file', name: file.name, path: '', size: file.size, ...(file.type && { mediaType: file.type }) }
+  return (file: File): UserContent => {
+    if (pictures.has(file.type) && ctx.get(mediaView))
+      return { type: 'image', hash: localHash(file), size: file.size, mediaType: file.type, name: file.name }
+    if (isVideoFile(file) && ctx.get(mediaView))
+      return { type: 'file', name: file.name, path: '', size: file.size, mediaType: file.type || 'video/mp4', mediaId: localHash(file) }
+    return { type: 'file', name: file.name, path: '', size: file.size, ...(file.type && { mediaType: file.type }) }
+  }
 }
 
 export default definePlugin({

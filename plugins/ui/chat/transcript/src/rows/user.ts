@@ -15,13 +15,36 @@ const chip = ({ icon }: Kit, name: string, iconName: IconName, size?: number) =>
     size !== undefined && span({ class: 'ui-metric shrink-0 text-neutral-500' }, bytes(size)),
   )
 
+const VIDEO_EXTENSION = /\.(?:mp4|m4v|webm|mov|mkv|3gp)$/i
+
+const isVideoBlock = (block: FileBlock) =>
+  Boolean(block.mediaId) && (Boolean(block.mediaType?.startsWith('video/')) || VIDEO_EXTENSION.test(block.name))
+
 const fileChip = (kit: Kit, block: FileBlock) => chip(kit, block.name, isArchiveName(block.name) ? 'file-archive' : 'file', block.size)
+
+const videoCard = (block: FileBlock, context: RowContext) =>
+  div(
+    {
+      'data-part': 'video-card',
+      class: 'flex min-w-48 max-w-full flex-col overflow-hidden rounded-lg border border-neutral-800 bg-neutral-900 sm:max-w-sm',
+    },
+    context.video(block, context.conversation, {
+      class: 'block max-h-80 w-full bg-neutral-950 object-contain',
+      title: block.name,
+    }),
+    div(
+      { class: 'flex min-w-0 items-center gap-2 border-t border-neutral-800 px-3 py-1.5 text-xs text-neutral-100' },
+      span({ class: 'inline-flex shrink-0 text-neutral-400' }, context.kit.icon('video', 'sm')),
+      span({ class: 'min-w-0 flex-1 truncate' }, block.name),
+      span({ class: 'ui-metric shrink-0 text-neutral-500' }, bytes(block.size)),
+    ),
+  )
 
 const attachment = (part: UserPart, context: RowContext) => {
   if (part.kind === 'image')
     return context.media(part.block, context.conversation, { class: 'ui-control block max-h-32 max-w-48 bg-neutral-800', title: part.block.name ?? '', maxHeight: 128 })
   if (part.kind === 'document') return chip(context.kit, part.block.name ?? 'document', 'file', part.block.size)
-  if (part.kind === 'file') return fileChip(context.kit, part.block)
+  if (part.kind === 'file') return isVideoBlock(part.block) ? videoCard(part.block, context) : fileChip(context.kit, part.block)
   if (part.kind === 'skill') return chip(context.kit, part.name, 'sparkles')
   return null
 }

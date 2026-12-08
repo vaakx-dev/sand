@@ -2,7 +2,9 @@ import type { Wire } from '@sand/devices-contract'
 import { errorMessage } from '@sand/util'
 import type { Threads } from '@sand/web-client/contract'
 import { mediaSign, type SignItem, type Signed, type StoredMedia } from '../contract'
-import type { ImageSource } from './contract'
+import type { ImageSource, VideoSource } from './contract'
+
+export type SignSource = ImageSource | { video: VideoSource }
 
 export interface Link {
   src: string
@@ -19,8 +21,11 @@ interface Batch {
 
 const renewEarly = 300_000
 
-const itemOf = (source: ImageSource): SignItem =>
-  'src' in source ? { src: source.src } : { hash: source.block.hash, mediaType: source.block.mediaType, name: source.block.name }
+const itemOf = (source: SignSource): SignItem => {
+  if ('src' in source) return { src: source.src }
+  if ('block' in source) return { hash: source.block.hash, mediaType: source.block.mediaType, name: source.block.name }
+  return { hash: source.video.hash, mediaType: source.video.mediaType, name: source.video.name }
+}
 
 export const createSigner = (wire: Wire, threads: Threads, connected: (device?: string) => Promise<void>) => {
   const links = new Map<string, Link>()
@@ -72,14 +77,17 @@ export const createSigner = (wire: Wire, threads: Threads, connected: (device?: 
     return undefined
   }
 
-  const localLink = (source: ImageSource) => ('block' in source ? local.get(source.block.hash) : undefined)
+  const localLink = (source: SignSource) => {
+    if ('src' in source) return undefined
+    return local.get('block' in source ? source.block.hash : source.video.hash)
+  }
 
   return {
     remember(hash: string, blob: Blob) {
       if (!local.has(hash)) local.set(hash, { src: URL.createObjectURL(blob), expires: Infinity })
     },
-    cached: (source: ImageSource, thread?: string) => localLink(source) ?? freshLink(keyOf(itemOf(source), thread)),
-    sign(source: ImageSource, thread?: string, again = false): Promise<Link> {
+    cached: (source: SignSource, thread?: string) => localLink(source) ?? freshLink(keyOf(itemOf(source), thread)),
+    sign(source: SignSource, thread?: string, again = false): Promise<Link> {
       const item = itemOf(source)
       if (!('src' in item) && !item.hash) return Promise.reject(new Error('This image was never stored'))
       const key = keyOf(item, thread)

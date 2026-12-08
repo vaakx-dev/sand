@@ -1,8 +1,9 @@
 import type { MediaView } from '@sand/media/web/contract'
 import type { ContextMenu, Kit, MenuSpec } from '@sand/ui-kit/contract'
 import { bytes, isArchiveName } from '@sand/util'
-import { derive, div, dynamicChild, el, img, list, scoped, show, span, type Sig } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, el, img, list, scoped, show, sig, span, type Sig } from '@vaakx-dev/vrui'
 import { contentName, type Held, type Upload } from './contract'
+import { formatVideoDuration, isVideoFile } from './video'
 
 export interface Tray {
   items: Sig<Held[]>
@@ -26,8 +27,6 @@ const thumbClass = 'h-full w-full object-cover'
 
 const pictures = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'])
 
-const videos = new Set(['video/mp4', 'video/webm', 'video/quicktime'])
-
 const nameOf = (item: Held) => (item instanceof File ? item.name : contentName(item))
 
 const sizeOf = (item: Held) => {
@@ -37,7 +36,7 @@ const sizeOf = (item: Held) => {
 }
 
 const isThumb = (media: MediaView | undefined) => (item: Held) =>
-  item instanceof File ? pictures.has(item.type) || videos.has(item.type) : item.type === 'image' && Boolean(media)
+  item instanceof File ? pictures.has(item.type) || isVideoFile(item) : item.type === 'image' && Boolean(media)
 
 const isPdf = (item: Held) => (item instanceof File ? item.name.toLowerCase().endsWith('.pdf') : item.type === 'document' && item.mediaType === 'application/pdf')
 
@@ -94,13 +93,60 @@ const localSource = (file: File) => {
   return src
 }
 
-const preview = (file: File) =>
-  videos.has(file.type)
-    ? el('video', { class: thumbClass, src: `${localSource(file)}#t=0.1`, muted: true, playsInline: true, preload: 'metadata', 'aria-label': file.name })
-    : img({ class: thumbClass, src: localSource(file), alt: file.name })
+const videoPreview = (kit: Kit, file: File) => {
+  const duration = sig<string | undefined>(undefined)
+  const broken = sig(false)
+  const src = localSource(file)
+  return span(
+    { class: 'relative block h-full w-full bg-neutral-900', 'data-part': 'video-preview' },
+    el('video', {
+      class: [thumbClass, () => broken.get() && 'hidden'],
+      src: `${src}#t=0.1`,
+      muted: true,
+      playsInline: true,
+      preload: 'metadata',
+      'aria-label': file.name,
+      onLoadedMetadata: event => {
+        if (!(event.currentTarget instanceof HTMLVideoElement)) return
+        const formatted = formatVideoDuration(event.currentTarget.duration)
+        if (formatted) duration.set(formatted)
+      },
+      onError: () => broken.set(true),
+    }),
+    show(
+      () => broken.get(),
+      () => span({ class: 'absolute inset-0 flex items-center justify-center bg-neutral-800 text-neutral-400', 'data-part': 'video-fallback' }, kit.icon('video', 'md')),
+    ),
+    show(
+      () => !broken.get(),
+      () =>
+        span(
+          { class: 'pointer-events-none absolute inset-0 flex items-center justify-center', 'data-part': 'video-play' },
+          span(
+            { class: 'inline-flex h-6 w-6 items-center justify-center rounded-full bg-neutral-950/75 pl-px text-neutral-100' },
+            kit.icon('play', 12, true),
+          ),
+        ),
+    ),
+    show(
+      () => duration.get() !== undefined,
+      () =>
+        span(
+          {
+            class: 'pointer-events-none absolute right-1 bottom-1 rounded bg-neutral-950/80 px-1 py-px text-xs leading-none font-medium text-neutral-100 tabular-nums',
+            'data-part': 'video-duration',
+          },
+          () => duration.get() ?? '',
+        ),
+    ),
+  )
+}
 
-const picture = ({ media, tray }: ViewParts, item: Held) => {
-  if (item instanceof File) return preview(item)
+const preview = (kit: Kit, file: File) =>
+  isVideoFile(file) ? videoPreview(kit, file) : img({ class: thumbClass, src: localSource(file), alt: file.name })
+
+const picture = ({ kit, media, tray }: ViewParts, item: Held) => {
+  if (item instanceof File) return preview(kit, item)
   if (media && item.type === 'image') return media.image({ block: item }, tray.thread(), { class: thumbClass, alt: nameOf(item) })
   return img({ class: thumbClass, alt: nameOf(item) })
 }

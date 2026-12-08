@@ -18,9 +18,10 @@ export const plusMenu = (kit: Kit, { entries }: Plus, { choose, attachable, touc
   const title = () => (opens() ? 'Add' : 'Attach files')
 
   const camera: MenuAction = { id: 'camera', label: 'Take a photo', icon: 'camera', group: 'attach', run: () => choose('camera') }
+  const video: MenuAction = { id: 'video', label: 'Record a video', icon: 'video', group: 'attach', run: () => choose('video') }
   const library: MenuAction = { id: 'library', label: 'Photos and videos', icon: 'images', group: 'attach', run: () => choose('library') }
   const attach: MenuAction = { id: 'attach', label: 'Attach files', icon: 'paperclip', group: 'attach', run: () => choose('files') }
-  const attachments = () => (touch() ? [camera, library, attach] : [attach])
+  const attachments = () => (touch() ? [camera, video, library, attach] : [attach])
 
   const entryAction = (entry: PlusEntry, index: number): MenuAction => ({
     id: `entry-${index}`,

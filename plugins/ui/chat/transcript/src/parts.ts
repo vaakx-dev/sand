@@ -39,7 +39,7 @@ export const createParts = (ctx: TranscriptContext, registry: RendererRegistry, 
     prompt: (entry, parts) => userItems(entry, parts, true, custom),
     rows(surface) {
       const { kit, markdown } = ctx
-      const context: RowContext = { ...surface, kit, registry, markdown, chip, open, media: images.image, prose: { image: images.replyImage(surface.conversation), files: replyFiles(ctx, surface.conversation) }, fileOpener: fileOpener(ctx, surface.conversation) }
+      const context: RowContext = { ...surface, kit, registry, markdown, chip, open, media: images.image, video: images.video, prose: { image: images.replyImage(surface.conversation), files: replyFiles(ctx, surface.conversation) }, fileOpener: fileOpener(ctx, surface.conversation) }
       return {
         item: item => itemRows(item, context),
         user: (item, actions, note) => userMessage(item, context, actions, note),
