@@ -12,6 +12,11 @@ const createStores = (db: IDBDatabase) => {
   for (const store of stores) db.createObjectStore(store)
 }
 
+const drop = () => {
+  database = undefined
+  connected = undefined
+}
+
 const connect = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('No IndexedDB'))
@@ -23,15 +28,19 @@ const connect = () =>
       const db = opening.result
       db.onversionchange = () => {
         db.close()
-        database = undefined
-        connected = undefined
+        drop()
       }
+      db.onclose = drop
       connected = db
       resolve(db)
     }
   })
 
-const open = () => (database ??= connect())
+const open = () =>
+  (database ??= connect().catch(error => {
+    drop()
+    throw error
+  }))
 
 const begin = <T>(db: IDBDatabase, mode: IDBTransactionMode, run: (pick: PickStore) => () => T) =>
   new Promise<T>((resolve, reject) => {

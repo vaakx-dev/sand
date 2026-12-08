@@ -61,10 +61,11 @@ const startWorker = async (answer: { current: Answer }, bundle: Bundle = emptyBu
     await Promise.all(work)
   }
   const pending: Promise<unknown>[] = []
-  const dispatch = (path: string, mode?: 'navigate') =>
+  const dispatch = (path: string, mode?: 'navigate', cache?: RequestCache) =>
     new Promise<Response>(resolve => {
       const request = new Request(ORIGIN + path)
       if (mode) Object.defineProperty(request, 'mode', { value: mode })
+      if (cache) Object.defineProperty(request, 'cache', { value: cache })
       const event: FetchEvent = {
         request,
         respondWith: response => void response.then(resolve),
@@ -76,7 +77,7 @@ const startWorker = async (answer: { current: Answer }, bundle: Bundle = emptyBu
     while (pending.length) await Promise.all(pending.splice(0))
   }
   return {
-    navigate: (path: string) => dispatch(path, 'navigate'),
+    navigate: (path: string, cache?: RequestCache) => dispatch(path, 'navigate', cache),
     fetchAsset: (path: string) => dispatch(path),
     settle,
     install: () => lifecycle('install'),
@@ -157,4 +158,21 @@ test('install precaches only eager entry assets, caches lazy chunks on first fet
   await worker.activate()
   expect(worker.entries.has('/assets/chunk-old.js')).toBe(false)
   expect(worker.entries.has('/assets/chunk-mermaid.js')).toBe(true)
+})
+
+test('reload navigation bypasses cached shell and a 404 asset evicts cached shell', async () => {
+  const answer = { current: page('v1 shell') }
+  const { navigate, fetchAsset, entries } = await startWorker(answer)
+  expect(await (await navigate('/')).text()).toBe('v1 shell')
+
+  answer.current = page('v2 shell')
+  expect(await (await navigate('/', 'reload')).text()).toBe('v2 shell')
+  expect(await (await navigate('/')).text()).toBe('v2 shell')
+
+  answer.current = async () => new Response('missing', { status: 404 })
+  expect((await fetchAsset('/assets/gone-chunk.js')).status).toBe(404)
+  expect(entries.has('/')).toBe(false)
+
+  answer.current = page('v3 shell')
+  expect(await (await navigate('/')).text()).toBe('v3 shell')
 })

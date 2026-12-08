@@ -14,7 +14,11 @@ const retryDelay = 600
 const wait = (ms: number) => new Promise<void>(resolve => after(ms, resolve))
 
 export const threadLoader = (ctx: Context, wire: Wire, store: Store, hydrate: (id: string) => Promise<void> | undefined) => {
-  const loading = new Map<string, Promise<Thread | undefined>>()
+  const loading = new Map<string, { epoch: number; promise: Promise<Thread | undefined> }>()
+  const epochs = new Map<string, number>()
+
+  const epochOf = (device: string) => epochs.get(device) ?? 0
+  const fresh = (device: string, epoch: number) => epochOf(device) === epoch
 
   const apply = (thread: Thread, opened: OpenedSession) => {
     merge(thread, opened.entries)
@@ -52,43 +56,57 @@ export const threadLoader = (ctx: Context, wire: Wire, store: Store, hydrate: (i
     store.changed(id)
   }
 
-  const open = async (id: string) => {
+  const open = async (id: string, device: string, epoch: number) => {
     const request = () => wire.call(sessionOpen, { session: id })
-    const opened = await request().catch(error => (reconnecting(id) ? Promise.reject(error) : wait(retryDelay).then(request)))
-    return install(opened)
+    const opened = await request().catch(error => (reconnecting(id) || !fresh(device, epoch) ? Promise.reject(error) : wait(retryDelay).then(request)))
+    return fresh(device, epoch) ? install(opened) : undefined
   }
 
-  const resume = (thread: Thread, cursor: string) => {
+  const resume = (thread: Thread, cursor: string, epoch: number) => {
     const after = thread.entries.get(cursor)?.seq ?? cursor
     return wire.call(sessionSince, { session: thread.id, after }).then(
-      delta => (delta ? apply(store.upsert(delta.info, thread.device), delta) : open(thread.id)),
-      () => open(thread.id),
+      delta => {
+        if (!fresh(thread.device, epoch)) return undefined
+        return delta ? apply(store.upsert(delta.info, thread.device), delta) : open(thread.id, thread.device, epoch)
+      },
+      () => (fresh(thread.device, epoch) ? open(thread.id, thread.device, epoch) : undefined),
     )
   }
 
-  const request = (id: string) => {
+  const request = (id: string, device: string, epoch: number) => {
     const thread = store.threads.get(id)
-    return thread?.cursor && thread.entries.size ? resume(thread, thread.cursor) : open(id)
+    return thread?.cursor && thread.entries.size ? resume(thread, thread.cursor, epoch) : open(id, device, epoch)
   }
 
-  const fetchThread = (id: string) => {
+  const fetchThread = (id: string, device: string, epoch: number) => {
     void hydrate(id)?.catch(() => {})
-    return request(id)
+    return request(id, device, epoch)
   }
 
   const load = (id: string) => {
+    const device = store.deviceOf(id)
+    const epoch = epochOf(device)
     const existing = loading.get(id)
-    if (existing) return existing
+    if (existing && existing.epoch === epoch) return existing.promise
     const thread = store.threads.get(id)
     if (thread?.failed) {
       thread.failed = undefined
       store.changed(id)
     }
-    const request = fetchThread(id)
-      .catch(error => void fail(id, error))
-      .finally(() => loading.delete(id))
-    loading.set(id, request)
-    return request
+    const pending = fetchThread(id, device, epoch)
+      .catch(error => {
+        if (fresh(device, epoch)) fail(id, error)
+        return undefined
+      })
+      .finally(() => {
+        if (loading.get(id)?.promise === pending) loading.delete(id)
+      })
+    loading.set(id, { epoch, promise: pending })
+    return pending
+  }
+
+  const reconnect = (device: string) => {
+    epochs.set(device, epochOf(device) + 1)
   }
 
   ctx.on(threadChange, id => {
@@ -97,5 +115,5 @@ export const threadLoader = (ctx: Context, wire: Wire, store: Store, hydrate: (i
     if (thread?.loaded && head && !thread.entries.has(head)) void load(id)
   })
 
-  return { install, load }
+  return { install, load, reconnect }
 }
