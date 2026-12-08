@@ -8,7 +8,7 @@
     "runtime": "./src/index.ts",
     "print": "./src/index.ts",
     "label": "Computer use tools",
-    "summary": "Lets the agent see and use browsers and desktops; off until you turn the Computer use tools on"
+    "summary": "Lets the agent see and use browsers and desktops; loaded on demand"
   },
   "dependencies": {
     "@sand/agents": "workspace:*",
