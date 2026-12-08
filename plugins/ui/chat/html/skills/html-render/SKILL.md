@@ -1,6 +1,6 @@
 ---
 name: html-render
-description: Style, theme and layout rules for html_render pages. Load before the first page in a chat.
+description: 'Style, theme, and layout rules for inline html_render pages. Triggers: "html_render", "chart", "table", "inline html".'
 ---
 
 The page sits inside your reply on the chat's background: build it as part of the reply, not a website.

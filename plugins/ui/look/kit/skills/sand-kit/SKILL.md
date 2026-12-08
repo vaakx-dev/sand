@@ -1,6 +1,6 @@
 ---
 name: sand-kit
-description: Sand's real buttons, rows, menus and icons for an HTML page. Load before a quick mockup of a sand screen.
+description: 'Use sand real buttons, rows, menus, and icons in HTML mockups. Triggers: "sand-kit", "mockup", "sand screen", "ui prototype".'
 ---
 
 A quick mockup of sand draws with sand's own kit, so its buttons, rows, spacing and type are the real ones. Never restyle sand by hand in CSS.

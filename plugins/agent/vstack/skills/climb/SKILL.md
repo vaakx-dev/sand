@@ -1,6 +1,6 @@
 ---
 name: climb
-description: 'Improve something in rounds against a score until it reaches a target, like speed, size, test pass rate, an eval or design quality. Trigger: "climb", "hill climb".'
+description: 'Iteratively optimize against a measurable score (speed, size, tests, evals, quality). Triggers: "climb", "hill climb", "optimize", "benchmark".'
 ---
 
 # Climb
@@ -10,7 +10,7 @@ Change, score, keep or revert, repeat.
 ## Before the first round
 
 - Settle the score, the target and the round limit (default 5). If the user didn't give them, propose them and ask.
-- Prefer a score a program gives: a test count, a benchmark, an eval, a size. Write the scorer first if none exists. Use a council only when the score is a judgement, like design.
+- Prefer a score a program gives: a test count, a benchmark, an eval, a size. Write the scorer first if none exists. Use a rubric only when the score is a judgement, like design.
 - Write down what must not get worse, like tests, behavior and other metrics. These are the guards.
 - Score the starting point as round 0.
 - Work on its own branch or worktree.
@@ -23,7 +23,7 @@ Change, score, keep or revert, repeat.
 
 Never change the scorer or the guards to raise the score.
 
-For a judged score, load the council skill. Score the reference products every round too. A gain counts only when it's bigger than how much the references moved, since their screenshots didn't change.
+For a judged score, score the reference products every round too. A gain counts only when it's bigger than how much the references moved, since their screenshots didn't change.
 
 ## Two goals
 

@@ -33,7 +33,7 @@ Made by <model> in sand.
 
 Any UI change a user can see, in a screen, a style or a state like a menu, a toast or a scroll position, requires an **annotated, stitched before-and-after image** for each screen it touches, with numbered callouts and legend labels highlighting what changed. Never attach raw unannotated screenshots or put before/after shots in a markdown table. Leave images out only when nothing on screen changes. For a big PR, add a Review section saying where to start reading.
 
-Create it with `gh pr create --title "<title>" --body-file <file>`. Link interactive pages with the postplan skill.
+Create it with `gh pr create --title "<title>" --body-file <file>`.
 
 To wait for CI, call the `pr_checks` tool after pushing; if it isn't loaded, `find_tools("github")` loads it. It returns when the checks finish or one fails.
 

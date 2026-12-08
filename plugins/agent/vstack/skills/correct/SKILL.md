@@ -1,6 +1,6 @@
 ---
 name: correct
-description: 'Make a repeated mistake impossible instead of repeating the rule. Load when the user corrects the same mistake a second time. Trigger: "correct".'
+description: 'Eliminate a repeated mistake structurally instead of restating rules. Triggers: "correct", "repeated mistake", "stop doing that".'
 ---
 
 # Correct

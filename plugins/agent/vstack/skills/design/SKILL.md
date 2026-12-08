@@ -1,6 +1,6 @@
 ---
 name: design
-description: Design or review a user interface, including layout, type, color and copy.
+description: 'Design or critique UI layout, typography, color, and copy. Triggers: "design", "ui review", "layout", "styling", "ux".'
 ---
 
 # Design
