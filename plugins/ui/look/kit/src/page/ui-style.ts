@@ -285,8 +285,8 @@ label.ui-input:focus-within,
 }
 
 .ui-rail-groups > * + * {
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
   border-top: 1px solid var(--ui-hairline);
 }
 
@@ -295,7 +295,7 @@ label.ui-input:focus-within,
 }
 
 .ui-rail-row {
-  padding: 6px 10px;
+  padding: 4px 8px;
 }
 
 .ui-rail-foot {

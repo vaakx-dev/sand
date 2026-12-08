@@ -74,7 +74,7 @@ export const sidebar = (model: Model, screen: Derive<Built | undefined>) => {
       'aria-label': 'Sidebar',
       'data-part': 'sidebar',
       class: () => ['ui-rail flex h-full shrink-0 flex-col px-2 py-2', drawerLook(model)],
-      style: { width: '15rem', ...drawerStyle(model) },
+      style: { width: '18rem', ...drawerStyle(model) },
     },
     appList(model, screenNav),
     dynamicChild(screenNav, shown => (shown ? screenList(model, shown) : null)),

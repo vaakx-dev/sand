@@ -11,7 +11,7 @@ export interface HeadingAction {
 export const groupLabelLook = 'ui-section-head'
 
 export const sectionHeading = (...children: Child[]) =>
-  h2({ class: ['flex min-w-0 items-center gap-2 px-2 pt-2 pb-1', groupLabelLook] }, ...children)
+  h2({ class: ['flex min-w-0 items-center gap-2 px-2 pt-1 pb-1', groupLabelLook] }, ...children)
 
 export const groupHeading = (label: Child, action?: HeadingAction) =>
   sectionHeading(

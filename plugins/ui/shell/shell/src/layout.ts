@@ -16,7 +16,7 @@ const DESK_WIDTH = 1000
 
 const ROOMY_MAIN = 912
 
-const SIDE_WIDTH = 240
+const SIDE_WIDTH = 288
 
 const PANEL_WIDTH = 352
 
