@@ -8,20 +8,12 @@ import { span } from '@vaakx-dev/vrui'
 const agentRoute = 'bot'
 
 type AgentChat = Pick<Thread, 'waiting' | 'childWaiting'>
-type ActivityKind = 'working' | 'internal' | 'subagent' | 'job'
-type ActivityTone = 'info' | 'success' | 'warning'
+type ActivityKind = 'internal' | 'subagent' | 'job'
 
 interface ActivityChip {
   kind: ActivityKind
   icon: IconName
   label: string
-  tone: ActivityTone
-}
-
-const CHIP_DOTS: Record<ActivityTone, string> = {
-  info: 'bg-neutral-100',
-  success: 'bg-neutral-100',
-  warning: 'bg-neutral-600',
 }
 
 function agentName(agent: { name?: string; role?: AgentRole }) {
@@ -91,8 +83,8 @@ function botStatus(agent: AgentSummary, chat?: AgentChat): Status | undefined {
 }
 
 function faceStateOf(agent: AgentSummary, chat?: AgentChat): FaceState | undefined {
-  const status = botStatus(agent, chat)
-  return status === 'running' || status === 'waiting' ? status : undefined
+  if (waiting(agent, chat)) return 'waiting'
+  return agent.status === 'working' ? 'running' : undefined
 }
 
 function lastText(agent: AgentSummary) {
@@ -109,20 +101,18 @@ function waitingLine(agent: AgentSummary) {
 
 function activityChips(agent: AgentSummary): ActivityChip[] {
   const chips: ActivityChip[] = []
-  if (agent.status === 'working') chips.push({ kind: 'working', icon: 'working', label: 'Working', tone: 'info' })
   const internalCount = agent.activeInternal ?? 0
-  if (internalCount > 0) chips.push({ kind: 'internal', icon: 'bot', label: plural(internalCount, 'bot'), tone: 'info' })
+  if (internalCount > 0) chips.push({ kind: 'internal', icon: 'bot', label: plural(internalCount, 'bot') })
   const subagentCount = agent.activeSubagents ?? 0
-  if (subagentCount > 0) chips.push({ kind: 'subagent', icon: 'sparkles', label: plural(subagentCount, 'sub'), tone: 'success' })
+  if (subagentCount > 0) chips.push({ kind: 'subagent', icon: 'sparkles', label: plural(subagentCount, 'sub') })
   const jobCount = agent.activeJobs ?? 0
-  if (jobCount > 0) chips.push({ kind: 'job', icon: 'term', label: plural(jobCount, 'job'), tone: 'warning' })
+  if (jobCount > 0) chips.push({ kind: 'job', icon: 'term', label: plural(jobCount, 'job') })
   return chips
 }
 
 function activityChipView(kit: Kit, chip: ActivityChip): HTMLElement {
   return span(
-    { class: 'ui-pill ui-metric inline-flex shrink-0 items-center gap-1.5 bg-neutral-800 px-1.5 py-1 text-xs leading-none whitespace-nowrap text-neutral-400' },
-    span({ class: ['ui-status-dot shrink-0', CHIP_DOTS[chip.tone]] }),
+    { class: 'ui-pill ui-metric inline-flex shrink-0 items-center gap-1 bg-neutral-800 px-1.5 py-1 text-xs leading-none whitespace-nowrap text-neutral-400' },
     kit.icon(chip.icon, 'xs'),
     chip.label,
   )
@@ -160,5 +150,4 @@ export {
   workingSince,
   type ActivityChip,
   type ActivityKind,
-  type ActivityTone,
 }

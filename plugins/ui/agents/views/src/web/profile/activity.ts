@@ -187,7 +187,7 @@ function collectActivity({ rootId, agents, servers, jobs }: ActivityInput): Acti
     const ownedJobs = jobCounts.get(id) ?? 0
     const working = node.status === 'working' || node.status === 'waiting' || (node.activeDescendants ?? 0) > 0
     if (!working && ownedServers === 0 && ownedJobs === 0) continue
-    const faceState: FaceState | undefined = node.status === 'waiting' ? 'waiting' : working ? 'running' : undefined
+    const faceState: FaceState | undefined = node.status === 'waiting' ? 'waiting' : node.status === 'working' ? 'running' : undefined
     activeAgents.push({
       id,
       name: node.name,

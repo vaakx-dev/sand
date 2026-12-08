@@ -77,10 +77,10 @@ const childBadgeOf = (
 }
 
 const childFaceState = (
-  child: Pick<AgentChildSummary, 'status' | 'waiting' | 'activeDescendants' | 'waitingDescendants'>,
+  child: Pick<AgentChildSummary, 'status' | 'waiting' | 'waitingDescendants'>,
 ): FaceState | undefined => {
   if (child.status === 'waiting' || child.waiting !== undefined || (child.waitingDescendants ?? 0) > 0) return 'waiting'
-  if (child.status === 'working' || (child.activeDescendants ?? 0) > 0) return 'running'
+  if (child.status === 'working') return 'running'
   return undefined
 }
 
