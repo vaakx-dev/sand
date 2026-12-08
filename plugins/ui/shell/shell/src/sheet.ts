@@ -37,7 +37,8 @@ const headRow = (kit: Kit, spec: SheetSpec, close: () => void, surface: Surface 
 const framed = (kit: Kit, spec: SheetSpec, close: () => void, content: (id: string, head: HTMLElement | null) => Child[]) => {
   const id = `sheet-${crypto.randomUUID()}`
   const head = headRow(kit, spec, close)
-  return kit.overlay(close, kit.sheet({ size: spec.size ?? 'md', ...keysOf(spec), ...frameProps(spec, id) }, head, ...content(id, head)))
+  const grab = spec.alert ? {} : { grab: close }
+  return kit.overlay(close, kit.sheet({ size: spec.size ?? 'md', ...grab, ...keysOf(spec), ...frameProps(spec, id) }, head, ...content(id, head)))
 }
 
 const formSheet: SheetView = (kit, spec, close) =>

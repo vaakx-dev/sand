@@ -146,19 +146,26 @@ export const asideDrawer = (model: Model) => docked(model, model.openDrawer, { c
 export const phoneCard = (model: Model) =>
   dynamicChild(model.phoneCard, spec => {
     if (!spec) return null
+    const close = () => model.showAside(spec.id, false)
+    const drag = model.kit.dragDismiss(close)
     listen(document, 'keydown', (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !model.kit.hasOpenLayer()) model.showAside(spec.id, false)
+      if (event.key === 'Escape' && !model.kit.hasOpenLayer()) close()
     })
     return div(
       { class: [model.kit.layer.sticky, 'absolute inset-0 flex flex-col justify-end bg-neutral-900/75'] },
-      div({ class: 'min-h-0 flex-1', onClick: () => model.showAside(spec.id, false) }),
+      div({ class: 'min-h-0 flex-1', onClick: close }),
       div(
         {
           'aria-label': spec.label,
           'data-part': 'aside',
-          class: 'ui-panel flex max-h-full flex-col rounded-b-none bg-neutral-950 p-2 pb-4 shadow-xl',
-          style: () => ({ maxHeight: `${Math.max(model.height.get() - 56, 200)}px` }),
+          class: 'ui-panel flex max-h-full flex-col rounded-b-none bg-neutral-950 px-2 pt-1 shadow-xl',
+          style: () => ({
+            maxHeight: `${Math.max(model.height.get() - 56, 200)}px`,
+            paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+            ...drag.style(),
+          }),
         },
+        drag.handle,
         asideHead(model, spec, 'card'),
         spec.render(beside(model)),
       ),

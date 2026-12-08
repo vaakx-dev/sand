@@ -91,6 +91,17 @@ a:focus-visible,
   }
 }
 
+[data-part="sheet"]:has([data-part="sheet-foot"]) {
+  padding-bottom: 0;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ui-sheet-primary {
+    min-height: 44px;
+    height: 44px;
+  }
+}
+
 .ui-row {
   border-radius: 6px;
 }

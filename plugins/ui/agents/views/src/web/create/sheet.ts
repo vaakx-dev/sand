@@ -49,6 +49,7 @@ function newBotSheet(parts: Parts, options?: CreateOptions): SheetSpec {
   const name = sig('')
   const group = sig(options?.group ?? '')
   const folders = sig<string[]>([])
+  const moreOpen = sig(Boolean(options?.group))
   const ready = () => Boolean(work.get().trim() || name.get().trim())
 
   const toggleFolder = (folderId: string) =>
@@ -106,17 +107,34 @@ function newBotSheet(parts: Parts, options?: CreateOptions): SheetSpec {
           }),
         ),
         sectionField('Name', kit.textInput({ bindValue: name, maxLength: 60, placeholder: 'Optional' })),
-        show(
-          () => role.get() !== 'internal',
-          () => sectionField('Sidebar folder', kit.textInput({ bindValue: group, maxLength: 60, placeholder: 'Optional' })),
+        div(
+          { class: 'sm:hidden' },
+          kit.quietButton(
+            {
+              size: 'md',
+              surface: 'group',
+              class: 'w-full justify-between touch:h-10',
+              'aria-expanded': () => String(moreOpen.get()),
+              onClick: moreOpen.toggle(),
+            },
+            'More options',
+            kit.chevron(() => moreOpen.get()),
+          ),
         ),
-        sectionField(
-          'Saved folders',
-          folderChecklist(parts, { selected: () => folders.get(), toggle: toggleFolder, onAdded: onAddedFolder }),
+        div(
+          { class: () => [moreOpen.get() ? 'flex' : 'hidden sm:flex', 'flex-col gap-5'] },
+          show(
+            () => role.get() !== 'internal',
+            () => sectionField('Sidebar folder', kit.textInput({ bindValue: group, maxLength: 60, placeholder: 'Optional' })),
+          ),
+          sectionField(
+            'Saved folders',
+            folderChecklist(parts, { selected: () => folders.get(), toggle: toggleFolder, onAdded: onAddedFolder }),
+          ),
         ),
       ),
     foot: close =>
-      kit.primaryAction({ class: 'ui-control w-full', disabled: () => !ready(), onClick: () => create(close) }, () =>
+      kit.primaryAction({ class: 'ui-control ui-sheet-primary w-full', disabled: () => !ready(), onClick: () => create(close) }, () =>
         submitLabel(role.get()),
       ),
   }

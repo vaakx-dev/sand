@@ -83,8 +83,7 @@ function headerOf(parts: Parts, id: string) {
     { class: 'flex min-w-0 flex-1 items-center gap-3' },
     dynamicChild(agent, face),
     kit.barTitle(title),
-    span({ class: 'flex-1' }),
-    dynamicChild(actions, shown => div({ class: 'flex' }, shown.map(actionButton))),
+    dynamicChild(actions, shown => (shown.length ? div({ class: 'flex shrink-0' }, shown.map(actionButton)) : null)),
   )
 }
 
