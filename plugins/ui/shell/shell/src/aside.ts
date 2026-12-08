@@ -105,9 +105,9 @@ const popover = (model: Model, anchor: () => HTMLElement) =>
         'aria-label': spec.label,
         'data-part': 'aside',
         class: [model.kit.layer.sticky, 'ui-panel absolute top-full right-0 mt-1 flex flex-col overflow-auto bg-neutral-950 p-2 shadow-xl'],
-        style: () => ({ width: '18rem', maxHeight: `${Math.max(model.height.get() - 64, 160)}px` }),
+        style: () => ({ width: '19rem', maxHeight: `${Math.max(model.height.get() - 64, 160)}px` }),
       },
-      projectRow(model, 'card'),
+      asideHead(model, spec, 'card'),
       spec.render(beside(model)),
     )
   })
@@ -118,7 +118,7 @@ export const asideCard = (model: Model) =>
       ? div(
           { class: [model.kit.layer.sticky, 'pointer-events-none absolute inset-x-0 top-12 bottom-3 flex justify-end pr-3'] },
           div(
-            { 'aria-label': spec.label, 'data-part': 'aside', class: 'ui-panel pointer-events-auto flex max-h-full flex-col self-start bg-neutral-950 p-2 shadow-xl', style: { width: '18rem' } },
+            { 'aria-label': spec.label, 'data-part': 'aside', class: 'ui-panel pointer-events-auto flex max-h-full flex-col self-start bg-neutral-950 p-2 shadow-xl', style: { width: '19rem' } },
             asideHead(model, spec, 'card'),
             spec.render(beside(model)),
           ),

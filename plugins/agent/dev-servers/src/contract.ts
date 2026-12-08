@@ -1,5 +1,6 @@
 import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { isRecord } from '@sand/util'
+import { event, service } from 'drydock'
 import type { z } from 'zod'
 
 export interface DevServer {
@@ -11,6 +12,21 @@ export interface DevServer {
   command: string
   session: string
 }
+
+export interface ClientDevServer extends DevServer {
+  device: string
+}
+
+export type DevServerTarget = Pick<ClientDevServer, 'port' | 'session' | 'device'>
+
+export interface DevServers {
+  list(device?: string): ClientDevServer[]
+  open(server: DevServerTarget): void
+  stop(server: DevServerTarget): void
+}
+
+export const devServers = service<DevServers>('devServers')
+export const devServersUpdated = event<() => void>('devServers.updated')
 
 export const ONE_SITE = 'Give either a folder or a port'
 

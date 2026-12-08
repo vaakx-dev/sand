@@ -1,4 +1,4 @@
-import { agentUpdatePatch, type AgentSummary, type AgentUpdatePatch, type ChosenComputer, type Computer } from '@sand/agents/contract'
+import { agentUpdatePatch, type AgentSummary, type ChosenComputer, type Computer } from '@sand/agents/contract'
 import { pcs } from '@sand/devices-contract'
 import { pageZod } from '@sand/host-hub/contract'
 import { dollars } from '@sand/util'
@@ -27,21 +27,28 @@ function computerLabel(choices: ComputerChoice[], computer: Computer | undefined
   return choices.find(choice => choice.value === computer)?.label ?? 'Unknown PC'
 }
 
-function computerRow(parts: Parts, agent: AgentRef, save: (patch: AgentUpdatePatch) => void) {
+interface AdvancedDraft {
+  computer(): Computer
+  setComputer(next: ChosenComputer): void
+  budget(): number | null
+  setBudget(next: number | null): void
+}
+
+function computerRow(parts: Parts, value: () => Computer, onPick: (computer: ChosenComputer) => void) {
   const { kit } = parts.ctx
   const pick = (close: () => void, computer: ChosenComputer) => () => {
     close()
-    if (computer !== agent()?.computer) save({ computer })
+    if (computer !== value()) onPick(computer)
   }
   return kit.settingsRow(
     { title: 'Computer', detail: 'What its computer tools use when it names none' },
     kit.dropdown({
       placement: 'below-right',
       trigger: press =>
-        kit.pickerButton({ ...press, 'aria-label': 'Computer', field: true }, () => computerLabel(computerChoices(parts), agent()?.computer)),
+        kit.pickerButton({ ...press, 'aria-label': 'Computer', field: true }, () => computerLabel(computerChoices(parts), value())),
       items: close =>
         computerChoices(parts).map(choice =>
-          kit.choiceItem({ selected: () => agent()?.computer === choice.value, onClick: pick(close, choice.value) }, span({ class: 'flex-1 truncate' }, choice.label)),
+          kit.choiceItem({ selected: () => value() === choice.value, onClick: pick(close, choice.value) }, span({ class: 'flex-1 truncate' }, choice.label)),
         ),
     }),
   )
@@ -61,14 +68,14 @@ function spentLine(agent: AgentSummary | undefined) {
   return `${dollars(agent?.spent ?? 0)} spent in ${month}. API use only; plan usage doesn't count.`
 }
 
-function limitRow(parts: Parts, agent: AgentRef, save: (patch: AgentUpdatePatch) => void) {
+function limitRow(parts: Parts, agent: AgentRef, current: () => number | null, onLimit: (budget: number | null) => void) {
   const { kit } = parts.ctx
-  const draft = sig(shownLimit(agent()?.budget))
+  const draft = sig(shownLimit(current()))
   const commit = async () => {
     const budget = limitOf(draft.get())
     const valid = agentUpdatePatch(await pageZod()).safeParse({ budget }).success
-    if (budget !== (agent()?.budget ?? null) && valid) save({ budget })
-    else draft.set(shownLimit(agent()?.budget))
+    if (budget !== current() && valid) onLimit(budget)
+    else draft.set(shownLimit(current()))
   }
   return kit.settingsRow(
     { title: 'Monthly limit', detail: span({ class: 'ui-metric' }, () => spentLine(agent())) },
@@ -87,8 +94,12 @@ function limitRow(parts: Parts, agent: AgentRef, save: (patch: AgentUpdatePatch)
   )
 }
 
-function advancedBlock(parts: Parts, id: string, agent: AgentRef) {
+function advancedBlock(parts: Parts, id: string, agent: AgentRef, draft?: AdvancedDraft) {
   const save = saveAgent(parts, id)
+  const computer = draft?.computer ?? (() => agent()?.computer ?? 'none')
+  const setComputer = draft?.setComputer ?? (next => save({ computer: next }))
+  const budget = draft?.budget ?? (() => agent()?.budget ?? null)
+  const setBudget = draft?.setBudget ?? (next => save({ budget: next }))
   return dynamicChild(parts.advanced, on =>
     on
       ? div(
@@ -96,8 +107,8 @@ function advancedBlock(parts: Parts, id: string, agent: AgentRef) {
           div({ class: 'ui-section-head text-neutral-400' }, 'Advanced'),
           div(
             { class: 'flex min-w-0 flex-col' },
-            computerRow(parts, agent, save),
-            limitRow(parts, agent, save),
+            computerRow(parts, computer, setComputer),
+            limitRow(parts, agent, budget, setBudget),
           ),
         )
       : null,

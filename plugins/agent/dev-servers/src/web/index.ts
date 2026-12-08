@@ -6,8 +6,18 @@ import { toastsOf } from '@sand/toasts/contract'
 import type { Subject } from '@sand/ui-shell/contract'
 import { sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
-import { type DevServer, devServersChange, devServerStop, helloDevServers, isSharedSite, sharedSiteEntry } from '../contract'
-import { serversCard, sharedCard, type Shown, type Target } from './card'
+import {
+  type ClientDevServer,
+  type DevServer,
+  devServers,
+  devServersChange,
+  devServerStop,
+  devServersUpdated,
+  helloDevServers,
+  isSharedSite,
+  sharedSiteEntry,
+} from '../contract'
+import { serversCard, sharedCard, type Target } from './card'
 import { appTab, browserTab, openServer } from './open'
 
 const everyPc: WireListen = { from: 'all' }
@@ -17,9 +27,12 @@ export default definePlugin({
   description: 'Lists the web servers a thread started in its Details Tasks tab, and shows the websites agents share as cards in the chat, each with Open and Stop',
   inject: { wire, pcs, threadPcs, kit },
   apply(ctx) {
-    const byPc = sig(new Map<string, Shown[]>())
+    const byPc = sig(new Map<string, ClientDevServer[]>())
 
-    const keep = (device: string, servers: DevServer[]) => byPc.set(new Map(byPc.get()).set(device, servers.map(server => ({ ...server, device }))))
+    const keep = (device: string, servers: DevServer[]) => {
+      byPc.set(new Map(byPc.get()).set(device, servers.map(server => ({ ...server, device }))))
+      ctx.emit(devServersUpdated)
+    }
 
     const hello = (device: string) => keep(device, ctx.wire.hello(helloDevServers, device) ?? [])
 
@@ -45,6 +58,9 @@ export default definePlugin({
       const target = { port: data.port, session: conversation, device: pcOf(conversation) }
       return sharedCard(ctx.kit, actions, target, data, running(target))
     }
+
+    const list = (device?: string) => (device ? (byPc.get().get(device) ?? []) : [...byPc.get().values()].flat())
+    ctx.provide(devServers, { list, ...actions })
 
     const card = serversCard(ctx.kit, { ...actions, servers: shownIn })
     ctx.watch(tasksPanel, found =>

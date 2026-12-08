@@ -1,15 +1,17 @@
 import { advanced } from '@sand/advanced/contract'
 import { threadView } from '@sand/chat/contract'
+import { devServers, devServersUpdated } from '@sand/dev-servers/contract'
 import { freshEntry } from '@sand/engine/contract'
 import { featureState } from '@sand/features/contract'
 import { inspector } from '@sand/inspector/contract'
+import { jobs, jobsChange } from '@sand/jobs/contract'
 import { palette, visitsOf, type PaletteItem } from '@sand/palette/contract'
 import { tasksPanel } from '@sand/panel-plan/contract'
 import { owned, pulse } from '@sand/reactive'
 import { wakeTimer } from '@sand/threads-home/contract'
 import { toastsOf } from '@sand/toasts/contract'
 import { toolViews, transcript } from '@sand/transcript/contract'
-import { lazySheetSlot } from '@sand/ui-shell/contract'
+import { lazySheetSlot, type Subject } from '@sand/ui-shell/contract'
 import { joinDisposers } from '@sand/util'
 import { threadRouteKind } from '@sand/web-client/contract'
 import { derive, dynamicChild, sig } from '@vaakx-dev/vrui'
@@ -17,7 +19,8 @@ import { definePlugin } from 'drydock'
 import { botChats } from './chat/chats'
 import { inject } from './context'
 import type { Parts } from './parts'
-import { agentDetails, isManagedAgent } from './profile/details'
+import { activeAgentsView, collectActivity, runningActivityView, type ActivityDeps } from './profile/activity'
+import { agentEditor, isManagedAgent } from './profile/details'
 import { schedulesBlock } from './schedules'
 import { botScreens } from './screen/bot'
 import { botsGroups, projectsGroups } from './sidebar'
@@ -141,15 +144,47 @@ export default definePlugin({
       )
     })
 
-    ctx.watch(inspector, found =>
-      found?.row({
-        id: 'agent-profile',
-        group: 'agent',
-        order: 70,
-        shows: subject => isManagedAgent(parts, subject),
-        render: subject => agentDetails(parts, subject),
-      }),
-    )
+    const activityChanges = pulse(ctx, [devServersUpdated, jobsChange], [devServers, jobs])
+    const activityDeps: ActivityDeps = {
+      parts,
+      servers: () => ctx.get(devServers),
+      jobs: () => ctx.get(jobs),
+      read: (subject: Subject) => {
+        activityChanges.version.get()
+        return collectActivity({
+          rootId: subject.session,
+          agents: parts.store.agents.get() ?? [],
+          servers: ctx.get(devServers)?.list() ?? [],
+          jobs: ctx.get(jobs)?.list() ?? [],
+        })
+      },
+    }
+
+    ctx.watch(inspector, found => {
+      if (!found) return
+      return joinDisposers(
+        found.runningCount(subject => (subject.draft ? 0 : activityDeps.read(subject).runningCount)),
+        found.row({
+          id: 'running-activity',
+          group: 'running',
+          order: 1,
+          shows: subject => !subject.draft && activityDeps.read(subject).runningCount > 0,
+          render: subject => runningActivityView(activityDeps, subject),
+        }),
+        found.row({
+          id: 'active-agents',
+          group: 'agents',
+          order: 2,
+          shows: subject => !subject.draft && activityDeps.read(subject).activeAgents.length > 0,
+          render: subject => activeAgentsView(activityDeps, subject),
+        }),
+        found.editor({
+          id: 'agent-edit',
+          shows: subject => isManagedAgent(parts, subject),
+          render: (subject, done) => agentEditor(parts, subject, done),
+        }),
+      )
+    })
 
     ctx.watch(tasksPanel, found =>
       found?.section({
