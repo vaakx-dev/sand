@@ -1,5 +1,6 @@
-import { imageDimensions } from '@sand/util'
+import { IMAGE_HEADER_BYTES, imageDimensions } from '@sand/util'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { copyFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { MediaRef, StoredMedia } from '../contract'
 import { extensionOf, isText, storedExtensions } from './types'
@@ -10,7 +11,22 @@ const EXCLUDED = 'excluded'
 
 const hashOf = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
 
+const hashFile = async (sourcePath: string) => {
+  const hasher = new Bun.CryptoHasher('sha256')
+  let size = 0
+  for await (const chunk of Bun.file(sourcePath).stream()) {
+    hasher.update(chunk)
+    size += chunk.byteLength
+  }
+  return { hash: hasher.digest('hex'), size }
+}
+
 const measure = (bytes: Uint8Array, mediaType: string) => (mediaType.startsWith('image/') ? imageDimensions(bytes) : undefined)
+
+const measureFile = async (sourcePath: string, mediaType: string) => {
+  if (!mediaType.startsWith('image/')) return undefined
+  return imageDimensions(await Bun.file(sourcePath).slice(0, IMAGE_HEADER_BYTES).bytes())
+}
 
 const touch = (path: string) => {
   const now = new Date()
@@ -28,6 +44,17 @@ const write = (path: string, bytes: Uint8Array) => {
   }
 }
 
+const copyAtomic = async (sourcePath: string, target: string) => {
+  const temp = `${target}.${Bun.randomUUIDv7()}.tmp`
+  try {
+    await copyFile(sourcePath, temp)
+    await rename(temp, target)
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => undefined)
+    if (!existsSync(target)) throw error
+  }
+}
+
 export interface Located {
   path: string
   extension: string
@@ -42,6 +69,15 @@ export const createStore = (folder: string) => {
     const target = path(media)
     if (existsSync(target)) touch(target)
     else write(target, bytes)
+    return media
+  }
+
+  const putFile = async (sourcePath: string, mediaType: string): Promise<StoredMedia> => {
+    const [{ hash, size }, dimensions] = await Promise.all([hashFile(sourcePath), measureFile(sourcePath, mediaType)])
+    const media: StoredMedia = { hash, size, mediaType, ...dimensions }
+    const target = path(media)
+    if (existsSync(target)) touch(target)
+    else await copyAtomic(sourcePath, target)
     return media
   }
 
@@ -69,7 +105,7 @@ export const createStore = (folder: string) => {
     return undefined
   }
 
-  return { folder, path, put, data, exclude, include, locate }
+  return { folder, path, put, putFile, data, exclude, include, locate }
 }
 
 export type Store = ReturnType<typeof createStore>

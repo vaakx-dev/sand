@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { startAcp } from '../src/acp'
 import { openSession } from '../src/session'
 
-const media: Media = { put: () => ({ hash: '', size: 0, mediaType: '' }), path: () => '', data: () => undefined, exclude: () => {}, include: () => {}, inUse: () => () => {} }
+const media: Media = { put: () => ({ hash: '', size: 0, mediaType: '' }), putFile: async () => ({ hash: '', size: 0, mediaType: '' }), path: () => '', data: () => undefined, exclude: () => {}, include: () => {}, inUse: () => () => {} }
 
 const turnOutput = () => {
   const finished = Promise.withResolvers<void>()

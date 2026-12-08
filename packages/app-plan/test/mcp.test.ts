@@ -7,6 +7,7 @@ const IMAGE_DATA = 'aW1hZ2U='
 
 const media: Media = {
   put: () => ({ hash: 'h', size: 1, mediaType: 'image/png' }),
+  putFile: async () => ({ hash: 'h', size: 1, mediaType: 'image/png' }),
   path: () => '',
   data: () => IMAGE_DATA,
   exclude() {},

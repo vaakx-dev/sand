@@ -3,7 +3,7 @@ import type { Media } from '@sand/media/contract'
 import { expect, test } from 'bun:test'
 import { toolServer } from '../src/session/tools'
 
-const media: Media = { put: () => ({ hash: 'h', size: 1, mediaType: 'text/plain' }), path: () => '', data: () => undefined, exclude() {}, include() {}, inUse: () => () => {} }
+const media: Media = { put: () => ({ hash: 'h', size: 1, mediaType: 'text/plain' }), putFile: async () => ({ hash: 'h', size: 1, mediaType: 'text/plain' }), path: () => '', data: () => undefined, exclude() {}, include() {}, inUse: () => () => {} }
 
 const schema = { type: 'object' }
 

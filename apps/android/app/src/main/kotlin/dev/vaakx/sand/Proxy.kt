@@ -14,7 +14,7 @@ private const val READ_TIMEOUT_MS = 60_000
 private const val SETUP_FILE = "setup.html"
 private const val SETUP_PATH = "/~app/$SETUP_FILE"
 private const val STATE_SLOT = "{{state}}"
-private val DROPPED_HEADERS = setOf("content-encoding", "content-length", "transfer-encoding", "connection")
+private val DROPPED_HEADERS = setOf("content-encoding", "transfer-encoding", "connection")
 private val NO_STORE = mapOf("cache-control" to "no-store")
 private val CHARSET = Regex("charset=([^;\\s]+)", RegexOption.IGNORE_CASE)
 
@@ -25,14 +25,22 @@ private fun opensPage(request: WebResourceRequest) = request.isForMainFrame || h
 
 private fun reason(status: Int, message: String?) = message?.takeIf { it.isNotBlank() } ?: if (status < 400) "OK" else "Error"
 
+private fun responseHeaders(connection: HttpURLConnection): Map<String, String> {
+    val compressed = !connection.contentEncoding.isNullOrBlank()
+    return connection.headerFields
+        .filterKeys { name ->
+            name != null &&
+                name.lowercase() !in DROPPED_HEADERS &&
+                (!compressed || !name.equals("content-length", ignoreCase = true))
+        }
+        .mapValues { (_, values) -> values.joinToString(", ") }
+}
+
 private fun responseOf(connection: HttpURLConnection): WebResourceResponse {
     val status = connection.responseCode
     val body = (if (status < 400) connection.inputStream else connection.errorStream) ?: ByteArrayInputStream(ByteArray(0))
     val type = connection.contentType ?: "application/octet-stream"
-    val headers = connection.headerFields
-        .filterKeys { name -> name != null && name.lowercase() !in DROPPED_HEADERS }
-        .mapValues { (_, values) -> values.joinToString(", ") }
-    return WebResourceResponse(type.substringBefore(';').trim(), CHARSET.find(type)?.groupValues?.get(1), status, reason(status, connection.responseMessage), headers, body)
+    return WebResourceResponse(type.substringBefore(';').trim(), CHARSET.find(type)?.groupValues?.get(1), status, reason(status, connection.responseMessage), responseHeaders(connection), body)
 }
 
 private fun fetch(route: String, path: String, headers: Map<String, String>): WebResourceResponse? = try {

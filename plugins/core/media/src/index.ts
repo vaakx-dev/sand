@@ -28,6 +28,7 @@ export default definePlugin({
 
     const service: Media = {
       put: store.put,
+      putFile: store.putFile,
       path: store.path,
       data: store.data,
       exclude: store.exclude,
