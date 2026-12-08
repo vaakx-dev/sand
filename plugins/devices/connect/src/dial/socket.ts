@@ -3,7 +3,7 @@ import { ticketProof } from '@sand/devices-identity'
 import { type Hello, hello } from '@sand/host-hub/contract'
 import { AccessRefused } from '../errors/access-refused'
 import { type Link, type LinkListener, openLink } from '../link/link'
-import { callTimeout, probeTimeout } from '../timing'
+import { helloTimeout, probeTimeout } from '../timing'
 import type { DialContext, DialRun } from './context'
 
 export interface Greeted {
@@ -55,7 +55,7 @@ export const openSocket = async (route: Route, path: string, context: DialContex
   run.signal.addEventListener('abort', abandon, { once: true })
   run.greeting?.(route)
   try {
-    return { link, hello: await link.call(hello, await context.greeting(), callTimeout), ms }
+    return { link, hello: await link.call(hello, await context.greeting(), helloTimeout(route)), ms }
   } catch (error) {
     link.close()
     const refusal = watch.refused()

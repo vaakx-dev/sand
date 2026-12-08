@@ -66,3 +66,64 @@ test('waking after failed tries starts over from the first attempt', async () =>
   expect(connection.status()).toMatchObject({ phase: 'connecting', attempt: 1 })
   await until(() => connected(connection), { timeoutMs: 300 })
 })
+
+test('waking replaces a socket when ping returns a non-timeout error', async () => {
+  const pc = fakePc()
+  const { connection, wake } = connectTo(pc, [tailnet], false)
+  await until(() => connected(connection))
+
+  pc.sockets[0]!.failPing = true
+  wake()
+
+  await until(() => pc.sockets.length === 2 && connected(connection), { timeoutMs: 500 })
+  expect(connection.freshness().state).toBe('live')
+})
+
+test('a synchronous send failure drops the broken socket and reconnects immediately', async () => {
+  const pc = fakePc()
+  const { connection, wake } = connectTo(pc, [tailnet], false)
+  await until(() => connected(connection))
+
+  pc.sockets[0]!.throwOnSend = true
+  wake()
+
+  await until(() => pc.sockets.length === 2 && connected(connection), { timeoutMs: 1000 })
+  expect(connection.freshness().state).toBe('live')
+})
+
+test('network wake aborts a hung dial immediately without waiting for wakeGrace', async () => {
+  const pc = fakePc()
+  const { connection, wake } = connectTo(pc, [tailnet], false)
+  await until(() => connected(connection))
+
+  pc.answers.set(tailnet, 'hang')
+  pc.sockets[0]!.drop('network switched')
+  await until(() => connection.status().phase === 'connecting')
+  pc.answers.set(tailnet, 'up')
+  const woke = Date.now()
+  wake('network')
+
+  await until(() => connected(connection))
+  expect(Date.now() - woke).toBeLessThan(300)
+})
+
+test('reporting offline does not trap the connection when a route is actually reachable', async () => {
+  const pc = fakePc()
+  const { connection } = connectTo(pc, [tailnet], false, undefined, () => false)
+
+  await until(() => connected(connection), { timeoutMs: 500 })
+  expect(connected(connection)).toBe(true)
+})
+
+test('reporting offline when unreachable enters offline phase and recovers on network wake', async () => {
+  const pc = fakePc()
+  pc.answers.set(tailnet, 'down')
+  const { connection, wake } = connectTo(pc, [tailnet], false, undefined, () => false)
+
+  await until(() => connection.status().phase === 'offline', { timeoutMs: 500 })
+  pc.answers.set(tailnet, 'up')
+  wake('network')
+
+  await until(() => connected(connection), { timeoutMs: 500 })
+  expect(connected(connection)).toBe(true)
+})

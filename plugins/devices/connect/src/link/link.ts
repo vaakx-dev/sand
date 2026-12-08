@@ -1,5 +1,6 @@
 import type { Route, SocketInit, Transport, TransportSocket } from '@sand/devices-contract'
 import { createRpcLink, type Request } from '@sand/host-hub/contract'
+import { errorMessage } from '@sand/util'
 import { TimedOut } from '../errors/timed-out'
 import { seconds } from '../time/seconds'
 
@@ -32,7 +33,14 @@ export const openLink = async (
   let retireTimer: ReturnType<typeof setTimeout> | undefined
 
   const rpc = createRpcLink({
-    send: raw => socket!.send(raw),
+    send(raw) {
+      try {
+        socket!.send(raw)
+      } catch (error) {
+        lost(errorMessage(error))
+        throw error
+      }
+    },
     closedError: () => listener.closedError(),
     timeoutError: (id, wait) => new TimedOut(`${id} got no answer within ${seconds(wait)}`),
     onEvent: (name, payload) => listener.event(link, name, payload),

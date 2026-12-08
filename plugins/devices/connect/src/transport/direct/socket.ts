@@ -1,4 +1,5 @@
 import type { SocketHandlers, SocketInit, TransportSocket } from '@sand/devices-contract'
+import { errorMessage } from '@sand/util'
 import { TimedOut } from '../../errors/timed-out'
 import { Unreachable } from '../../errors/unreachable'
 import { seconds } from '../../time/seconds'
@@ -28,15 +29,37 @@ export const openDirectSocket = (base: string, path: string, handlers: SocketHan
     const timer = setTimeout(() => fail(new TimedOut(`${base} didn't open a socket within ${seconds(timeout)}`)), timeout)
     signal.addEventListener('abort', abandon, { once: true })
 
+    let closed = false
+    const notifyClosed = (reason: string) => {
+      if (closed) return
+      closed = true
+      handlers.closed(reason)
+    }
+
     socket.addEventListener('open', () => {
       settle()
       opened = true
-      resolve({ send: data => socket.send(data), close: () => socket.close() })
+      resolve({
+        send(data) {
+          if (socket.readyState !== WebSocket.OPEN) {
+            notifyClosed('socket is not open')
+            throw new Unreachable(`${base} socket is closed`)
+          }
+          try {
+            socket.send(data)
+          } catch (error) {
+            notifyClosed(errorMessage(error))
+            socket.close()
+            throw error
+          }
+        },
+        close: () => socket.close(),
+      })
     })
     socket.addEventListener('message', event => handlers.message(String(event.data)))
     socket.addEventListener('close', event => {
       settle()
-      if (opened) handlers.closed(event.reason || `socket closed (${event.code})`)
+      if (opened) notifyClosed(event.reason || `socket closed (${event.code})`)
       else reject(new Unreachable(`${base} refused the socket`))
     })
   })

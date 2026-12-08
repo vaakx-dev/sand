@@ -16,7 +16,7 @@ import type { LinkListener } from '../link/link'
 import type { RouteBook } from '../routes/book'
 import { isPublishedRoutes } from '../routes/valid'
 import { timer } from '../time/timer'
-import { backoffBase, backoffMax, drainMax, restartRetry, restartWindow, steadyAfter, wakeGrace } from '../timing'
+import { backoffBase, backoffMax, drainMax, offlineRetry, restartRetry, restartWindow, steadyAfter, wakeGrace } from '../timing'
 import { transportOf } from '../transport/pick'
 import { type Active, connectedStatus } from './active'
 import type { attemptLog } from './attempts'
@@ -52,7 +52,7 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
       .filter(entry => entry.usable)
       .map(entry => entry.route)
 
-  const candidates = () => (wake.online() ? usableRoutes() : usableRoutes().filter(route => route.kind === 'local'))
+  const candidates = () => usableRoutes()
 
   const expected = () => {
     const publicKey = target.publicKey ?? identity?.publicKey
@@ -140,7 +140,12 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
     retryTimer.set(delay, () => void dialNow())
   }
 
-  const stuck = () => setStatus(wake.online() ? { phase: 'blocked', reason: 'no-route' } : { phase: 'offline' })
+  const offline = () => {
+    setStatus({ phase: 'offline' })
+    retryTimer.set(offlineRetry, () => void dialNow())
+  }
+
+  const stuck = () => (wake.online() ? setStatus({ phase: 'blocked', reason: 'no-route' }) : offline())
 
   const connecting = () => setStatus({ phase: 'connecting', attempt: failures + 1 })
 
@@ -154,6 +159,7 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
     if (active && !outcome.blocked && !health.checking(active.opened.link)) return
     if (active) drop()
     if (outcome.blocked) return setStatus({ phase: 'blocked', ...outcome.blocked })
+    if (!wake.online()) return offline()
     scheduleRetry(outcome.cause)
   }
 
@@ -233,18 +239,19 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
 
   const staleDial = () => dialing !== undefined && Date.now() - dialing.started > wakeGrace
 
-  const woke = () => {
+  const woke = (cause?: string) => {
     if (closed) return
     if (active) {
       health.wake()
       return void upgrade.run()
     }
     failures = 0
-    if (staleDial()) abandonDial()
+    const networkChange = cause === 'online' || cause === 'network'
+    if (networkChange || staleDial()) abandonDial()
     void dialNow()
   }
 
-  const stopWake = wake.onWake(woke)
+  const stopWake = wake.onWake(cause => woke(cause))
 
   return {
     status: () => (active && status.phase === 'connected' ? connectedStatus(active) : status),
