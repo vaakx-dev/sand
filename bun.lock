@@ -2763,6 +2763,9 @@
         "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
       },
+      "devDependencies": {
+        "linkedom": "^0.18.13",
+      },
     },
     "plugins/ui/chat/voice": {
       "name": "@sand/voice",

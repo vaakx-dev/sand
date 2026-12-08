@@ -8,8 +8,7 @@ import type { TranscriptContext } from './context'
 import type { ImageOptions, MediaImage, MediaVideo } from './contract'
 
 const replyHeight = 320
-const RESERVED_IMAGE_BOX =
-  'block max-w-full [&:not(:has(img))]:flex [&:not(:has(img))]:h-48 [&:not(:has(img))]:w-72 [&:not(:has(img))]:items-center [&:not(:has(img))]:justify-center [&:not(:has(img))]:rounded-md [&:not(:has(img))]:bg-neutral-950/60'
+const RESERVED_IMAGE_BOX = 'chat-image-box block max-w-full'
 
 export const chatImages = (ctx: TranscriptContext) => {
   const view = sig<MediaView | undefined>(undefined)

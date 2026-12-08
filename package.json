@@ -89,6 +89,7 @@
       "violet"
     ],
     "classes": [
+      "chat-image-box",
       "chat-row",
       "face-dot",
       "face-drift",
