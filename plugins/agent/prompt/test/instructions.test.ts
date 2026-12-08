@@ -39,6 +39,7 @@ test('loads AGENTS.md for all roles and only the matching role instruction file'
   writeText(repo, 'PROJECTS.md', 'Project-only rules.')
   writeText(repo, 'THREADS.md', 'Thread-only rules.')
   writeText(repo, 'SUBAGENTS.md', 'Subagent-only rules.')
+  writeText(repo, 'INTERNAL.md', 'Internal-only rules.')
 
   const instructions = createInstructions(dummyTools, {
     home,
@@ -49,26 +50,26 @@ test('loads AGENTS.md for all roles and only the matching role instruction file'
     {
       role: 'bot',
       expected: ['Shared repo rules.', 'Bot-only rules.', 'Sand bot rules.'],
-      excluded: ['Project-only rules.', 'Thread-only rules.', 'Subagent-only rules.'],
+      excluded: ['Project-only rules.', 'Thread-only rules.', 'Subagent-only rules.', 'Internal-only rules.'],
     },
     {
       role: 'project',
       expected: ['Shared repo rules.', 'Project-only rules.'],
-      excluded: ['Bot-only rules.', 'Sand bot rules.', 'Thread-only rules.', 'Subagent-only rules.'],
+      excluded: ['Bot-only rules.', 'Sand bot rules.', 'Thread-only rules.', 'Subagent-only rules.', 'Internal-only rules.'],
     },
     {
       role: 'thread',
       expected: ['Shared repo rules.', 'Thread-only rules.'],
-      excluded: ['Bot-only rules.', 'Project-only rules.', 'Subagent-only rules.'],
+      excluded: ['Bot-only rules.', 'Project-only rules.', 'Subagent-only rules.', 'Internal-only rules.'],
     },
     {
       role: 'sub',
       expected: ['Shared repo rules.', 'Subagent-only rules.'],
-      excluded: ['Bot-only rules.', 'Project-only rules.', 'Thread-only rules.'],
+      excluded: ['Bot-only rules.', 'Project-only rules.', 'Thread-only rules.', 'Internal-only rules.'],
     },
     {
       role: 'internal',
-      expected: ['Shared repo rules.'],
+      expected: ['Shared repo rules.', 'Internal-only rules.'],
       excluded: ['Bot-only rules.', 'Project-only rules.', 'Thread-only rules.', 'Subagent-only rules.'],
     },
   ]
@@ -128,6 +129,7 @@ test('system prompt injects role-specific instruction files for each registered 
   writeText(workspace, 'PROJECTS.md', 'Workspace project rule.')
   writeText(workspace, 'THREADS.md', 'Workspace thread rule.')
   writeText(workspace, 'SUBAGENTS.md', 'Workspace subagent rule.')
+  writeText(workspace, 'INTERNAL.md', 'Workspace internal rule.')
 
   const sand = await startSand([{ id: 'fake', models: ['m'], replies: [] }], {
     plugins: ['core/agents'],
@@ -163,6 +165,7 @@ test('system prompt injects role-specific instruction files for each registered 
 
     const internalSystem = await promptBuilder.system(sand.sessions.require(internal.id), 'fake/m')
     expect(internalSystem).toContain('Workspace shared rule.')
+    expect(internalSystem).toContain('Workspace internal rule.')
     expect(internalSystem).not.toContain('Workspace project rule.')
     expect(internalSystem).not.toContain('Workspace bot rule.')
     expect(internalSystem).not.toContain('Workspace thread rule.')
