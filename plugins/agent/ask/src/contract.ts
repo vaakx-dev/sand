@@ -1,3 +1,4 @@
+import type { Effort } from '@sand/accounts/contract'
 import type { Use } from '@sand/model/contract'
 import { service } from 'drydock'
 import type { z } from 'zod'
@@ -7,6 +8,7 @@ export interface AskRequest {
   prompt: string
   session?: string
   use: Use
+  effort?: Effort
   signal?: AbortSignal
 }
 
