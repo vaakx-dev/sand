@@ -152,7 +152,7 @@ export const workRow = ({ current = false, large = false, surface = 'page', clas
     {
       'aria-current': () => (read(current) ? 'page' : 'false'),
       ...props,
-      class: ['ui-row ui-rail-row ui-touch-target group items-start', large ? 'min-h-10' : 'min-h-8', placeLook(current, surface), extra],
+      class: ['ui-row ui-rail-row group items-start', large ? 'min-h-10' : 'min-h-8', placeLook(current, surface), extra],
     },
     body,
   )

@@ -285,20 +285,9 @@ label.ui-input:focus-within,
 }
 
 .ui-rail-groups > * + * {
-  position: relative;
   margin-top: 8px;
   padding-top: 8px;
-}
-
-.ui-rail-groups > * + *::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 8px;
-  right: 8px;
-  height: 1px;
-  background-color: var(--ui-hairline);
-  pointer-events: none;
+  border-top: 1px solid var(--ui-hairline);
 }
 
 .ui-rail-list {
