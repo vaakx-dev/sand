@@ -107,7 +107,7 @@ function rowOf(parts: Parts, agent: AgentSummary, role: SectionRole): ShellRow {
     menu: () => agentMenu(parts, agent, role),
     lead: () => {
       const state = faceStateOf(agent, chat)
-      return parts.ctx.kit.botFace(agent.id, agent.color, 32, state ? { state } : {})
+      return parts.ctx.kit.botFace(agent.id, agent.color, 26, state ? { state } : {})
     },
     ...(folder && { folder }),
     ...(status && { status }),

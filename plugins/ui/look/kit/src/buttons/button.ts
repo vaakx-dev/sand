@@ -55,8 +55,8 @@ export const navButton = ({ size = 'md', active = false, surface, class: extra, 
     {
       ...props,
       class: [
-        'ui-control flex min-w-0 items-center gap-2 px-2 font-medium transition-colors duration-150 touch:min-h-12',
-        size === 'lg' ? 'h-10 text-base' : 'h-8 text-sm',
+        'ui-control flex min-w-0 items-center gap-2 px-2 font-medium transition-colors duration-150',
+        size === 'lg' ? 'h-8 text-sm touch:min-h-8' : 'h-8 text-sm',
         placeLook(active, surface),
         extra,
       ],

@@ -112,7 +112,7 @@ function activityChips(agent: AgentSummary): ActivityChip[] {
 
 function activityChipView(kit: Kit, chip: ActivityChip): HTMLElement {
   return span(
-    { class: 'ui-pill ui-metric inline-flex shrink-0 items-center gap-1 bg-neutral-800 px-1.5 py-1 text-xs leading-none whitespace-nowrap text-neutral-400' },
+    { class: 'ui-pill ui-metric inline-flex shrink-0 items-center gap-1 bg-neutral-800 px-1.5 py-px text-xs leading-none whitespace-nowrap text-neutral-400' },
     kit.icon(chip.icon, 'xs'),
     chip.label,
   )

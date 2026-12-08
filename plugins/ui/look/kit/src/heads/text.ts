@@ -1,4 +1,5 @@
 import { div, h1, h2, p, read, span, type Child, type MaybeReactive } from '@vaakx-dev/vrui'
+import { keycap } from '../marks/keycap'
 import { isMac } from '../page/platform'
 
 export const pageTitleLook = 'min-w-0 text-xl font-semibold tracking-tight text-neutral-100'
@@ -73,7 +74,7 @@ export const chordLabel = (keys: string, mac = isMac()) => {
   return parts.map(key => keyName(key, mac)).join(mac ? '' : ' ')
 }
 
-export const shortcutHint = (keys: string) => span({ class: 'shrink-0 text-xs font-medium text-neutral-600' }, chordLabel(keys))
+export const shortcutHint = (keys: string) => keycap(chordLabel(keys))
 
 const splitPath = (path: string) => {
   const cut = path.lastIndexOf('/') + 1

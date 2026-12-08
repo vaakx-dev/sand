@@ -110,6 +110,12 @@ a:focus-visible,
   border-radius: 6px;
 }
 
+@media (hover: hover) {
+  .ui-row {
+    transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
 .ui-control {
   border-radius: 6px;
   line-height: 1;
@@ -273,10 +279,46 @@ label.ui-input:focus-within,
   font-size: 13.5px;
 }
 
+.ui-rail {
+  border-right: 1px solid var(--ui-hairline);
+}
+
 .ui-rail-divider {
   height: 1px;
   background-color: var(--ui-hairline);
   margin: 8px 10px;
+}
+
+.ui-rail-group + .ui-rail-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.ui-rail-list {
+  gap: 2px;
+}
+
+.ui-rail-row {
+  padding: 4px 8px;
+}
+
+.ui-rail-foot {
+  border-top: 1px solid var(--ui-hairline);
+  padding-top: 6px;
+}
+
+.ui-rail-search {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ui-rail-search {
+    height: 36px;
+    min-height: 36px;
+  }
 }
 
 .ui-confirm-card {
