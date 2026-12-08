@@ -55,14 +55,14 @@ export const settingsRow = ({ title, detail, lead, reset, onOpen, class: extra, 
       ...props,
       ...(toggle && { onClick: toggleRowClick(toggle) }),
       class: [
-        'ui-settings-row flex flex-wrap items-center',
-        toggle && ['cursor-pointer transition-colors', openerHover],
+        'ui-settings-row flex items-center',
+        toggle ? ['flex-nowrap cursor-pointer transition-colors', openerHover] : 'flex-wrap',
         extra,
       ],
     },
     lead ?? null,
     onOpen ? opener(onOpen, label) : label,
-    shown.length ? div({ class: 'ml-auto flex shrink-0 flex-wrap items-center gap-2' }, ...shown) : null,
+    shown.length ? div({ class: 'ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2' }, ...shown) : null,
   )
 }
 
