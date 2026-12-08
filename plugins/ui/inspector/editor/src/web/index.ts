@@ -52,7 +52,7 @@ export default definePlugin({
         shows,
         render: subject =>
           ctx.kit.dropdown({
-            menuClass: 'right-1 left-8 w-auto',
+            width: '100%',
             trigger: (press, isOpen) =>
               ctx.kit.cardItem(
                 { ...press, 'aria-expanded': () => String(isOpen.get()), lead: ctx.kit.icon('external', 'sm'), menu: true, class: 'ui-row' },

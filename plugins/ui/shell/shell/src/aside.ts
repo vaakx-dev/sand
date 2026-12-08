@@ -98,7 +98,9 @@ const popover = (model: Model, anchor: () => HTMLElement) =>
   dynamicChild(model.openPop, spec => {
     if (!spec) return null
     listen(document, 'pointerdown', (event: PointerEvent) => {
-      if (!anchor().contains(event.target as Node)) model.showAside(spec.id, false)
+      const target = event.target
+      if (target instanceof Element && target.closest('[data-menu-layer], [data-dropdown-layer]')) return
+      if (!anchor().contains(target as Node)) model.showAside(spec.id, false)
     })
     return div(
       {
@@ -145,7 +147,7 @@ export const phoneCard = (model: Model) =>
   dynamicChild(model.phoneCard, spec => {
     if (!spec) return null
     listen(document, 'keydown', (event: KeyboardEvent) => {
-      if (event.key === 'Escape') model.showAside(spec.id, false)
+      if (event.key === 'Escape' && !model.kit.hasOpenLayer()) model.showAside(spec.id, false)
     })
     return div(
       { class: [model.kit.layer.sticky, 'absolute inset-0 flex flex-col justify-end bg-neutral-900/75'] },
