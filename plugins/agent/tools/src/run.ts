@@ -3,6 +3,7 @@ import type { Conversation } from '@sand/engine/contract'
 import type { Act, Gate, Tool, ToolContext, ToolOutput } from './contract'
 import { elide, errorMessage, plural, untilAborted } from '@sand/util'
 import { z } from 'zod'
+import { spec } from './catalog/spec'
 
 interface Hooks {
   gate: Gate | undefined
@@ -39,13 +40,16 @@ const timerFor = (timeoutMs: number, deadline: AbortController) => (Number.isFin
 
 const withHint = (content: ToolResultContent[], hint: string | undefined): ToolResultContent[] => (hint ? [...content, { type: 'text', text: hint }] : content)
 
+const invalidInputText = (tool: Tool, error: z.ZodError) =>
+  `Invalid input:\n${z.prettifyError(error)}\n\nExpected input schema:\n${JSON.stringify(spec(tool).inputSchema)}`
+
 export const actOf = (tool: Tool, input: unknown, conversation: Conversation): Act => tool.act?.(input, conversation) ?? { effect: tool.effect ?? 'run' }
 
 export const run = async (tool: Tool | undefined, call: ToolCallBlock, context: Omit<ToolContext, 'call'>, { gate, allowed, hint }: Hooks): Promise<ToolResultBlock> => {
   if (!tool) return result(call, `Unknown tool: ${call.name}`, true)
   if (call.malformed !== undefined) return result(call, JSON.stringify({ INVALID_JSON: tool.secret?.length ? secretMark : call.malformed }), true)
   const parsed = tool.input.safeParse(call.input)
-  if (!parsed.success) return result(call, `Invalid input:\n${z.prettifyError(parsed.error)}`, true)
+  if (!parsed.success) return result(call, invalidInputText(tool, parsed.error), true)
   const act = actOf(tool, parsed.data, context.conversation)
   if (!allowed(act)) return result(call, refusedText(tool, act), true)
   const refusal = await gate?.(act, tool, { ...context, call })

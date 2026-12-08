@@ -12,21 +12,49 @@ const change = z.object({
   replace_all: z.boolean().optional().describe('Replace every occurrence instead of requiring a unique match'),
 })
 
-const input = z.object({
-  edits: z
-    .array(change)
-    .min(1)
-    .describe('Every change, across any files; changes to one file apply in order'),
-})
+const input = z
+  .object({
+    edits: z
+      .array(change)
+      .min(1)
+      .optional()
+      .describe('Every change, across any files; changes to one file apply in order'),
+    path: z.string().optional().describe('Single-edit shorthand: file path, absolute or relative to the working directory'),
+    old_string: z.string().min(1).optional().describe('Single-edit shorthand: exact text to replace'),
+    new_string: z.string().optional().describe('Single-edit shorthand: replacement text'),
+    replace_all: z.boolean().optional().describe('Single-edit shorthand: replace every occurrence instead of requiring a unique match'),
+  })
+  .superRefine((value, ctx) => {
+    const hasTopLevel = value.path !== undefined || value.old_string !== undefined || value.new_string !== undefined
+    if (value.edits && !hasTopLevel) return
+    if (!value.edits && value.path !== undefined && value.old_string !== undefined && value.new_string !== undefined) return
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Provide either edits: [{ path, old_string, new_string, replace_all? }] or top-level { path, old_string, new_string, replace_all? }',
+    })
+  })
 
-type Change = z.infer<typeof change> & { full: string }
+type EditItem = z.infer<typeof change>
+type Change = EditItem & { full: string }
+
+function changesOf(given: z.output<typeof input>): EditItem[] {
+  if (given.edits) return given.edits
+  return [
+    {
+      path: given.path!,
+      old_string: given.old_string!,
+      new_string: given.new_string!,
+      ...(given.replace_all !== undefined && { replace_all: given.replace_all }),
+    },
+  ]
+}
 
 interface File extends Text {
   original: Uint8Array
 }
 
 const matchEndings = (text: string, content: string) =>
-  content.includes('\r\n') && !text.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text
+  content.includes('\r\n') ? (text.includes('\r\n') ? text : text.replaceAll('\n', '\r\n')) : text.replaceAll('\r\n', '\n')
 
 const lineAt = (content: string, index: number) => content.slice(0, index).split('\n').length
 
@@ -99,18 +127,18 @@ const editAll = async (changes: Change[], paths: string[]) => {
 export const edit: Tool<typeof input> = {
   name: 'edit',
   description: [
-    'Replace exact text in files. Put every change, across any files, in one call.',
+    'Replace exact text in files. Pass edits: [{ path, old_string, new_string, replace_all? }] for one or more changes across any files, or top-level { path, old_string, new_string, replace_all? } for a single edit.',
     'Each old_string must match exactly once unless replace_all is set; all changes apply or none do. Read the files first.',
   ].join(' '),
   input,
   needs: ['pc'],
-  act: ({ edits }) => {
-    const paths = [...new Set(edits.map(edit => edit.path))]
+  act: given => {
+    const paths = [...new Set(changesOf(given).map(item => item.path))]
     return { effect: 'write', paths, summary: `Edit ${paths.join(', ')}` }
   },
-  run({ edits }, { cwd }) {
-    const changes = edits.map(edit => ({ ...edit, full: resolve(cwd, edit.path) }))
-    const paths = [...new Set(changes.map(edit => edit.full))]
+  run(given, { cwd }) {
+    const changes = changesOf(given).map(item => ({ ...item, full: resolve(cwd, item.path) }))
+    const paths = [...new Set(changes.map(item => item.full))]
     return holdingAll(paths, () => editAll(changes, paths))
   },
 }
