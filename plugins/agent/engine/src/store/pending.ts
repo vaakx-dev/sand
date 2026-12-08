@@ -1,3 +1,4 @@
+import type { Prompt } from '@sand/chats/contract'
 import type { Database } from 'bun:sqlite'
 import { type PendingItem, type PendingKind, type Priority, priorities, type TurnOrigin } from '../contract'
 
@@ -23,11 +24,19 @@ const AGING_MS = 10 * 60_000
 
 const rankOf = (priority: Priority) => priorities.indexOf(priority)
 
+function parsePrompt(raw: string, fallback: string): Prompt {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed === 'string' || Array.isArray(parsed)) return parsed
+  } catch {}
+  return fallback
+}
+
 const itemOf = (row: Row): PendingItem => ({
   id: row.id,
   kind: row.kind,
   label: row.label,
-  prompt: JSON.parse(row.prompt),
+  prompt: parsePrompt(row.prompt, row.label),
   origin: row.origin,
   priority: priorities[row.rank] ?? 'user',
   fresh: row.fresh === 1,
