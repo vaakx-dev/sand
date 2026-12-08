@@ -60,4 +60,21 @@ class ReachTest {
         assertEquals(listOf(HOME_WIFI, TAILNET), probed.sorted())
         callers.shutdown()
     }
+
+    @Test
+    fun givesUpAtTheOverallDeadlineWhenEveryRouteHangs() {
+        val reach = Reach<String>(300L) { hang() }
+        val startedMs = System.currentTimeMillis()
+
+        val found = reach.found(listOf(HOME_WIFI, TAILNET))
+
+        assertEquals(null, found)
+        assertTrue(System.currentTimeMillis() - startedMs < SLOWEST_SERIAL_PROBE_MS)
+    }
+
+    @Test
+    fun returnsNullImmediatelyWhenThereAreNoRoutes() {
+        val reach = Reach { route -> route }
+        assertEquals(null, reach.found(emptyList()))
+    }
 }

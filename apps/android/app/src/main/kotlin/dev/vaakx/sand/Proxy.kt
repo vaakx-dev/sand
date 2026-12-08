@@ -3,17 +3,22 @@ package dev.vaakx.sand
 import android.content.res.AssetManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import okhttp3.ConnectionPool
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.TimeUnit
 
-private const val CONNECT_TIMEOUT_MS = 4_000
-private const val READ_TIMEOUT_MS = 60_000
+private const val CONNECT_TIMEOUT_MS = 2_500L
+private const val READ_TIMEOUT_MS = 10_000L
+private const val STREAM_READ_TIMEOUT_MS = 60_000L
 private const val SETUP_FILE = "setup.html"
 private const val SETUP_PATH = "/~app/$SETUP_FILE"
 private const val STATE_SLOT = "{{state}}"
+private val STREAM_PATHS = listOf("/media/", "/file-stream/")
 private val DROPPED_HEADERS = setOf("content-encoding", "transfer-encoding", "connection")
 private val NO_STORE = mapOf("cache-control" to "no-store")
 private val CHARSET = Regex("charset=([^;\\s]+)", RegexOption.IGNORE_CASE)
@@ -23,34 +28,25 @@ private fun header(request: WebResourceRequest, name: String) =
 
 private fun opensPage(request: WebResourceRequest) = request.isForMainFrame || header(request, "sec-fetch-dest") == "document"
 
+private fun isStreamPath(path: String) = STREAM_PATHS.any { path.startsWith(it) }
+
 private fun reason(status: Int, message: String?) = message?.takeIf { it.isNotBlank() } ?: if (status < 400) "OK" else "Error"
 
-private fun responseHeaders(connection: HttpURLConnection): Map<String, String> {
-    val compressed = !connection.contentEncoding.isNullOrBlank()
-    return connection.headerFields
+private fun responseHeaders(response: Response): Map<String, String> {
+    val compressed = !response.header("content-encoding").isNullOrBlank()
+    return response.headers.toMultimap()
         .filterKeys { name ->
-            name != null &&
-                name.lowercase() !in DROPPED_HEADERS &&
+            name.lowercase() !in DROPPED_HEADERS &&
                 (!compressed || !name.equals("content-length", ignoreCase = true))
         }
         .mapValues { (_, values) -> values.joinToString(", ") }
 }
 
-private fun responseOf(connection: HttpURLConnection): WebResourceResponse {
-    val status = connection.responseCode
-    val body = (if (status < 400) connection.inputStream else connection.errorStream) ?: ByteArrayInputStream(ByteArray(0))
-    val type = connection.contentType ?: "application/octet-stream"
-    return WebResourceResponse(type.substringBefore(';').trim(), CHARSET.find(type)?.groupValues?.get(1), status, reason(status, connection.responseMessage), responseHeaders(connection), body)
-}
-
-private fun fetch(route: String, path: String, headers: Map<String, String>): WebResourceResponse? = try {
-    val connection = URL(route + path).openConnection() as HttpURLConnection
-    connection.connectTimeout = CONNECT_TIMEOUT_MS
-    connection.readTimeout = READ_TIMEOUT_MS
-    headers.filterKeys { !it.equals("accept-encoding", ignoreCase = true) }.forEach(connection::setRequestProperty)
-    responseOf(connection)
-} catch (error: IOException) {
-    null
+private fun responseOf(response: Response): WebResourceResponse {
+    val status = response.code
+    val body = response.body?.byteStream() ?: ByteArrayInputStream(ByteArray(0)).also { response.close() }
+    val type = response.header("content-type") ?: "application/octet-stream"
+    return WebResourceResponse(type.substringBefore(';').trim(), CHARSET.find(type)?.groupValues?.get(1), status, reason(status, response.message), responseHeaders(response), body)
 }
 
 private enum class Setup(val status: Int) {
@@ -60,7 +56,19 @@ private enum class Setup(val status: Int) {
 }
 
 class Proxy(private val pc: Pc, private val assets: AssetManager) {
+    private val pool = ConnectionPool()
+    private val client = OkHttpClient.Builder()
+        .connectionPool(pool)
+        .connectTimeout(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .readTimeout(READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .followRedirects(false)
+        .build()
+    private val streamClient = client.newBuilder()
+        .readTimeout(STREAM_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .build()
     private val setupPage by lazy { assets.open(SETUP_FILE).bufferedReader().use { it.readText() } }
+
+    fun resetConnections() = pool.evictAll()
 
     fun response(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
@@ -74,6 +82,15 @@ class Proxy(private val pc: Pc, private val assets: AssetManager) {
     }
 
     private fun outdatedPage(request: WebResourceRequest) = opensPage(request) && pc.serving() != null && pc.outdated
+
+    private fun fetch(route: String, path: String, headers: Map<String, String>): WebResourceResponse? = try {
+        val builder = Request.Builder().url(route + path).header("Accept-Encoding", "identity")
+        headers.filterKeys { !it.equals("accept-encoding", ignoreCase = true) }.forEach(builder::header)
+        val http = if (isStreamPath(path)) streamClient else client
+        responseOf(http.newCall(builder.build()).execute())
+    } catch (error: IOException) {
+        null
+    }
 
     private fun fromPc(path: String, headers: Map<String, String>): WebResourceResponse? {
         val first = pc.serving() ?: return null

@@ -60,6 +60,7 @@ dependencies {
     implementation("androidx.webkit:webkit:1.13.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("com.google.crypto.tink:tink-android:1.20.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
 }

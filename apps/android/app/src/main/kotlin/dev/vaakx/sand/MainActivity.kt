@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -55,6 +56,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private var start: ScriptHandler? = null
     private var wantedApk: Apk? = null
+    private var defaultNetwork: Network? = null
+    private var paused = false
+    private var lastPath = "/"
     private val chooser = Chooser(this)
     private val geolocation = Geolocation(this)
     private val microphone = Microphone(this)
@@ -68,8 +72,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = networkChanged()
-        override fun onLost(network: Network) = networkChanged()
+        override fun onAvailable(network: Network) {
+            val previous = defaultNetwork
+            defaultNetwork = network
+            if (previous != null && previous != network) networkChanged()
+        }
+
+        override fun onLost(network: Network) {
+            if (defaultNetwork == network) {
+                defaultNetwork = null
+                networkChanged()
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,10 +118,15 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         Page.visible = true
         Notices.resume(this)
+        if (paused) {
+            paused = false
+            Page.networkChanged()
+        }
     }
 
     override fun onPause() {
         Page.visible = false
+        paused = true
         super.onPause()
     }
 
@@ -126,6 +145,10 @@ class MainActivity : ComponentActivity() {
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = proxy.response(request)
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = leave(request.url)
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (view === web) recoverWebView()
+                return true
+            }
         }
         webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams) = chooser.show(callback, params)
@@ -166,7 +189,24 @@ class MainActivity : ComponentActivity() {
 
     private fun leavePage() = if (web.canGoBack()) web.goBack() else finish()
 
+    private fun recoverWebView() {
+        val currentPath = web.url?.let(Uri::parse)?.takeIf { it.host == PAGE_HOST }?.let { uri ->
+            (uri.encodedPath ?: "/") + (uri.encodedQuery?.let { "?$it" } ?: "")
+        }
+        start?.remove()
+        start = null
+        frame.removeView(web)
+        web.destroy()
+        web = pageView()
+        web.setBackgroundColor(getColor(R.color.page))
+        frame.addView(web)
+        ViewCompat.requestApplyInsets(frame)
+        WebViewCompat.addWebMessageListener(web, BRIDGE, PAGE_ORIGINS, ::heard)
+        open(currentPath ?: lastPath)
+    }
+
     private fun open(path: String) {
+        lastPath = path
         if (!pc.paired()) return web.loadUrl(SETUP_URL)
         describeApp()
         web.loadUrl(PAGE_ORIGIN + path)
@@ -218,6 +258,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun networkChanged() {
+        proxy.resetConnections()
         pc.forget()
         Page.networkChanged()
     }
