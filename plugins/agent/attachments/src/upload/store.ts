@@ -10,6 +10,7 @@ import { basename, join, resolve } from 'node:path'
 import { fit, stored, worthFitting } from '../file'
 import { TooLarge } from '../fitted'
 import { unpack } from '../unpack'
+import { videoMediaType } from '../video'
 import { safeName } from './name'
 
 export interface UploadPlace {
@@ -38,16 +39,19 @@ const mediaTypeOf = (path: string) => {
   return type && type !== 'application/octet-stream' ? type : undefined
 }
 
-const storeFile = async (uploads: string, { source, name, place }: Incoming): Promise<FileBlock> => {
-  const folder = join(uploads, folderId())
+const storeFile = async (place: UploadPlace, { source, name, place: move }: Incoming): Promise<FileBlock> => {
+  const folder = join(place.uploads, folderId())
   const saved = safeName(name)
   const path = join(folder, saved)
   await mkdir(folder, { recursive: true })
-  await place(source, path)
+  await move(source, path)
   const size = Bun.file(path).size
-  const mediaType = mediaTypeOf(path)
+  const rawType = mediaTypeOf(path)
+  const videoType = videoMediaType(path, rawType)
+  const mediaType = videoType ?? rawType
+  const mediaId = videoType ? (await place.media.putFile(path, videoType)).hash : undefined
   const unpacked = await unpack(path).catch(() => undefined)
-  return { type: 'file', name: saved, path, size, ...(mediaType && { mediaType }), ...(unpacked && { unpacked }) }
+  return { type: 'file', name: saved, path, size, ...(mediaType && { mediaType }), ...(mediaId && { mediaId }), ...(unpacked && { unpacked }) }
 }
 
 const fitFile = async ({ source, name, size }: Incoming, limits: ImageLimits) => {
@@ -68,7 +72,7 @@ const sizeProblem = (place: UploadPlace, size: number) => {
 
 const keep = async (place: UploadPlace, incoming: Incoming): Promise<UserContent> => {
   const fitted = await fitFile(incoming, place.images)
-  return fitted ? stored(place.media, fitted) : await storeFile(place.uploads, incoming)
+  return fitted ? stored(place.media, fitted) : await storeFile(place, incoming)
 }
 
 const kept = async (place: UploadPlace, incoming: Incoming): Promise<Uploaded> => {

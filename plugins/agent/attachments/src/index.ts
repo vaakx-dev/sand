@@ -13,6 +13,7 @@ import type { ImageLimits } from './image'
 import { labelImages } from './label'
 import { fitImages } from './refit'
 import { attachFile, finishUpload, type UploadPlace } from './upload/store'
+import { isVideo, readVideo } from './video'
 
 export default definePlugin({
   name: 'attachments',
@@ -26,8 +27,10 @@ export default definePlugin({
     const limits: AttachmentLimits = { uploadBytes: 1024 ** 3 }
     ctx.provide(attachments, {
       isMedia,
+      isVideo,
       fromFile: path => fromFile(ctx.media, path, images),
       fromBytes: (data, name) => fromBytes(ctx.media, data, name, images),
+      readVideo: path => readVideo(ctx.media, path, images),
     })
     ctx.on(turnPrompt, content => labelImages(ctx.media, content))
     ctx.on(toolContent, content => fitImages(ctx.media, content, images))

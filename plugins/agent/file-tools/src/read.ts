@@ -47,7 +47,7 @@ const numbered = (text: string, page: Page) =>
 export const readTool = (attachments: () => Attachments): Tool<typeof input> => ({
   name: 'read',
   description:
-    'Read a file, with line numbers, or list a folder, with a / after each subfolder. Images and PDFs come back as images and documents you can see.',
+    'Read a file, with line numbers, or list a folder, with a / after each subfolder. Images and PDFs come back as images and documents you can see; videos return metadata and keyframes.',
   parallel: true,
   input,
   act: ({ path }) => ({ effect: 'read', paths: [path], summary: `Read ${path}` }),
@@ -57,6 +57,7 @@ export const readTool = (attachments: () => Attachments): Tool<typeof input> => 
     const page = { offset, limit }
     if (await isFolder(full)) return listing(full, page)
     if (attachments().isMedia(full)) return [await attachments().fromFile(full)]
+    if (attachments().isVideo(full)) return await attachments().readVideo(full)
     const { content: text } = await readText(full)
     if (text.slice(0, 8192).includes('\0')) throw new Error(`${path} is a binary file`)
     return numbered(text, page)
