@@ -1,0 +1,40 @@
+{
+  "name": "@sand/ios",
+  "version": "0.0.0",
+  "description": "Build, run, stream, and drive iOS apps on Xcode Simulators",
+  "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts"
+  },
+  "sand": {
+    "feature": "ios",
+    "host": "./src/host/index.ts",
+    "runtime": "./src/runtime/index.ts",
+    "label": "iOS Simulator",
+    "summary": "Xcode Simulators, live screen streaming, xcodebuild, semantic UI driving, app tools, and log stream",
+    "features": {
+      "ios": {
+        "label": "iOS Simulator",
+        "summary": "Build, run, stream, and drive iOS apps on Xcode Simulators (macOS host)",
+        "needs": [
+          "engine",
+          "media"
+        ],
+        "addon": true
+      }
+    }
+  },
+  "dependencies": {
+    "@sand/devices-contract": "workspace:*",
+    "@sand/host-gateway": "workspace:*",
+    "@sand/host-hub": "workspace:*",
+    "@sand/host-runtimes": "workspace:*",
+    "@sand/media": "workspace:*",
+    "@sand/process-tree": "workspace:*",
+    "@sand/skills": "workspace:*",
+    "@sand/tools": "workspace:*",
+    "@sand/util": "workspace:*",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "zod": "^4.6.5"
+  }
+}
