@@ -9,8 +9,18 @@ export interface InspectorRow {
   render(subject: () => Subject): HTMLElement
 }
 
+export interface InspectorEditor {
+  id: string
+  shows(subject: Subject): boolean
+  render(subject: () => Subject, done: () => void): HTMLElement
+}
+
+export type RunningCount = (subject: Subject) => number
+
 export interface Inspector {
   row(row: InspectorRow): Dispose
+  editor(editor: InspectorEditor): Dispose
+  runningCount(source: RunningCount): Dispose
 }
 
 export const inspector = service<Inspector>('inspector')

@@ -1,11 +1,12 @@
-import type { AgentSummary, TopLevelAgentRole } from '@sand/agents/contract'
+import type { AgentSummary, AgentUpdatePatch, Computer, TopLevelAgentRole } from '@sand/agents/contract'
+import type { SavedFolder } from '@sand/folders/contract'
 import type { Subject } from '@sand/ui-shell/contract'
-import { derive, div, dynamicChild, show, sig, span } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, show, sig, span, type Child } from '@vaakx-dev/vrui'
 import { deleteAction, switchRole } from '../actions'
 import type { Parts } from '../parts'
 import { agentName } from '../work'
 import { advancedBlock } from './advanced'
-import { foldersBlock } from './folders'
+import { folderChecklist } from './folders'
 
 type AgentRef = () => AgentSummary | undefined
 
@@ -29,128 +30,132 @@ function isManagedAgent(parts: Parts, subject: Subject) {
   return agent !== undefined && agent.role !== 'thread' && agent.role !== 'sub'
 }
 
-function nameBlock(parts: Parts, id: string, agent: AgentRef) {
-  const { kit } = parts.ctx
-  const editing = sig(false)
-  const draft = sig('')
-  const save = () => {
-    const name = draft.get().trim()
-    editing.set(false)
-    if (name && name !== agent()?.name) void parts.toasts.attempt('Couldn’t rename', () => parts.store.update(id, { name }))
-  }
-  const start = () => {
-    draft.set(agent()?.name ?? '')
-    editing.set(true)
-  }
-  return div(
-    { class: 'flex min-w-0 flex-col gap-2' },
-    div({ class: 'ui-section-head text-neutral-400' }, 'Name'),
-    dynamicChild(editing, open =>
-      open
-        ? kit.textInput({
-            bindValue: draft,
-            maxLength: 60,
-            'aria-label': 'Name',
-            onMount: node => node.select(),
-            onBlur: save,
-            onKeyDown: event => {
-              if (event.key === 'Enter') save()
-              if (event.key === 'Escape') editing.set(false)
-            },
-          })
-        : kit.plainButton({ title: 'Rename', class: 'ui-row -mx-2 min-w-0 px-2 py-1.5 text-left text-sm font-medium text-neutral-100 hover:bg-neutral-800', onClick: start }, () => nameOf(agent)),
-    ),
-  )
+function arraysEqual(left: readonly string[], right: readonly string[]) {
+  return left.length === right.length && left.every((item, index) => item === right[index])
 }
 
-function roleBlock(parts: Parts, agent: AgentRef) {
+function editorForAgent(parts: Parts, id: string, done: () => void) {
   const { kit } = parts.ctx
-  const pick = (role: TopLevelAgentRole) => {
+  const agent = () => parts.store.find(id)
+  const initial = agent()
+
+  const name = sig(initial?.name ?? '')
+  const role = sig<TopLevelAgentRole>(isTopLevel(initial?.role) ? initial.role : 'bot')
+  const group = sig(initial?.group ?? '')
+  const folders = sig<string[]>([...(initial?.folders ?? [])])
+  const computer = sig<Computer>(initial?.computer ?? 'none')
+  const budget = sig<number | null>(initial?.budget ?? null)
+  const saving = sig(false)
+
+  const toggleFolder = (folderId: string) => {
+    folders.update(current => (current.includes(folderId) ? current.filter(item => item !== folderId) : [...current, folderId]))
+  }
+
+  const onAddedFolder = (folder: SavedFolder) => {
+    folders.update(current => (current.includes(folder.id) ? current : [...current, folder.id]))
+  }
+
+  const save = async () => {
     const current = agent()
-    if (!current || current.role === role) return
-    void switchRole(parts, current, role)
-  }
-  return show(
-    () => isTopLevel(agent()?.role),
-    () =>
-      div(
-        { class: 'flex min-w-0 flex-col gap-2' },
-        div({ class: 'ui-section-head text-neutral-400' }, 'Role'),
-        kit.segmented<TopLevelAgentRole>(
-          ROLE_CHOICES,
-          () => {
-            const role = agent()?.role
-            return isTopLevel(role) ? role : 'bot'
-          },
-          pick,
-          { label: 'Role', fill: true },
-        ),
-      ),
-  )
-}
+    if (!current || saving.get()) return
+    saving.set(true)
+    try {
+      const patch: AgentUpdatePatch = {}
+      const trimmedName = name.get().trim()
+      if (trimmedName && trimmedName !== current.name) patch.name = trimmedName
+      const nextGroup = group.get().trim() || null
+      const currentGroup = current.group?.trim() || null
+      if (nextGroup !== currentGroup) patch.group = nextGroup
+      if (!arraysEqual(folders.get(), current.folders)) patch.folders = folders.get()
+      if (computer.get() !== 'none' && computer.get() !== current.computer) patch.computer = computer.get()
+      if (budget.get() !== (current.budget ?? null)) patch.budget = budget.get()
 
-function groupBlock(parts: Parts, id: string, agent: AgentRef) {
-  const { kit } = parts.ctx
-  const draft = sig(agent()?.group ?? '')
-  const commit = () => {
-    const next = draft.get().trim() || null
-    const current = agent()?.group?.trim() || null
-    if (next !== current) void parts.toasts.attempt('Couldn’t update folder', () => parts.store.update(id, { group: next }))
+      let latest = current
+      if (Object.keys(patch).length > 0) {
+        const updated = await parts.toasts.attempt('Couldn’t save changes', () => parts.store.update(id, patch))
+        if (!updated) return
+        latest = updated
+      }
+      const nextRole = role.get()
+      if (isTopLevel(latest.role) && nextRole !== latest.role) {
+        await switchRole(parts, latest, nextRole)
+      }
+      done()
+    } finally {
+      saving.set(false)
+    }
   }
-  return show(
-    () => agent()?.role === 'bot' || agent()?.role === 'project',
-    () =>
-      div(
-        { class: 'flex min-w-0 flex-col gap-2' },
-        div({ class: 'ui-section-head text-neutral-400' }, 'Sidebar folder'),
-        kit.textInput({
-          bindValue: draft,
-          maxLength: 60,
-          placeholder: 'Optional folder name',
-          'aria-label': 'Sidebar folder',
-          onBlur: commit,
-          onKeyDown: event => {
-            if (event.key === 'Enter') commit()
-          },
-        }),
-      ),
-  )
-}
 
-function actionsBlock(parts: Parts, id: string, agent: AgentRef) {
-  const { kit } = parts.ctx
   const paused = () => agent()?.paused ?? false
   const pause = () =>
     void parts.toasts.attempt(`Couldn’t ${paused() ? 'resume' : 'pause'} ${nameOf(agent)}`, () =>
       parts.store.update(id, { paused: !paused() }),
     )
   const remove = deleteAction(parts, id, nameOf(agent))
+
+  const field = (label: string, control: Child) =>
+    div({ class: 'flex min-w-0 flex-col gap-1.5' }, div({ class: 'ui-section-head' }, label), control)
+
   return div(
-    { class: 'flex w-full items-center gap-2 pt-1' },
-    kit.secondaryAction({ onClick: pause }, () => (paused() ? 'Resume' : 'Pause')),
-    span({ class: 'flex-1' }),
-    kit.confirmButton({ action: { ...remove, label: 'Delete' } }),
+    { class: 'flex min-w-0 flex-col gap-3 p-2' },
+    field(
+      'Name',
+      kit.textInput({
+        bindValue: name,
+        maxLength: 60,
+        placeholder: 'Name',
+        'aria-label': 'Name',
+        onKeyDown: event => {
+          if (event.key === 'Enter') void save()
+        },
+      }),
+    ),
+    show(
+      () => isTopLevel(agent()?.role),
+      () =>
+        field(
+          'Role',
+          kit.segmented<TopLevelAgentRole>(ROLE_CHOICES, () => role.get(), next => role.set(next), { label: 'Role', fill: true }),
+        ),
+    ),
+    show(
+      () => role.get() === 'bot' || role.get() === 'project',
+      () =>
+        field(
+          'Sidebar folder',
+          kit.textInput({
+            bindValue: group,
+            maxLength: 60,
+            placeholder: 'Optional folder name',
+            'aria-label': 'Sidebar folder',
+            onKeyDown: event => {
+              if (event.key === 'Enter') void save()
+            },
+          }),
+        ),
+    ),
+    field('Saved folders', folderChecklist(parts, { selected: () => folders.get(), toggle: toggleFolder, onAdded: onAddedFolder })),
+    advancedBlock(parts, id, agent, {
+      computer: () => computer.get(),
+      setComputer: next => computer.set(next),
+      budget: () => budget.get(),
+      setBudget: next => budget.set(next),
+    }),
+    div(
+      { class: 'flex w-full items-center gap-2 border-t border-neutral-800 pt-3' },
+      kit.secondaryAction({ size: 'sm', onClick: pause }, () => (paused() ? 'Resume' : 'Pause')),
+      kit.confirmButton({ action: { ...remove, label: 'Delete' } }),
+      span({ class: 'flex-1' }),
+      kit.primaryAction({ size: 'sm', disabled: () => saving.get(), onClick: () => void save() }, () => (saving.get() ? 'Saving…' : 'Save')),
+    ),
   )
 }
 
-function detailsForAgent(parts: Parts, id: string) {
-  const agent = () => parts.store.find(id)
-  return div(
-    { class: 'flex min-w-0 flex-col gap-5 px-2 py-2' },
-    nameBlock(parts, id, agent),
-    roleBlock(parts, agent),
-    groupBlock(parts, id, agent),
-    foldersBlock(parts, id, () => agent()?.folders ?? []),
-    advancedBlock(parts, id, agent),
-    actionsBlock(parts, id, agent),
-  )
-}
-
-function agentDetails(parts: Parts, subject: () => Subject) {
+function agentEditor(parts: Parts, subject: () => Subject, done: () => void) {
   return dynamicChild(
     derive(() => subject().session),
-    id => detailsForAgent(parts, id),
+    id => editorForAgent(parts, id, done),
   )
 }
 
-export { agentDetails, isManagedAgent }
+export { agentEditor, isManagedAgent }

@@ -12,7 +12,7 @@
     "runtime": "./src/runtime/index.ts",
     "cli": "./src/cli.ts",
     "web": "./src/web/index.ts",
-    "webTier": "defer:panel",
+    "webTier": "defer:inspector",
     "label": "Dev servers",
     "summary": "Finds the web servers your threads and bots start, opens them from any of your devices and stops them",
     "features": {
