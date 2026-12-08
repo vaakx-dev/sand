@@ -1,7 +1,21 @@
+import {
+  actionButton,
+  barRow,
+  crashCard,
+  drawerTabButton,
+  infoCard,
+  logDrawerBody,
+  logLevelSelect,
+  logRow,
+  logScrollBox,
+  textField,
+  toggleButton,
+  toolsBody,
+  toolsCard,
+} from '@sand/device-screen/web'
 import type { Kit } from '@sand/ui-kit/contract'
-import { button, derive, div, list, option, p, select, show, sig, span } from '@vaakx-dev/vrui'
-import type { CrashReport, LogEntry, LogLevel } from '../contract'
-import { actionButton, barRow, infoCard, textField, toggleButton } from './controls'
+import { derive, div, list, show, sig, span } from '@vaakx-dev/vrui'
+import type { LogLevel } from '../contract'
 import { filterLogs, type AndroidStore, type DrawerTab } from './store'
 
 const LOG_LEVELS: readonly LogLevel[] = ['V', 'D', 'I', 'W', 'E', 'F']
@@ -16,51 +30,20 @@ const LEVEL_COLOR: Record<LogLevel, string> = {
   F: 'text-danger-400 font-semibold',
 }
 
-const crashCard = (store: AndroidStore, crash: CrashReport) =>
-  div(
-    { class: 'flex flex-col gap-1 rounded-md border border-danger-500/40 bg-danger-950/30 p-2 text-xs' },
-    div(
-      { class: 'flex items-center justify-between gap-2' },
-      span({ class: 'min-w-0 truncate font-semibold text-danger-400' }, `${crash.kind.toUpperCase()} · ${crash.packageName ?? 'app'}`),
-      actionButton({
-        label: 'Send crash to chat',
-        tone: 'primary',
-        onClick: () => store.sendCrashToChat(crash),
-      }),
-    ),
-    p({ class: 'line-clamp-2 font-mono text-xs text-neutral-200' }, crash.summary),
-  )
-
-const shortTs = (ts: string) => ts.match(/\d{2}:\d{2}:\d{2}/)?.[0] ?? ts
-
-const logRow = (entry: LogEntry) =>
-  div(
-    { class: 'flex items-baseline gap-1.5 font-mono text-xs leading-snug' },
-    span({ class: 'shrink-0 text-neutral-500 tabular-nums' }, shortTs(entry.ts)),
-    span({ class: ['w-3 shrink-0 text-center', LEVEL_COLOR[entry.level]] }, entry.level),
-    span({ class: 'w-24 shrink-0 truncate text-neutral-400' }, entry.tag),
-    span({ class: 'min-w-0 flex-1 break-words text-neutral-200' }, entry.message),
-  )
-
 const logcatView = (kit: Kit, store: AndroidStore) => {
   const filtered = derive(() => filterLogs(store.logs.get(), store.logLevel.get(), store.logQuery.get()))
-  return div(
-    { class: 'flex min-h-0 flex-1 flex-col gap-1.5 p-2' },
+  return logDrawerBody(
     div(
       { class: 'flex shrink-0 items-center gap-1.5' },
-      select(
-        {
-          'aria-label': 'Minimum log level',
-          class: 'ui-input h-6 rounded px-1.5 text-xs text-neutral-100',
-          onChange: event => {
-            const next = (event.currentTarget as HTMLSelectElement).value as LogLevel
-            store.logLevel.set(next)
-            const serial = store.selectedSerial.get()
-            if (serial) void store.setLogSubscription(serial, true)
-          },
+      logLevelSelect({
+        levels: LOG_LEVELS,
+        current: () => store.logLevel.get(),
+        onChange: next => {
+          store.logLevel.set(next)
+          const serial = store.selectedSerial.get()
+          if (serial) void store.setLogSubscription(serial, true)
         },
-        ...LOG_LEVELS.map(level => option({ value: level, selected: () => store.logLevel.get() === level }, level)),
-      ),
+      }),
       textField({
         placeholder: 'Filter tag, package, or text',
         ariaLabel: 'Filter logcat',
@@ -73,16 +56,33 @@ const logcatView = (kit: Kit, store: AndroidStore) => {
       () =>
         div(
           { class: 'flex shrink-0 flex-col gap-1' },
-          list(store.crashes, crash => crash.id, crash => crashCard(store, crash.get())),
+          list(store.crashes, crash => crash.id, crash => {
+            const item = crash.get()
+            return crashCard({
+              heading: `${item.kind.toUpperCase()} · ${item.packageName ?? 'app'}`,
+              summary: item.summary,
+              onSend: () => store.sendCrashToChat(item),
+            })
+          }),
         ),
     ),
-    div(
-      { class: 'min-h-0 flex-1 overflow-y-auto rounded-md border border-neutral-800 bg-neutral-950 p-1.5' },
-      show(
-        () => filtered.get().length === 0,
-        () => p({ class: 'py-4 text-center text-xs text-neutral-500' }, 'No log entries matching filter'),
+    logScrollBox(
+      () => filtered.get().length === 0,
+      list(
+        filtered,
+        entry => entry.seq,
+        entry => {
+          const item = entry.get()
+          return logRow({
+            ts: item.ts,
+            levelLabel: item.level,
+            levelClass: LEVEL_COLOR[item.level],
+            source: item.tag,
+            message: item.message,
+          })
+        },
+        div({ class: 'flex flex-col gap-1' }),
       ),
-      list(filtered, entry => entry.seq, entry => logRow(entry.get()), div({ class: 'flex flex-col gap-1' })),
     ),
   )
 }
@@ -99,8 +99,9 @@ const deviceToolsView = (kit: Kit, store: AndroidStore) => {
   const permPkg = sig('')
   const permName = sig('android.permission.ACCESS_FINE_LOCATION')
 
-  return div(
-    { class: 'flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 text-xs' },
+  const currentPkg = () => permPkg.get() || store.foreground.get()?.packageName || ''
+
+  return toolsBody(
     infoCard(
       'Foreground app',
       () => store.foreground.get()?.packageName ?? 'Unknown',
@@ -169,20 +170,19 @@ const deviceToolsView = (kit: Kit, store: AndroidStore) => {
         onClick: () => void store.openDeepLink(deepLink.get()),
       }),
     ),
-    div(
-      { class: 'flex flex-col gap-1.5 rounded-md border border-neutral-800 bg-neutral-900 p-2' },
+    toolsCard(
       div(
         { class: 'flex items-center gap-1.5' },
         textField({
           placeholder: 'com.example.app',
           ariaLabel: 'App package name',
-          value: () => permPkg.get() || store.foreground.get()?.packageName || '',
+          value: currentPkg,
           onInput: value => permPkg.set(value),
         }),
         actionButton({
           label: 'Clear data',
           tone: 'danger',
-          onClick: () => void store.clearAppData(permPkg.get() || store.foreground.get()?.packageName || ''),
+          onClick: () => void store.clearAppData(currentPkg()),
         }),
       ),
       div(
@@ -195,41 +195,24 @@ const deviceToolsView = (kit: Kit, store: AndroidStore) => {
         }),
         actionButton({
           label: 'Grant',
-          onClick: () => void store.changePermission(permPkg.get() || store.foreground.get()?.packageName || '', permName.get(), 'grant'),
+          onClick: () => void store.changePermission(currentPkg(), permName.get(), 'grant'),
         }),
         actionButton({
           label: 'Revoke',
-          onClick: () => void store.changePermission(permPkg.get() || store.foreground.get()?.packageName || '', permName.get(), 'revoke'),
+          onClick: () => void store.changePermission(currentPkg(), permName.get(), 'revoke'),
         }),
       ),
     ),
   )
 }
 
-const drawerTabButton = (label: string, tab: DrawerTab, store: AndroidStore, badge?: () => number) =>
-  button(
-    {
-      type: 'button',
-      class: () => [
-        'inline-flex h-6 items-center gap-1 rounded px-2 text-xs font-medium',
-        store.drawerTab.get() === tab ? 'bg-neutral-800 text-neutral-100' : 'text-neutral-400 hover:text-neutral-200',
-      ],
-      onClick: () => {
-        const next: DrawerTab = store.drawerTab.get() === tab ? 'closed' : tab
-        store.drawerTab.set(next)
-        const serial = store.selectedSerial.get()
-        if (next === 'logcat' && serial) void store.setLogSubscription(serial, true)
-        if (next === 'tools' && serial) void store.refreshForeground()
-      },
-    },
-    label,
-    badge
-      ? show(
-          () => badge() > 0,
-          () => span({ class: 'rounded bg-danger-500/20 px-1 text-xs font-semibold text-danger-400 tabular-nums' }, () => String(badge())),
-        )
-      : undefined,
-  )
+const toggleDrawer = (tab: DrawerTab, store: AndroidStore) => {
+  const next: DrawerTab = store.drawerTab.get() === tab ? 'closed' : tab
+  store.drawerTab.set(next)
+  const serial = store.selectedSerial.get()
+  if (next === 'logcat' && serial) void store.setLogSubscription(serial, true)
+  if (next === 'tools') void store.refreshForeground()
+}
 
 const toolsDrawer = (kit: Kit, store: AndroidStore) =>
   div(
@@ -237,8 +220,17 @@ const toolsDrawer = (kit: Kit, store: AndroidStore) =>
     barRow(
       div(
         { class: 'flex items-center gap-1' },
-        drawerTabButton('Logcat', 'logcat', store, () => store.crashes.get().length),
-        drawerTabButton('Device Tools', 'tools', store),
+        drawerTabButton({
+          label: 'Logcat',
+          active: () => store.drawerTab.get() === 'logcat',
+          badge: () => store.crashes.get().length,
+          onClick: () => toggleDrawer('logcat', store),
+        }),
+        drawerTabButton({
+          label: 'Device Tools',
+          active: () => store.drawerTab.get() === 'tools',
+          onClick: () => toggleDrawer('tools', store),
+        }),
       ),
       show(
         () => store.drawerTab.get() !== 'closed',

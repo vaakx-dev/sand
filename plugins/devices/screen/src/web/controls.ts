@@ -34,7 +34,7 @@ const actionButton = ({ label, title, ariaLabel, disabled, tone = 'control', gro
       'aria-label': ariaLabel,
       disabled,
       class: [
-        'inline-flex h-6 items-center justify-center rounded text-xs font-medium disabled:opacity-40',
+        'inline-flex h-6 items-center justify-center rounded text-xs leading-none font-medium disabled:opacity-40',
         compact ? 'min-w-0 px-1' : 'px-2',
         BUTTON_TONE[tone],
         grow ? 'flex-1' : 'shrink-0',
@@ -49,7 +49,7 @@ const toggleButton = (label: string, active: () => boolean, onClick: () => void)
     {
       type: 'button',
       class: () => [
-        'inline-flex h-6 shrink-0 items-center justify-center rounded px-2 text-xs font-medium',
+        'inline-flex h-6 shrink-0 items-center justify-center rounded px-2 text-xs leading-none font-medium',
         active() ? 'bg-neutral-100 text-neutral-900' : 'ui-control text-neutral-200',
       ],
       onClick,
@@ -84,4 +84,7 @@ const infoCard = (label: MaybeReactive<string>, detail: MaybeReactive<string>, a
 const barRow = (...children: Child[]) =>
   div({ class: 'flex shrink-0 items-center justify-between gap-1 px-2 py-1' }, ...children)
 
-export { actionButton, barRow, infoCard, textField, toggleButton }
+const screenContainer = (child: Child) =>
+  div({ class: 'flex min-h-0 flex-1 flex-col p-2 pb-1' }, child)
+
+export { actionButton, barRow, infoCard, screenContainer, textField, toggleButton, type ActionButtonProps, type TextFieldProps }
