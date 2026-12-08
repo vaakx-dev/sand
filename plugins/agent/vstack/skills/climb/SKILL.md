@@ -1,6 +1,6 @@
 ---
 name: climb
-description: 'Improve something in rounds against a score until it reaches a target, like speed, size, test pass rate, an eval or design quality. Trigger: "climb", "hill climb".'
+description: 'Iteratively optimize against a measurable score (speed, size, tests, evals, quality). Triggers: "climb", "hill climb", "optimize", "benchmark".'
 ---
 
 # Climb

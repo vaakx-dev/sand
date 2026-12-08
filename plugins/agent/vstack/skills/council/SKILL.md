@@ -1,6 +1,6 @@
 ---
 name: council
-description: 'Get a review or a score from several models from different providers at once. Trigger: "council".'
+description: 'Gather parallel reviews or scores from multiple models across providers. Triggers: "council", "multi-model review", "second opinion".'
 ---
 
 # Council

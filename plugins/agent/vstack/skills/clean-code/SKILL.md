@@ -1,6 +1,6 @@
 ---
 name: clean-code
-description: Write focused, readable code. Must be loaded before writing or changing any code, in every agent.
+description: 'Write focused, readable code with flat control flow and no hacks. Triggers: "write code", "refactor", "clean up", "implement", "edit code".'
 ---
 
 # Clean code

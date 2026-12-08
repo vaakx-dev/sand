@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Run large work through subagents. Load before splitting work across agents.
+description: 'Split large tasks across parallel subagents with clear file ownership. Triggers: "orchestrate", "subagents", "parallelize", "delegate".'
 ---
 
 # Orchestrate

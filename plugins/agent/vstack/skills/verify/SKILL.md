@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Check that a change works by running it, and decide whether it earns a test. Load before fixing a bug, writing a test, or saying a change works.
+description: 'Verify changes by running real paths and write only high-signal tests. Triggers: "verify", "fix bug", "write test", "check change".'
 ---
 
 # Verify

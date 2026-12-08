@@ -1,6 +1,6 @@
 ---
 name: postplan
-description: 'Share an HTML page by link, or read a postplan.dev URL. Trigger: "postplan".'
+description: 'Publish an HTML page to a shareable link or read a postplan.dev URL. Triggers: "postplan", "postplan.dev", "share html".'
 ---
 
 # Postplan

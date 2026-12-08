@@ -1,6 +1,6 @@
 ---
 name: reply-code
-description: How to reply about code, features and design. Load before answering a question about a codebase or reporting on code work.
+description: 'Format answers about codebases, features, architecture, and completed code work. Triggers: "explain code", "codebase question", "architecture", "report work".'
 ---
 
 # Replying about code

@@ -1,6 +1,6 @@
 ---
 name: reply-math
-description: How to reply with maths, physics or other worked calculations. Load before answering a question that needs working out.
+description: 'Format worked maths, physics, and step-by-step calculations cleanly. Triggers: "math", "calculate", "derive", "equation", "physics".'
 ---
 
 # Replying with maths

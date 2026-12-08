@@ -1,6 +1,6 @@
 ---
 name: sand-plugins
-description: Write or edit a sand plugin.
+description: 'Create or edit a sand plugin (package.json, entry points, drydock). Triggers: "sand plugin", "write plugin", "edit plugin", "definePlugin".'
 ---
 
 A plugin is a folder in `~/.sand/plugins/<name>/` with a `package.json` that says where it runs, and an entry file for each place that default-exports `definePlugin(...)` from `drydock`.

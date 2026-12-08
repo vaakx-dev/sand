@@ -1,6 +1,6 @@
 ---
 name: commit
-description: Make a Git commit.
+description: 'Create a clean Git commit with conventional message formatting. Triggers: "commit", "git commit", "stage and commit".'
 ---
 
 # Commit
