@@ -1,5 +1,5 @@
 import { ASSETS, type Bundle } from '../bundle/build'
-import { SHARE_LANDING, SHARE_PATH, SHARED_DATABASE, SHARED_KEY, SHARED_STORE } from '../contract'
+import { SHARE_LANDING, SHARE_PATH, SHARED_DATABASE, SHARED_KEY, SHARED_STORE, SHELL_CACHE } from '../contract'
 import { createTextCache } from '../page/response'
 import { offlinePage } from './offline'
 
@@ -8,7 +8,7 @@ const eagerAssets = ({ entry, preload }: Bundle) => (entry ? [entry, ...preload]
 const workerScript = (eager: string[], known: string[]) => `const offline = ${JSON.stringify(offlinePage)}
 const eager = ${JSON.stringify(eager)}
 const known = ${JSON.stringify(known)}
-const store = 'sand-shell-v2'
+const store = ${JSON.stringify(SHELL_CACHE)}
 const options = { ignoreVary: true }
 
 const isAsset = url => url.origin === location.origin && url.pathname.startsWith(${JSON.stringify(ASSETS)})
@@ -44,6 +44,7 @@ const asset = async request => {
   if (hit) return hit
   const response = await fetch(request)
   if (isFresh(response)) await cache.put(request, response.clone())
+  else if (response.status === 404) await cache.delete('/', options)
   return response
 }
 
@@ -63,7 +64,7 @@ const revalidate = async (cache, request) => {
 
 const navigate = async (request, event) => {
   const cache = await caches.open(store)
-  if (isShellPath(request)) {
+  if (isShellPath(request) && request.cache !== 'reload') {
     const cached = await cache.match('/', options)
     if (cached) {
       event.waitUntil(revalidate(cache, request))

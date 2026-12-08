@@ -62,3 +62,4 @@ export const SHARE_LANDING = `/?${SHARED_PARAM}`
 export const SHARED_DATABASE = 'sand-shared'
 export const SHARED_STORE = 'shares'
 export const SHARED_KEY = 'latest'
+export const SHELL_CACHE = 'sand-shell-v2'
