@@ -5,6 +5,7 @@ import type { Media } from '@sand/media/contract'
 import { errorMessage } from '@sand/util'
 import { configOptions, effortOption, modelOption } from './account'
 import type { AcpClient, startAcp } from './acp'
+import { ensureSessionAgent, SESSION_AGENT } from './agents'
 import { AGENT, asidePrompt, asideSetup } from './aside'
 import { readLimits } from './limits'
 import { type AcpLease, type AcpPool, createAcpPool } from './pool'
@@ -12,7 +13,7 @@ import { type AcpLease, type AcpPool, createAcpPool } from './pool'
 interface SessionNeeds {
   media: Media
   folder?: string
-  asides: string
+  workspace: string
   agent?: string
   report(limits: PlanLimits): void
   connect: typeof startAcp
@@ -78,7 +79,7 @@ function toolSignatures(tools: ToolSpec[]): string {
 }
 
 function sandToolsOnly(serverName: string, tools: ToolSpec[]): string {
-  return `Your built-in tools, such as read_file, write_file, edit_file and run_command, are turned off here, and calling one ends your turn. Use the tools whose names start with mcp_${serverName}_ instead, directly or through ${MCP_CALLER}. The one exception: when a tool result says "[Resource offloaded to file:///...]", call read_file on exactly that file to see it. Ignore any notice that your subagents and background tasks were stopped due to a server restart: it comes from Antigravity, not sand, which runs its own subagents and background tasks, so they are still running and need no new message.${toolSignatures(tools)}`
+  return `Call sand's tools through ${MCP_CALLER} with ServerName "${serverName}" and ToolName set to the tool name below (or call mcp_${serverName}_<tool> directly if declared). Built-in Antigravity tools are turned off here, and calling one ends your turn. If a tool result says "[Resource offloaded to file:///...]", read that path with sand's read tool. Ignore any notice that your subagents and background tasks were stopped due to a server restart: it comes from Antigravity, not sand, which runs its own subagents and background tasks, so they are still running and need no new message.${toolSignatures(tools)}`
 }
 
 function serverNameFor(shared: boolean): string {
@@ -233,6 +234,8 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
   }
 
   const link = async (): Promise<Link> => {
+    const agent = needs.agent ?? SESSION_AGENT
+    if (!needs.agent) await ensureSessionAgent(needs.workspace)
     const serverName = serverNameFor(shared)
     sandTools = new Set(setup.tools.map(tool => toolNameOf(serverName, tool.name)))
     const bridge = toolBridge(serverName)
@@ -240,8 +243,8 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
     const lease = await pool
       .acquire({
         folder: needs.folder,
-        agent: needs.agent,
-        cwd: setup.cwd,
+        agent,
+        cwd: needs.workspace,
       })
       .catch(error => {
         bridge?.close()
@@ -309,7 +312,7 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
 }
 
 async function askAside(setup: AppSetup, ask: AppAsk, needs: SessionNeeds, signal?: AbortSignal) {
-  const asking = await asideSetup(setup, needs.asides)
+  const asking = await asideSetup(setup, needs.workspace)
   return forkedAside(output => openSession(asking, output, { ...needs, agent: AGENT }), asidePrompt(ask), signal)
 }
 

@@ -38,6 +38,8 @@ test('an aside asks a separate tool-less agy agent about the recent chat and lea
   expect(reply).toEqual({ text: ASIDE_REPLY, usage: { input: 600, output: 4, cacheRead: 0, cacheWrite: 0 } })
 
   const [chat, aside] = byProcess(await agy.calls())
+  expect(chat![0]!.agent).toBe('sand')
+  expect(aside![0]!.agent).toBe('sand-aside')
   expect(chat!.filter(call => call.method === 'session/prompt')).toHaveLength(1)
   expect(chat!.filter(call => call.method === 'session/new')).toHaveLength(1)
 

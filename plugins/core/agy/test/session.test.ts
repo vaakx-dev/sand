@@ -2,8 +2,12 @@ import { type AppCall, type AppOutput, ProviderTrouble, type ToolSpec, type Usag
 import type { Json } from '@sand/app-plan'
 import type { StopReason } from '@sand/chats/contract'
 import type { Media } from '@sand/media/contract'
-import { expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { AcpClient, startAcp } from '../src/acp'
+import { SESSION_AGENT } from '../src/agents'
 import { openSession } from '../src/session'
 
 interface Prompt {
@@ -76,6 +80,8 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
   const prompts: Prompt[] = []
   const waiters: Array<(prompt: Prompt) => void> = []
   const opened: Opened[] = []
+  const launches: Array<{ agent?: string; cwd?: string }> = []
+  const sessionCwds: string[] = []
   const systems: string[] = []
   const servers: Array<ReturnType<typeof mcpChild>> = []
   const closed: number[] = []
@@ -94,6 +100,7 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
         const sessionId = String(params.sessionId ?? `agy-session-${pid}`)
         const content = (params.systemPrompt as { content?: Array<{ text?: string }> } | undefined)?.content
         if (content?.[0]?.text) systems.push(content[0].text)
+        sessionCwds.push(String(params.cwd ?? ''))
         opened.push({ method, sessionId })
         if (pid >= attachFrom) await attach(params.mcpServers as StdioServer[])
         return { sessionId }
@@ -114,6 +121,7 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
 
   let started = 0
   const connect: typeof startAcp = async options => {
+    launches.push({ agent: options.agent, cwd: options.cwd })
     onRequest = options.onRequest ?? onRequest
     return agyProcess(started++)
   }
@@ -125,6 +133,8 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
   return {
     connect,
     opened,
+    launches,
+    sessionCwds,
     systems,
     closed,
     servers,
@@ -171,8 +181,16 @@ const recorder = () => {
   return { output, calls, callsAtPause, usage, finishes, called: called.promise, paused: paused.promise, finished: finished.promise, failed: failed.promise, exits, exited: exited.promise }
 }
 
+let workspace: string
+
+beforeEach(async () => {
+  workspace = await mkdtemp(join(tmpdir(), 'sand-agy-session-'))
+})
+
+afterEach(() => rm(workspace, { recursive: true, force: true }))
+
 const open = (agy: ReturnType<typeof fakeAgy>, seen: ReturnType<typeof recorder>, { tools = LOOK, resume }: Opening = {}) =>
-  openSession({ model: 'gemini-test', system: '', tools, cwd: '/work', persist: false }, seen.output, { media, asides: '/asides', report() {}, connect: agy.connect }, resume)
+  openSession({ model: 'gemini-test', system: '', tools, cwd: '/work', persist: false }, seen.output, { media, workspace, report() {}, connect: agy.connect }, resume)
 
 test('a sand tool call gets its answer and the prompt’s reply ends the step with its usage; agy takes no second prompt mid-turn', async () => {
   const agy = fakeAgy()
@@ -359,5 +377,20 @@ test('appended system prompt includes compact argument shapes for active sand to
   expect(system).toContain('- edit: { edits?: [{ path, old_string, new_string, replace_all? }], path? }')
   expect(system).toContain('- plan: { action: "get"|"set" }')
   expect(system).not.toContain('secret_tool')
+  await session.close()
+})
+
+test('normal sessions run with the sand agent definition from workspace while keeping setup.cwd for the session', async () => {
+  const agy = fakeAgy()
+  const seen = recorder()
+  const session = await open(agy, seen)
+
+  const agentFile = await Bun.file(join(workspace, '.agents', 'agents', `${SESSION_AGENT}.md`)).text()
+  expect(agentFile).toContain(`name: ${SESSION_AGENT}`)
+  expect(agentFile).toContain('excludeDefaultComponents: true')
+  expect(agentFile).toContain('tools: []')
+  expect(agy.launches).toEqual([{ agent: SESSION_AGENT, cwd: workspace }])
+  expect(agy.sessionCwds).toEqual(['/work'])
+  expect(agy.systems[0]).toContain('ServerName "sand"')
   await session.close()
 })

@@ -2,7 +2,10 @@ import type { AppCall, AppOutput, AppSetup, Usage } from '@sand/accounts/contrac
 import type { Json } from '@sand/app-plan'
 import type { StopReason } from '@sand/chats/contract'
 import type { Media } from '@sand/media/contract'
-import { expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { AcpClient, startAcp } from '../src/acp'
 import { createAcpPool } from '../src/pool'
 import { openSession } from '../src/session'
@@ -148,6 +151,14 @@ const permissionOptions = [
   { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
 ]
 
+let workspace: string
+
+beforeEach(async () => {
+  workspace = await mkdtemp(join(tmpdir(), 'sand-agy-pool-'))
+})
+
+afterEach(() => rm(workspace, { recursive: true, force: true }))
+
 test('shared pool assigns unique per-session MCP names, isolates permissions, and routes updates by sessionId', async () => {
   const { connect, processes, cleanup } = fakeConnector()
   const pool = createAcpPool(connect, { idleMs: 20 })
@@ -155,8 +166,8 @@ test('shared pool assigns unique per-session MCP names, isolates permissions, an
   const recB = recorder()
 
   try {
-    const a = await openSession(setup('/work/a'), recA.output, { media, asides: '/tmp', report() {}, connect, pool })
-    const b = await openSession(setup('/work/b'), recB.output, { media, asides: '/tmp', report() {}, connect, pool })
+    const a = await openSession(setup('/work/a'), recA.output, { media, workspace, report() {}, connect, pool })
+    const b = await openSession(setup('/work/b'), recB.output, { media, workspace, report() {}, connect, pool })
 
     expect(processes).toHaveLength(1)
     expect(a.pid).toBeUndefined()
@@ -221,14 +232,14 @@ test('shared pool notifies all active sessions on crash and spawns a fresh proce
   const recC = recorder()
 
   try {
-    await openSession(setup('/work/a'), recA.output, { media, asides: '/tmp', report() {}, connect, pool })
-    await openSession(setup('/work/b'), recB.output, { media, asides: '/tmp', report() {}, connect, pool })
+    await openSession(setup('/work/a'), recA.output, { media, workspace, report() {}, connect, pool })
+    await openSession(setup('/work/b'), recB.output, { media, workspace, report() {}, connect, pool })
 
     processes[0]!.crash(new Error('agy crashed'))
     expect(recA.exits.map(e => e.message)).toEqual(['agy crashed'])
     expect(recB.exits.map(e => e.message)).toEqual(['agy crashed'])
 
-    const c = await openSession(setup('/work/c'), recC.output, { media, asides: '/tmp', report() {}, connect, pool })
+    const c = await openSession(setup('/work/c'), recC.output, { media, workspace, report() {}, connect, pool })
     expect(processes).toHaveLength(2)
     await c.close()
   } finally {

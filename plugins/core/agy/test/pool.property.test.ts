@@ -2,15 +2,26 @@ import type { AppOutput, AppSetup, Usage } from '@sand/accounts/contract'
 import type { Json } from '@sand/app-plan'
 import type { StopReason } from '@sand/chats/contract'
 import type { Media } from '@sand/media/contract'
-import { expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import fc from 'fast-check'
 import type { AcpClient, startAcp } from '../src/acp'
 import { createAcpPool, type AcpLease } from '../src/pool'
 import { openSession } from '../src/session'
 
 const FOLDERS = ['/work/a', '/work/b'] as const
-const AGENTS = [undefined, 'sand-aside'] as const
+const AGENTS = ['sand', 'sand-aside'] as const
 const SEED = 20260417
+
+let workspace: string
+
+beforeEach(async () => {
+  workspace = await mkdtemp(join(tmpdir(), 'sand-agy-prop-'))
+})
+
+afterEach(() => rm(workspace, { recursive: true, force: true }))
 
 interface StubProcess {
   id: number
@@ -312,7 +323,7 @@ test('concurrent openSession calls on a shared pool isolate MCP server names, pe
                 persist: true,
                 tools: tools.map(name => ({ name, description: name, inputSchema: { type: 'object' } })),
               }
-              return openSession(setup, recorders[index]!.output, { media, asides: '/tmp', report() {}, connect, pool })
+              return openSession(setup, recorders[index]!.output, { media, workspace, report() {}, connect, pool })
             }),
           )
           opened.push(...sessions)
