@@ -66,7 +66,7 @@ export const pageStore = ({ report, forget }: StoreParts) => {
 
   const pick = (query?: string) => {
     const all = pages.get()
-    return (query ? find(query) : undefined) ?? all.find(page => page.id === last) ?? all[0]
+    return (query ? find(query) : undefined) ?? all.find(page => page.id === last) ?? all.find(page => !page.parent) ?? all[0]
   }
 
   const itemsOf = (page: SettingsPage) => [...(page.items ?? []), ...sectionsOf(page.id).flatMap(section => section.items ?? [])]

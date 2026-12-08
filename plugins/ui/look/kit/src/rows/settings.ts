@@ -21,13 +21,13 @@ const picked = 'ui-segment-active'
 export const segmented = <T>(choices: Choice<T>[], active: MaybeReactive<T | undefined>, choose: (value: T) => void, { label, fill = false, class: extra }: SegmentedOptions = {}) =>
   div(
     {
-      class: ['ui-control ui-segmented flex min-h-10 flex-wrap items-center gap-px sm:min-h-8 touch:min-h-10', extra],
+      class: ['ui-control ui-segmented flex min-h-8 flex-wrap items-center gap-px touch:min-h-8', extra],
       role: 'radiogroup',
       ...(label && { 'aria-label': label }),
     },
     choices.map(choice =>
       controlButton(
-        ['min-h-8 gap-1.5 text-xs font-medium text-neutral-400 hover:text-neutral-100 sm:min-h-0', () => (read(active) === choice.value ? picked : '')],
+        ['min-h-6 gap-1.5 text-xs font-medium text-neutral-400 hover:text-neutral-100 sm:min-h-0', () => (read(active) === choice.value ? picked : '')],
         {
           size: 'sm',
           role: 'radio',

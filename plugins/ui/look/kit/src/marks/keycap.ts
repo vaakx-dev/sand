@@ -1,3 +1,3 @@
 import { span } from '@vaakx-dev/vrui'
 
-export const keycap = (label: string) => span({ class: 'inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1 font-mono text-xs text-neutral-500' }, label)
+export const keycap = (label: string) => span({ class: 'ui-keycap inline-flex items-center justify-center px-1.5 font-mono text-xs' }, label)

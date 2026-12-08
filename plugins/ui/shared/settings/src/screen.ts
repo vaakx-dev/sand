@@ -13,13 +13,23 @@ export interface ScreenParts {
   choose(id: string, item?: string): void
 }
 
+let indexScrollTop = 0
+
+const indexScroll = {
+  read: () => indexScrollTop,
+  save: (top: number) => {
+    indexScrollTop = top
+  },
+}
+
 export const settingsScreen = (kit: Kit, { store, loads, shell, choose }: ScreenParts, route: () => Route): Screen => {
   const { kind, id } = route()
   const phone = derive(() => shell.state() === 'phone')
   const page = derive(() => store.shown(id, phone.get()))
   const parent = derive(() => store.pages.get().find(candidate => candidate.id === page.get()?.parent))
   const current = () => page.get()?.id
-  const list = (onPhone: boolean) => listView(kit, { store, current, choose, prefetch: loads.prefetch, phone: onPhone })
+  const list = (onPhone: boolean) =>
+    listView(kit, { store, current, choose, prefetch: loads.prefetch, phone: onPhone, ...(onPhone && { scroll: indexScroll }) })
   return {
     head: () => () => page.get()?.label ?? 'Settings',
     ready: () => loads.ready(page.get()),

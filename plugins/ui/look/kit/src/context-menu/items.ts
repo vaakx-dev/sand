@@ -1,6 +1,6 @@
 import type { MenuAction, MenuChoice } from '@sand/ui-shell/contract'
 import { errorMessage } from '@sand/util'
-import { div, p, show, sig, span, type Child } from '@vaakx-dev/vrui'
+import { div, h2, p, show, sig, span, type Child } from '@vaakx-dev/vrui'
 import { dangerAction, secondaryAction } from '../buttons/button'
 import { menuSeparator } from '../menus/menu'
 import { errorText } from '../notes/notes'
@@ -90,11 +90,12 @@ const confirmView = (action: MenuAction, control: MenuControl, back: () => void,
   }
   const answers = action.choices ?? [action]
   return div(
-    { class: 'flex flex-col gap-3 p-2' },
-    p({ class: 'text-sm text-neutral-100' }, action.confirm),
-    show(() => failure.get() !== undefined, () => errorText(() => failure.get())),
+    { class: 'ui-confirm-card flex flex-col' },
+    h2({ class: 'ui-confirm-title' }, action.label),
+    p({ class: 'ui-confirm-body' }, action.confirm),
+    show(() => failure.get() !== undefined, () => div({ class: 'mt-2' }, errorText(() => failure.get()))),
     div(
-      { class: 'flex flex-wrap justify-end gap-2' },
+      { class: 'ui-confirm-actions flex flex-wrap justify-end gap-2' },
       secondaryAction({ size, onClick: back, onMount: node => node.focus() }, 'Cancel'),
       ...answers.map(answer => dangerAction({ size, disabled: busy, onClick: press(answer.run) }, answer.label)),
     ),

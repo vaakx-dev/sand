@@ -97,9 +97,13 @@ a:focus-visible,
 
 @media (hover: none), (pointer: coarse) {
   .ui-sheet-primary {
-    min-height: 44px;
-    height: 44px;
+    min-height: 36px;
+    height: 36px;
   }
+}
+
+.ui-floating {
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
 }
 
 .ui-row {
@@ -109,20 +113,20 @@ a:focus-visible,
 .ui-control {
   border-radius: 6px;
   line-height: 1;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ui-pill {
   border-radius: 4px;
   line-height: 1;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ui-input {
   border-radius: 6px;
   background-color: var(--ui-raised);
   border: 1px solid var(--ui-hairline);
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 input.ui-input,
@@ -145,7 +149,7 @@ select.ui-input {
 label.ui-input,
 .ui-input[data-search="true"],
 [data-search="true"] .ui-input {
-  background-color: transparent;
+  background-color: var(--ui-page);
   border-color: var(--ui-hairline);
 }
 
@@ -154,6 +158,13 @@ label.ui-input:hover,
 [data-search="true"] .ui-input:hover {
   background-color: var(--ui-surface);
   border-color: var(--ui-border);
+}
+
+label.ui-input:focus-within,
+.ui-input[data-search="true"]:focus,
+.ui-input[data-search="true"]:focus-within {
+  background-color: var(--ui-surface);
+  border-color: var(--ui-indicator);
 }
 
 .ui-segmented {
@@ -174,13 +185,15 @@ label.ui-input:hover,
   width: 36px;
   height: 20px;
   border-radius: 999px;
-  padding: 3px;
+  padding: 2px;
   background-color: var(--ui-switch-off);
-  transition: background-color 0.15s ease;
+  border: 1px solid var(--ui-hairline);
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [aria-checked="true"].ui-switch {
   background-color: var(--ui-ink);
+  border-color: transparent;
 }
 
 .ui-switch-thumb {
@@ -188,11 +201,13 @@ label.ui-input:hover,
   height: 14px;
   border-radius: 999px;
   background-color: #ffffff;
-  transition: transform 0.15s ease, background-color 0.15s ease;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [aria-checked="true"] .ui-switch-thumb {
   background-color: var(--ui-on-ink);
+  box-shadow: none;
 }
 
 .ui-status-dot {
@@ -215,6 +230,91 @@ label.ui-input:hover,
   color: var(--ui-muted);
 }
 
+.ui-page-h1 {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--ui-text);
+}
+
+.ui-page-column {
+  max-width: 740px;
+}
+
+.ui-settings-row {
+  min-height: 44px;
+  padding: 8px 14px;
+  gap: 8px 20px;
+}
+
+.ui-settings-label {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.ui-settings-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ui-text);
+}
+
+.ui-settings-desc {
+  font-size: 12.5px;
+  line-height: 1.4;
+  margin-top: 2px;
+  color: var(--ui-muted);
+}
+
+[data-part="settings"] .ui-control,
+[data-part="settings"] input.ui-input,
+[data-part="settings"] select.ui-input {
+  min-height: 30px;
+  font-size: 13.5px;
+}
+
+.ui-rail-divider {
+  height: 1px;
+  background-color: var(--ui-hairline);
+  margin: 8px 10px;
+}
+
+.ui-confirm-card {
+  padding: 16px;
+  width: 320px;
+  max-width: 380px;
+}
+
+.ui-confirm-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ui-text);
+}
+
+.ui-confirm-body {
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin-top: 6px;
+  color: var(--ui-muted);
+}
+
+.ui-confirm-actions {
+  margin-top: 16px;
+}
+
+.ui-palette-head {
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.ui-keycap {
+  height: 22px;
+  min-width: 22px;
+  background-color: var(--ui-raised);
+  border-radius: 4px;
+  color: var(--ui-muted);
+}
+
 .ui-metric {
   font-variant-numeric: tabular-nums;
 }
@@ -226,8 +326,8 @@ label.ui-input:hover,
 
 @media (hover: none), (pointer: coarse) {
   .ui-round-action {
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
   }
 
   .ui-touch-target {
@@ -250,7 +350,7 @@ label.ui-input:hover,
   textarea.ui-input,
   select.ui-input {
     font-size: 16px;
-    min-height: 40px;
+    min-height: 36px;
   }
 }
 
@@ -269,8 +369,8 @@ label.ui-input:hover,
   content: "";
   position: absolute;
   top: 0;
-  left: 12px;
-  right: 12px;
+  left: 14px;
+  right: 14px;
   height: 1px;
   background-color: var(--ui-hairline);
   pointer-events: none;
