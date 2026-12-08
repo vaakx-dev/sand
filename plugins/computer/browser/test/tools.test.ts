@@ -64,10 +64,10 @@ describe.skipIf(!(await findBrowser()))('computer tools on a headless browser', 
     await server.stop(true)
   })
 
-  test('the computer use tools are off until the user turns them on', async () => {
+  test('the computer use tools default to on-demand', async () => {
     const registry = sand.app.get(tools)
     expect(registry?.groups().find(group => group.name === 'computer')).toMatchObject({
-      chosen: 'off',
+      chosen: 'on-demand',
       tools: ['computer'],
     })
     await registry?.choose('computer', 'always')
