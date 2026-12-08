@@ -6,6 +6,9 @@ import { type DraftTarget, type Thread, threadChange, threadsChange } from '../c
 import type { Context } from 'drydock'
 import { nextFrame } from '../detached'
 
+const sameValue = (left: unknown, right: unknown) =>
+  left === right || (typeof left === 'object' && left !== null && typeof right === 'object' && right !== null && JSON.stringify(left) === JSON.stringify(right))
+
 const listKey = ({ info, device, running, started, waiting, childWaiting }: Thread) =>
   JSON.stringify([
     running ? 0 : info.updated,
@@ -116,7 +119,7 @@ export class Store {
   upsert(info: SessionInfo & Partial<SessionSummary>, device: string) {
     const existing = this.threads.get(info.id)
     if (existing) {
-      const differs = Object.entries(info).some(([key, value]) => JSON.stringify(existing.info[key as keyof SessionSummary]) !== JSON.stringify(value))
+      const differs = Object.entries(info).some(([key, value]) => !sameValue(existing.info[key as keyof SessionSummary], value))
       if (!differs) return existing
       const previousParent = existing.info.parent
       existing.info = { ...existing.info, ...info }

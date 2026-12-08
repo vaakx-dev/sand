@@ -69,7 +69,6 @@ export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, 
     store.current = 'thread' in chat ? chat.thread : undefined
     store.draft = 'draft' in chat ? draftFor(chat.draft) : undefined
     ctx.emit(threadSelect, store.current)
-    store.changed(store.current, true)
     void wire.call(uiFocus, store.current ? { session: store.current } : {}).catch(() => {})
     const thread = store.currentThread()
     if (store.current && !thread?.loaded) void load(store.current)
@@ -138,7 +137,7 @@ export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, 
       if (!thread) return
       thread.info = { ...thread.info, head: entry }
       if (entry && !thread.entries.has(entry)) await load(id)
-      store.changed(id, true)
+      store.changed(id)
     },
     forks: id => wire.call(sessionForks, { session: id }),
   }

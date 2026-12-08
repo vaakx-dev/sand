@@ -59,6 +59,8 @@ class MainActivity : ComponentActivity() {
     private var defaultNetwork: Network? = null
     private var paused = false
     private var lastPath = "/"
+    private var appliedBackground: Int? = null
+    private var appliedLight: Boolean? = null
     private val chooser = Chooser(this)
     private val geolocation = Geolocation(this)
     private val microphone = Microphone(this)
@@ -175,12 +177,19 @@ class MainActivity : ComponentActivity() {
         val color = runCatching { Color.parseColor(background) }.getOrNull() ?: return
         val light = mode == "light"
         runOnUiThread {
-            frame.setBackgroundColor(color)
-            window.decorView.setBackgroundColor(color)
-            web.setBackgroundColor(color)
-            WindowInsetsControllerCompat(window, window.decorView).apply {
-                isAppearanceLightStatusBars = light
-                isAppearanceLightNavigationBars = light
+            if (color == appliedBackground && light == appliedLight) return@runOnUiThread
+            if (color != appliedBackground) {
+                appliedBackground = color
+                frame.setBackgroundColor(color)
+                window.decorView.setBackgroundColor(color)
+                web.setBackgroundColor(color)
+            }
+            if (light != appliedLight) {
+                appliedLight = light
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = light
+                    isAppearanceLightNavigationBars = light
+                }
             }
         }
     }
@@ -195,6 +204,8 @@ class MainActivity : ComponentActivity() {
         }
         start?.remove()
         start = null
+        appliedBackground = null
+        appliedLight = null
         frame.removeView(web)
         web.destroy()
         web = pageView()

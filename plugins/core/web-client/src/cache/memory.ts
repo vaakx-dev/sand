@@ -11,7 +11,7 @@ const release = (store: Store, thread: Thread) => {
   thread.floor = undefined
   thread.cursor = undefined
   thread.loaded = false
-  store.changed(thread.id, true)
+  store.changed(thread.id)
 }
 
 export const trimMemory = (store: Store, opened: (id: string) => number | undefined) => {

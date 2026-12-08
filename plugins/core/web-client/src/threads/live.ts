@@ -5,6 +5,7 @@ import type { Thread } from '../contract'
 const tailLines = 4
 
 const runningCall = (thread: Thread, running: Map<string, number>) => {
+  if (!running.size) return undefined
   if (thread.step && running.has(thread.step.id)) return thread.step
   let found: ToolCallBlock | undefined
   for (const entry of thread.entries.values()) {
