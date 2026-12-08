@@ -208,6 +208,41 @@ label.ui-input:hover,
   font-variant-numeric: tabular-nums;
 }
 
+.ui-round-action {
+  width: 28px;
+  height: 28px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ui-round-action {
+    width: 36px;
+    height: 36px;
+  }
+
+  .ui-touch-target {
+    position: relative;
+  }
+
+  .ui-touch-target::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    height: 100%;
+  }
+
+  input.ui-input,
+  textarea.ui-input,
+  select.ui-input {
+    font-size: 16px;
+    min-height: 40px;
+  }
+}
+
 [data-part="sidebar"] [aria-current="page"],
 [data-part="sidebar"] [aria-current="true"] {
   background-color: var(--ui-surface);

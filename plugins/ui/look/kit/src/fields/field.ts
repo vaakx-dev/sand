@@ -2,7 +2,7 @@ import { input, label, textarea, type Child, type Props, type Sig } from '@vaakx
 import { paneHead } from '../heads/page-head'
 import { icon } from '../icons/lucide'
 
-const inputSizes = { sm: 'h-8 text-sm', md: 'h-12 text-base' }
+const inputSizes = { sm: 'h-8 text-sm touch:min-h-10 touch:text-base', md: 'h-12 text-base' }
 
 const fieldLook = 'ui-input w-full min-w-0 px-3 text-neutral-100 outline-none placeholder:text-neutral-500'
 
@@ -21,7 +21,7 @@ export const textArea = ({ rows = 4, class: extra, ...props }: TextAreaProps) =>
     autocomplete: 'off',
     rows,
     ...props,
-    class: [fieldLook, 'block resize-none py-2 text-base leading-relaxed md:text-sm', extra],
+    class: [fieldLook, 'block resize-none py-2 text-base leading-relaxed md:text-sm touch:text-base', extra],
   })
 
 const searchInput = ({ class: extra, ...props }: Props<HTMLInputElement>, size?: string) =>
@@ -35,9 +35,9 @@ const searchInput = ({ class: extra, ...props }: Props<HTMLInputElement>, size?:
 
 export const searchField = (props: Props<HTMLInputElement>) =>
   label(
-    { class: 'ui-input flex h-8 min-w-0 flex-1 items-center gap-2 px-3 text-neutral-500' },
+    { class: 'ui-input flex h-8 min-w-0 flex-1 items-center gap-2 px-3 text-neutral-500 touch:min-h-10' },
     icon('search', 'md'),
-    searchInput(props, 'md:text-sm'),
+    searchInput(props, 'md:text-sm touch:text-base'),
   )
 
 export const searchLine = (props: Props<HTMLInputElement>) =>

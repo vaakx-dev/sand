@@ -45,7 +45,7 @@ export const actionRow = ({ shownOnTouch, space, class: extra }: ActionRowProps,
   div(
     {
       class: [
-        'flex h-6 shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible-within:opacity-100',
+        'flex h-6 shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible-within:opacity-100 touch:mt-2 touch:h-10 touch:gap-2',
         () => (shownOnTouch() ? 'touch:opacity-100' : HIDDEN_ON_TOUCH[space]),
         extra,
       ],

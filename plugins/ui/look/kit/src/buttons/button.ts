@@ -4,9 +4,9 @@ import { focusRing, placeLook, type Surface } from '../surface'
 type Size = 'sm' | 'md' | 'lg'
 
 const controlSizes: Record<Size, string> = {
-  sm: 'ui-pill h-6 px-2',
-  md: 'ui-control h-8 px-3',
-  lg: 'ui-control h-10 px-3',
+  sm: 'ui-pill ui-touch-target h-6 px-2 touch:min-h-8 touch:px-3',
+  md: 'ui-control ui-touch-target h-8 px-3 touch:min-h-10',
+  lg: 'ui-control ui-touch-target h-10 px-3 touch:min-h-12',
 }
 
 export type ButtonProps = Props<HTMLButtonElement> & { size?: Size }
@@ -55,7 +55,7 @@ export const navButton = ({ size = 'md', active = false, surface, class: extra, 
     {
       ...props,
       class: [
-        'ui-control flex min-w-0 items-center gap-2 px-2 font-medium transition-colors duration-150',
+        'ui-control flex min-w-0 items-center gap-2 px-2 font-medium transition-colors duration-150 touch:min-h-12',
         size === 'lg' ? 'h-10 text-base' : 'h-8 text-sm',
         placeLook(active, surface),
         extra,
@@ -69,8 +69,8 @@ export const iconButton = ({ size = 'md', active = false, surface, class: extra,
     {
       ...props,
       class: [
-        'ui-pill inline-flex shrink-0 items-center justify-center transition-colors duration-150',
-        size === 'sm' ? 'h-6 w-6' : 'h-8 w-8',
+        'ui-pill ui-touch-target inline-flex shrink-0 items-center justify-center transition-colors duration-150',
+        size === 'sm' ? 'h-6 w-6 touch:h-10 touch:w-10' : 'h-8 w-8 touch:h-10 touch:w-10',
         placeLook(active, surface),
         extra,
       ],
@@ -79,4 +79,4 @@ export const iconButton = ({ size = 'md', active = false, surface, class: extra,
   )
 
 export const linkButton = ({ class: extra, ...props }: Props<HTMLButtonElement>, ...children: Child[]) =>
-  plainButton({ ...props, class: ['shrink-0 rounded-sm text-neutral-400 hover:text-neutral-100', extra] }, ...children)
+  plainButton({ ...props, class: ['ui-touch-target shrink-0 rounded-sm text-neutral-400 hover:text-neutral-100', extra] }, ...children)
