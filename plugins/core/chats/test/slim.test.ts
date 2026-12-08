@@ -120,6 +120,29 @@ test('slimEntry leaves short entries unmodified and without slim flag', () => {
   expect(isSlim(result)).toBe(false)
 })
 
+test('slimEntry tolerates malformed or legacy blocks without throwing', () => {
+  const legacy = {
+    id: 'a-legacy',
+    session: 's1',
+    parent: null,
+    at: 1,
+    type: 'message',
+    seq: 1,
+    data: {
+      role: 'assistant',
+      content: [
+        { type: 'thinking' },
+        { type: 'redacted_thinking' },
+        { type: 'tool_call', id: 'c1', name: 'read', input: undefined, malformed: null },
+        { type: 'tool_result', id: 'c1', content: 'plain-string-result' },
+        { type: 'tool_result', id: 'c2', content: [{ type: 'text' }, null] },
+        null,
+      ],
+    },
+  } as unknown as Entry
+  expect(() => slimEntry(legacy)).not.toThrow()
+})
+
 test('entriesById returns full entries in requested order scoped to the session', async () => {
   const sand = await startSand([])
   try {

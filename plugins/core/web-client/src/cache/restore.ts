@@ -4,7 +4,8 @@ import type { CachedScope } from './reads'
 import type { CachedThread } from './records'
 
 export const fillThread = (thread: Thread, { tail, entries }: CachedThread) => {
-  const filled = new Map(entries.map(entry => [entry.id, entry]))
+  if (!Array.isArray(entries)) return
+  const filled = new Map(entries.filter(entry => typeof entry?.id === 'string').map(entry => [entry.id, entry]))
   for (const [id, entry] of thread.entries) filled.set(id, entry)
   thread.entries = filled
   thread.cursor = tail.cursor

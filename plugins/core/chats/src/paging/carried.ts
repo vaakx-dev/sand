@@ -2,10 +2,12 @@ import type { Entry } from '../contract'
 import type { Database } from 'bun:sqlite'
 import { entryColumns, parseRow, type Row } from './rows'
 
+const maxDepth = 10_000
+
 const ancestors = (seed: string) => `with recursive walk(id, depth) as (
   ${seed}
   union all
-  select e.parent, walk.depth + 1 from walk join entries e on e.id = walk.id where e.parent is not null
+  select e.parent, walk.depth + 1 from walk join entries e on e.id = walk.id where e.parent is not null and walk.depth < ${maxDepth}
 )
 select ${entryColumns} from walk join entries e on e.id = walk.id and e.session = $session`
 

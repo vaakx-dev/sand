@@ -5,13 +5,21 @@ export type Row = Omit<Entry, 'data' | 'turn'> & { data: string; turn: string | 
 
 export const entryColumns = 'e.id, e.session, e.parent, e.at, e.type, e.data, coalesce(e.seq, e.rowid) as seq, e.turn'
 
+const parseData = (data: string): unknown => {
+  try {
+    return JSON.parse(data)
+  } catch {
+    return {}
+  }
+}
+
 export const parseRow = ({ id, session, parent, at, type, data, seq, turn }: Row): Entry => ({
   id,
   session,
   parent,
   at,
   type,
-  data: JSON.parse(data),
+  data: parseData(data),
   seq,
   ...(turn && { turn }),
 })

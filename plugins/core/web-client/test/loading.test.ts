@@ -1,9 +1,12 @@
 import type { SessionInfo } from '@sand/chats/contract'
 import type { Wire } from '@sand/devices-contract'
-import { sessionOpen, type OpenedSession } from '@sand/server/contract'
+import { sessionOpen, sessionPage, type OpenedSession } from '@sand/server/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { createApp } from 'drydock'
+import { stale } from '../src/threads/hello'
 import { threadLoader } from '../src/threads/loading'
+import { threadPages } from '../src/threads/pages'
+import { hasOlder } from '../src/threads/path'
 import { Store } from '../src/threads/store'
 
 beforeAll(() => {
@@ -77,5 +80,65 @@ test('reconnect bumps epoch so a fresh load runs instead of joining a hung pre-r
   await staleLoad
   expect(store.threads.get('t-1')?.failed).toBeUndefined()
   expect(store.threads.get('t-1')?.loaded).toBe(true)
+  store.dispose()
+})
+
+test('stale does not set cursor from a single live entry on an unloaded thread', () => {
+  const app = createApp()
+  const store = new Store(app, 'pc-1')
+  const thread = store.upsert(info('t-2', 'e-50'), 'pc-1')
+  thread.entries.set('e-50', { id: 'e-50', session: 't-2', seq: 50, parent: 'e-49', at: 1, type: 'message', data: {} })
+  expect(thread.loaded).toBe(false)
+
+  stale(thread)
+  expect(thread.cursor).toBeUndefined()
+
+  thread.loaded = true
+  stale(thread)
+  expect(thread.cursor).toBe('e-50')
+  expect(thread.loaded).toBe(false)
+  store.dispose()
+})
+
+test('threadPages sets floor when older page does not return the missing parent', async () => {
+  const app = createApp()
+  const store = new Store(app, 'pc-1')
+  const thread = store.upsert(info('t-3', 'e-2'), 'pc-1')
+  thread.loaded = true
+  thread.entries.set('e-2', { id: 'e-2', session: 't-3', seq: 2, parent: 'e-missing', at: 2, type: 'message', data: {} })
+
+  const wire = {
+    ready: () => true,
+    call: (req: unknown) => {
+      if (req === sessionPage) return Promise.resolve({ entries: [{ id: 'e-unrelated', session: 't-3', seq: 1, parent: null, at: 1, type: 'message', data: {} }], more: false })
+      return Promise.resolve(undefined)
+    },
+  } as unknown as Wire
+
+  const pages = threadPages(wire, store)
+  expect(hasOlder(thread)).toBe(true)
+  await pages.page('t-3')
+  expect(thread.floor).toBe('e-2')
+  expect(hasOlder(thread)).toBe(false)
+  store.dispose()
+})
+
+test('repeated disconnect failures during load surface thread.failed instead of suppressing forever', async () => {
+  const app = createApp()
+  const store = new Store(app, 'pc-1')
+  store.upsert(info('t-4', null), 'pc-1')
+
+  const wire = {
+    ready: () => false,
+    call: () => Promise.reject(new Error('socket terminated')),
+  } as unknown as Wire
+
+  const loader = threadLoader(app, wire, store, () => undefined)
+  await loader.load('t-4')
+  expect(store.threads.get('t-4')?.failed).toBeUndefined()
+  await loader.load('t-4')
+  expect(store.threads.get('t-4')?.failed).toBeUndefined()
+  await loader.load('t-4')
+  expect(store.threads.get('t-4')?.failed).toBe('socket terminated')
   store.dispose()
 })

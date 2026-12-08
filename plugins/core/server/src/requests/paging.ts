@@ -26,10 +26,14 @@ export const pagingRequests = (
   snapshot: (session: string) => LiveSnapshot | undefined,
 ) => {
   const session = (id: string) => sessions.require(id)
-  const opened = (found: Session, rest: Pick<OpenedSession, 'entries' | 'partial' | 'carried'>) => {
+  const opened = async (found: Session, rest: Pick<OpenedSession, 'entries' | 'partial' | 'carried'>) => {
     const settings = ctx.get(modelSettings)?.state(found)
     const base: OpenedSession = { info: info(found), ...rest, settings, ...snapshot(found.id) }
-    return ctx.waterfall(sessionOpened, base, found)
+    try {
+      return await ctx.waterfall(sessionOpened, base, found)
+    } catch {
+      return base
+    }
   }
   return joinDisposers(
     wire.handle(sessionOpen, async request => {
@@ -44,7 +48,7 @@ export const pagingRequests = (
     wire.handle(sessionSince, request => {
       const found = session(request.session)
       const entries = found.since(request.after)
-      return entries ? opened(found, { entries }) : null
+      return entries ? opened(found, { entries: slimTail(entries) }) : null
     }),
     wire.handle(sessionEntries, request => session(request.session).entries()),
     wire.handle(sessionEntriesRead, request => session(request.session).entriesById(request.entries)),
