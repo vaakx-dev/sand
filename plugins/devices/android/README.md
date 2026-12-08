@@ -1,5 +1,7 @@
 Android lets your agents build, install, stream, and drive Android apps on local emulators and USB or wireless devices.
 
+![Live Android emulator stream with accessibility ref overlay, build status, hardware keys, and Logcat crash card in the side panel](media/panel.png)
+
 ## What it adds
 
 - **Devices and emulators**: Check your Android SDK setup, list connected devices and AVDs, boot or stop emulators, connect wireless ADB, and save or load emulator snapshots.
