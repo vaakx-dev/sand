@@ -1762,6 +1762,24 @@
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
       },
     },
+    "plugins/devices/android": {
+      "name": "@sand/android",
+      "version": "0.0.0",
+      "dependencies": {
+        "@sand/config": "workspace:*",
+        "@sand/devices-contract": "workspace:*",
+        "@sand/host-gateway": "workspace:*",
+        "@sand/host-hub": "workspace:*",
+        "@sand/host-runtimes": "workspace:*",
+        "@sand/media": "workspace:*",
+        "@sand/process-tree": "workspace:*",
+        "@sand/skills": "workspace:*",
+        "@sand/tools": "workspace:*",
+        "@sand/util": "workspace:*",
+        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+        "zod": "^4.6.5",
+      },
+    },
     "plugins/devices/cli": {
       "name": "@sand/devices-cli",
       "version": "0.0.0",
@@ -3450,6 +3468,8 @@
     "@sand/agents": ["@sand/agents@workspace:plugins/core/agents"],
 
     "@sand/agy": ["@sand/agy@workspace:plugins/core/agy"],
+
+    "@sand/android": ["@sand/android@workspace:plugins/devices/android"],
 
     "@sand/app-plan": ["@sand/app-plan@workspace:packages/app-plan"],
 
