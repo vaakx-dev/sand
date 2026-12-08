@@ -37,8 +37,9 @@ const rightSwipe = (model: Model) => (model.backOf(model.screen()) ? backSwipe(m
 
 const reachOf = (model: Model, axis: Axis) => (axis === 'y' ? model.height.get() : model.width.get())
 
-const coverSwipe = (model: Model, spec: Aside) =>
-  slideSwipe({
+const coverSwipe = (model: Model, spec: Aside) => {
+  model.preloadAside(spec.id)
+  return slideSwipe({
     slide: model.coverSlide(spec.id),
     reachPx: reachOf(model, model.axisOf(spec)),
     opening: -1,
@@ -46,6 +47,7 @@ const coverSwipe = (model: Model, spec: Aside) =>
       if (open !== model.asideShown(spec)) model.showAside(spec.id, open)
     },
   })
+}
 
 const coverTo = (model: Model, spec: Aside | undefined) => spec && coverSwipe(model, spec)
 

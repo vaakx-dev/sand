@@ -12,6 +12,8 @@ interface SlideParts {
   phone: Derive<boolean>
   state: Derive<ShellState>
   shownAsides: Derive<Aside[]>
+  pendingCovers: Derive<Aside[]>
+  loadingCover: Sig<string | undefined>
 }
 
 const extent = (open: boolean) => (open ? 1 : 0)
@@ -38,9 +40,19 @@ const drawerSlide = ({ layers, width, phone, state }: SlideParts) => {
   }
 }
 
-const coverSlides = ({ layers, phone, shownAsides }: SlideParts) => {
-  const coverAsides = derive(() => shownAsides.get().filter(spec => spec.kind !== 'card'))
-  const coverIds = derive(() => (phone.get() ? layers.coverIds.get() : []))
+const coverSlides = ({ layers, phone, shownAsides, pendingCovers, loadingCover }: SlideParts) => {
+  const coverAsides = derive(() => {
+    const shown = shownAsides.get().filter(spec => spec.kind !== 'card')
+    const ids = new Set(shown.map(spec => spec.id))
+    const pending = pendingCovers.get().filter(spec => !ids.has(spec.id))
+    return pending.length ? [...shown, ...pending] : shown
+  })
+  const coverIds = derive(() => {
+    if (!phone.get()) return []
+    const ids = layers.coverIds.get()
+    const loading = loadingCover.get()
+    return loading && !ids.includes(loading) ? [...ids, loading] : ids
+  })
   const coverId = derive(() => coverIds.get().at(-1))
   const coverStack = derive(() => coverIds.get().flatMap(id => coverAsides.get().filter(spec => spec.id === id)))
   const coverAside = derive(() => coverAsides.get().find(spec => spec.id === coverId.get()))

@@ -1,4 +1,4 @@
-import { div, list, type Sig } from '@vaakx-dev/vrui'
+import { div, dynamicChild, list, type Sig } from '@vaakx-dev/vrui'
 import { asideScreen } from './aside'
 import type { Aside } from './contract'
 import type { Model } from './model'
@@ -16,7 +16,7 @@ const coverView = (model: Model) => (spec: Sig<Aside>) => {
       style: () => ({ overflow: 'clip', ...offset(model, spec.get()) }),
       inert: () => model.coverAside.get()?.id !== id,
     },
-    asideScreen(model, spec.get()),
+    dynamicChild(spec, current => asideScreen(model, current)),
   )
 }
 

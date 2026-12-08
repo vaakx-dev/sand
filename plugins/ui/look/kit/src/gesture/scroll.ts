@@ -1,4 +1,5 @@
 import type { Way } from '@sand/ui-shell/contract'
+import { elementOf } from './busy'
 
 interface Axis {
   overflow: 'overflowX' | 'overflowY'
@@ -28,7 +29,7 @@ const hasRoom = (node: Element, axis: Axis, way: Way) =>
 
 export const canScrollToward = (target: EventTarget | null, way: Way) => {
   const axis = axisOf(way)
-  for (let node = target instanceof Element ? target : null; node; node = node.parentElement) {
+  for (let node = elementOf(target); node; node = node.parentElement) {
     if (scrolls(node, axis) && hasRoom(node, axis, way)) return true
   }
   return false
