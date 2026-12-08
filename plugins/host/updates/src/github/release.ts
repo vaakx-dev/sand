@@ -1,7 +1,17 @@
-import { addonCatalogAsset, androidAsset, type BuildStamp, bundleAsset, isStamp, stampAsset } from '@sand/util/release'
+import {
+  addonCatalogAsset,
+  androidAsset,
+  type BuildStamp,
+  bundleAsset,
+  isStamp,
+  parseReleaseManifest,
+  releaseAsset,
+  type ReleaseManifest,
+  stampAsset,
+} from '@sand/util/release'
 import type { AndroidRelease, ReleaseInfo, UpdateChannel } from '../contract'
 import { REPO, RepoApi, type ApiAsset, type ApiRelease } from './api'
-import { GithubError, githubGet } from './request'
+import { EtagCache, GithubError, githubGet } from './request'
 
 interface GithubRelease extends ReleaseInfo {
   build: BuildStamp
@@ -18,6 +28,59 @@ interface PickedRelease {
 
 const RELEASE_PREFIX = 'v'
 const STAMP_TIMEOUT = 30_000
+
+function manifestUrl(channel: UpdateChannel): string {
+  if (channel === 'release') return `https://github.com/${REPO}/releases/latest/download/${releaseAsset}`
+  return `https://github.com/${REPO}/releases/download/${channel}/${releaseAsset}`
+}
+
+function releaseDownloadUrl(tag: string, asset: string): string {
+  return `https://github.com/${REPO}/releases/download/${encodeURIComponent(tag)}/${asset}`
+}
+
+function releaseNotesUrl(tag: string): string {
+  return `https://github.com/${REPO}/releases/tag/${encodeURIComponent(tag)}`
+}
+
+function releaseFromManifest(channel: UpdateChannel, manifest: ReleaseManifest): GithubRelease {
+  const { tag, name, publishedAt, build, bundle, catalog, android } = manifest
+  const androidInfo: AndroidRelease | undefined =
+    android && build.committedAt
+      ? {
+          url: releaseDownloadUrl(tag, androidAsset),
+          ...(android.sha256 && { sha256: android.sha256.toLowerCase() }),
+          versionCode: Math.floor(build.committedAt / 1000),
+        }
+      : undefined
+  return {
+    channel,
+    tag,
+    name,
+    publishedAt,
+    notesUrl: releaseNotesUrl(tag),
+    build,
+    bundleUrl: releaseDownloadUrl(tag, bundleAsset),
+    bundleSize: bundle.size,
+    ...(bundle.sha256 && { bundleSha256: bundle.sha256.toLowerCase() }),
+    ...(catalog && { catalogUrl: releaseDownloadUrl(tag, addonCatalogAsset) }),
+    ...(androidInfo && { android: androidInfo }),
+  }
+}
+
+function releaseToManifest(release: GithubRelease): ReleaseManifest {
+  return {
+    tag: release.tag,
+    name: release.name,
+    publishedAt: release.publishedAt,
+    build: release.build,
+    bundle: {
+      size: release.bundleSize,
+      ...(release.bundleSha256 && { sha256: release.bundleSha256 }),
+    },
+    ...(release.catalogUrl && { catalog: true }),
+    ...(release.android && { android: { ...(release.android.sha256 && { sha256: release.android.sha256 }) } }),
+  }
+}
 
 function published(release: ApiRelease) {
   return Date.parse(release.published_at ?? '') || 0
@@ -70,8 +133,23 @@ async function buildRelease(channel: UpdateChannel, release: ApiRelease): Promis
 }
 
 class ReleaseFinder {
+  private readonly manifests = new EtagCache<unknown>()
   private readonly api = new RepoApi()
   private readonly releases = new Map<UpdateChannel, GithubRelease>()
+
+  private async findStatic(channel: UpdateChannel): Promise<GithubRelease | undefined> {
+    const response = await this.manifests.get(manifestUrl(channel), STAMP_TIMEOUT, res => res.json())
+    if (response.status === 'not-found') return undefined
+    if (response.status === 'not-modified') {
+      const cached = this.releases.get(channel)
+      if (cached) return cached
+    }
+    const manifest = parseReleaseManifest(response.value)
+    if (!manifest) throw new GithubError(`${releaseAsset} of ${channel} is not a sand release manifest`)
+    const built = releaseFromManifest(channel, manifest)
+    this.releases.set(channel, built)
+    return built
+  }
 
   private async pick(channel: UpdateChannel): Promise<PickedRelease> {
     if (channel !== 'release') {
@@ -95,7 +173,7 @@ class ReleaseFinder {
     return { status: response.status, release }
   }
 
-  async find(channel: UpdateChannel): Promise<GithubRelease> {
+  private async findFromApi(channel: UpdateChannel): Promise<GithubRelease> {
     const picked = await this.pick(channel)
     if (picked.status === 'not-modified') {
       const cached = this.releases.get(channel)
@@ -106,6 +184,12 @@ class ReleaseFinder {
     this.releases.set(channel, built)
     return built
   }
+
+  async find(channel: UpdateChannel): Promise<GithubRelease> {
+    const staticRelease = await this.findStatic(channel)
+    if (staticRelease) return staticRelease
+    return this.findFromApi(channel)
+  }
 }
 
-export { ReleaseFinder, type GithubRelease }
+export { ReleaseFinder, releaseFromManifest, releaseToManifest, type GithubRelease }

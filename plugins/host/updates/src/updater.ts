@@ -2,9 +2,9 @@ import { isInstalled } from '@sand/boot'
 import { stampBuild } from '@sand/boot/build'
 import type { UpdateStore } from '@sand/boot/updates'
 import { errorMessage } from '@sand/util'
-import type { BuildInfo } from '@sand/util/release'
+import type { BuildInfo, ReleaseManifest } from '@sand/util/release'
 import type { HomeNotice, UpdateChannel, UpdatePhase, UpdateState } from './contract'
-import type { GithubRelease } from './github/release'
+import { releaseFromManifest, type GithubRelease } from './github/release'
 import { cancelled, createInstaller, runningWork } from './install/run'
 import { RESETS, UPDATE } from './notices'
 import { isNewer, releaseInfo } from './offer'
@@ -102,7 +102,7 @@ export const createUpdater = (deps: UpdaterDeps, store: UpdateStore): Updater =>
       const found = latest?.build.id !== release.build.id
       if (phase === 'failed' && found) settle('idle')
       latest = release
-      if (found) deps.announce(channel, release.build.id)
+      if (found) deps.announce(channel, release)
     } catch (failure) {
       if (channel !== store.channel()) return
       checkError = errorMessage(failure)
@@ -179,8 +179,19 @@ export const createUpdater = (deps: UpdaterDeps, store: UpdateStore): Updater =>
     })
   }
 
-  const heard = (channel: UpdateChannel, build: string) => {
-    if (channel === store.channel() && latest?.build.id !== build && build !== current?.id) void check()
+  const heard = (channel: UpdateChannel, build: string, manifest?: ReleaseManifest) => {
+    if (channel !== store.channel()) return snapshot()
+    if (manifest) {
+      if (busy()) return snapshot()
+      if (manifest.build.id === current?.id || manifest.build.id === latest?.build.id) return snapshot()
+      if (latest && manifest.build.time <= latest.build.time) return snapshot()
+      if (phase === 'failed') settle('idle')
+      latest = releaseFromManifest(channel, manifest)
+      checkError = undefined
+      checkedAt = Date.now()
+      return commit()
+    }
+    if (latest?.build.id !== build && build !== current?.id) void check()
     return snapshot()
   }
 

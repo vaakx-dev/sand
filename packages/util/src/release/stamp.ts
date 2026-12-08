@@ -23,6 +23,7 @@ const stamp = info.extend({
   changes: z.array(change).optional(),
 })
 
+export { stamp as stampSchema }
 export type BuildChange = z.output<typeof change>
 
 export type BuildInfo = z.output<typeof info>

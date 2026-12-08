@@ -16,7 +16,7 @@ export const updateRequests = (hub: Hub, updater: Updater, linked: () => Peers |
     () => onPc(updatesCheck, () => updater.check()),
     () => onPc(updatesLater, () => updater.later()),
     () => onPc(updatesApply, ({ build }) => updater.apply(build)),
-    () => hub.handle(updatesHeard, ({ channel, build }) => updater.heard(channel, build)),
+    () => hub.handle(updatesHeard, ({ channel, build, release }) => updater.heard(channel, build, release)),
     () => onPc(updatesChannel, ({ channel }) => updater.setChannel(channel)),
     () => hub.handle(updatesRepair, () => updater.repair()),
   ]

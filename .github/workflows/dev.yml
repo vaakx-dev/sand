@@ -26,7 +26,9 @@ jobs:
         run: timeout 60 tail --pid="$(cat "$RUNNER_TEMP/chrome.pid")" -f /dev/null
       - run: bun run check
       - name: Build the release assets
-        run: bun apps/sand/src/main.ts release-assets "$RUNNER_TEMP/assets"
+        run: |
+          commit="$(git rev-parse HEAD)"
+          bun apps/sand/src/main.ts release-assets "$RUNNER_TEMP/assets" --tag dev --name "Dev ${commit:0:7}"
       - uses: ./.github/actions/android
         with:
           keystore: ${{ secrets.ANDROID_KEYSTORE }}

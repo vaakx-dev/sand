@@ -1,5 +1,5 @@
 import { errorMessage } from '@sand/util'
-import { createEtagStore, formatResetClock, githubRateLimitResetAt, isGitHubRateLimited } from '@sand/util/github'
+import { createEtagStore, formatResetClock, type GitHubRateLimiter, githubRateLimitResetAt, isGitHubRateLimited } from '@sand/util/github'
 
 type CachedResponse<T> =
   | { status: 'fresh'; value: T }
@@ -7,6 +7,10 @@ type CachedResponse<T> =
   | { status: 'not-found' }
 
 class GithubError extends Error {}
+
+function limitErrorAt(until: number) {
+  return new GithubError(`GitHub is limiting how often this network can ask it for updates; try again after ${formatResetClock(until)}`)
+}
 
 function limitError(headers: Headers) {
   const at = githubRateLimitResetAt(headers)
@@ -25,13 +29,15 @@ function failure(error: unknown, timeout: number) {
   return new GithubError(`could not reach GitHub: ${errorMessage(error)}`)
 }
 
-async function send(url: string, timeout: number, headers: Record<string, string>) {
+async function send(url: string, timeout: number, headers: Record<string, string>, limiter?: GitHubRateLimiter) {
+  limiter?.check()
   const response = await fetch(url, {
     headers: { 'user-agent': 'sand', ...headers },
     signal: AbortSignal.timeout(timeout),
     redirect: 'follow',
   })
-  if (isGitHubRateLimited(response)) throw limitError(response.headers)
+  if (limiter) limiter.note(response)
+  else if (isGitHubRateLimited(response)) throw limitError(response.headers)
   return response
 }
 
@@ -40,9 +46,10 @@ async function githubGet<T>(
   timeout: number,
   read: (response: Response) => Promise<T>,
   headers: Record<string, string> = {},
+  limiter?: GitHubRateLimiter,
 ): Promise<T | undefined> {
   try {
-    const response = await send(url, timeout, headers)
+    const response = await send(url, timeout, headers, limiter)
     if (response.status === 404) return undefined
     if (!response.ok) throw statusError(response.status, url)
     return await read(response)
@@ -54,6 +61,8 @@ async function githubGet<T>(
 class EtagCache<T> {
   private readonly entries = createEtagStore<T>()
 
+  constructor(private readonly limiter?: GitHubRateLimiter) {}
+
   async get(
     url: string,
     timeout: number,
@@ -63,7 +72,7 @@ class EtagCache<T> {
     const cached = this.entries.get(url)
     const requestHeaders = cached ? { ...headers, 'if-none-match': cached.etag } : headers
     try {
-      const response = await send(url, timeout, requestHeaders)
+      const response = await send(url, timeout, requestHeaders, this.limiter)
       if (response.status === 304 && cached) return { status: 'not-modified', value: cached.value }
       if (response.status === 404) {
         this.entries.delete(url)
@@ -81,4 +90,4 @@ class EtagCache<T> {
   }
 }
 
-export { EtagCache, GithubError, githubGet, type CachedResponse }
+export { EtagCache, GithubError, githubGet, limitErrorAt, type CachedResponse }

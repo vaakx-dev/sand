@@ -35,7 +35,7 @@ jobs:
         run: bun run check
       - if: steps.changed.outputs.skip != 'true'
         name: Build the release assets
-        run: bun apps/sand/src/main.ts release-assets "$RUNNER_TEMP/assets"
+        run: bun apps/sand/src/main.ts release-assets "$RUNNER_TEMP/assets" --tag nightly --name "Nightly $(date -u +%Y-%m-%d)"
       - if: steps.changed.outputs.skip != 'true'
         uses: ./.github/actions/android
         with:
