@@ -39,6 +39,22 @@ class ChooserTest {
     }
 
     @Test
+    fun opensVideoCaptureOnlyWhenThePageAsksToCaptureVideo() {
+        assertEquals(true, wantsVideo(Picking("video/*", capture = true, multiple = false)))
+        assertEquals(false, wantsVideo(Picking("video/*", capture = false, multiple = false)))
+        assertEquals(false, wantsVideo(Picking("image/*,video/*", capture = true, multiple = false)))
+        assertEquals(false, wantsVideo(Picking("image/*", capture = true, multiple = false)))
+        assertEquals(false, wantsVideo(Picking("", capture = true, multiple = false)))
+    }
+
+    @Test
+    fun passesExtraMimeTypesWhenThePageAcceptsMultipleTypes() {
+        assertArrayEquals(arrayOf("image/*", "video/*"), pickerIntent(Picking("image/*,video/*", capture = false, multiple = true)).getStringArrayExtra(Intent.EXTRA_MIME_TYPES))
+        assertNull(pickerIntent(Picking("image/*", capture = false, multiple = false)).getStringArrayExtra(Intent.EXTRA_MIME_TYPES))
+        assertNull(pickerIntent(Picking("", capture = false, multiple = false)).getStringArrayExtra(Intent.EXTRA_MIME_TYPES))
+    }
+
+    @Test
     fun letsThePickerTakeSeveralFilesOnlyWhenThePageAllowsIt() {
         assertEquals(true, pickerIntent(Picking("", capture = false, multiple = true)).getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
         assertEquals(false, pickerIntent(Picking("", capture = false, multiple = false)).getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, true))

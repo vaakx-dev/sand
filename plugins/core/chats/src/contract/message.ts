@@ -33,6 +33,7 @@ export interface FileBlock {
   path: string
   size: number
   mediaType?: string
+  mediaId?: string
   unpacked?: UnpackedFolder
 }
 

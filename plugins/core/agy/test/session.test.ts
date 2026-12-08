@@ -38,7 +38,7 @@ interface FakeOptions {
 
 const LOOK: ToolSpec[] = [{ name: 'look', description: 'Look at something', inputSchema: { type: 'object' } }]
 
-const media: Media = { put: () => ({ hash: '', size: 0, mediaType: '' }), path: () => '', data: () => undefined, exclude: () => {}, include: () => {}, inUse: () => () => {} }
+const media: Media = { put: () => ({ hash: '', size: 0, mediaType: '' }), putFile: async () => ({ hash: '', size: 0, mediaType: '' }), path: () => '', data: () => undefined, exclude: () => {}, include: () => {}, inUse: () => () => {} }
 
 const lines = async function* (stream: ReadableStream<Uint8Array>) {
   const decoder = new TextDecoder()
