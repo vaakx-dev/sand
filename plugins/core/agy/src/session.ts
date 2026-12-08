@@ -1,4 +1,4 @@
-import { type AppAsk, type AppOutput, type AppSession, type AppSetup, type Effort, type PlanLimits, RATE_LIMITED } from '@sand/accounts/contract'
+import { type AppAsk, type AppOutput, type AppSession, type AppSetup, type Effort, type PlanLimits, RATE_LIMITED, type ToolSpec } from '@sand/accounts/contract'
 import { appFailure, type Bridge, fieldsOf, forkedAside, type Json, mcpBlock, mcpBridge, parts, SERVER_NAME, Turns } from '@sand/app-plan'
 import type { ModelContent, StopReason } from '@sand/chats/contract'
 import type { Media } from '@sand/media/contract'
@@ -43,8 +43,42 @@ const ATTACH_ATTEMPTS = 3
 const TOOLS_MISSING = `Antigravity started without sand's tools ${ATTACH_ATTEMPTS} times in a row, so sand stopped trying. Ask again to retry.`
 const TOOLS_LOST = "Antigravity lost its connection to sand's tools"
 
-function sandToolsOnly(serverName: string): string {
-  return `Your built-in tools, such as read_file, write_file, edit_file and run_command, are turned off here, and calling one ends your turn. Use the tools whose names start with mcp_${serverName}_ instead, directly or through ${MCP_CALLER}. The one exception: when a tool result says "[Resource offloaded to file:///...]", call read_file on exactly that file to see it. Ignore any notice that your subagents and background tasks were stopped due to a server restart: it comes from Antigravity, not sand, which runs its own subagents and background tasks, so they are still running and need no new message.`
+const MAX_ENUM_VALUES = 6
+const MAX_SHAPE_DEPTH = 2
+
+function valueShape(schema: Json, depth: number): string {
+  if (Array.isArray(schema.enum) && schema.enum.length > 0 && schema.enum.length <= MAX_ENUM_VALUES) {
+    return schema.enum.map(item => JSON.stringify(item)).join('|')
+  }
+  if (schema.type === 'array') return `[${shapeOf(fieldsOf(schema.items), depth + 1)}]`
+  if (schema.type === 'object') return shapeOf(schema, depth + 1)
+  return ''
+}
+
+function shapeOf(schema: Json, depth = 0): string {
+  const properties = fieldsOf(schema.properties)
+  const keys = Object.keys(properties)
+  if (keys.length && depth < MAX_SHAPE_DEPTH) {
+    const required = new Set(Array.isArray(schema.required) ? schema.required.map(String) : [])
+    const fields = keys.map(key => {
+      const mark = required.has(key) ? '' : '?'
+      const nested = valueShape(fieldsOf(properties[key]), depth)
+      return nested ? `${key}${mark}: ${nested}` : `${key}${mark}`
+    })
+    return `{ ${fields.join(', ')} }`
+  }
+  return typeof schema.type === 'string' ? schema.type : 'any'
+}
+
+function toolSignatures(tools: ToolSpec[]): string {
+  const active = tools.filter(tool => !tool.deferred || tool.deferred.found)
+  if (!active.length) return ''
+  const lines = active.map(tool => `- ${tool.name}: ${shapeOf(fieldsOf(tool.inputSchema))}`)
+  return `\n\nSand tool arguments (so you don't need to read their schema files):\n${lines.join('\n')}`
+}
+
+function sandToolsOnly(serverName: string, tools: ToolSpec[]): string {
+  return `Your built-in tools, such as read_file, write_file, edit_file and run_command, are turned off here, and calling one ends your turn. Use the tools whose names start with mcp_${serverName}_ instead, directly or through ${MCP_CALLER}. The one exception: when a tool result says "[Resource offloaded to file:///...]", call read_file on exactly that file to see it. Ignore any notice that your subagents and background tasks were stopped due to a server restart: it comes from Antigravity, not sand, which runs its own subagents and background tasks, so they are still running and need no new message.${toolSignatures(tools)}`
 }
 
 function serverNameFor(shared: boolean): string {
@@ -66,7 +100,7 @@ function systemPrompt(init: Json, system: string): Json {
 
 function instructions({ system, tools }: AppSetup, serverName: string): string {
   if (!tools.length) return system
-  const note = sandToolsOnly(serverName)
+  const note = sandToolsOnly(serverName, tools)
   return system ? `${system}\n\n${note}` : note
 }
 

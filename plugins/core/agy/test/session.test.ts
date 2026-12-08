@@ -76,6 +76,7 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
   const prompts: Prompt[] = []
   const waiters: Array<(prompt: Prompt) => void> = []
   const opened: Opened[] = []
+  const systems: string[] = []
   const servers: Array<ReturnType<typeof mcpChild>> = []
   const closed: number[] = []
   let onRequest: (method: string, params: Json) => Promise<unknown> = async () => ({})
@@ -91,6 +92,8 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
     const request = async (method: string, params: Json = {}) => {
       if (method === 'session/new' || method === 'session/resume') {
         const sessionId = String(params.sessionId ?? `agy-session-${pid}`)
+        const content = (params.systemPrompt as { content?: Array<{ text?: string }> } | undefined)?.content
+        if (content?.[0]?.text) systems.push(content[0].text)
         opened.push({ method, sessionId })
         if (pid >= attachFrom) await attach(params.mcpServers as StdioServer[])
         return { sessionId }
@@ -106,7 +109,7 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
       closed.push(pid)
       servers.forEach(server => server.hangUp())
     }
-    return { pid, init: {}, request, notify() {}, close }
+    return { pid, init: { agentCapabilities: { sessionCapabilities: { systemPrompt: {} } } }, request, notify() {}, close }
   }
 
   let started = 0
@@ -122,6 +125,7 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
   return {
     connect,
     opened,
+    systems,
     closed,
     servers,
     askPermission: (name: string) => onRequest('session/request_permission', { sessionId: opened.at(-1)?.sessionId, toolCall: { name }, options: permissionOptions }),
@@ -313,4 +317,47 @@ test('when sand’s tool server dies under a running agy, sand closes that agy a
 
   expect(agy.closed).toEqual([0])
   expect(seen.exits).toHaveLength(1)
+})
+
+test('appended system prompt includes compact argument shapes for active sand tools and skips unfound deferred tools', async () => {
+  const agy = fakeAgy()
+  const seen = recorder()
+  const tools: ToolSpec[] = [
+    {
+      name: 'edit',
+      description: 'Edit files',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          edits: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { path: { type: 'string' }, old_string: { type: 'string' }, new_string: { type: 'string' }, replace_all: { type: 'boolean' } },
+              required: ['path', 'old_string', 'new_string'],
+            },
+          },
+          path: { type: 'string' },
+        },
+      },
+    },
+    {
+      name: 'plan',
+      description: 'Manage plan',
+      inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['get', 'set'] } }, required: ['action'] },
+      deferred: { found: true },
+    },
+    {
+      name: 'secret_tool',
+      description: 'Hidden until found',
+      inputSchema: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] },
+      deferred: { found: false },
+    },
+  ]
+  const session = await open(agy, seen, { tools })
+  const system = agy.systems[0] ?? ''
+  expect(system).toContain('- edit: { edits?: [{ path, old_string, new_string, replace_all? }], path? }')
+  expect(system).toContain('- plan: { action: "get"|"set" }')
+  expect(system).not.toContain('secret_tool')
+  await session.close()
 })

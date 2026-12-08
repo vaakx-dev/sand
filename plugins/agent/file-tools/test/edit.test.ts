@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { edit } from '../src/edit'
 
 let cwd = ''
@@ -79,4 +80,35 @@ test('needs replace_all for text found more than once', async () => {
   await expect(run([{ path: 'a.ts', old_string: 'x', new_string: 'y' }])).rejects.toThrow('old_string matches 2 times in a.ts')
   expect(await run([{ path: 'a.ts', old_string: 'x', new_string: 'y', replace_all: true }])).toBe('Replaced 2 occurrences in a.ts')
   expect(await text('a.ts')).toBe('y y')
+})
+
+test('accepts top-level single-edit parameters alongside edits array and keeps an object JSON schema', async () => {
+  const single = edit.input.parse({ path: 'a.ts', old_string: 'two', new_string: '2' })
+  const context: ToolContext = {
+    cwd,
+    signal: new AbortController().signal,
+    messaged: new AbortController().signal,
+    conversation: {
+      id: 't1',
+      cwd,
+      append() {
+        throw new Error('edit does not append')
+      },
+      path: () => [],
+      entries: () => [],
+    },
+    call: { type: 'tool_call', id: 'c2', name: 'edit', input: single },
+    turn: 'turn1',
+    progress: () => {},
+    wait: () => () => {},
+  }
+  expect(edit.act?.(single, context.conversation)).toEqual({ effect: 'write', paths: ['a.ts'], summary: 'Edit a.ts' })
+  expect(await edit.run(single, context)).toBe('Replaced 1 occurrence in a.ts at line 2')
+  expect(await text('a.ts')).toBe('one\n2\nthree\n')
+
+  const invalid = edit.input.safeParse({ path: 'a.ts', old_string: 'one' })
+  expect(invalid.success).toBe(false)
+
+  const schema = z.toJSONSchema(edit.input, { io: 'input' })
+  expect(schema.type).toBe('object')
 })

@@ -261,3 +261,20 @@ test('a relay skips the gate, since each call it makes is checked on its own', a
   expect(await catalog.run(call('relay'), context)).toMatchObject({ content: [{ text: 'relay' }] })
   expect(await catalog.run(call('look'), context)).toMatchObject({ isError: true, content: [{ text: 'Not run: denied' }] })
 })
+
+test('invalid tool input includes the expected JSON schema so lazy callers can recover in one step', async () => {
+  const catalog = createCatalog(memoryChoices(), () => {})
+  catalog.register({
+    name: 'demo_edit',
+    description: 'edits a file',
+    input: z.object({ path: z.string(), content: z.string() }),
+    run: () => 'ok',
+  })
+  const reply = await catalog.run({ type: 'tool_call', id: 'bad-1', name: 'demo_edit', input: { wrong: 1 } }, context)
+  expect(reply.isError).toBe(true)
+  const text = reply.content[0]?.type === 'text' ? reply.content[0].text : ''
+  expect(text).toContain('Invalid input:')
+  expect(text).toContain('Expected input schema:')
+  expect(text).toContain('"path"')
+  expect(text).toContain('"content"')
+})
