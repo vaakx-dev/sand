@@ -60,8 +60,11 @@ const androidApp = async (shared?: SharedFromApp): Promise<BrowserContext> => {
   await context.addInitScript(
     ({ routes, shared }) => {
       let waiting = shared
-      const app: EventTarget & { postMessage(message: string): void } = Object.assign(new EventTarget(), {
+      const posted: string[] = []
+      const app: EventTarget & { postMessage(message: string): void; posted: string[] } = Object.assign(new EventTarget(), {
+        posted,
         postMessage(message: string) {
+          posted.push(message)
           if (!waiting || JSON.parse(message).kind !== 'take-share') return
           const reply = new MessageEvent('message', { data: JSON.stringify(waiting) })
           waiting = undefined
@@ -106,6 +109,42 @@ test('in the Android app, Back closes the open menu first and only then lets the
   expect(await page.evaluate(() => window.sandAppBack?.())).toBe(true)
   await menu.waitFor({ state: 'detached' })
   expect(await page.evaluate(() => window.sandAppBack?.())).toBe(false)
+  await page.close()
+}, 60_000)
+
+test('in the Android app, theme changes sync theme-color meta, root background, and native system bars', async () => {
+  const page = await app.newPage()
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto(`${APP_ORIGIN}/`)
+  await page.getByRole('textbox').first().waitFor()
+
+  const readState = () =>
+    page.evaluate(() => ({
+      metas: [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map(meta => meta.content),
+      htmlBg: getComputedStyle(document.documentElement).backgroundColor,
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+      lastTheme: [
+        ...((window as unknown as { sandApp?: { posted?: string[] } }).sandApp?.posted ?? []),
+      ]
+        .map(raw => JSON.parse(raw) as { kind?: string; background?: string; mode?: string })
+        .filter(msg => msg.kind === 'theme')
+        .at(-1),
+    }))
+
+  const darkState = await readState()
+  expect(darkState.metas).toEqual(['#1a1a1a', '#1a1a1a'])
+  expect(darkState.htmlBg).toBe('rgb(26, 26, 26)')
+  expect(darkState.bodyBg).toBe('rgb(26, 26, 26)')
+  expect(darkState.lastTheme).toEqual({ kind: 'theme', background: '#1a1a1a', mode: 'dark' })
+
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.waitForFunction(() => document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content === '#f7f7f7')
+
+  const lightState = await readState()
+  expect(lightState.metas).toEqual(['#f7f7f7', '#f7f7f7'])
+  expect(lightState.htmlBg).toBe('rgb(247, 247, 247)')
+  expect(lightState.bodyBg).toBe('rgb(247, 247, 247)')
+  expect(lightState.lastTheme).toEqual({ kind: 'theme', background: '#f7f7f7', mode: 'light' })
   await page.close()
 }, 60_000)
 
