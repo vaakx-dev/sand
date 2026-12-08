@@ -128,3 +128,145 @@ test('hub caps runtimes.wait on hello to a short window and returns an error whe
   expect(JSON.parse(frames[0]!)).toMatchObject({ type: 'result', id: 1, error: expect.any(String) })
   dispose()
 })
+
+test('hub sends an RPC error instead of terminating when an oversized result frame is dropped', async () => {
+  const server = Bun.serve({
+    port: 0,
+    fetch: (request, served) => (served.upgrade(request) ? undefined : new Response('websocket only', { status: 400 })),
+    websocket: {
+      message(link, raw) {
+        const request = JSON.parse(String(raw)) as { id: number }
+        link.send(JSON.stringify({ type: 'result', id: request.id, result: 'x'.repeat(2048) }))
+      },
+    },
+  })
+  const runtime: RuntimeView = {
+    id: 'runtime',
+    pid: 1,
+    url: `http://127.0.0.1:${server.port}`,
+    secret: 'secret',
+    state: 'ready',
+    activity: { sessions: [] },
+    failed: [],
+  }
+  const runtimes: Runtimes = {
+    current: () => runtime,
+    live: () => [runtime],
+    wait: async () => runtime,
+    swap: async () => false,
+    retire: async () => {},
+    swapped: () => undefined,
+    status: () => {
+      throw new Error('not used')
+    },
+    tell: () => false,
+  }
+  const { hub, dispose } = createHub(runtimes, () => {})
+  const frames: string[] = []
+  let terminated = false
+  const page: HubSocket = {
+    send(raw) {
+      if (raw.length > 1024) return 0
+      frames.push(raw)
+      return raw.length
+    },
+    close() {},
+    terminate() {
+      terminated = true
+    },
+  }
+
+  hub.open(page, { device: 'phone', kind: 'phone' })
+  hub.message(page, JSON.stringify({ id: 7, type: 'session.open', input: { session: 's1' } }))
+  await until(() => frames.length === 1)
+
+  expect(terminated).toBe(false)
+  expect(JSON.parse(frames[0]!)).toMatchObject({ type: 'result', id: 7, error: expect.stringMatching(/too large/i) })
+  dispose()
+  void server.stop(true)
+})
+
+test('hub answers with an RPC error when forwarding rejects', async () => {
+  const runtimes: Runtimes = {
+    current: () => undefined,
+    live: () => [],
+    wait: async () => {
+      throw new Error('runtime wait failed')
+    },
+    swap: async () => false,
+    retire: async () => {},
+    swapped: () => undefined,
+    status: () => {
+      throw new Error('not used')
+    },
+    tell: () => false,
+  }
+  const { hub, dispose } = createHub(runtimes, () => {})
+  const frames: string[] = []
+  const page: HubSocket = {
+    send: raw => frames.push(raw),
+    close() {},
+    terminate() {},
+  }
+
+  hub.open(page, { device: 'phone', kind: 'phone' })
+  hub.message(page, JSON.stringify({ id: 9, type: 'session.open', input: { session: 's1' } }))
+  await until(() => frames.length === 1)
+
+  expect(JSON.parse(frames[0]!)).toEqual({ type: 'result', id: 9, error: 'runtime wait failed' })
+  dispose()
+})
+
+test('createUpstream clears queued backlog on close so failed requests do not replay on reconnect', async () => {
+  const { createUpstream } = await import('../src/upstream')
+  let accept = false
+  const received: string[] = []
+  let connections = 0
+  const server = Bun.serve({
+    port: 0,
+    fetch(request, served) {
+      if (!accept) return new Response('not ready', { status: 503 })
+      return served.upgrade(request) ? undefined : new Response('websocket only', { status: 400 })
+    },
+    websocket: {
+      open() {
+        connections++
+      },
+      message(_, raw) {
+        received.push(String(raw))
+      },
+    },
+  })
+  const runtime: RuntimeView = {
+    id: 'runtime',
+    pid: 1,
+    url: `http://127.0.0.1:${server.port}`,
+    secret: 'secret',
+    state: 'ready',
+    activity: { sessions: [] },
+    failed: [],
+  }
+  let lostCount = 0
+  const upstream = createUpstream(
+    runtime,
+    { device: 'phone', kind: 'phone' },
+    {
+      message() {},
+      lost: () => {
+        lostCount++
+        accept = true
+      },
+      reopened() {},
+      alive: () => true,
+    },
+  )
+
+  upstream.send(JSON.stringify({ id: 1, type: 'stale.request', input: {} }))
+  await until(() => lostCount >= 1)
+  await until(() => connections === 1)
+  await Bun.sleep(50)
+
+  expect(received).toEqual([])
+  upstream.close()
+  void server.stop(true)
+})

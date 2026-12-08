@@ -35,6 +35,12 @@ export const send = (client: Client, raw: string) => {
 export const answer = (client: Client, id: number, outcome: { result?: unknown; error?: string }) =>
   send(client, JSON.stringify({ type: 'result', id, ...outcome }))
 
+export const sendResult = (client: Client, id: number, raw: string) => {
+  if (!client.open) return
+  if (client.socket.send(raw, raw.length >= COMPRESS_MIN_BYTES) !== 0) return
+  answer(client, id, { error: 'The response was too large to send over the WebSocket' })
+}
+
 export const fail = (client: Client, runtime: string) => {
   for (const [id, owner] of client.waiting) {
     if (owner !== runtime) continue

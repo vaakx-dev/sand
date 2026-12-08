@@ -36,6 +36,7 @@ export const createUpstream = (runtime: RuntimeView, caller: Caller, handlers: U
       if (settled || closed || socket !== opened) return
       settled = true
       clearTimeout(openTimer)
+      backlog.length = 0
       handlers.lost()
       if (handlers.alive()) retry = setTimeout(connect, retryDelay)
     }
