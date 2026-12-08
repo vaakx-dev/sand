@@ -6,7 +6,7 @@ import type { Field, FieldParts } from './field'
 import { tab } from './tab'
 
 const completionPopup = (hidden: () => boolean, ...children: Child[]) =>
-  div({ class: 'absolute inset-x-0 bottom-full z-20 mb-2 max-h-80 overflow-auto rounded-xl bg-neutral-800 p-1 ring-1 ring-neutral-700 animate-fade', hidden }, ...children)
+  div({ class: 'ui-panel absolute inset-x-0 bottom-full z-20 mb-2 max-h-80 overflow-auto bg-neutral-950 p-1.5 shadow-xl animate-fade', hidden }, ...children)
 
 export const dock = ({ ctx, model, slots }: FieldParts, field: Field, ...banners: Child[]) => {
   const completing = () => field.completion.visible.get()

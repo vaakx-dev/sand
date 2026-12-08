@@ -21,13 +21,16 @@ export default definePlugin({
     }
 
     const tabButton = (tab: Sig<PanelTab>, active: () => boolean) =>
-      ctx.kit.iconButton(
+      ctx.kit.plainButton(
         {
           role: 'tab',
           title: () => tab.get().label,
           'aria-label': () => tab.get().label,
           'aria-selected': () => String(active()),
-          active,
+          class: [
+            'ui-pill inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors',
+            () => (active() ? 'bg-neutral-800 font-semibold text-neutral-100' : 'text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100'),
+          ],
           onClick: () => picked.set(tab.get().id),
         },
         ctx.kit.icon(tab.get().icon),

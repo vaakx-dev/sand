@@ -46,12 +46,17 @@ const entryList = (parts: ViewParts, search: Search, entryParts: EntryParts) => 
       section => section.label,
       section =>
         div(
-          parts.kit.sectionHeading(() => section.get().label),
+          { class: 'flex min-w-0 flex-col' },
+          div(
+            { class: 'flex min-w-0 items-center justify-between gap-2 px-2 pt-4 pb-2 first:pt-2' },
+            span({ class: 'ui-section-head truncate text-neutral-400' }, () => section.get().label),
+            span({ class: 'ui-section-meta ui-metric shrink-0 text-neutral-500' }, () => String(section.get().entries.length)),
+          ),
           list(
             derive(() => section.get().entries),
             entry => entry.id,
             entry => entryView(entryParts, entry),
-            div({ class: 'flex min-w-0 flex-col' }),
+            div({ class: 'flex min-w-0 flex-col gap-1' }),
           ),
         ),
     ),

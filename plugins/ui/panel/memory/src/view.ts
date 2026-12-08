@@ -68,7 +68,7 @@ const reviewRow = (parts: ViewParts, entry: Entry, mode: Sig<Mode>) => {
   return div(
     {
       'data-review-id': entry.id,
-      class: 'flex min-w-0 items-start gap-2 rounded-lg bg-neutral-900/70 px-3 py-2',
+      class: 'ui-row flex min-w-0 items-start gap-2 px-2 py-2 transition-colors hover:bg-neutral-800',
     },
     div(
       { class: 'min-w-0 flex-1' },
@@ -111,7 +111,7 @@ const bulletRow = (parts: ViewParts, entry: Entry, mode: Sig<Mode>, topics: stri
         : parts.kit.rowButton(
             {
               'data-entry-id': entry.id,
-              class: 'items-start gap-2 rounded-md px-1.5 py-1 text-sm leading-snug text-neutral-200 hover:bg-neutral-900 hover:text-neutral-100',
+              class: 'ui-row items-start gap-2 px-2 py-1.5 text-sm leading-snug text-neutral-200 hover:bg-neutral-800 hover:text-neutral-100',
               onClick: () => mode.set({ kind: 'editing', id: entry.id }),
             },
             span({ class: 'mt-px shrink-0 text-neutral-500' }, '\u2022'),
@@ -171,7 +171,7 @@ const noteToolbar = (
         {
           active: () => mode.get().kind === 'review',
           'data-action': 'toggle-note-review',
-          class: 'shrink-0 border border-neutral-800',
+          class: 'ui-pill ui-metric shrink-0',
           onClick: () => mode.set(mode.get().kind === 'review' ? { kind: 'note' } : { kind: 'review' }),
         },
         `Review (${count})`,
@@ -224,10 +224,14 @@ const memoryPanel = (parts: ViewParts) => {
           { class: 'flex min-w-0 flex-col' },
           ...sections.map((section, index) =>
             div(
-              { 'data-note-section': section.topic, class: index > 0 ? 'mt-3' : '' },
-              div({ class: 'mb-1 text-xs font-semibold tracking-wide text-neutral-400' }, section.topic),
+              { 'data-note-section': section.topic, class: index > 0 ? 'mt-4' : '' },
               div(
-                { class: 'flex min-w-0 flex-col' },
+                { class: 'mb-2 flex min-w-0 items-center justify-between gap-2 px-2' },
+                span({ class: 'ui-section-head truncate text-neutral-400' }, section.topic),
+                span({ class: 'ui-section-meta ui-metric shrink-0 text-neutral-500' }, String(section.entries.length)),
+              ),
+              div(
+                { class: 'flex min-w-0 flex-col gap-1' },
                 ...section.entries.map(entry => bulletRow(parts, entry, mode, topics)),
               ),
             ),

@@ -12,7 +12,17 @@ export const badge = (tone: Tone, ...children: Child[]) => span({ class: [badgeL
 
 export const shrinkBadge = (tone: Tone, ...children: Child[]) => span({ class: [badgeLook, 'min-w-0 max-w-full', toneText[tone]] }, ...children)
 
-export const dot = (tone: Tone) => span({ class: ['h-1.5 w-1.5 shrink-0 rounded-full bg-current', toneText[tone]] })
+const dotTones: Record<Tone, string> = {
+  neutral: 'bg-neutral-600',
+  accent: 'bg-accent-400',
+  success: 'bg-success-400',
+  warning: 'bg-warning-400',
+  danger: 'bg-danger-400',
+  merged: 'bg-violet-400',
+  run: 'bg-success-400',
+}
+
+export const dot = (tone: Tone) => span({ class: ['ui-status-dot', dotTones[tone]] })
 
 export const withDot = (glyph: Child, on: () => boolean) =>
   span({ class: 'relative inline-flex shrink-0' }, glyph, show(on, () => span({ class: 'absolute -top-1 -right-1 flex' }, dot('accent'))))

@@ -16,9 +16,9 @@ export interface FrameProps {
 }
 
 const axisLabel = ({ metaLine }: Kit, { text, top }: AxisLabel) =>
-  span({ class: 'absolute right-0 -translate-y-1/2 whitespace-nowrap tabular-nums', style: { top } }, metaLine(text))
+  span({ class: 'ui-metric absolute right-0 -translate-y-1/2 whitespace-nowrap', style: { top } }, metaLine(text))
 
-export const gridLine = (width: number, y: number) => line({ x1: 0, x2: width, y1: y, y2: y, stroke: colorVar('neutral', 700), vectorEffect: 'non-scaling-stroke' })
+export const gridLine = (width: number, y: number) => line({ x1: 0, x2: width, y1: y, y2: y, stroke: colorVar('neutral', 800), vectorEffect: 'non-scaling-stroke' })
 
 export const guideLine = (x: () => number, from: number, to: number, shown: () => boolean) =>
   line({ x1: x, x2: x, y1: from, y2: to, stroke: colorVar('neutral', 500), vectorEffect: 'non-scaling-stroke', visibility: () => (shown() ? 'visible' : 'hidden') })

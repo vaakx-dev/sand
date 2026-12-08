@@ -18,7 +18,7 @@ const refreshButton = ({ delayed, icon, iconButton, spinner }: Kit, model: Usage
 const checkedText = ({ metaLine }: Kit, model: UsageModel) => {
   const updated = derive(() => lastChecked(model.plans.get()))
   return span(
-    { class: 'shrink-0 tabular-nums', title: () => (updated.get() ? exactTime(updated.get()) : '') },
+    { class: 'ui-section-meta ui-metric shrink-0 text-neutral-500', title: () => (updated.get() ? exactTime(updated.get()) : '') },
     metaLine(() => {
       model.now.get()
       return updated.get() ? `Checked ${agoText(updated.get())}` : ''

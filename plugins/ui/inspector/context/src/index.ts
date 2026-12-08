@@ -47,7 +47,7 @@ export default definePlugin({
     }
 
     const breakdownLine = (swatch: string, name: string, size: Child) =>
-      div({ class: 'flex items-center gap-2 py-px' }, span({ class: ['h-1 w-2 shrink-0 rounded-full', swatch] }), span(name), span({ class: 'ml-auto text-neutral-500 tabular-nums' }, size))
+      div({ class: 'flex items-center gap-2 py-px' }, span({ class: ['h-1 w-2 shrink-0 rounded-full', swatch] }), span(name), span({ class: 'ui-metric ml-auto text-neutral-500' }, size))
 
     const render = (subject: () => Subject) => {
       const open = sig(false)
@@ -57,7 +57,7 @@ export default definePlugin({
         span({ class: () => ['h-full shrink-0 bg-neutral-600 transition-colors', looks[part.get().tone].segment], style: () => `width:${percent(part.get().size, scaleOf(usage()))}` })
       const breakdown = () =>
         div(
-          { class: 'flex flex-col px-2 pb-2 text-xs text-neutral-400' },
+          { class: 'flex flex-col gap-1 px-2 pb-2 text-xs text-neutral-400' },
           list(
             parts,
             part => part.name,
@@ -65,10 +65,10 @@ export default definePlugin({
             div({ class: 'flex flex-col' }),
           ),
           breakdownLine('bg-neutral-800', 'Free', () => freeText(usage())),
-          div({ class: 'py-px text-neutral-500' }, () => limitText(usage())),
+          div({ class: 'ui-metric py-px text-neutral-500' }, () => limitText(usage())),
         )
       return ctx.kit.cardFold(
-        { open, label: 'Context', value: [span({ class: 'font-medium text-neutral-100' }, () => tokens(usage().used)), () => ofText(usage())] },
+        { open, label: 'Context', value: [span({ class: 'ui-metric font-medium text-neutral-100' }, () => tokens(usage().used)), span({ class: 'ui-metric' }, () => ofText(usage()))] },
         div(
           { class: 'relative h-1 w-full' },
           list(parts, part => part.name, segment, div({ class: 'flex h-full w-full gap-px overflow-hidden rounded-full bg-neutral-800' })),

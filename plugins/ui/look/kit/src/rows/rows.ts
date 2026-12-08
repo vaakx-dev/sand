@@ -6,7 +6,7 @@ import { banner } from '../notes/banner'
 import { surfaceFill } from '../surface'
 import { resetButton, type Reset } from './reset'
 
-const rowShell = 'py-3'
+const rowShell = 'px-3 py-2'
 
 export type SettingsRowProps = Omit<Props<HTMLDivElement>, 'title'> & {
   title: Child
@@ -29,16 +29,16 @@ const rowLabel = ({ title, detail, reset }: LabelParts) =>
     detail ? div({ class: metaLook }, detail) : null,
   )
 
-const openerHover = surfaceFill('page').hover
+const openerHover = surfaceFill('group').hover
 
 const opener = (onOpen: () => void, label: HTMLElement) =>
-  rowButton({ class: ['-mx-2 -my-1.5 flex-1 gap-3 rounded-md px-2 py-1.5 transition-colors', openerHover], onClick: onOpen }, label, opensMark())
+  rowButton({ class: ['ui-row -mx-2 -my-1.5 flex-1 gap-3 px-2 py-1.5 transition-colors', openerHover], onClick: onOpen }, label, opensMark())
 
 export const settingsRow = ({ title, detail, lead, reset, onOpen, class: extra, ...props }: SettingsRowProps, ...controls: Child[]) => {
   const shown = controls.filter(control => control !== null && control !== undefined)
   const label = rowLabel({ title, detail, reset })
   return div(
-    { ...props, class: ['flex flex-wrap items-center gap-x-6 gap-y-2', rowShell, extra] },
+    { ...props, class: ['flex flex-wrap items-center gap-x-4 gap-y-1.5', rowShell, extra] },
     lead ?? null,
     onOpen ? opener(onOpen, label) : label,
     shown.length ? div({ class: 'ml-auto flex shrink-0 flex-wrap items-center gap-2' }, ...shown) : null,
@@ -50,7 +50,7 @@ export const sectionRow = (props: Props<HTMLDivElement>, ...children: Child[]) =
 export const rowList = <T, K>(items: Sig<T[]> | Derive<T[]>, key: (item: T) => K, row: (item: Sig<T>) => HTMLElement) =>
   list(items, key, row, div({ class: 'contents' }))
 
-export const rowDetail = (...children: Child[]) => div({ class: 'flex min-w-0 flex-col gap-2 pb-3' }, ...children)
+export const rowDetail = (...children: Child[]) => div({ class: 'flex min-w-0 flex-col gap-2 px-3 pb-2' }, ...children)
 
 export const rowWarning = (text: Child, ...actions: Child[]) =>
   rowDetail(

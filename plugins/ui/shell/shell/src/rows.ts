@@ -55,7 +55,7 @@ const plainNav = (model: Model, item: Sig<NavItem>, phone: boolean) => {
       active: current,
       'aria-current': () => (current() ? 'page' : 'false'),
       size: phone ? 'lg' : 'md',
-      class: 'group w-full shrink-0',
+      class: 'ui-row group w-full shrink-0',
       ...navActions(model, item),
     },
     span({ class: 'inline-flex shrink-0 text-neutral-500 group-hover:text-neutral-100 group-aria-current:text-neutral-100' }, model.kit.withDot(model.kit.icon(item.get().icon), dot)),
@@ -75,7 +75,7 @@ const quietNav = (model: Model, item: Sig<NavItem>, phone: boolean) => {
       active: current,
       'aria-current': () => (current() ? 'page' : 'false'),
       size: phone ? 'lg' : 'md',
-      class: 'group w-full shrink-0',
+      class: 'ui-row group w-full shrink-0',
       ...navActions(model, item),
     },
     span({ class: 'inline-flex shrink-0 text-neutral-400 group-hover:text-neutral-200 group-aria-current:text-neutral-100' }, icon(item.get().icon)),
@@ -90,8 +90,9 @@ const fieldNav = (model: Model, item: Sig<NavItem>, phone: boolean) => {
     {
       active: current,
       'aria-current': () => (current() ? 'page' : 'false'),
+      'data-search': 'true',
       size: phone ? 'lg' : 'md',
-      class: 'group w-full shrink-0 text-neutral-500 hover:text-neutral-200',
+      class: 'ui-input group w-full shrink-0 text-neutral-500 hover:text-neutral-200',
       ...navActions(model, item),
     },
     span({ class: 'inline-flex shrink-0' }, icon(item.get().icon)),
@@ -104,7 +105,7 @@ const fieldNav = (model: Model, item: Sig<NavItem>, phone: boolean) => {
 }
 
 const alertButton = (model: Model, item: Sig<NavItem>, phone: boolean) => {
-  const { dot, navButton, shortcutHint } = model.kit
+  const { navButton, shortcutHint } = model.kit
   const current = navCurrent(model, item)
   const summary = () => item.get().summary?.() ?? `${item.get().count?.() ?? 0} ${item.get().label}`
   return navButton(
@@ -112,10 +113,10 @@ const alertButton = (model: Model, item: Sig<NavItem>, phone: boolean) => {
       active: current,
       'aria-current': () => (current() ? 'page' : 'false'),
       size: phone ? 'lg' : 'md',
-      class: 'group w-full shrink-0 bg-warning-950/60 hover:bg-warning-950',
+      class: 'ui-row group w-full shrink-0 bg-neutral-800 hover:bg-neutral-700',
       ...navActions(model, item),
     },
-    span({ class: 'inline-flex shrink-0' }, dot('warning')),
+    span({ class: 'inline-flex shrink-0 text-warning-400' }, span({ class: 'ui-status-dot bg-current' })),
     span({ class: 'shrink-0 font-semibold whitespace-nowrap text-neutral-100' }, summary),
     dynamicChild(
       () => item.get().detail?.(),
@@ -165,7 +166,7 @@ export const navList = (model: Model, phone: boolean) =>
     navsAt(model, 'top'),
     item => item.id,
     item => navRow(model, item, phone),
-    div({ class: 'flex flex-col gap-px' }),
+    div({ class: 'flex flex-col gap-1' }),
   )
 
 export const quietNavList = (model: Model, phone: boolean) =>
@@ -173,23 +174,23 @@ export const quietNavList = (model: Model, phone: boolean) =>
     navsAt(model, 'nav'),
     item => item.id,
     item => quietNav(model, item, phone),
-    div({ class: 'flex flex-col gap-px' }),
+    div({ class: 'flex flex-col gap-1' }),
   )
 
 export const footRow = (model: Model, phone: boolean) =>
   div(
-    { class: 'mt-1 flex shrink-0 items-center gap-px border-t border-neutral-800 pt-1.5' },
+    { class: 'mt-1 flex shrink-0 items-center gap-1 border-t border-neutral-800 pt-1.5' },
     list(
       navsAt(model, 'foot'),
       item => item.id,
       item => footButton(model, item, phone),
-      div({ class: 'flex items-center gap-px' }),
+      div({ class: 'flex items-center gap-1' }),
     ),
     list(
       navsAt(model, 'foot-end'),
       item => item.id,
       item => footButton(model, item, phone),
-      div({ class: 'ml-auto flex items-center gap-px' }),
+      div({ class: 'ml-auto flex items-center gap-1' }),
     ),
   )
 
@@ -258,7 +259,7 @@ const foldMark = (model: Model, group: () => ShellGroup, open: () => boolean) =>
 const workingBadge = (model: Model, rows: () => ShellRow[], open: () => boolean) =>
   dynamicChild(
     () => (open() ? 0 : workingCount(rows())),
-    count => (count ? model.kit.badge('run', model.kit.spinner('xs'), `${count} working`) : null),
+    count => (count ? model.kit.badge('run', span({ class: 'ui-status-dot bg-current' }), span({ class: 'ui-metric' }, `${count} working`)) : null),
   )
 
 const foldHeading = (model: Model, menu: ContextMenu, key: string, fold: Fold, group: () => ShellGroup) => {
@@ -266,13 +267,13 @@ const foldHeading = (model: Model, menu: ContextMenu, key: string, fold: Fold, g
   return button(
     {
       type: 'button',
-      class: 'group flex w-full min-w-0 items-center gap-2 px-2 pt-3 pb-1 text-left text-xs font-medium text-neutral-500',
+      class: 'ui-section-head group flex w-full min-w-0 items-center gap-2 px-2 pt-3 pb-1 text-left text-neutral-400',
       'aria-expanded': () => String(open()),
       ...itemMenu(menu, group, () => model.toggleFold(key)),
     },
     foldMark(model, group, open),
     span({ class: 'min-w-0 truncate group-hover:text-neutral-200' }, () => group().label),
-    span({ class: 'tabular-nums text-neutral-600' }, () => String(group().rows.length)),
+    span({ class: 'ui-section-meta ui-metric text-neutral-500' }, () => String(group().rows.length)),
     workingBadge(model, () => group().rows, open),
     span({ class: 'ml-auto inline-flex text-neutral-600 group-hover:text-neutral-200' }, dynamicChild(open, shown => model.kit.icon(shown ? 'down' : 'right', 'sm'))),
   )
@@ -288,12 +289,12 @@ const folderView = (model: Model, menu: ContextMenu, folder: Sig<RowFolder>, loo
         type: 'button',
         'data-folder': () => folder.get().name,
         'aria-expanded': () => String(open()),
-        class: ['group flex w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-xs font-medium text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200', look.phone ? 'py-2' : 'py-1.5'],
+        class: ['ui-row group flex w-full min-w-0 items-center gap-2 px-2 text-left text-xs font-medium text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100', look.phone ? 'py-2' : 'py-1.5'],
         onClick: () => model.toggleFolder(key),
       },
       span({ class: 'inline-flex shrink-0 text-neutral-500 group-hover:text-neutral-200' }, dynamicChild(open, shown => model.kit.icon(shown ? 'folder-open' : 'folder', 'sm'))),
       span({ class: 'min-w-0 truncate' }, () => folder.get().name),
-      span({ class: 'tabular-nums text-neutral-600' }, () => String(folder.get().rows.length)),
+      span({ class: 'ui-metric text-neutral-500' }, () => String(folder.get().rows.length)),
       workingBadge(model, () => folder.get().rows, open),
       span({ class: 'ml-auto inline-flex text-neutral-600 group-hover:text-neutral-200' }, dynamicChild(open, shown => model.kit.icon(shown ? 'down' : 'right', 'sm'))),
     ),
@@ -302,7 +303,7 @@ const folderView = (model: Model, menu: ContextMenu, folder: Sig<RowFolder>, loo
         derive(() => folder.get().rows),
         row => row.id,
         row => listedRow(model, menu, () => row.get(), look),
-        div({ class: 'flex flex-col gap-px pl-3' }),
+        div({ class: 'flex flex-col gap-1 pl-3' }),
       ),
     ),
   )
@@ -316,7 +317,7 @@ const headingAction = (menu: ContextMenu, title: () => string, action: GroupActi
 
 const foldAction = (model: Model, action: HeadingAction) =>
   model.kit.navButton(
-    { class: 'group w-full shrink-0', onClick: action.onClick },
+    { class: 'ui-row group w-full shrink-0', onClick: action.onClick },
     span({ class: 'inline-flex shrink-0 text-neutral-500 group-hover:text-neutral-100' }, model.kit.icon(action.icon)),
     span({ class: 'min-w-0 flex-1 truncate text-left text-neutral-500 group-hover:text-neutral-100' }, action.label),
   )
@@ -334,7 +335,7 @@ const groupView = (model: Model, menu: ContextMenu, listed: Sig<ListedGroup>, lo
       derive(() => partitioned.get().loose),
       row => row.id,
       row => listedRow(model, menu, () => row.get(), look),
-      div({ class: 'flex flex-col gap-px' }),
+      div({ class: 'flex flex-col gap-1' }),
     ),
     show(
       () => partitioned.get().folders.length > 0,
@@ -343,7 +344,7 @@ const groupView = (model: Model, menu: ContextMenu, listed: Sig<ListedGroup>, lo
           derive(() => partitioned.get().folders),
           folder => folder.key,
           folder => folderView(model, menu, folder, look),
-          div({ class: 'flex flex-col gap-px' }),
+          div({ class: 'flex flex-col gap-1' }),
         ),
     ),
     show(

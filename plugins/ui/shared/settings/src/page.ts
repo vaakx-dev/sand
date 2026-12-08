@@ -15,14 +15,14 @@ const waitMs = 3000
 
 const flashMs = 1600
 
-const flashColor = `color-mix(in srgb, ${colorVar('accent', 500)} 22%, transparent)`
+const flashColor = `color-mix(in srgb, ${colorVar('neutral', 100)} 12%, transparent)`
 
 const flash = (row: Element) => {
   row.scrollIntoView({ block: 'center', behavior: 'smooth' })
   row.animate(
     [
-      { backgroundColor: flashColor, boxShadow: `0 0 0 8px ${flashColor}`, borderRadius: '6px' },
-      { backgroundColor: 'transparent', boxShadow: '0 0 0 8px transparent', borderRadius: '6px' },
+      { backgroundColor: flashColor, boxShadow: `0 0 0 6px ${flashColor}`, borderRadius: '8px' },
+      { backgroundColor: 'transparent', boxShadow: '0 0 0 6px transparent', borderRadius: '8px' },
     ],
     { duration: flashMs, easing: 'ease-out' },
   )
@@ -38,7 +38,7 @@ export const pageView = (kit: Kit, { store, loads, page }: PageParts) => {
     )
   const content = (shown: SettingsPage | undefined) =>
     shown ? kit.pageBody({}, sections(shown, true), loads.show(shown.body), sections(shown, false)) : kit.pageBody({})
-  const root = div({ 'data-part': 'settings', class: 'flex min-h-0 min-w-0 flex-1 flex-col' }, dynamicChild(page, content))
+  const root = div({ 'data-part': 'settings', class: 'flex min-h-0 min-w-0 flex-1 flex-col bg-neutral-900' }, dynamicChild(page, content))
   effect(() => {
     const shown = page.get()
     if (!loads.ready(shown)) return

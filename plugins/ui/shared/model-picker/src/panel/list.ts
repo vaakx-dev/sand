@@ -1,20 +1,23 @@
 import type { SourceInfo } from '@sand/accounts/contract'
 import { favouritesOf } from '../models'
-import { derive, div, dynamicChild, effect } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, effect, h2, type Child } from '@vaakx-dev/vrui'
 import { modelRow } from './rows'
 import type { Scene } from './scene'
 import { findModels } from './search'
 import { sourceTitle } from './source'
 import { FAVOURITES, type View } from './view'
 
+const sectionHead = (...children: Child[]) =>
+  h2({ class: 'ui-section-head flex min-w-0 items-center gap-2 px-2 pt-3 pb-2 text-neutral-400 first:pt-1.5' }, ...children)
+
 const empty = ({ kit, openSettings }: Scene, text: string, link?: string) =>
   div({ class: 'px-2' }, kit.emptyState({ text, action: link && openSettings ? { label: link, run: openSettings } : undefined }))
 
 const sourceList = (scene: Scene, source: SourceInfo) => {
-  const { errorState, sectionHeading } = scene.kit
+  const { errorState } = scene.kit
   const models = scene.models.filter(model => model.source === source.id)
   return [
-    sectionHeading(scene.pcDot(source), sourceTitle(source, scene.offline(source))),
+    sectionHead(scene.pcDot(source), sourceTitle(source, scene.offline(source))),
     models.map(model => modelRow(model, scene)),
     scene.offline(source) && empty(scene, `${source.via} is offline. Its models come back when it does.`),
     source.error && errorState({ surface: 'raised', text: `Couldn't list the models: ${source.error}`, retry: () => scene.refresh(source) }),
@@ -25,7 +28,7 @@ const sourceList = (scene: Scene, source: SourceInfo) => {
 const favouriteList = (scene: Scene) => {
   const favourites = favouritesOf(scene.models)
   return [
-    scene.kit.sectionHeading('Favourites'),
+    sectionHead('Favourites'),
     favourites.map(model => modelRow(model, scene, true)),
     !favourites.length && empty(scene, 'No favourites yet.', 'Star models in Settings'),
   ]

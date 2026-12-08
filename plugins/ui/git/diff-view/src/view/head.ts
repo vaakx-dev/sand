@@ -13,7 +13,7 @@ export const fileHead = (kit: Kit, file: () => DiffHeadFile, { open, tags = null
     { class: [kit.layer.sticky, 'sticky top-12 flex h-10 items-center gap-2 border-b border-neutral-800 bg-neutral-950 pr-3'] },
     kit.rowButton(
       {
-        class: 'h-full flex-1 gap-2 pl-3 text-sm',
+        class: 'ui-row h-full flex-1 gap-2 px-3 text-sm transition-colors hover:bg-neutral-800',
         title: () => (open.get() ? 'Collapse' : 'Expand'),
         'aria-expanded': () => String(open.get()),
         onClick: open.toggle(),
@@ -24,9 +24,12 @@ export const fileHead = (kit: Kit, file: () => DiffHeadFile, { open, tags = null
       kit.pathLabel(() => file().path),
       tags,
       span({ class: 'flex-1' }),
-      kit.lineStat(
-        () => file().add,
-        () => file().del,
+      span(
+        { class: 'ui-metric shrink-0' },
+        kit.lineStat(
+          () => file().add,
+          () => file().del,
+        ),
       ),
     ),
     actions,

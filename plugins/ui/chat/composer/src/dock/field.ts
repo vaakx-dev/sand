@@ -153,7 +153,7 @@ export const field = ({ ctx, model, slots, plus, actions, typed, placeholder, as
     {
       'data-part': 'composer',
       class: [
-        'flex flex-col rounded-2xl bg-neutral-800 pt-3 pr-2 pb-2 pl-4 ring-1 ring-inset ring-neutral-700 transition-shadow focus-within:ring-neutral-600',
+        'ui-panel flex flex-col bg-neutral-950 pt-3 pr-2 pb-2 pl-4 transition-colors focus-within:border-neutral-700',
         () => (coarse.get() ? 'text-base' : 'text-sm'),
       ],
       onMouseDown: keepFocus,

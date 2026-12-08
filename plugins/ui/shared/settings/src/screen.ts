@@ -30,7 +30,7 @@ export const settingsScreen = (kit: Kit, { store, loads, shell, choose }: Screen
     nav: { label: 'Settings', render: () => list(false) },
     main: () =>
       div(
-        { class: 'flex min-h-0 min-w-0 flex-1' },
+        { class: 'flex min-h-0 min-w-0 flex-1 bg-neutral-900' },
         dynamicChild(phone, onPhone => (onPhone && !id ? list(true) : pageView(kit, { store, loads, page }))),
       ),
   }

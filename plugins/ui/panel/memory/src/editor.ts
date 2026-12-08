@@ -82,7 +82,7 @@ const inlineEditor = ({ kit, topics, initial, onSave, onDelete, onCancel }: Edit
     {
       'data-part': initial ? 'note-edit-row' : 'note-add-row',
       class: [
-        'flex min-w-0 flex-col gap-2 rounded-lg bg-neutral-900/80 p-3',
+        'ui-panel flex flex-col gap-2 p-3',
         initial ? 'my-1' : 'mb-3',
       ],
       onKeyDown,

@@ -9,8 +9,8 @@ export const pickerButton = ({ lead, field = false, class: extra, ...props }: Pi
     {
       ...props,
       class: [
-        'inline-flex h-8 max-w-full min-w-0 items-center gap-2 rounded-lg px-2 text-sm text-neutral-100 transition-colors hover:bg-neutral-700 aria-expanded:bg-neutral-700',
-        field && 'min-w-40 bg-neutral-700/50',
+        'ui-control inline-flex h-8 max-w-full min-w-0 items-center gap-2 px-2 text-sm text-neutral-100 transition-all duration-100 hover:bg-neutral-800 aria-expanded:bg-neutral-800',
+        field && 'min-w-40 bg-neutral-800 hover:bg-neutral-700',
         extra,
       ],
     },

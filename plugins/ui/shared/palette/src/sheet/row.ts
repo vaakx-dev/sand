@@ -16,7 +16,7 @@ const marked = ({ text, marks }: PaletteExcerpt): Child[] => {
   const parts: Child[] = []
   let last = 0
   for (const [start, end] of marks) {
-    parts.push(text.slice(last, start), el('mark', { class: 'bg-accent-500/25 text-neutral-100' }, text.slice(start, end)))
+    parts.push(text.slice(last, start), el('mark', { class: 'rounded-sm bg-neutral-700 px-1 text-neutral-100' }, text.slice(start, end)))
     last = end
   }
   return [...parts, text.slice(last)]
@@ -24,7 +24,8 @@ const marked = ({ text, marks }: PaletteExcerpt): Child[] => {
 
 const excerptView = (excerpt: PaletteExcerpt, large: boolean) => span({ class: large && 'line-clamp-2 whitespace-normal' }, ...marked(excerpt))
 
-const workView = (kit: Kit, row: () => Row, props: Props<HTMLButtonElement>, large: boolean) => kit.workRow({ ...props, surface: 'raised', large }, kit.rowBody(row, { large }))
+const workView = (kit: Kit, row: () => Row, props: Props<HTMLButtonElement>, large: boolean) =>
+  kit.workRow({ ...props, surface: 'raised', large, class: 'ui-row hover:bg-neutral-800 aria-selected:bg-neutral-800' }, kit.rowBody(row, { large }))
 
 const lines = (kit: Kit, item: PaletteItem, large: boolean) => {
   const excerpt = item.excerpt && excerptView(item.excerpt, large)
@@ -38,9 +39,10 @@ const listView = (kit: Kit, item: PaletteItem, props: Props<HTMLButtonElement>, 
     surface: 'raised',
     touch: true,
     large,
+    class: 'ui-row hover:bg-neutral-800 aria-selected:bg-neutral-800',
     ...(item.danger && { tone: 'danger' as const }),
     ...lines(kit, item, large),
-    trail: item.meta ? span({ class: 'tabular-nums' }, item.meta) : undefined,
+    trail: item.meta ? span({ class: 'ui-metric' }, item.meta) : undefined,
     opens: Boolean(item.page),
   })
 

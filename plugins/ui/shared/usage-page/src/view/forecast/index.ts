@@ -5,6 +5,7 @@ import type { Forecast } from '@sand/usage/contract'
 import type { Gauge } from '../../data/gauges'
 import type { Plan } from '../../data/pool'
 import { whenText } from '../plans/pace'
+import { usageSection, usageTile } from '../section'
 import { DASH, forecastChart, readout } from './chart'
 
 export interface ForecastProps {
@@ -34,10 +35,12 @@ const forecastedOf = (gauges: Gauge[]): Forecasted[] =>
 const pick = (plans: Forecasted[], chosen: string) => plans.find(({ plan }) => plan.kind === chosen) ?? plans.toSorted((first, second) => soonestOut(first) - soonestOut(second))[0]
 
 const verdict = ({ outAt, backAt, reset, leftAtReset, now }: Forecast) => {
-  if (outAt !== undefined && outAt <= now) return span({ class: 'text-danger-400' }, `Used up until ${whenText(backAt ?? reset)}`)
-  if (outAt !== undefined) return span({ class: 'text-warning-400' }, `At this pace you run out ${whenText(outAt)}`)
-  if (leftAtReset < UNUSED_SHOWN) return span(`At this pace you use about all of it by ${whenText(reset)}`)
-  return span(`At this pace about ${percent(leftAtReset)} is left unused by ${whenText(reset)}`)
+  if (outAt !== undefined && outAt <= now)
+    return span({ class: 'ui-metric inline-flex items-center gap-1.5 text-neutral-200' }, span({ class: 'ui-status-dot bg-neutral-600' }), `Used up until ${whenText(backAt ?? reset)}`)
+  if (outAt !== undefined)
+    return span({ class: 'ui-metric inline-flex items-center gap-1.5 text-neutral-200' }, span({ class: 'ui-status-dot bg-accent-500' }), `At this pace you run out ${whenText(outAt)}`)
+  if (leftAtReset < UNUSED_SHOWN) return span({ class: 'ui-metric' }, `At this pace you use about all of it by ${whenText(reset)}`)
+  return span({ class: 'ui-metric' }, `At this pace about ${percent(leftAtReset)} is left unused by ${whenText(reset)}`)
 }
 
 const legendLine = (color: string, dashed: boolean) =>
@@ -85,18 +88,20 @@ const missing = ({ window, state, resetAt }: Gauge) => {
   return resetAt ? `There isn't enough usage in sand yet to forecast the ${name} limit.` : `The ${name} limit starts with your next message.`
 }
 
+const CHART_COLOR = colorVar('neutral', 100)
+
 const limitForecast = (kit: Kit, gauge: Gauge, hovered: Sig<number | undefined>) => {
   const { forecast } = gauge
   const name = kit.rowName(gauge.window.label)
-  if (!forecast) return div({ class: 'flex flex-col gap-1' }, name, kit.secondaryText(missing(gauge)))
-  return div(
-    { class: 'flex flex-col gap-3' },
+  if (!forecast) return usageTile('gap-1 p-4', name, kit.secondaryText(missing(gauge)))
+  return usageTile(
+    'gap-3 p-4',
     div(
       { class: 'flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm' },
       span({ class: 'flex min-w-0 items-baseline gap-3' }, name, readout(kit, forecast, hovered)),
-      span({ class: 'text-xs text-neutral-500' }, verdict(forecast)),
+      span({ class: 'ui-section-meta text-neutral-400' }, verdict(forecast)),
     ),
-    forecastChart(kit, labelOf(gauge), forecast, kit.providerColor(gauge.plan.provider), hovered),
+    forecastChart(kit, labelOf(gauge), forecast, CHART_COLOR, hovered),
   )
 }
 
@@ -105,18 +110,18 @@ const limitRow = (kit: Kit, gauge: Sig<Gauge>) => {
   return dynamicChild(gauge, shown => limitForecast(kit, shown, hovered))
 }
 
-const legendColor = (kit: Kit, shown: Forecasted | undefined) => (shown?.limits.some(gauge => gauge.forecast) ? kit.providerColor(shown.plan.provider) : '')
+const legendColor = (shown: Forecasted | undefined) => (shown?.limits.some(gauge => gauge.forecast) ? CHART_COLOR : '')
 
 const body = (kit: Kit, shown: Derive<Forecasted | undefined>) =>
   div(
-    { class: 'flex flex-col gap-8' },
+    { class: 'flex flex-col gap-4' },
     list(
       derive(() => shown.get()?.limits ?? []),
       gauge => gauge.key,
       gauge => limitRow(kit, gauge),
-      div({ class: 'flex flex-col gap-8' }),
+      div({ class: 'flex flex-col gap-4' }),
     ),
-    dynamicChild(derive(() => legendColor(kit, shown.get())), color => (color ? legend(kit, color) : null)),
+    dynamicChild(derive(() => legendColor(shown.get())), color => (color ? div({ class: 'px-1' }, legend(kit, color)) : null)),
   )
 
 export const forecastSection = ({ kit, gauges, chosen }: ForecastProps) => {
@@ -124,6 +129,6 @@ export const forecastSection = ({ kit, gauges, chosen }: ForecastProps) => {
   const shown = derive(() => pick(plans.get(), chosen.get()))
   return show(
     () => !!shown.get(),
-    () => kit.pageSection({ title: 'Forecast', action: chooser(kit, plans, shown, chosen) }, body(kit, shown)),
+    () => usageSection('Forecast', chooser(kit, plans, shown, chosen), body(kit, shown)),
   )
 }

@@ -40,8 +40,8 @@ export const plusMenu = (kit: Kit, { entries }: Plus, { choose, attachable, touc
       () =>
         iconButton(
           {
-            surface: 'raised',
-            class: 'text-neutral-500',
+            surface: 'page',
+            class: 'ui-control text-neutral-500',
             title,
             'aria-label': title,
             'aria-haspopup': () => (opens() ? 'menu' : 'false'),

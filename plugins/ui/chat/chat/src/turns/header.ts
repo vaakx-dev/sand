@@ -21,7 +21,7 @@ const busy = (phase: TurnPhase) => phase === 'thinking' || phase === 'working'
 
 const stepTime = (started: number) => {
   const now = clock()
-  return span({ class: 'shrink-0 whitespace-pre' }, () => {
+  return span({ class: 'ui-metric shrink-0 whitespace-pre' }, () => {
     const ran = ranText(started, now.get())
     return ran && ` · running ${ran}`
   })
@@ -47,7 +47,7 @@ export const turnRow = (head: TurnHead, context: TurnContext): Row<TurnHead> => 
           'aria-expanded': () => String(open.get()),
           title: label,
           class:
-            'flex min-w-0 max-w-full flex-col rounded-sm text-left text-xs text-neutral-400 transition-colors hover:text-neutral-200 aria-expanded:text-neutral-200',
+            'ui-pill flex min-w-0 max-w-full flex-col text-left text-xs text-neutral-400 transition-colors hover:text-neutral-200 aria-expanded:text-neutral-200',
           onClick: () => {
             toggle()
             context.repaint()
@@ -89,7 +89,7 @@ export const waitingRow = (head: TurnHead, context: TurnContext, wait: ShownWait
         {
           'aria-expanded': () => String(open.get()),
           'aria-label': 'Show the steps',
-          class: 'flex min-h-6 w-3 shrink-0 items-center justify-center rounded-sm text-neutral-500 hover:text-neutral-400 touch:min-h-8',
+          class: 'ui-pill flex min-h-6 w-3 shrink-0 items-center justify-center text-neutral-500 hover:text-neutral-400 touch:min-h-8',
           onClick: () => {
             toggle()
             context.repaint()

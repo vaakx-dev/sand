@@ -24,7 +24,7 @@ const placement = ({ x, y }: Pick<Hover, 'x' | 'y'>) => {
 }
 
 const tipRow = ({ metaLine, rowTitle }: Kit, label: Child, value: string) =>
-  div({ class: 'flex items-center justify-between gap-4' }, metaLine(label), span({ class: 'tabular-nums' }, rowTitle(value)))
+  div({ class: 'flex items-center justify-between gap-4' }, metaLine(label), span({ class: 'ui-metric' }, rowTitle(value)))
 
 const seriesName = (series: Series) => span({ class: 'inline-flex min-w-0 items-center gap-2' }, swatch(series), span({ class: 'truncate' }, series.label))
 
@@ -35,7 +35,7 @@ const tipBox = ({ layer, metaLine }: Kit, at: Pick<Hover, 'x' | 'y'>, title: str
       {
         class: [
           layer.tooltip,
-          'pointer-events-none fixed flex min-w-40 flex-col gap-1 rounded-xl bg-neutral-800 px-3 py-2 whitespace-nowrap shadow-xl',
+          'ui-panel pointer-events-none fixed flex min-w-40 flex-col gap-1 bg-neutral-950 px-3 py-2 whitespace-nowrap shadow-xl',
         ],
         style: placement(at),
       },

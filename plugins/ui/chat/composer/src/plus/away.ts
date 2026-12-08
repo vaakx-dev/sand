@@ -12,7 +12,7 @@ export const awayChip = (kit: Kit, { entries }: Plus) => {
   const part = (entry: PlusEntry, index: number) => [
     index ? metaLine('·') : null,
     plainButton(
-      { ...pressOpens(entry.open, entry.open.toggle()), title: entry.label, class: 'flex min-w-0 items-center gap-1 rounded-sm hover:text-neutral-100' },
+      { ...pressOpens(entry.open, entry.open.toggle()), title: entry.label, class: 'ui-pill flex min-w-0 items-center gap-1 hover:text-neutral-100' },
       icon(entry.icon(), 'xs'),
       metaLine(() => entry.unusual() ?? ''),
     ),
@@ -25,7 +25,7 @@ export const awayChip = (kit: Kit, { entries }: Plus) => {
       { class: 'flex h-6 min-w-0 items-center gap-1 text-neutral-500' },
       ...list.flatMap(part),
       plainButton(
-        { title: resetTitle, 'aria-label': resetTitle, class: 'inline-flex shrink-0 rounded-sm p-px hover:text-neutral-100', onClick: reset },
+        { title: resetTitle, 'aria-label': resetTitle, class: 'ui-pill inline-flex shrink-0 p-px hover:text-neutral-100', onClick: reset },
         icon('x', 'xs'),
       ),
     )

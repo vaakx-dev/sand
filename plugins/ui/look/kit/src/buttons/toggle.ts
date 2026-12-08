@@ -6,14 +6,14 @@ export const toggleSwitch = ({ on, class: extra, ...props }: Props<HTMLButtonEle
     {
       type: 'button',
       role: 'switch',
-      'aria-checked': () => read(on),
+      'aria-checked': () => String(read(on)),
       ...props,
       class: [
-        'group inline-flex h-5 w-8 shrink-0 items-center rounded-full p-1 cursor-pointer transition-colors disabled:pointer-events-none disabled:bg-neutral-600',
+        'ui-switch group inline-flex shrink-0 items-center cursor-pointer disabled:pointer-events-none disabled:opacity-40',
         focusRing,
-        () => (read(on) ? 'justify-end bg-accent-500' : 'justify-start bg-neutral-600'),
+        () => (read(on) ? 'justify-end' : 'justify-start'),
         extra,
       ],
     },
-    span({ class: ['h-3 w-3 rounded-full group-disabled:bg-white/40', () => (read(on) ? 'bg-accent-950' : 'bg-white')] }),
+    span({ class: 'ui-switch-thumb' }),
   )

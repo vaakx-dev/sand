@@ -4,9 +4,9 @@ import { focusRing, placeLook, type Surface } from '../surface'
 type Size = 'sm' | 'md' | 'lg'
 
 const controlSizes: Record<Size, string> = {
-  sm: 'h-6 px-2',
-  md: 'h-8 px-3',
-  lg: 'h-10 px-3',
+  sm: 'ui-pill h-6 px-2',
+  md: 'ui-control h-8 px-3',
+  lg: 'ui-control h-10 px-3',
 }
 
 export type ButtonProps = Props<HTMLButtonElement> & { size?: Size }
@@ -27,7 +27,7 @@ export const controlButton = (tone: ClassValue, { size = 'md', class: extra, ...
   plainButton(
     {
       ...props,
-      class: ['inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm transition-colors', controlSizes[size], tone, extra],
+      class: ['inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap text-sm transition-colors duration-150', controlSizes[size], tone, extra],
     },
     ...children,
   )
@@ -36,9 +36,9 @@ export const rowButton = ({ class: extra, ...props }: Props<HTMLButtonElement>, 
   plainButton({ ...props, class: ['flex w-full min-w-0 items-center text-left', extra] }, ...children)
 
 export const actionTones = {
-  primary: 'font-medium bg-accent-500 text-accent-950 hover:bg-accent-400 disabled:bg-neutral-700',
-  secondary: 'bg-neutral-700/50 text-neutral-100 hover:bg-neutral-700 disabled:bg-neutral-700/50',
-  danger: 'bg-danger-500 text-white hover:bg-danger-400 disabled:bg-neutral-700',
+  primary: 'border border-transparent font-medium bg-accent-500 text-accent-950 hover:bg-accent-400 disabled:bg-neutral-700',
+  secondary: 'border border-neutral-700 bg-neutral-800 font-medium text-neutral-100 hover:bg-neutral-700 disabled:bg-neutral-800',
+  danger: 'border border-transparent font-medium bg-danger-500 text-white hover:bg-danger-400 disabled:bg-neutral-700',
 }
 
 export const primaryAction = (props: ButtonProps, ...children: Child[]) => controlButton(actionTones.primary, props, ...children)
@@ -55,7 +55,7 @@ export const navButton = ({ size = 'md', active = false, surface, class: extra, 
     {
       ...props,
       class: [
-        'flex min-w-0 items-center gap-2 rounded-md px-2 font-medium transition-colors',
+        'ui-control flex min-w-0 items-center gap-2 px-2 font-medium transition-colors duration-150',
         size === 'lg' ? 'h-10 text-base' : 'h-8 text-sm',
         placeLook(active, surface),
         extra,
@@ -69,7 +69,7 @@ export const iconButton = ({ size = 'md', active = false, surface, class: extra,
     {
       ...props,
       class: [
-        'inline-flex shrink-0 items-center justify-center rounded-md transition-colors',
+        'ui-pill inline-flex shrink-0 items-center justify-center transition-colors duration-150',
         size === 'sm' ? 'h-6 w-6' : 'h-8 w-8',
         placeLook(active, surface),
         extra,

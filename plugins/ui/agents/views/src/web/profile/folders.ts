@@ -45,7 +45,7 @@ function addFolderBar(parts: Parts, onAdded?: (folder: SavedFolder) => void) {
       },
     }),
     kit.secondaryAction(
-      { size: 'sm', disabled: () => !path.get().trim() || adding.get(), onClick: () => void submit() },
+      { disabled: () => !path.get().trim() || adding.get(), onClick: () => void submit() },
       () => (adding.get() ? 'Adding…' : 'Add'),
     ),
   )
@@ -72,7 +72,7 @@ function folderChecklist(parts: Parts, { selected, toggle, onAdded }: FolderChec
               checked: () => selected().includes(folder.get().id),
               onToggle: () => toggle(folder.get().id),
             }),
-          div({ class: '-mx-2 flex flex-col' }),
+          div({ class: '-mx-2 flex flex-col gap-1' }),
         ),
     ),
     show(
@@ -95,7 +95,11 @@ function foldersBlock(parts: Parts, id: string, selected: () => string[]) {
       void parts.toasts.attempt('Couldn’t update folders', () => parts.store.update(id, { folders: [...current, folder.id] }))
     }
   }
-  return parts.ctx.kit.pageSection({ title: 'Saved folders' }, folderChecklist(parts, { selected, toggle, onAdded }))
+  return div(
+    { class: 'flex min-w-0 flex-col gap-2' },
+    div({ class: 'ui-section-head text-neutral-400' }, 'Saved folders'),
+    folderChecklist(parts, { selected, toggle, onAdded }),
+  )
 }
 
 export { folderChecklist, foldersBlock }

@@ -42,7 +42,7 @@ function actionRow(kit: Kit, model: ActionRowModel) {
   const menu = kit.contextMenu()
   const spec = () => menuSpec(model)
   const item = (props: Omit<Parameters<Kit['cardItem']>[0], 'lead'>) =>
-    kit.cardItem({ ...props, lead: kit.icon('commit', 'sm'), end: model.end }, model.label)
+    kit.cardItem({ ...props, class: 'ui-row', lead: kit.icon('commit', 'sm'), end: model.end }, model.label)
   return div(
     { class: 'flex min-w-0 flex-col' },
     dynamicChild(

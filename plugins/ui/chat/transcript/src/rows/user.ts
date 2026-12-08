@@ -9,17 +9,17 @@ import { actionRow, pressable, row, tapReveal, type RowContext, type RowMaker } 
 
 const chip = ({ icon }: Kit, name: string, iconName: IconName, size?: number) =>
   span(
-    { class: 'inline-flex h-8 min-w-0 max-w-full items-center gap-2 rounded-md bg-neutral-800 px-3 text-xs text-neutral-100', title: name },
+    { class: 'ui-control inline-flex h-8 min-w-0 max-w-full items-center gap-2 bg-neutral-800 px-3 text-xs text-neutral-100', title: name },
     span({ class: 'inline-flex shrink-0 text-neutral-400' }, icon(iconName, 'sm')),
     span({ class: 'min-w-0 truncate' }, name),
-    size !== undefined && span({ class: 'shrink-0 text-neutral-500' }, bytes(size)),
+    size !== undefined && span({ class: 'ui-metric shrink-0 text-neutral-500' }, bytes(size)),
   )
 
 const fileChip = (kit: Kit, block: FileBlock) => chip(kit, block.name, isArchiveName(block.name) ? 'file-archive' : 'file', block.size)
 
 const attachment = (part: UserPart, context: RowContext) => {
   if (part.kind === 'image')
-    return context.media(part.block, context.conversation, { class: 'block max-h-32 max-w-48 rounded-md bg-neutral-800', title: part.block.name ?? '', maxHeight: 128 })
+    return context.media(part.block, context.conversation, { class: 'ui-control block max-h-32 max-w-48 bg-neutral-800', title: part.block.name ?? '', maxHeight: 128 })
   if (part.kind === 'document') return chip(context.kit, part.block.name ?? 'document', 'file', part.block.size)
   if (part.kind === 'file') return fileChip(context.kit, part.block)
   if (part.kind === 'skill') return chip(context.kit, part.name, 'sparkles')
@@ -100,7 +100,7 @@ const bubble = (text: string, records: ContextRecord[], props: Props<HTMLDivElem
     {
       ...props,
       'data-part': 'user-message',
-      class: 'min-w-0 rounded-xl bg-neutral-800 px-3 py-2 text-sm text-neutral-100 whitespace-pre-wrap wrap-anywhere',
+      class: 'min-w-0 rounded-lg bg-neutral-800 px-3 py-2 text-sm text-neutral-100 whitespace-pre-wrap wrap-anywhere',
       'data-quote': '',
       onCopy: copySelection(records),
     },

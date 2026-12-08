@@ -49,7 +49,7 @@ export const readScene = ({ ctx, pcs, catalog }: Picker, target: PickerTarget, v
     fresh: model => Boolean(model.fresh) || view.fresh.has(model.id),
     source: sourceOf,
     offline: source => (source?.pc ? (pcs.online(source.pc) ?? source.online) === false : false),
-    pcDot: source => (source.pc ? (ctx.get(pcMarks)?.dot(source.pc) ?? ctx.kit.dot(source.online === false ? 'neutral' : 'success')) : null),
+    pcDot: source => (source.pc ? (ctx.get(pcMarks)?.dot(source.pc) ?? ctx.kit.dot(source.online === false ? 'neutral' : 'accent')) : null),
     pick,
     refresh: source => quietly(catalog.refresh(source.id)),
     menu: view.menu,

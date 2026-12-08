@@ -71,7 +71,7 @@ function limitRow(parts: Parts, agent: AgentRef, save: (patch: AgentUpdatePatch)
     else draft.set(shownLimit(agent()?.budget))
   }
   return kit.settingsRow(
-    { title: 'Monthly limit', detail: () => spentLine(agent()) },
+    { title: 'Monthly limit', detail: span({ class: 'ui-metric' }, () => spentLine(agent())) },
     div(
       { class: 'flex items-center gap-1 text-sm text-neutral-400' },
       span({}, '$'),
@@ -80,7 +80,7 @@ function limitRow(parts: Parts, agent: AgentRef, save: (patch: AgentUpdatePatch)
         inputMode: 'decimal',
         placeholder: 'No limit',
         'aria-label': 'Monthly limit in dollars',
-        class: 'w-24',
+        class: 'ui-metric w-24',
         onChange: () => void commit(),
       }),
     ),
@@ -91,10 +91,14 @@ function advancedBlock(parts: Parts, id: string, agent: AgentRef) {
   const save = saveAgent(parts, id)
   return dynamicChild(parts.advanced, on =>
     on
-      ? parts.ctx.kit.pageSection(
-          { title: 'Advanced' },
-          computerRow(parts, agent, save),
-          limitRow(parts, agent, save),
+      ? div(
+          { class: 'flex min-w-0 flex-col gap-2' },
+          div({ class: 'ui-section-head text-neutral-400' }, 'Advanced'),
+          div(
+            { class: 'flex min-w-0 flex-col' },
+            computerRow(parts, agent, save),
+            limitRow(parts, agent, save),
+          ),
         )
       : null,
   )

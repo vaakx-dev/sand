@@ -31,7 +31,7 @@ export const branchSwitch = (ctx: ChatContext, view: ThreadView, entry: string) 
     () => all().length > 1,
     () =>
       div(
-        { class: '-mr-1 flex items-center tabular-nums' },
+        { class: 'ui-metric -mr-1 flex items-center' },
         arrow(-1, 'left', 'Previous version'),
         ctx.kit.metaLine(() => `${index() + 1}/${all().length}`),
         arrow(1, 'right', 'Next version'),

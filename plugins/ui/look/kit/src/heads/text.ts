@@ -11,7 +11,7 @@ export const barTitle = (...children: Child[]) => h1({ class: barTitleLook }, ..
 
 export const sheetTitle = (...children: Child[]) => h2({ class: barTitleLook }, ...children)
 
-export const sectionTitle = (...children: Child[]) => h2({ class: 'min-w-0 text-xs font-medium text-neutral-400' }, ...children)
+export const sectionTitle = (...children: Child[]) => h2({ class: 'ui-section-head min-w-0 text-neutral-400' }, ...children)
 
 export const secondaryLook = 'text-sm text-neutral-400'
 

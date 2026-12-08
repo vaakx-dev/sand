@@ -28,8 +28,9 @@ export default definePlugin({
     const shownSections = (subject: Subject) => sections.get().filter(section => section.shows(subject)).toSorted(byOrder)
 
     const planView = (agent: string) =>
-      ctx.kit.pageSection(
-        { title: 'Plan' },
+      div(
+        { class: 'flex min-w-0 flex-col gap-2' },
+        div({ class: 'ui-section-head text-neutral-400' }, 'Plan'),
         ctx.kit.editable({
           text: () => plans(agent),
           view: plan => div(...ctx.markdown.nodes(plan, { size: 'compact' })),

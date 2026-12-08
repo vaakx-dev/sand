@@ -87,7 +87,7 @@ const projectRow = (model: Model, surface: Surface) =>
 
 const asideHead = (model: Model, spec: Aside, surface: Surface) => [
   bar(
-    surface === 'panel' && 'border-b border-neutral-800 pl-4',
+    surface === 'panel' ? 'border-b border-neutral-800 pl-4' : 'h-10 px-1.5',
     div({ class: 'flex min-w-0 flex-1 items-center gap-2' }, spec.head ? spec.head(beside(model)) : model.kit.sheetTitle(spec.label)),
     model.kit.closeButton({ title: `Close ${spec.label}`, onClick: () => model.showAside(spec.id, false) }),
   ),
@@ -104,7 +104,7 @@ const popover = (model: Model, anchor: () => HTMLElement) =>
       {
         'aria-label': spec.label,
         'data-part': 'aside',
-        class: [model.kit.layer.sticky, model.kit.floatingEdge, 'absolute top-full right-0 mt-1 flex flex-col overflow-auto rounded-2xl bg-neutral-800 p-1.5'],
+        class: [model.kit.layer.sticky, 'ui-panel absolute top-full right-0 mt-1 flex flex-col overflow-auto bg-neutral-950 p-2 shadow-xl'],
         style: () => ({ width: '18rem', maxHeight: `${Math.max(model.height.get() - 64, 160)}px` }),
       },
       projectRow(model, 'card'),
@@ -118,7 +118,7 @@ export const asideCard = (model: Model) =>
       ? div(
           { class: [model.kit.layer.sticky, 'pointer-events-none absolute inset-x-0 top-12 bottom-3 flex justify-end pr-3'] },
           div(
-            { 'aria-label': spec.label, 'data-part': 'aside', class: ['pointer-events-auto flex max-h-full flex-col self-start rounded-2xl bg-neutral-800 p-1.5', model.kit.floatingEdge], style: { width: '18rem' } },
+            { 'aria-label': spec.label, 'data-part': 'aside', class: 'ui-panel pointer-events-auto flex max-h-full flex-col self-start bg-neutral-950 p-2 shadow-xl', style: { width: '18rem' } },
             asideHead(model, spec, 'card'),
             spec.render(beside(model)),
           ),
@@ -137,9 +137,9 @@ const docked = (model: Model, open: Model['openPanel'], look: { class: string; s
       : null,
   )
 
-export const asidePanel = (model: Model) => docked(model, model.openPanel, { class: '', style: { width: `${PANEL_WIDTH}px` } })
+export const asidePanel = (model: Model) => docked(model, model.openPanel, { class: 'border-l border-neutral-800', style: { width: `${PANEL_WIDTH}px` } })
 
-export const asideDrawer = (model: Model) => docked(model, model.openDrawer, { class: 'h-64' })
+export const asideDrawer = (model: Model) => docked(model, model.openDrawer, { class: 'h-64 border-t border-neutral-800' })
 
 export const phoneCard = (model: Model) =>
   dynamicChild(model.phoneCard, spec => {
@@ -148,13 +148,13 @@ export const phoneCard = (model: Model) =>
       if (event.key === 'Escape') model.showAside(spec.id, false)
     })
     return div(
-      { class: [model.kit.layer.sticky, 'absolute inset-0 flex flex-col justify-end bg-neutral-950/60'] },
+      { class: [model.kit.layer.sticky, 'absolute inset-0 flex flex-col justify-end bg-neutral-900/75'] },
       div({ class: 'min-h-0 flex-1', onClick: () => model.showAside(spec.id, false) }),
       div(
         {
           'aria-label': spec.label,
           'data-part': 'aside',
-          class: ['flex max-h-full flex-col rounded-t-2xl bg-neutral-800 p-2 pb-4', model.kit.floatingEdge],
+          class: 'ui-panel flex max-h-full flex-col rounded-b-none bg-neutral-950 p-2 pb-4 shadow-xl',
           style: () => ({ maxHeight: `${Math.max(model.height.get() - 56, 200)}px` }),
         },
         asideHead(model, spec, 'card'),
@@ -165,7 +165,7 @@ export const phoneCard = (model: Model) =>
 
 export const asideScreen = (model: Model, spec: Aside) =>
   div(
-    { 'aria-label': spec.label, 'data-part': 'aside', class: 'flex min-h-0 min-w-0 flex-1 flex-col bg-neutral-950' },
+    { 'aria-label': spec.label, 'data-part': 'aside', class: 'flex min-h-0 min-w-0 flex-1 flex-col' },
     asideHead(model, spec, 'panel'),
     div({ class: 'flex min-h-0 flex-1 flex-col px-2 pb-4' }, spec.render(beside(model))),
   )

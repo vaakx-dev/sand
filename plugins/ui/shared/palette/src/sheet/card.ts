@@ -1,13 +1,13 @@
 import type { PaletteCard, PaletteReview } from '../contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import { div, show, span, type Sig } from '@vaakx-dev/vrui'
+import { div, h2, show, span, type Sig } from '@vaakx-dev/vrui'
 
-export const cardView = ({ icon, metaLine, rowTitle, sectionHeading }: Kit, card: PaletteCard) =>
+export const cardView = ({ icon, metaLine, rowTitle }: Kit, card: PaletteCard) =>
   div(
-    { class: 'flex flex-col' },
-    card.label ? sectionHeading(card.label) : null,
+    { class: 'flex flex-col gap-2 py-1' },
+    card.label ? h2({ class: 'ui-section-head px-1 text-neutral-400' }, card.label) : null,
     div(
-      { class: 'flex items-center gap-3' },
+      { class: 'ui-tile flex items-center gap-3 bg-neutral-950 p-3' },
       span({ class: 'inline-flex shrink-0 text-neutral-400' }, icon(card.icon ?? 'folder', 16)),
       div(
         { class: 'flex min-w-0 flex-col' },
@@ -21,10 +21,10 @@ export const reviewView = ({ delayed, primaryAction, spinner }: Kit, review: Pal
   div(
     { class: 'flex flex-col gap-3' },
     div(
-      { class: 'flex flex-col gap-2 text-sm' },
+      { class: 'ui-panel flex flex-col gap-px bg-neutral-950 p-2 text-sm' },
       review.rows.map(row =>
         div(
-          { class: 'flex gap-4' },
+          { class: 'ui-row flex gap-4 px-2 py-1.5' },
           span({ class: 'w-20 shrink-0 text-neutral-400' }, row.label),
           span({ class: ['min-w-0 flex-1 wrap-anywhere text-neutral-100', row.mono && 'font-mono text-xs'] }, row.value),
         ),

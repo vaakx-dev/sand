@@ -8,10 +8,10 @@ export const terminalColors = (palette: ThemePalette): ITheme => {
   const neutral = (shade: Shade) => color('neutral', shade)
   return {
     background: neutral('950'),
-    foreground: neutral('200'),
-    cursor: neutral('200'),
+    foreground: neutral('100'),
+    cursor: neutral('100'),
     cursorAccent: neutral('950'),
-    selectionBackground: `${color('accent', '500')}66`,
+    selectionBackground: `${color('accent', '500')}44`,
     black: neutral('700'),
     brightBlack: neutral('500'),
     white: neutral('300'),

@@ -20,7 +20,9 @@ const keyRow = ({ kit }: Parts, tab: Tab) => {
   const key = (label: string, content: Child, press: () => void, active?: () => boolean) =>
     kit.quietButton(
       {
-        size: 'lg',
+        size: 'sm',
+        surface: 'raised',
+        class: 'ui-pill h-8 px-2',
         'aria-label': label,
         active: active ?? false,
         onMouseDown: keepFocus,
@@ -40,7 +42,7 @@ const keyRow = ({ kit }: Parts, tab: Tab) => {
     )
   const readClipboard = clipboardText()
   return div(
-    { class: 'flex shrink-0 items-center gap-1 overflow-x-auto px-2 py-1 scrollbar-none' },
+    { class: 'flex shrink-0 items-center gap-1 overflow-x-auto border-t border-neutral-800 bg-neutral-950 px-2 py-1 scrollbar-none' },
     key('Escape', 'Esc', () => tab.send('\x1b')),
     key('Tab', 'Tab', () => tab.send('\t')),
     hold('ctrl', 'Ctrl'),
@@ -62,7 +64,10 @@ const tabButtons = ({ kit }: Parts, shelf: Shelf) =>
         ? div(
             { class: 'flex min-w-0 items-center gap-1 overflow-x-auto scrollbar-none' },
             tabs.map((tab, index) =>
-              kit.quietButton({ size: 'sm', 'aria-label': `Terminal ${index + 1}`, active: () => shelf.selected.get() === tab, onClick: () => shelf.pick(tab) }, String(index + 1)),
+              kit.quietButton(
+                { size: 'sm', surface: 'raised', class: 'ui-pill', 'aria-label': `Terminal ${index + 1}`, active: () => shelf.selected.get() === tab, onClick: () => shelf.pick(tab) },
+                String(index + 1),
+              ),
             ),
           )
         : null,
@@ -91,7 +96,7 @@ const head = (parts: Parts, shelf: Shelf) => {
 }
 
 const screen = (tab: Tab) =>
-  div({ class: 'relative min-h-0 flex-1' }, div({ class: 'absolute inset-0 py-1 pl-3 pr-1 font-mono', onMount: node => tab.mount(node), onClick: tab.focus }))
+  div({ class: 'relative min-h-0 flex-1 bg-neutral-950' }, div({ class: 'absolute inset-0 py-1 pl-3 pr-1 font-mono', onMount: node => tab.mount(node), onClick: tab.focus }))
 
 const shelfView = (parts: Parts, shelf: Shelf) =>
   div(
@@ -121,4 +126,4 @@ const forShelf = (parts: Parts, route: () => Route, view: (parts: Parts, shelf: 
 
 export const drawerHead = (parts: Parts, route: () => Route) => forShelf(parts, route, head)
 
-export const drawer = (parts: Parts, route: () => Route) => div({ class: 'flex min-h-0 flex-1 flex-col' }, forShelf(parts, route, shelfView))
+export const drawer = (parts: Parts, route: () => Route) => div({ class: 'flex min-h-0 flex-1 flex-col bg-neutral-950' }, forShelf(parts, route, shelfView))

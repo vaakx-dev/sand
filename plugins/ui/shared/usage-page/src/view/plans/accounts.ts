@@ -20,23 +20,23 @@ const cell = (account: PoolAccount, { id }: PlanWindow, now: number) => {
   return div(
     { class: 'flex min-w-0 flex-col gap-1' },
     div(
-      { class: 'h-1.5 overflow-hidden rounded-full bg-neutral-800' },
+      { class: 'h-1 overflow-hidden rounded-full bg-neutral-800' },
       div({ class: ['h-full rounded-full', TONE_FILL[tone]], style: { width: `${(tone === 'out' ? 1 : state.left) * 100}%` } }),
     ),
-    span({ class: 'truncate text-xs text-neutral-500 tabular-nums' }, span({ class: TONE_TEXT[tone] }, tone === 'out' ? 'Out' : percent(state.left)), ` · ${reset}`),
+    span({ class: 'ui-metric truncate text-xs text-neutral-500' }, span({ class: TONE_TEXT[tone] }, tone === 'out' ? 'Out' : percent(state.left)), ` · ${reset}`),
   )
 }
 
 const accountRow = (plan: Plan, account: PoolAccount, now: number) =>
   div(
-    { class: 'flex flex-col gap-2 border-t border-neutral-700 px-3 py-2 sm:flex-row sm:items-center sm:gap-3' },
+    { class: 'ui-row flex flex-col gap-2 px-2 py-2 sm:flex-row sm:items-center sm:gap-3' },
     div({ class: 'flex min-w-0 flex-col sm:w-40 sm:shrink-0' }, span({ class: 'truncate text-sm text-neutral-200' }, account.label), span({ class: 'truncate text-xs text-neutral-500' }, detailOf(account))),
     div({ class: 'grid min-w-0 flex-1 gap-3', style: columns(plan) }, plan.windows.map(window => cell(account, window, now))),
   )
 
 const header = ({ metaLine }: Kit, plan: Plan) =>
   div(
-    { class: 'flex gap-3 px-3 py-2' },
+    { class: 'flex gap-3 px-2 py-1.5' },
     span({ class: 'hidden w-40 shrink-0 sm:block' }),
     div({ class: 'grid min-w-0 flex-1 gap-3', style: columns(plan) }, plan.windows.map(window => metaLine(window.label))),
   )

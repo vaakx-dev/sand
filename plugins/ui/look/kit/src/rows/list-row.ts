@@ -22,9 +22,9 @@ export type ListRowProps = Omit<Props<HTMLButtonElement>, 'title'> & {
   surface?: Surface
 }
 
-const compact = 'min-h-8 rounded-md px-2'
+const compact = 'ui-row min-h-8 px-2'
 
-const shapes: Record<Surface, string> = { page: compact, raised: compact, group: 'rounded-md px-3 py-3' }
+const shapes: Record<Surface, string> = { page: compact, raised: compact, group: 'ui-row px-3 py-1.5' }
 
 const titleOf = (surface: Surface, tone: ListRowProps['tone'], large: boolean) => {
   if (tone === 'danger') return plainRowTitle
@@ -40,7 +40,7 @@ const flag = (name: string, value: MaybeReactive<boolean> | undefined) => (value
 
 const wrap = (row: HTMLElement, surface: Surface, actions: Child | undefined) =>
   div(
-    { class: ['flex min-w-0 items-center gap-1', surface === 'group' && ['-mx-3', actions !== undefined && 'pr-3']] },
+    { class: ['flex min-w-0 items-center gap-1', surface === 'group' && actions !== undefined && 'pr-1'] },
     row,
     actions === undefined ? null : span({ class: 'flex shrink-0 items-center gap-1' }, actions),
   )
@@ -53,7 +53,7 @@ export const listRow = ({ title, overline, meta, lead, trail, opens = false, act
       ...flag('aria-expanded', expanded),
       ...props,
       class: [
-        'group gap-3 py-1.5 text-sm ring-inset transition-colors',
+        'group gap-3 py-1 text-sm ring-inset transition-colors',
         shapes[surface],
         touch && 'touch:min-h-12',
         actions !== undefined && 'flex-1',

@@ -11,7 +11,7 @@ export interface TabProps {
   onClose?: () => void
 }
 
-const shape = 'flex h-8 max-w-48 shrink-0 items-center gap-2 rounded-md text-sm transition-colors'
+const shape = 'ui-pill flex h-8 max-w-48 shrink-0 items-center gap-2 text-sm transition-colors'
 
 const label = (title: MaybeReactive<string>, lead: Child) => [
   lead ? span({ class: 'inline-flex shrink-0' }, lead) : null,
@@ -26,7 +26,7 @@ export const tab = ({ title, selected, onSelect, lead, onClose }: TabProps) => {
   if (!onClose) return plainButton({ ...press, class: [shape, 'px-2', placeLook(selected)] }, ...label(title, lead))
   return div(
     { class: [shape, 'pr-1', placeLook(selected)] },
-    plainButton({ ...press, class: 'flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-2' }, ...label(title, lead)),
+    plainButton({ ...press, class: 'ui-pill flex h-full min-w-0 flex-1 items-center gap-2 pl-2' }, ...label(title, lead)),
     closeButton({ size: 'sm', surface: 'raised', title: 'Close tab', onClick: () => onClose() }),
   )
 }
