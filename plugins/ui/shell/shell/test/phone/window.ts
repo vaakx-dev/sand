@@ -361,6 +361,86 @@ describe.each(phones)('on a $name', size => {
   })
 })
 
+test('mobile sidebar and covers sync system bars across dark and light modes and fill safe areas edge to edge', async () => {
+  const fresh = await touchBrowser()
+  try {
+    const page = await fresh.context.newPage()
+    await page.addInitScript(() => {
+      const messages: { kind: string; background: string; mode: string }[] = []
+      Object.assign(window, {
+        sandAppMessages: messages,
+        sandApp: { postMessage: (raw: string) => messages.push(JSON.parse(raw)) },
+      })
+    })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.setViewportSize(phones[0]!)
+    await page.goto(sand.url)
+    await page.getByRole('button', { name: 'Show the sidebar' }).first().waitFor()
+
+    const barState = () =>
+      page.evaluate(() => {
+        const metas = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map(meta => meta.content)
+        const messages = (window as unknown as { sandAppMessages: { kind: string; background: string; mode: string }[] }).sandAppMessages
+        return {
+          metas,
+          html: document.documentElement.style.backgroundColor,
+          body: document.body.style.backgroundColor,
+          last: messages.at(-1),
+        }
+      })
+
+    const initial = await barState()
+    expect(initial.metas.every(value => value === '#1a1a1a')).toBe(true)
+    expect(initial.last).toEqual({ kind: 'theme', background: '#1a1a1a', mode: 'dark' })
+
+    const safeLayout = await page.evaluate(() => {
+      const app = document.querySelector('[data-part="app"]')!
+      const sidebar = document.querySelector('nav[aria-label="Sidebar"]')!
+      return {
+        appHasSafe: app.matches('.pt-safe, .pb-safe'),
+        sidebarHasSafe: sidebar.matches('.pt-safe.pb-safe'),
+      }
+    })
+    expect(safeLayout).toEqual({ appHasSafe: false, sidebarHasSafe: true })
+
+    await tap(page, 'Show the sidebar')
+    expect(await drawer(page, true)).toBe(true)
+    expect(await until(async () => (await barState()).last?.background, color => color === '#141414')).toBe('#141414')
+    const darkOpen = await barState()
+    expect(darkOpen.metas.every(value => value === '#141414')).toBe(true)
+    expect(darkOpen.html).toBe('rgb(20, 20, 20)')
+    expect(darkOpen.body).toBe('rgb(20, 20, 20)')
+
+    await page.emulateMedia({ colorScheme: 'light' })
+    expect(await until(async () => (await barState()).last?.background, color => color === '#eeeeee')).toBe('#eeeeee')
+    const lightOpen = await barState()
+    expect(lightOpen.last).toEqual({ kind: 'theme', background: '#eeeeee', mode: 'light' })
+    expect(lightOpen.metas.every(value => value === '#eeeeee')).toBe(true)
+
+    await tap(page, 'Hide the sidebar')
+    expect(await drawer(page, false)).toBe(false)
+    expect(await until(async () => (await barState()).last?.background, color => color === '#f7f7f7')).toBe('#f7f7f7')
+    const lightClosed = await barState()
+    expect(lightClosed.last).toEqual({ kind: 'theme', background: '#f7f7f7', mode: 'light' })
+
+    await page.emulateMedia({ colorScheme: 'dark' })
+    expect(await until(async () => (await barState()).last?.background, color => color === '#1a1a1a')).toBe('#1a1a1a')
+
+    await tap(page, 'Show the sidebar')
+    await page.getByRole('button', { name: /Plain screen/ }).filter({ visible: true }).last().click()
+    expect(await screen(page, 'fixture/plain')).toBe('fixture/plain')
+    await tap(page, 'Fixture panel')
+    expect(await cover(page, 'Fixture panel', true)).toBe(true)
+    expect(await until(async () => (await barState()).last?.background, color => color === '#1f1f1f')).toBe('#1f1f1f')
+
+    await tap(page, 'Close Fixture panel')
+    expect(await cover(page, 'Fixture panel', false)).toBe(false)
+    expect(await until(async () => (await barState()).last?.background, color => color === '#1a1a1a')).toBe('#1a1a1a')
+  } finally {
+    await fresh.browser.close()
+  }
+}, 30_000)
+
 test('opening sand again lands in the last chat', async () => {
   const fresh = await touchBrowser()
   try {

@@ -21,11 +21,11 @@ const backdrop =
 
 export const overlay = backdrop('absolute inset-0 items-end pt-12 sm:items-start sm:justify-center sm:px-3 sm:pt-20 sm:pb-3')
 
-export const screenOverlay = backdrop('absolute inset-0 pt-safe sm:items-start sm:justify-center sm:px-3 sm:pt-20 sm:pb-3')
+export const screenOverlay = backdrop('absolute inset-0 sm:items-start sm:justify-center sm:px-3 sm:pt-20 sm:pb-3')
 
 const phoneFrames = {
   sheet: 'max-h-full bg-neutral-950 animate-rise',
-  screen: 'h-full bg-neutral-900 animate-fade sm:h-auto sm:max-h-full sm:bg-neutral-950',
+  screen: 'h-full bg-neutral-900 pt-safe animate-fade sm:h-auto sm:max-h-full sm:bg-neutral-950 sm:pt-0',
 }
 
 const DISMISS_DISTANCE_PX = 80

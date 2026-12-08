@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { resolveHex } from '../src/boot/theme'
 import { dark, light } from '../src/page/first-paint'
 import { page } from '../src/page/page'
 import { manifestRoute, schemeHint } from '../src/pwa/manifest'
@@ -22,5 +23,14 @@ describe('mobile system bar metadata', () => {
     const lightManifest = (await lightRes.json()) as { theme_color: string; background_color: string }
     expect(lightManifest.theme_color).toBe(light.background)
     expect(lightManifest.background_color).toBe(light.background)
+  })
+
+  test('normalizes computed CSS colors to #rrggbb hex for native system bars', () => {
+    expect(resolveHex('#141414', '#1a1a1a')).toBe('#141414')
+    expect(resolveHex('#EEE', '#f7f7f7')).toBe('#eeeeee')
+    expect(resolveHex('rgb(20, 20, 20)', '#1a1a1a')).toBe('#141414')
+    expect(resolveHex('rgba(238, 238, 238, 1)', '#f7f7f7')).toBe('#eeeeee')
+    expect(resolveHex('rgba(0, 0, 0, 0)', '#1a1a1a')).toBe('#1a1a1a')
+    expect(resolveHex('transparent', '#1a1a1a')).toBe('#1a1a1a')
   })
 })

@@ -1,5 +1,6 @@
 import { whenSettled } from '@sand/reactive'
-import { listen, sig } from '@vaakx-dev/vrui'
+import type { SystemBars } from '@sand/web/contract'
+import { effect, listen, sig } from '@vaakx-dev/vrui'
 
 export interface VisibleArea {
   top: number
@@ -12,7 +13,7 @@ const besideKeyboard = (): VisibleArea | undefined => {
   return { top: visible.offsetTop, height: visible.height }
 }
 
-export const keyboardArea = () => {
+const keyboardArea = () => {
   const area = sig<VisibleArea | undefined>(undefined)
   const update = () => area.set(besideKeyboard())
   whenSettled(update)
@@ -23,5 +24,15 @@ export const keyboardArea = () => {
   return area
 }
 
-export const fitArea = (area: VisibleArea | undefined) =>
+const fitArea = (area: VisibleArea | undefined) =>
   area ? { top: `${area.top}px`, bottom: 'auto', height: `${area.height}px`, paddingBottom: '0px' } : null
+
+const syncBarSurface = (bars: SystemBars | undefined, active: () => boolean, node: HTMLElement) => {
+  if (!bars) return
+  return effect(() => {
+    if (!active()) return
+    return bars.surface(() => getComputedStyle(node).backgroundColor)
+  })
+}
+
+export { fitArea, keyboardArea, syncBarSurface }

@@ -1,9 +1,57 @@
 import { type Theme, theme as themeService } from '@sand/ui-theme/contract'
-import { el, mount, setStyle, theme } from '@vaakx-dev/vrui'
+import { canvas, el, mount, setStyle, theme } from '@vaakx-dev/vrui'
 import { type Context, inspector } from 'drydock'
+import { systemBars } from '../contract'
 
 interface NativeBridge {
   postMessage(message: string): void
+}
+
+type SurfaceReader = () => string | undefined
+
+const HEX_6 = /^#[0-9a-f]{6}$/i
+const HEX_3 = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i
+const RGB = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)$/i
+
+const hexChannel = (value: number) => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, '0')
+
+const rgbHex = (red: number, green: number, blue: number) => `#${hexChannel(red)}${hexChannel(green)}${hexChannel(blue)}`
+
+let sampler: CanvasRenderingContext2D | null | undefined
+
+const sampleContext = () => {
+  if (sampler !== undefined) return sampler
+  sampler = canvas({ width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+  return sampler
+}
+
+const compositeHex = (color: string, base: string | undefined) => {
+  const context = sampleContext()
+  if (!context) return base
+  context.clearRect(0, 0, 1, 1)
+  if (base) {
+    context.fillStyle = base
+    context.fillRect(0, 0, 1, 1)
+  }
+  context.fillStyle = color
+  context.fillRect(0, 0, 1, 1)
+  const [red = 0, green = 0, blue = 0, alpha = 0] = context.getImageData(0, 0, 1, 1).data
+  return alpha === 0 ? base : rgbHex(red, green, blue)
+}
+
+const resolveHex = (color: string, base: string | undefined): string | undefined => {
+  const trimmed = color.trim()
+  if (!trimmed || trimmed === 'transparent') return base
+  if (HEX_6.test(trimmed)) return trimmed.toLowerCase()
+  const short = HEX_3.exec(trimmed)
+  if (short) return `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`.toLowerCase()
+  const rgb = RGB.exec(trimmed)
+  if (rgb) {
+    const alpha = rgb[4] === undefined ? 1 : Number(rgb[4])
+    if (alpha === 0) return base
+    if (alpha >= 1) return rgbHex(Number(rgb[1]), Number(rgb[2]), Number(rgb[3]))
+  }
+  return compositeHex(trimmed, base)
 }
 
 const syncThemeColorMeta = (background: string) => {
@@ -27,27 +75,65 @@ const syncSystemBars = (background: string, mode: Theme['mode']) => {
   setStyle(document.body, { backgroundColor: background })
 }
 
-const paint = ({ palette, mode, page }: Theme) => {
-  const colors = theme(palette)
-  const background = colors.colors.neutral?.['900']
-  if (background) syncSystemBars(background, mode)
-  else setStyle(document.documentElement, { colorScheme: mode })
-  return mount(document.body, { theme: colors, mode, class: page })
-}
-
 const report = (ctx: Context, error: unknown) => {
   const provider = ctx.get(inspector)?.services().find(service => service.id === themeService.id && service.active)?.provider ?? 'theme'
   console.error(`[${provider}]`, error)
 }
 
-const paintPage = (ctx: Context) =>
-  ctx.watch(themeService, current => {
+const paintPage = (ctx: Context) => {
+  let baseBackground: string | undefined
+  let currentMode: Theme['mode'] | undefined
+  let lastBackground: string | undefined
+  let lastMode: Theme['mode'] | undefined
+  const surfaces: SurfaceReader[] = []
+
+  const overrideColor = () => {
+    for (let index = surfaces.length - 1; index >= 0; index -= 1) {
+      const color = surfaces[index]?.()
+      const resolved = color ? resolveHex(color, baseBackground) : undefined
+      if (resolved) return resolved
+    }
+    return baseBackground
+  }
+
+  const sync = () => {
+    if (!currentMode) return
+    const background = overrideColor()
+    if (!background) {
+      setStyle(document.documentElement, { colorScheme: currentMode })
+      return
+    }
+    if (background === lastBackground && currentMode === lastMode) return
+    lastBackground = background
+    lastMode = currentMode
+    syncSystemBars(background, currentMode)
+  }
+
+  ctx.provide(systemBars, {
+    surface(read) {
+      surfaces.push(read)
+      sync()
+      return () => {
+        const index = surfaces.lastIndexOf(read)
+        if (index >= 0) surfaces.splice(index, 1)
+        sync()
+      }
+    },
+  })
+
+  return ctx.watch(themeService, current => {
     if (!current) return
     try {
-      return paint(current)
+      const colors = theme(current.palette)
+      baseBackground = colors.colors.neutral?.['900']
+      currentMode = current.mode
+      const unmount = mount(document.body, { theme: colors, mode: current.mode, class: current.page })
+      sync()
+      return unmount
     } catch (error) {
       report(ctx, error)
     }
   })
+}
 
-export { paintPage }
+export { paintPage, resolveHex }

@@ -1,7 +1,7 @@
 import { androidApp } from '@sand/devices-contract'
 import { owned } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
-import { deferredExtensions } from '@sand/web/contract'
+import { deferredExtensions, systemBars } from '@sand/web/contract'
 import { onAddressChange } from '@sand/web-client/contract'
 import { byId, div, dynamicChild, effect, list, mount, resizeObserver, untrack } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
@@ -14,7 +14,7 @@ import { sheetHost } from './sheet'
 import { phoneView } from './phone'
 import { singleRow } from './rows'
 import { edgeSwipe } from './swipes'
-import { fitArea, keyboardArea } from './viewport'
+import { fitArea } from './viewport'
 import type { Registry } from './registry'
 
 const DESKTOP_GROUPS = ['workspace', 'calendar', 'git', 'chat', 'panel', 'inspector'] as const
@@ -28,13 +28,12 @@ const placed = (places: Registry<Placed>, into: HTMLElement) =>
     into,
   )
 
-const shellView = (model: Model) => {
-  const keyboard = keyboardArea()
-  return div(
+const shellView = (model: Model) =>
+  div(
     {
       'data-part': 'app',
-      class: 'absolute inset-0 flex flex-col bg-neutral-900 px-safe pt-safe pb-safe',
-      style: () => ({ overflow: 'clip', ...fitArea(keyboard.get()) }),
+      class: () => ['absolute inset-0 flex flex-col bg-neutral-900', model.phone.get() ? '' : 'px-safe pt-safe pb-safe'],
+      style: () => ({ overflow: 'clip', ...fitArea(model.keyboard.get()) }),
       onMount: node => {
         resizeObserver(node, ([entry]) => {
           if (!entry) return
@@ -43,12 +42,25 @@ const shellView = (model: Model) => {
         })
       },
     },
-    placed(model.places.top, div({ class: 'flex shrink-0 flex-col gap-2 px-3 pt-2', hidden: () => !model.places.top.items.get().length })),
+    placed(
+      model.places.top,
+      div({
+        class: 'flex shrink-0 flex-col gap-2 px-3 pt-2',
+        style: () =>
+          model.phone.get()
+            ? {
+                paddingTop: 'calc(0.5rem + env(safe-area-inset-top))',
+                paddingLeft: 'calc(0.75rem + env(safe-area-inset-left))',
+                paddingRight: 'calc(0.75rem + env(safe-area-inset-right))',
+              }
+            : null,
+        hidden: () => !model.places.top.items.get().length,
+      }),
+    ),
     dynamicChild(model.phone, phone => (phone ? phoneView(model) : deskView(model))),
     sheetHost(model),
     placed(model.places.overlay, div({ class: 'contents' })),
   )
-}
 
 export default definePlugin({
   name: 'shell',
@@ -56,7 +68,7 @@ export default definePlugin({
   inject: { kit },
   apply(ctx) {
     const loadDeferred = (group?: string | readonly string[]) => ctx.get(deferredExtensions)?.load(group) ?? Promise.resolve()
-    const model = owned(ctx, () => shellModel(ctx.kit, loadDeferred))
+    const model = owned(ctx, () => shellModel(ctx.kit, { loadDeferred, systemBars: ctx.get(systemBars) }))
 
     owned(ctx, () => {
       effect(() => {
