@@ -1,4 +1,5 @@
 import type { Kit } from '@sand/ui-kit/contract'
+import type { SystemBars } from '@sand/web/contract'
 import { derive, div, effect, sig, stored, untrack } from '@vaakx-dev/vrui'
 import { screenKey } from './address'
 import type { Aside, Fold, NavItem, Place, Route, RouteSpec, ShellSection } from './contract'
@@ -7,6 +8,12 @@ import { layerStack } from './layer'
 import { shellLayout } from './layout'
 import { registry } from './registry'
 import { shellSlides } from './slides'
+import { keyboardArea } from './viewport'
+
+interface ShellOptions {
+  loadDeferred?: (group?: string | readonly string[]) => Promise<void>
+  systemBars?: SystemBars
+}
 
 interface Placed {
   view: HTMLElement
@@ -41,7 +48,7 @@ const deferredCover = (kit: Kit, spec: AsideToggle): Aside => ({
   render: () => div({ class: 'flex min-h-0 flex-1 items-center justify-center' }, kit.loadingState()),
 })
 
-const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[]) => Promise<void> = () => Promise.resolve()) => {
+const shellModel = (kit: Kit, { loadDeferred = () => Promise.resolve(), systemBars }: ShellOptions = {}) => {
   const navs = registry<NavItem>()
   const sections = registry<ShellSection>()
   const routes = registry<RouteSpec>()
@@ -51,6 +58,8 @@ const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[])
   const openFolders = stored<Record<string, boolean>>('sand.shell.open-folders', {})
   const deferredCovers = new Map(DEFERRED_ASIDES.filter(spec => spec.kind !== 'card').map(spec => [spec.id, deferredCover(kit, spec)]))
 
+  const keyboard = keyboardArea()
+  const safeEdges = derive(() => ['px-safe', places.top.items.get().length ? '' : 'pt-safe', keyboard.get() ? '' : 'pb-safe'])
   const width = sig(window.innerWidth)
   const height = sig(window.innerHeight)
   const phone = derive(() => width.get() < PHONE_WIDTH)
@@ -162,6 +171,9 @@ const shellModel = (kit: Kit, loadDeferred: (group?: string | readonly string[])
 
   return {
     kit,
+    systemBars,
+    keyboard,
+    safeEdges,
     navs,
     sections,
     routes,

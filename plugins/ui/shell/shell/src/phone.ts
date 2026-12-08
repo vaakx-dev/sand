@@ -20,7 +20,7 @@ const frameView = (model: Model) => (frame: Sig<Frame>) => {
   const key = keyOf(frame.get())
   const top = () => screenKey(model.current.get()) === key
   return div(
-    { 'data-screen': key, class: 'absolute inset-0 isolate flex flex-col bg-neutral-900', inert: () => !top(), style: () => placeOf(model, top()) },
+    { 'data-screen': key, class: () => ['absolute inset-0 isolate flex flex-col bg-neutral-900', model.safeEdges.get()], inert: () => !top(), style: () => placeOf(model, top()) },
     dynamicChild(
       derive(() => frame.get().built),
       built => phoneFrame(model, built, () => frame.get().route),

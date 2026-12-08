@@ -31,25 +31,26 @@ export const applyTheme = (ctx: Context, shown: Pick<Sig<Theme | null>, 'get'>) 
   const dress = (theme: Theme | null) => {
     undress()
     current = theme ? pageThemeOf(theme, light.get()) : undefined
-    provide()
-    if (!theme || !current) return
-    dressed.push(mount(document.head, el('style', { 'data-plugin': 'themes' }, pageCss(theme))))
-    if (theme.scene) {
-      const sceneId = theme.scene
-      const colors = current.palette as unknown as Colors
-      const mode = current.mode
-      const moving = theme.motion !== 'still'
-      let active = true
-      let stopScene: Dispose | undefined
-      void import('./scene').then(({ runScene }) => {
-        if (!active) return
-        stopScene = runScene({ id: sceneId, colors, mode, moving })
-      })
-      dressed.push(() => {
-        active = false
-        stopScene?.()
-      })
+    if (theme && current) {
+      dressed.push(mount(document.head, el('style', { 'data-plugin': 'themes' }, pageCss(theme))))
+      if (theme.scene) {
+        const sceneId = theme.scene
+        const colors = current.palette as unknown as Colors
+        const mode = current.mode
+        const moving = theme.motion !== 'still'
+        let active = true
+        let stopScene: Dispose | undefined
+        void import('./scene').then(({ runScene }) => {
+          if (!active) return
+          stopScene = runScene({ id: sceneId, colors, mode, moving })
+        })
+        dressed.push(() => {
+          active = false
+          stopScene?.()
+        })
+      }
     }
+    provide()
   }
 
   ctx.effect(() => onMedia(lightScheme, matches => light.set(matches)))

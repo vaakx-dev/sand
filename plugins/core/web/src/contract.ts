@@ -35,6 +35,12 @@ export interface DeferredExtensions {
 
 export const deferredExtensions = service<DeferredExtensions>('deferredExtensions')
 
+export interface SystemBars {
+  surface(read: () => string | undefined): () => void
+}
+
+export const systemBars = service<SystemBars>('systemBars')
+
 const browserState = schema(z => z.object({
   id: z.string(),
   status: z.enum(['off', 'pending', 'starting', 'active', 'failed', 'disposed']),

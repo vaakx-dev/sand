@@ -4,6 +4,7 @@ import { drawerLook, drawerStyle } from './drawer'
 import type { Model } from './model'
 import { brand, footRow, groupList, navList, quietNavList } from './rows'
 import type { Built, Nav } from './screens'
+import { syncBarSurface } from './viewport'
 
 const scroller = ({ class: extra, ...props }: Props<HTMLDivElement>, ...children: Child[]) =>
   div({ ...props, class: ['flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2', extra] }, ...children)
@@ -55,13 +56,15 @@ export const phoneSidebar = (model: Model) => {
   effect(() => {
     if (model.drawerShown.get()) built.set(true)
   })
+  const barsActive = derive(() => model.phone.get() && model.drawer.at() >= 0.5)
   return nav(
     {
       'aria-label': 'Sidebar',
       'data-part': 'sidebar',
-      class: () => ['flex h-full w-full flex-col', drawerLook(model)],
+      class: () => ['flex h-full w-full flex-col', model.safeEdges.get(), drawerLook(model)],
       style: drawerStyle(model),
       inert: () => !model.drawerOpen.get() || model.drawer.moving(),
+      onMount: node => syncBarSurface(model.systemBars, () => barsActive.get(), node),
     },
     dynamicChild(built, ready => (ready ? phoneList(model) : null)),
   )
