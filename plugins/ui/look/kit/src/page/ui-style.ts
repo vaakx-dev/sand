@@ -108,7 +108,12 @@ a:focus-visible,
 
 .ui-row {
   border-radius: 6px;
-  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .ui-row {
+    transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
 }
 
 .ui-control {
@@ -284,7 +289,7 @@ label.ui-input:focus-within,
   margin: 8px 10px;
 }
 
-.ui-rail-groups > * + * {
+.ui-rail-group + .ui-rail-group {
   margin-top: 6px;
   padding-top: 6px;
   border-top: 1px solid var(--ui-hairline);
