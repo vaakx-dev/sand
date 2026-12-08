@@ -28,6 +28,7 @@ export const viaFetch = request('via.fetchHead', {
     method: z.enum(viaMethods).optional(),
     headers: z.record(z.string(), z.string()).optional(),
     body: z.object({ data: z.string(), encoding: z.enum(['utf8', 'base64']) }).optional(),
+    timeout: z.number().positive().optional(),
   }),
   output: type<ViaHead>(),
   callers: 'any',

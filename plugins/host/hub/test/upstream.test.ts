@@ -54,3 +54,77 @@ test('a runtime link that drops and comes back tells the page to resync, and onl
   dispose()
   void server.stop(true)
 })
+
+test('createUpstream aborts a hanging open after openTimeoutMs and calls lost', async () => {
+  const { createUpstream } = await import('../src/upstream')
+  const server = Bun.listen({
+    hostname: '127.0.0.1',
+    port: 0,
+    socket: { data() {} },
+  })
+  const runtime: RuntimeView = {
+    id: 'runtime',
+    pid: 1,
+    url: `http://127.0.0.1:${server.port}`,
+    secret: 'secret',
+    state: 'ready',
+    activity: { sessions: [] },
+    failed: [],
+  }
+  let lostCount = 0
+  const started = Date.now()
+  const upstream = createUpstream(
+    runtime,
+    { device: 'phone', kind: 'phone' },
+    {
+      message() {},
+      lost: () => {
+        lostCount++
+      },
+      reopened() {},
+      alive: () => false,
+      openTimeoutMs: 120,
+    },
+  )
+
+  await until(() => lostCount === 1)
+  expect(Date.now() - started).toBeLessThan(1000)
+  upstream.close()
+  server.stop(true)
+})
+
+test('hub caps runtimes.wait on hello to a short window and returns an error when no runtime starts', async () => {
+  const waited: number[] = []
+  const runtimes: Runtimes = {
+    current: () => undefined,
+    live: () => [],
+    wait: async timeoutMs => {
+      waited.push(timeoutMs ?? -1)
+      return undefined
+    },
+    swap: async () => false,
+    retire: async () => {},
+    swapped: () => undefined,
+    status: () => {
+      throw new Error('not used')
+    },
+    tell: () => false,
+  }
+  const { hub, dispose } = createHub(runtimes, () => {})
+  const frames: string[] = []
+  const page: HubSocket = {
+    send: raw => frames.push(raw),
+    close() {},
+    terminate() {},
+  }
+
+  hub.open(page, { device: 'phone', kind: 'phone' })
+  hub.message(page, JSON.stringify({ id: 1, type: 'hello', input: { since: null } }))
+  await until(() => frames.length === 1)
+
+  expect(waited).toHaveLength(1)
+  expect(waited[0]).toBeGreaterThan(0)
+  expect(waited[0]).toBeLessThanOrEqual(8_000)
+  expect(JSON.parse(frames[0]!)).toMatchObject({ type: 'result', id: 1, error: expect.any(String) })
+  dispose()
+})

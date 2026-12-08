@@ -3,12 +3,14 @@ import type { RuntimeView } from '@sand/host-runtimes/contract'
 import type { Caller } from './contract'
 
 const retryDelay = 1000
+const defaultOpenTimeout = 6_000
 
 interface UpstreamHandlers {
   message(raw: string): void
   lost(): void
   reopened(): void
   alive(): boolean
+  openTimeoutMs?: number
 }
 
 export interface Upstream {
@@ -18,25 +20,41 @@ export interface Upstream {
 
 export const createUpstream = (runtime: RuntimeView, caller: Caller, handlers: UpstreamHandlers): Upstream => {
   const backlog: string[] = []
+  const openTimeoutMs = handlers.openTimeoutMs ?? defaultOpenTimeout
   let closed = false
   let retry: Timer | undefined
+  let openTimer: Timer | undefined
   let socket: WebSocket
   let wasOpen = false
 
   const connect = () => {
     const opened = new WebSocket(upstreamSocketUrl(runtime.url, runtime.secret, caller))
     socket = opened
+    let settled = false
+
+    const fail = () => {
+      if (settled || closed || socket !== opened) return
+      settled = true
+      clearTimeout(openTimer)
+      handlers.lost()
+      if (handlers.alive()) retry = setTimeout(connect, retryDelay)
+    }
+
+    openTimer = setTimeout(() => {
+      if (settled || closed || socket !== opened || opened.readyState === WebSocket.OPEN) return
+      opened.close()
+      fail()
+    }, openTimeoutMs)
+
     opened.addEventListener('open', () => {
+      if (settled || closed || socket !== opened) return opened.close()
+      clearTimeout(openTimer)
       for (const raw of backlog.splice(0)) opened.send(raw)
       if (wasOpen) handlers.reopened()
       wasOpen = true
     })
     opened.addEventListener('message', event => handlers.message(String(event.data)))
-    opened.addEventListener('close', () => {
-      if (closed || socket !== opened) return
-      handlers.lost()
-      if (handlers.alive()) retry = setTimeout(connect, retryDelay)
-    })
+    opened.addEventListener('close', fail)
   }
 
   connect()
@@ -48,6 +66,7 @@ export const createUpstream = (runtime: RuntimeView, caller: Caller, handlers: U
     },
     close() {
       closed = true
+      clearTimeout(openTimer)
       clearTimeout(retry)
       backlog.length = 0
       socket.close()

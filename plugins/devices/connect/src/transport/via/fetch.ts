@@ -10,7 +10,11 @@ import { fedBody } from './response'
 const askHead = async (relay: ViaRelay, pc: string, path: string, init: TransportInit) => {
   const method = viaMethodOf(init)
   const { headers, body } = await viaRequestOf(init)
-  const asked = relay.call(viaFetch, { pc, path, method, headers, ...(body && { body }) }, { timeout: init.timeout })
+  const asked = relay.call(
+    viaFetch,
+    { pc, path, method, headers, ...(body && { body }), ...(init.timeout && { timeout: init.timeout }) },
+    { timeout: init.timeout },
+  )
   return init.signal ? untilAborted(asked, init.signal) : asked
 }
 

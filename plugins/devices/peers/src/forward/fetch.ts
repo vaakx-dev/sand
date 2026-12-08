@@ -35,10 +35,13 @@ interface Asked {
   input: InputOf<typeof viaFetch>
   headers: Record<string, string>
   controller: AbortController
+  timeoutMs: number
 }
 
-const answer = async ({ url, input, headers, controller }: Asked) => {
-  const timer = setTimeout(() => controller.abort(new Error(`${url.host} didn't answer in time`)), ANSWER_TIMEOUT_MS)
+const timeoutOf = (timeout?: number) => Math.min(timeout ?? ANSWER_TIMEOUT_MS, ANSWER_TIMEOUT_MS)
+
+const answer = async ({ url, input, headers, controller, timeoutMs }: Asked) => {
+  const timer = setTimeout(() => controller.abort(new Error(`${url.host} didn't answer in time`)), timeoutMs)
   try {
     return await fetch(url, {
       method: input.method ?? 'GET',
@@ -57,12 +60,25 @@ export const forwardFetches = (hub: Pick<Hub, 'tell'>) => {
 
   const send = (owner: Caller, chunk: RelayChunk) => hub.tell(owner, viaChunk, chunk)
 
-  const pump = async (stream: string, owner: Caller, body: ReadableStream<Uint8Array>) => {
+  const readChunk = async (reader: ReadableStreamDefaultReader<Uint8Array>, controller: AbortController, idleTimeoutMs: number) => {
+    const timer = setTimeout(() => {
+      controller.abort(new Error('stream went quiet'))
+      void reader.cancel().catch(() => {})
+    }, idleTimeoutMs)
+    try {
+      return await reader.read()
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  const pump = async (stream: string, owner: Caller, body: ReadableStream<Uint8Array>, controller: AbortController, idleTimeoutMs: number) => {
     const reader = body.getReader()
     let sentSinceYield = 0
     try {
       for (;;) {
-        const { done, value } = await reader.read()
+        const { done, value } = await readChunk(reader, controller, idleTimeoutMs)
+        if (controller.signal.aborted) throw controller.signal.reason ?? new Error('stream aborted')
         if (done) return send(owner, { stream, done: true })
         for (let offset = 0; offset < value.byteLength; offset += MAX_CHUNK_BYTES) {
           if (!bodies.has(stream)) return void (await reader.cancel())
@@ -86,12 +102,13 @@ export const forwardFetches = (hub: Pick<Hub, 'tell'>) => {
     const headers = requestHeaders(input.headers)
     const url = targetUrl(base, input.path, headers)
     const controller = new AbortController()
-    const response = await answer({ url, input, headers, controller })
+    const timeoutMs = timeoutOf(input.timeout)
+    const response = await answer({ url, input, headers, controller, timeoutMs })
     const head = { status: response.status, headers: decodedReplyHeaders(response.headers) }
     if (!response.body || bodylessStatuses.has(response.status)) return head
     const stream = crypto.randomUUID()
     bodies.set(stream, { owner, controller })
-    void pump(stream, owner, response.body)
+    void pump(stream, owner, response.body, controller, timeoutMs)
     return { ...head, stream }
   }
 

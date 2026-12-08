@@ -7,7 +7,7 @@ import type { RouteCaller } from './contract'
 const hopByHop = new Set(['connection', 'keep-alive', 'upgrade', 'transfer-encoding', 'host'])
 const credentials = new Set(['authorization', 'cookie'])
 const bodiless = new Set(['GET', 'HEAD'])
-const waitForRuntime = 30_000
+const waitForRuntime = 8_000
 
 const requestHeaders = (headers: Headers) => {
   const copy = new Headers()

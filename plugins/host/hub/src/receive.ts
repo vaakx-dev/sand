@@ -5,7 +5,8 @@ import { type ClientMessage, type Handlers, type HelloTags, hello } from './cont
 import { route } from './route'
 import type { Upstream } from './upstream'
 
-const waitTimeout = 60_000
+const waitTimeout = 8_000
+const helloWaitTimeout = 6_000
 const everyRuntime = new Set(['ui.focus', 'ui.watch'])
 
 interface ReceiveOptions {
@@ -56,7 +57,7 @@ export const createReceiver = ({ runtimes, handlers, upstream }: ReceiveOptions)
   const forward = async (client: Client, request: ClientMessage, raw: string) => {
     let runtime = target(request)
     if (!runtime) {
-      await runtimes.wait(waitTimeout)
+      await runtimes.wait(request.type === hello.id ? helloWaitTimeout : waitTimeout)
       runtime = target(request)
     }
     if (!client.open) return
