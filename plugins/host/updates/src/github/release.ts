@@ -44,10 +44,11 @@ function releaseNotesUrl(tag: string): string {
 
 function releaseFromManifest(channel: UpdateChannel, manifest: ReleaseManifest): GithubRelease {
   const { tag, name, publishedAt, build, bundle, catalog, android } = manifest
+  const assetTag = channel === 'release' ? tag : channel
   const androidInfo: AndroidRelease | undefined =
     android && build.committedAt
       ? {
-          url: releaseDownloadUrl(tag, androidAsset),
+          url: releaseDownloadUrl(assetTag, androidAsset),
           ...(android.sha256 && { sha256: android.sha256.toLowerCase() }),
           versionCode: Math.floor(build.committedAt / 1000),
         }
@@ -57,12 +58,12 @@ function releaseFromManifest(channel: UpdateChannel, manifest: ReleaseManifest):
     tag,
     name,
     publishedAt,
-    notesUrl: releaseNotesUrl(tag),
+    notesUrl: releaseNotesUrl(assetTag),
     build,
-    bundleUrl: releaseDownloadUrl(tag, bundleAsset),
+    bundleUrl: releaseDownloadUrl(assetTag, bundleAsset),
     bundleSize: bundle.size,
     ...(bundle.sha256 && { bundleSha256: bundle.sha256.toLowerCase() }),
-    ...(catalog && { catalogUrl: releaseDownloadUrl(tag, addonCatalogAsset) }),
+    ...(catalog && { catalogUrl: releaseDownloadUrl(assetTag, addonCatalogAsset) }),
     ...(androidInfo && { android: androidInfo }),
   }
 }

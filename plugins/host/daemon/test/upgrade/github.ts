@@ -17,6 +17,7 @@ interface PointOptions {
 }
 
 const catalogFile = 'sand-addons.json'
+const releaseFile = 'sand-release.json'
 
 const ofAddon = (name: string, id: string) => name.startsWith(`sand-addon-${id}.`) || name.startsWith(`sand-addon-${id}-`)
 
@@ -40,7 +41,16 @@ export const fakeGithub = () => {
     return `${JSON.stringify({ addons: full.addons.filter(addon => !published.without.includes(addon.id)) }, null, 2)}\n`
   }
 
-  const bytes = (published: Published, name: string) => (name === catalogFile ? Buffer.from(catalog(published)) : readFileSync(join(published.folder, name)))
+  const manifest = (tag: string, published: Published) => {
+    const full: Record<string, unknown> = JSON.parse(readFileSync(join(published.folder, releaseFile), 'utf8'))
+    return `${JSON.stringify({ ...full, tag, name: tag, publishedAt: Date.parse(published.at) }, null, 2)}\n`
+  }
+
+  const bytes = (tag: string, published: Published, name: string) => {
+    if (name === catalogFile) return Buffer.from(catalog(published))
+    if (name === releaseFile) return Buffer.from(manifest(tag, published))
+    return readFileSync(join(published.folder, name))
+  }
 
   const releaseJson = (tag: string, published: Published) => ({
     tag_name: tag,
@@ -49,7 +59,7 @@ export const fakeGithub = () => {
     published_at: published.at,
     html_url: `https://github.com/${repo}/releases/tag/${tag}`,
     assets: files(published).map(name => {
-      const content = bytes(published, name)
+      const content = bytes(tag, published, name)
       return {
         name,
         browser_download_url: `https://github.com/${repo}/releases/download/${tag}/${name}`,
@@ -62,8 +72,8 @@ export const fakeGithub = () => {
   const download = (rest: string) => {
     const [tag, name, ...extra] = rest.split('/').map(decodeURIComponent)
     const published = tag ? releases.get(tag) : undefined
-    if (!published || !name || extra.length || !files(published).includes(name)) return undefined
-    return new Response(bytes(published, name))
+    if (!tag || !published || !name || extra.length || !files(published).includes(name)) return undefined
+    return new Response(bytes(tag, published, name))
   }
 
   const answer = (url: URL) => {
