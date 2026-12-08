@@ -1,6 +1,6 @@
 ---
 name: file-pr
-description: 'Open or update a GitHub pull request. Load before opening or updating any PR. Trigger: "pr".'
+description: 'Open or update a GitHub PR with annotated before/after screenshots and CI checks. Triggers: "pr", "pull request", "open pr", "update pr".'
 ---
 
 # File PR
@@ -31,7 +31,7 @@ Use the repository's PR template if it has one. Otherwise:
 Made by <model> in sand.
 ```
 
-Any change a user can see, in a screen, a style or a state like a menu, a toast or a scroll position, needs a stitched before and after image for each screen it touches. Leave images out only when nothing on screen changes. For a big PR, add a Review section saying where to start reading.
+Any UI change a user can see, in a screen, a style or a state like a menu, a toast or a scroll position, requires an **annotated, stitched before-and-after image** for each screen it touches, with numbered callouts and legend labels highlighting what changed. Never attach raw unannotated screenshots or put before/after shots in a markdown table. Leave images out only when nothing on screen changes. For a big PR, add a Review section saying where to start reading.
 
 Create it with `gh pr create --title "<title>" --body-file <file>`. Link interactive pages with the postplan skill.
 
@@ -47,7 +47,7 @@ Take both shots yourself:
 - **Data**: made-up names and content only.
 - **State**: for a change in a state, shoot the moment it differs, after the same input on both.
 
-Never put before and after screenshots in a markdown table. Stitch each pair into one image, one image per screen, with `scripts/stitch.py` in this skill's folder (Python 3 with Pillow).
+Never attach raw unannotated screenshots or put before and after shots in a markdown table. Stitch each pair into one **annotated** image, one image per screen, with `scripts/stitch.py` in this skill's folder (Python 3 with Pillow). Every UI image must include callouts (`marks` / `--mark`) and matching labels (`legend` / `--legend`) showing what changed.
 
 - **Layout**: tall shots go side by side, wide shots stack top to bottom. The script picks this from the cropped shape.
 - **Crop**: the same crop on both halves, trimmed to the part that changed and free of empty space.
@@ -74,7 +74,19 @@ The script draws the dark frame (`#181a1e`), a subtle border on each shot, the t
 }
 ```
 
-Then run `python <skill folder>/scripts/stitch.py settings.json`. Coordinates are pixels in the original screenshots. A box is `[x0, y0, x1, y1]` and a bracket is `[x, y0, y1]`. Give `before` and `after` when the spot moved, and leave one out to mark one half only. `layout` (`auto`, `side` or `stack`) overrides the shape rule. `--help` shows the same options as flags. The script prints a markdown line with the alt text for the body.
+Then run `python <skill folder>/scripts/stitch.py settings.json`, or pass flags directly (flags override spec keys):
+
+```bash
+python <skill folder>/scripts/stitch.py --before settings-before.png --after settings-after.png \
+  --out settings-before-after.png --title "Settings, dark" --labels main "this branch" \
+  --crop 0,0,2746,1500 --layout auto \
+  --mark "1 box 2266,152,2486,236" --mark "2 box 36,118,366,184 33,104,369,169" \
+  --mark "3 bracket 420,178,1500 400,130,1442" --mark "4 box - 100,200,300,260" \
+  --legend "Tiles are monochrome" --legend "No outer borders on fields" \
+  --legend "Tighter page, so Site zoom fits" --legend "New badge on After only"
+```
+
+Coordinates are pixels in the original screenshots, before cropping. A box is `[x0, y0, x1, y1]` and a bracket is `[x, y0, y1]`. Give `before` and `after` when the spot moved, and leave one out (or `-` on the CLI) to mark one half only. `layout` (`auto`, `side` or `stack`) overrides the shape rule. The script prints a markdown line with the alt text for the body.
 
 Read the image back before attaching it. Check that each box sits on its element on both halves, that no badge, box, bracket or line of text overlaps another or covers the change, and that the legend reads at GitHub's width. Fix the spec and rerun until it does.
 
