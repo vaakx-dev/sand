@@ -15,10 +15,10 @@ const SHARED_FILE = Bun.file(join(import.meta.dir, 'shared.md')).text()
 const FINDER_NOTE =
   'Read-only mode: look and change nothing. Tools that write, delete, send or spend are blocked. Report what you find or say when something is missing.'
 
-function introFor(session: Session, registry: Agents | undefined): string {
+function roleDetails(session: Session, registry: Agents | undefined) {
   const agent = registry?.get(session.id)
   const role = agent?.role ?? roleFromSession(session)
-  return roleIntro(role, { name: agent?.name ?? (session.title || undefined) })
+  return { role, name: agent?.name ?? (session.title || undefined) }
 }
 
 async function limitNotes(session: Session, limits: AgentLimits | undefined): Promise<string[]> {
@@ -47,10 +47,11 @@ export default definePlugin({
     const shared = async (conversation: Conversation) => [(await SHARED_FILE).trimEnd(), ...(await ctx.waterfall(promptSections, [], conversation))]
     ctx.provide(context, {
       async system(session, model) {
-        const intro = introFor(session, registry)
+        const { role, name } = roleDetails(session, registry)
+        const intro = roleIntro(role, { name })
         const extra = await limitNotes(session, limits)
         const base = await ctx.waterfall(promptBase, [intro, ...extra, ...(await shared(session))], session)
-        const project = await written.project(session.cwd, session.project)
+        const project = await written.project(session.cwd, session.project, role)
         return compose(written, session, model, base, [project && `# Project instructions\n\n${project}`])
       },
       tools: (session, messages) => ctx.tools.specs(messages, session),
