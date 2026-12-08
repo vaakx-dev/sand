@@ -7,7 +7,7 @@ import { clearTurn } from './live'
 import type { Store } from './store'
 
 export const stale = (thread: Thread) => {
-  if (thread.info.head && thread.entries.has(thread.info.head)) thread.cursor = thread.info.head
+  if (thread.loaded && thread.info.head && thread.entries.has(thread.info.head)) thread.cursor = thread.info.head
   thread.loaded = false
 }
 

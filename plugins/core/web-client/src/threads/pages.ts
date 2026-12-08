@@ -24,9 +24,9 @@ export const threadPages = (wire: Wire, store: Store) => {
       const path = thread ? loadedPath(thread) : []
       const oldest = path[0]
       if (!thread || !oldest || !hasOlder(thread, path)) return
-      const result = await wire.call(sessionPage, { session: id, before: oldest.id })
+      const result = await wire.call(sessionPage, { session: id, before: oldest.id }, thread.device)
       merge(thread, result.entries)
-      if (!result.entries.length) thread.floor = oldest.id
+      if (!result.entries.length || (oldest.parent && !thread.entries.has(oldest.parent))) thread.floor = oldest.id
       store.changed(id)
     })
 

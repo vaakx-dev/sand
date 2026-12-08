@@ -24,7 +24,7 @@ function slimInput(input: unknown): { value: unknown; changed: boolean } {
     return { value: head(input, SLIM_FIELD_LIMIT), changed: true }
   }
   if (input === null || typeof input !== 'object') return { value: input, changed: false }
-  if (JSON.stringify(input).length <= SLIM_INPUT_LIMIT) return { value: input, changed: false }
+  if ((JSON.stringify(input) ?? '').length <= SLIM_INPUT_LIMIT) return { value: input, changed: false }
   if (!isRecord(input)) return { value: [], changed: true }
   const kept: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(input)) {
@@ -43,6 +43,7 @@ function slimInput(input: unknown): { value: unknown; changed: boolean } {
 }
 
 function slimThinking(block: ThinkingBlock): { block: ThinkingBlock; changed: boolean } {
+  if (typeof block.thinking !== 'string') return { block, changed: false }
   const needsTrim = block.thinking.length > SLIM_THINKING_LIMIT
   const hasSignature = block.signature !== undefined
   if (!needsTrim && !hasSignature) return { block, changed: false }
@@ -53,13 +54,13 @@ function slimThinking(block: ThinkingBlock): { block: ThinkingBlock; changed: bo
 }
 
 function slimRedacted(block: RedactedThinkingBlock): { block: RedactedThinkingBlock; changed: boolean } {
-  if (!block.data.length) return { block, changed: false }
+  if (typeof block.data !== 'string' || !block.data.length) return { block, changed: false }
   return { block: { type: 'redacted_thinking', data: '' }, changed: true }
 }
 
 function slimToolCall(block: ToolCallBlock): { block: ToolCallBlock; changed: boolean } {
   const input = slimInput(block.input)
-  const hasMalformed = block.malformed !== undefined && block.malformed.length > SLIM_FIELD_LIMIT
+  const hasMalformed = typeof block.malformed === 'string' && block.malformed.length > SLIM_FIELD_LIMIT
   if (!input.changed && !hasMalformed) return { block, changed: false }
   return {
     block: {
@@ -72,11 +73,12 @@ function slimToolCall(block: ToolCallBlock): { block: ToolCallBlock; changed: bo
 }
 
 function slimResultItem(item: ToolResultContent): { item: ToolResultContent; changed: boolean } {
-  if (item.type !== 'text' || item.text.length <= SLIM_RESULT_LIMIT) return { item, changed: false }
+  if (!isRecord(item) || item.type !== 'text' || typeof item.text !== 'string' || item.text.length <= SLIM_RESULT_LIMIT) return { item, changed: false }
   return { item: { ...item, text: head(item.text, SLIM_RESULT_LIMIT) }, changed: true }
 }
 
 function slimToolResult(block: ToolResultBlock): { block: ToolResultBlock; changed: boolean } {
+  if (!Array.isArray(block.content)) return { block, changed: false }
   let changed = false
   const content = block.content.map(item => {
     const next = slimResultItem(item)
@@ -87,6 +89,7 @@ function slimToolResult(block: ToolResultBlock): { block: ToolResultBlock; chang
 }
 
 function slimBlock(block: Block): { block: Block; changed: boolean } {
+  if (!isRecord(block)) return { block, changed: false }
   switch (block.type) {
     case 'thinking':
       return slimThinking(block)

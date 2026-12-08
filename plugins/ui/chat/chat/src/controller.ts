@@ -3,7 +3,7 @@ import { pcsChange } from '@sand/devices-contract'
 import { panel } from '@sand/panel/contract'
 import { itemNode, itemSpot, type ItemSpot, type OpenStates, type ShownChat } from '@sand/transcript/contract'
 import { shell } from '@sand/ui-shell/contract'
-import { joinDisposers } from '@sand/util'
+import { errorMessage, joinDisposers } from '@sand/util'
 import { modelsChange, outboxChange, threadChange, threadsChange, type Thread } from '@sand/web-client/contract'
 import { collectScope, derive, div, effect, onRaf, untrack } from '@vaakx-dev/vrui'
 import { branchLists } from './branches'
@@ -322,8 +322,14 @@ export const chatController = (ctx: ChatContext, id: string) => {
     slot.clear()
     view.visible.set(true)
     if (tail && view.size > trimAt) resetToEnd(view)
-    if (tail) paint(thread, view)
-    else anchored(() => paint(thread, view))
+    try {
+      if (tail) paint(thread, view)
+      else anchored(() => paint(thread, view))
+    } catch (error) {
+      console.error(`Failed to render thread ${id}`, error)
+      const message = errorMessage(error)
+      return showSlot(`render:${message}`, () => failed(kit, message, () => render()))
+    }
     if (tail) {
       if (wasShowing) follow.scheduleEnd()
       else follow.toEnd()

@@ -62,7 +62,10 @@ export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, 
   const draftFor = (id: string) => plans.get(id) ?? plan({ id, cwd: cwd(), device: store.device() })
 
   const show = (chat: OpenChat) => {
-    if (sameChat(opened(), chat)) return
+    if (sameChat(opened(), chat)) {
+      if ('thread' in chat && !store.threads.get(chat.thread)?.loaded) void load(chat.thread)
+      return
+    }
     store.current = 'thread' in chat ? chat.thread : undefined
     store.draft = 'draft' in chat ? draftFor(chat.draft) : undefined
     ctx.emit(threadSelect, store.current)
@@ -85,7 +88,8 @@ export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, 
     watches.greeted(pc)
     refocus(pc)
     const current = store.currentThread()
-    if (current?.device === pc && !current.loaded) void load(current.id)
+    if (current?.device === pc && !current.loaded && !current.failed) void load(current.id)
+    else if (!current && store.current && pc === store.here()) void load(store.current)
   }
 
   onPcHello(ctx, wire, pcs, greetedBy)

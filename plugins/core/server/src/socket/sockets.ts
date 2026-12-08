@@ -61,8 +61,11 @@ export const createSockets = (handlers: SocketHandlers) => {
     for (const client of clients) if (to(client)) deliver(client, (built ??= frame()))
   }
 
+  const maxPayload = 64 * 1024 * 1024
+
   const websocket: WebSocketHandler<Caller> = {
-    maxPayloadLength: 64 * 1024 * 1024,
+    maxPayloadLength: maxPayload,
+    backpressureLimit: maxPayload,
     open(socket) {
       clients.add(socket)
       handlers.counted(clients.size)
