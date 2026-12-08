@@ -15,6 +15,7 @@ const nextFrame = (frame: (time: number) => void) => collectScope(() => onRaf(fr
 
 class Slide {
   readonly #position: Sig<number>
+  readonly #moving: Sig<boolean>
   #target: number
   #velocity = 0
   #held = false
@@ -24,6 +25,7 @@ class Slide {
 
   constructor(at: number, rested: (at: number) => void = () => {}) {
     this.#position = sig(at)
+    this.#moving = sig(false)
     this.#target = at
     this.#rested = rested
   }
@@ -32,10 +34,15 @@ class Slide {
     return this.#position.get()
   }
 
+  moving() {
+    return this.#moving.get()
+  }
+
   hold(at: number) {
     this.#held = true
     this.#velocity = 0
     this.#halt()
+    this.#moving.set(true)
     this.#position.set(clamp(at))
   }
 
@@ -55,6 +62,7 @@ class Slide {
     this.#held = false
     this.#velocity = 0
     this.#target = at
+    this.#moving.set(false)
     this.#position.set(at)
   }
 
@@ -66,6 +74,7 @@ class Slide {
   #run() {
     if (this.#stop) return
     if (this.#resting(this.#position.get())) return this.#settle()
+    this.#moving.set(true)
     this.#lastFrame = performance.now()
     this.#next()
   }
@@ -104,6 +113,7 @@ class Slide {
     this.#stop = undefined
     this.#velocity = 0
     this.#position.set(this.#target)
+    this.#moving.set(false)
     this.#rested(this.#target)
   }
 }

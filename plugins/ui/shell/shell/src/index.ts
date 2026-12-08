@@ -61,7 +61,7 @@ export default definePlugin({
     owned(ctx, () => {
       effect(() => {
         if (!model.phone.get()) void loadDeferred(DESKTOP_GROUPS)
-        else if (model.drawerShown.get()) void loadDeferred(DRAWER_GROUPS)
+        else if (model.drawerOpen.get() && !model.drawer.moving()) void loadDeferred(DRAWER_GROUPS)
       })
       effect(() => {
         const alive = model.alive.get()

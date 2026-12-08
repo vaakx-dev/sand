@@ -7,12 +7,20 @@ const edge = (model: Model) => (model.phone.get() ? '' : 'shadow-xl')
 
 export const drawerLook = (model: Model) => (slides(model) ? [model.kit.layer.drawer, 'absolute inset-y-0 left-0', edge(model)] : 'relative')
 
-export const drawerOffset = (model: Model) => (slides(model) ? { translate: `${(model.drawer.at() - 1) * 100}% 0` } : null)
+export const drawerStyle = (model: Model) => ({
+  transform: () => (slides(model) ? `translate3d(${(model.drawer.at() - 1) * 100}%, 0, 0)` : ''),
+  willChange: () => (slides(model) ? 'transform' : ''),
+  contain: () => (slides(model) ? 'layout style paint' : ''),
+})
 
 export const scrim = (model: Model) =>
   div({
-    class: () => (slides(model) && model.drawerShown.get() ? [model.kit.layer.drawer, 'absolute inset-0 bg-neutral-900/75', model.drawerOpen.get() ? '' : 'pointer-events-none'] : 'hidden'),
-    style: () => (slides(model) ? { opacity: String(model.drawer.at()) } : null),
+    class: () => (slides(model) ? [model.kit.layer.drawer, 'absolute inset-0 bg-neutral-900/75', model.drawerOpen.get() ? '' : 'pointer-events-none'] : 'hidden'),
+    style: {
+      opacity: () => (slides(model) ? String(model.drawer.at()) : ''),
+      visibility: () => (slides(model) && !model.drawerShown.get() ? 'hidden' : ''),
+      willChange: () => (slides(model) ? 'opacity' : ''),
+    },
     onClick: () => model.setDrawer(false),
   })
 

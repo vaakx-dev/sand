@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { follow } from '../src/gesture/follow'
 import { Slide } from '../src/gesture/slide'
 
 const FRAME_MS = 16
@@ -74,4 +75,61 @@ test('a fast flick settles sooner than a slow release from the same place', () =
     return play(slide).length
   }
   expect(settleFrames(0.01)).toBeLessThan(settleFrames(0))
+})
+
+test('follow coalesces multiple move events into one swipe.move per frame and flushes on end', () => {
+  const moves: number[] = []
+  let endVelocity: number | undefined
+  const drag = follow(
+    {
+      move: delta => moves.push(delta),
+      end: velocity => {
+        endVelocity = velocity
+      },
+    },
+    10,
+    0,
+  )
+
+  drag.move(25, 4)
+  drag.move(50, 8)
+  drag.move(90, 12)
+  expect(moves).toEqual([])
+  expect(frames.size).toBe(1)
+
+  tick()
+  expect(moves).toEqual([80])
+
+  drag.move(120, 20)
+  drag.move(150, 24)
+  drag.end(28)
+  expect(moves).toEqual([80, 140])
+  expect(frames.size).toBe(0)
+  expect(endVelocity).toBeGreaterThan(0)
+})
+
+test('Slide.moving stays true through hold and spring animation until rested or placed', () => {
+  let settledAt: number | undefined
+  const slide = new Slide(0, at => {
+    settledAt = at
+  })
+
+  expect(slide.moving()).toBe(false)
+  slide.hold(0.4)
+  expect(slide.moving()).toBe(true)
+
+  slide.release(0.002)
+  slide.aim(1)
+  expect(slide.moving()).toBe(true)
+
+  play(slide)
+  expect(slide.moving()).toBe(false)
+  expect(slide.at()).toBe(1)
+  expect(settledAt).toBe(1)
+
+  slide.hold(0.5)
+  expect(slide.moving()).toBe(true)
+  slide.place(0)
+  expect(slide.moving()).toBe(false)
+  expect(slide.at()).toBe(0)
 })

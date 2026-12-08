@@ -1,6 +1,6 @@
 import { derive, div, dynamicChild, effect, nav, sig, type Child, type Derive, type Props } from '@vaakx-dev/vrui'
 import { whenSettled } from '@sand/reactive'
-import { drawerLook, drawerOffset } from './drawer'
+import { drawerLook, drawerStyle } from './drawer'
 import type { Model } from './model'
 import { brand, footRow, groupList, navList, quietNavList } from './rows'
 import type { Built, Nav } from './screens'
@@ -60,8 +60,8 @@ export const phoneSidebar = (model: Model) => {
       'aria-label': 'Sidebar',
       'data-part': 'sidebar',
       class: () => ['flex h-full w-full flex-col', drawerLook(model)],
-      style: () => drawerOffset(model),
-      inert: () => !model.drawerOpen.get(),
+      style: drawerStyle(model),
+      inert: () => !model.drawerOpen.get() || model.drawer.moving(),
     },
     dynamicChild(built, ready => (ready ? phoneList(model) : null)),
   )
@@ -74,7 +74,7 @@ export const sidebar = (model: Model, screen: Derive<Built | undefined>) => {
       'aria-label': 'Sidebar',
       'data-part': 'sidebar',
       class: () => ['flex h-full shrink-0 flex-col border-r border-neutral-800 px-2 py-2', drawerLook(model)],
-      style: () => ({ width: '18rem', ...drawerOffset(model) }),
+      style: { width: '18rem', ...drawerStyle(model) },
     },
     appList(model, screenNav),
     dynamicChild(screenNav, shown => (shown ? screenList(model, shown) : null)),
