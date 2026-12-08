@@ -59,6 +59,16 @@ export default definePlugin({
     }
 
     let pageCurrent = Promise.resolve(true)
+    const checkPageCurrent = () => {
+      const pending = Promise.resolve()
+        .then(() => ctx.get(pageBuild)?.current() ?? true)
+        .catch(() => true)
+        .then(current => {
+          if (pageCurrent === pending) pageCurrent = Promise.resolve(true)
+          return current
+        })
+      pageCurrent = pending
+    }
     const reportRoutes = appRouteReporter()
 
     const fleet = createFleet({
@@ -67,7 +77,9 @@ export default definePlugin({
       since: pc => threads?.since(pc),
       greeted(pc, retagged) {
         if (pc !== home) return announce(pc, retagged)
-        void pageCurrent.then(current => current && announce(pc, retagged))
+        const pending = pageCurrent
+        pageCurrent = Promise.resolve(true)
+        void pending.then(current => current && announce(pc, retagged))
       },
       changed() {
         const connection = fleet.connection(home)
@@ -78,11 +90,7 @@ export default definePlugin({
     })
     ctx.effect(() => () => fleet.close())
     ctx.effect(() => fleet.on(devicesChange, records))
-    ctx.effect(() =>
-      fleet.on(runtimeChanged, () => {
-        pageCurrent = ctx.get(pageBuild)?.current() ?? Promise.resolve(true)
-      }),
-    )
+    ctx.effect(() => fleet.on(runtimeChanged, checkPageCurrent))
 
     ctx.provide(wire, createWire(fleet, () => threads))
     ctx.provide(pcs, createPcs(fleet, pairing))

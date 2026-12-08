@@ -75,7 +75,7 @@ export const withAppNetwork = (source: WakeSource): WakeSource => {
   const app = thisApp()
   if (!app) return source
   return {
-    online: source.online,
+    online: () => true,
     onWake: listener => joinDisposers(source.onWake(listener), app.on(reply => reply.kind === 'network' && listener('network'))),
   }
 }

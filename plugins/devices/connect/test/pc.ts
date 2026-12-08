@@ -21,10 +21,12 @@ const pcKeys = generateKeyPair()
 const pcId = deviceIdOf(pcKeys.publicKey)
 const forgedKeys = generateKeyPair()
 
-export type Answer = 'up' | 'down' | 'hang'
+export type Answer = 'up' | 'down' | 'hang' | 'hang-hello'
 
 interface FakeSocket {
   silent: boolean
+  failPing: boolean
+  throwOnSend: boolean
   drop(reason: string): void
 }
 
@@ -74,9 +76,14 @@ export const fakePc = () => {
     return { tag: 't', fresh: { [helloResume.id]: { nonce: resume, expires: Date.now() + 60_000 }, ...proof } }
   }
 
-  const answer = async (handlers: SocketHandlers, socket: FakeSocket, admitted: Admitted, raw: string) => {
+  const answer = async (url: string, handlers: SocketHandlers, socket: FakeSocket, admitted: Admitted, raw: string) => {
     const { type, id }: ClientMessage = JSON.parse(raw)
     if (socket.silent) return
+    if (type === hello.id && answers.get(url) === 'hang-hello') return
+    if (type === connectionPing.id && socket.failPing) {
+      queueMicrotask(() => handlers.message(JSON.stringify({ type: 'result', id, error: 'ping failed' })))
+      return
+    }
     const result = type === hello.id ? await helloOf(admitted) : type === connectionPing.id ? { at: Date.now() } : undefined
     queueMicrotask(() => handlers.message(JSON.stringify({ type: 'result', id, result })))
   }
@@ -98,10 +105,16 @@ export const fakePc = () => {
   const openSocket = async (url: string, path: string, handlers: SocketHandlers, signal: AbortSignal) => {
     await reach(url, signal)
     const admitted = await admit(path)
-    const socket: FakeSocket = { silent: false, drop: reason => handlers.closed(reason) }
+    const socket: FakeSocket = { silent: false, failPing: false, throwOnSend: false, drop: reason => handlers.closed(reason) }
     sockets.push(socket)
     if (admitted.refusal) refuse(handlers, admitted.refusal)
-    return { send: (raw: string) => void answer(handlers, socket, admitted, raw), close: () => {} }
+    return {
+      send(raw: string) {
+        if (socket.throwOnSend) throw new Error('socket write failed')
+        void answer(url, handlers, socket, admitted, raw)
+      },
+      close: () => {},
+    }
   }
 
   const connecting = new Map<string, Promise<unknown>>()
@@ -142,7 +155,13 @@ afterEach(() => {
 
 export const aDevice = () => ({ signer: signerOf(generateKeyPair()), resume: memoryResumeStore() })
 
-export const connectTo = (pc: ReturnType<typeof fakePc>, urls = ['http://127.0.0.1:4999'], onPc = true, device = aDevice()) => {
+export const connectTo = (
+  pc: ReturnType<typeof fakePc>,
+  urls = ['http://127.0.0.1:4999'],
+  onPc = true,
+  device = aDevice(),
+  online = () => true,
+) => {
   let wake: (cause: string) => void = () => {}
   let shown: Freshness['state'] | undefined
   const connection: PcConnection = connect({
@@ -151,7 +170,7 @@ export const connectTo = (pc: ReturnType<typeof fakePc>, urls = ['http://127.0.0
     signer: device.signer,
     transports: { direct: pc.transport, via: () => pc.transport('via') },
     wake: {
-      online: () => true,
+      online,
       onWake(listener) {
         wake = listener
         return () => {}
@@ -171,7 +190,7 @@ export const connectTo = (pc: ReturnType<typeof fakePc>, urls = ['http://127.0.0
       }),
   })
   opened.push(connection)
-  return { connection, wake: () => wake('visible'), shown: () => shown }
+  return { connection, wake: (cause = 'visible') => wake(cause), shown: () => shown }
 }
 
 export const connected = (connection: PcConnection) => connection.status().phase === 'connected'

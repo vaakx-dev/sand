@@ -44,3 +44,15 @@ test('a PC that comes back after a restart is reconnected at once, without backi
   await until(() => connected(connection))
   expect(Date.now() - back).toBeLessThan(700)
 })
+
+test('a route whose hello hangs does not block a second route from connecting', async () => {
+  const pc = fakePc()
+  pc.answers.set(wifi, 'hang-hello')
+  const started = Date.now()
+  const { connection } = connectTo(pc, [wifi, tailnet], false)
+
+  await until(() => connected(connection), { timeoutMs: 500 })
+  expect(Date.now() - started).toBeLessThan(300)
+  const status = connection.status()
+  expect(status.phase === 'connected' && status.route.key).toBe(tailnet)
+})
