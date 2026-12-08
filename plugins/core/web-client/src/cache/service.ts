@@ -67,7 +67,7 @@ export const createCache = (ctx: Context, store: Store, wire: Wire, pcs: Pcs) =>
     if (!cached || !unread(thread) || writer.scope() !== scope) return
     fillThread(thread, cached)
     writer.hydrated(thread, cached)
-    store.changed(id, true)
+    store.changed(id)
   }
 
   const read = (ids: string[]) => {

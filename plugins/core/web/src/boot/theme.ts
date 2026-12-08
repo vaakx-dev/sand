@@ -1,5 +1,5 @@
 import { type Theme, theme as themeService } from '@sand/ui-theme/contract'
-import { canvas, el, mount, setStyle, theme } from '@vaakx-dev/vrui'
+import { canvas, collectScope, el, mount, onRaf, setStyle, theme } from '@vaakx-dev/vrui'
 import { type Context, inspector } from 'drydock'
 import { systemBars } from '../contract'
 
@@ -12,6 +12,9 @@ type SurfaceReader = () => string | undefined
 const HEX_6 = /^#[0-9a-f]{6}$/i
 const HEX_3 = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i
 const RGB = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)$/i
+const MAX_RESOLVED_CACHE = 64
+
+const resolvedCache = new Map<string, string | undefined>()
 
 const hexChannel = (value: number) => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, '0')
 
@@ -51,11 +54,16 @@ const resolveHex = (color: string, base: string | undefined): string | undefined
     if (alpha === 0) return base
     if (alpha >= 1) return rgbHex(Number(rgb[1]), Number(rgb[2]), Number(rgb[3]))
   }
-  return compositeHex(trimmed, base)
+  const cacheKey = `${base ?? ''}\0${trimmed}`
+  if (resolvedCache.has(cacheKey)) return resolvedCache.get(cacheKey)
+  const resolved = compositeHex(trimmed, base)
+  if (resolvedCache.size >= MAX_RESOLVED_CACHE) resolvedCache.clear()
+  resolvedCache.set(cacheKey, resolved)
+  return resolved
 }
 
 const syncThemeColorMeta = (background: string) => {
-  const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+  const metas = document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
   if (metas.length > 0) {
     for (const meta of metas) meta.content = background
     return
@@ -68,10 +76,10 @@ const syncNativeBars = (background: string, mode: Theme['mode']) => {
   bridge?.postMessage(JSON.stringify({ kind: 'theme', background, mode }))
 }
 
-const syncSystemBars = (background: string, mode: Theme['mode']) => {
+const syncSystemBars = (background: string, mode: Theme['mode'], modeChanged: boolean) => {
   syncThemeColorMeta(background)
   syncNativeBars(background, mode)
-  setStyle(document.documentElement, { colorScheme: mode, backgroundColor: background })
+  setStyle(document.documentElement, modeChanged ? { colorScheme: mode, backgroundColor: background } : { backgroundColor: background })
   setStyle(document.body, { backgroundColor: background })
 }
 
@@ -85,6 +93,7 @@ const paintPage = (ctx: Context) => {
   let currentMode: Theme['mode'] | undefined
   let lastBackground: string | undefined
   let lastMode: Theme['mode'] | undefined
+  let cancelSync: (() => void) | undefined
   const surfaces: SurfaceReader[] = []
 
   const overrideColor = () => {
@@ -97,6 +106,8 @@ const paintPage = (ctx: Context) => {
   }
 
   const sync = () => {
+    cancelSync?.()
+    cancelSync = undefined
     if (!currentMode) return
     const background = overrideColor()
     if (!background) {
@@ -104,19 +115,34 @@ const paintPage = (ctx: Context) => {
       return
     }
     if (background === lastBackground && currentMode === lastMode) return
+    const modeChanged = currentMode !== lastMode
     lastBackground = background
     lastMode = currentMode
-    syncSystemBars(background, currentMode)
+    syncSystemBars(background, currentMode, modeChanged)
   }
+
+  const scheduleSync = () => {
+    cancelSync ??= collectScope(() =>
+      onRaf(() => {
+        cancelSync = undefined
+        sync()
+      }),
+    ).value
+  }
+
+  ctx.effect(() => () => {
+    cancelSync?.()
+    cancelSync = undefined
+  })
 
   ctx.provide(systemBars, {
     surface(read) {
       surfaces.push(read)
-      sync()
+      scheduleSync()
       return () => {
         const index = surfaces.lastIndexOf(read)
         if (index >= 0) surfaces.splice(index, 1)
-        sync()
+        scheduleSync()
       }
     },
   })

@@ -58,7 +58,7 @@ export const threadPages = (wire: Wire, store: Store) => {
           const current = store.threads.get(id)
           if (!current || !loaded.length) return
           merge(current, loaded)
-          store.changed(id, true)
+          store.changed(id)
         })
         .catch(() => {})
         .finally(() => {

@@ -37,7 +37,7 @@ export const threadLoader = (ctx: Context, wire: Wire, store: Store, hydrate: (i
     const settingsChanged = nextSettings !== undefined && JSON.stringify(store.settings.get(thread.id)) !== JSON.stringify(nextSettings)
     if (settingsChanged) store.settings.set(thread.id, nextSettings)
     void wire.call(contextGet, { session: thread.id }, thread.device).then(usage => store.context(thread.id, usage), () => {})
-    store.changed(thread.id, true)
+    store.changed(thread.id)
     if (settingsChanged) ctx.emit(modelsChange)
     return thread
   }

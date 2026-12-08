@@ -1,26 +1,46 @@
 import type { SessionInfo } from '@sand/chats/contract'
-import type { Wire } from '@sand/devices-contract'
+import type { Pcs, Wire } from '@sand/devices-contract'
 import { sessionOpen, sessionPage, type OpenedSession } from '@sand/server/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { createApp } from 'drydock'
+import { threadChange, threadSelect, threadsChange } from '../src/contract'
 import { stale } from '../src/threads/hello'
 import { threadLoader } from '../src/threads/loading'
 import { threadPages } from '../src/threads/pages'
 import { hasOlder } from '../src/threads/path'
+import { createThreads } from '../src/threads/service'
 import { Store } from '../src/threads/store'
 
+let frames: (() => void)[] = []
+
+const flushFrames = () => {
+  while (frames.length) {
+    const batch = frames
+    frames = []
+    for (const run of batch) run()
+  }
+}
+
 beforeAll(() => {
+  const raf = (run: () => void) => frames.push(run)
+  const caf = () => {}
   Object.assign(globalThis, {
+    requestAnimationFrame: raf,
+    cancelAnimationFrame: caf,
     window: {
       setTimeout: globalThis.setTimeout.bind(globalThis),
       clearTimeout: globalThis.clearTimeout.bind(globalThis),
-      requestAnimationFrame: () => 1,
-      cancelAnimationFrame: () => {},
+      requestAnimationFrame: raf,
+      cancelAnimationFrame: caf,
     },
   })
 })
 
-afterAll(() => Reflect.deleteProperty(globalThis, 'window'))
+afterAll(() => {
+  Reflect.deleteProperty(globalThis, 'requestAnimationFrame')
+  Reflect.deleteProperty(globalThis, 'cancelAnimationFrame')
+  Reflect.deleteProperty(globalThis, 'window')
+})
 
 const info = (id: string, head: string | null): SessionInfo => ({
   id,
@@ -140,5 +160,54 @@ test('repeated disconnect failures during load surface thread.failed instead of 
   expect(store.threads.get('t-4')?.failed).toBeUndefined()
   await loader.load('t-4')
   expect(store.threads.get('t-4')?.failed).toBe('socket terminated')
+  store.dispose()
+})
+
+test('switching chats and loading entries does not emit threadsChange when summary fields are unchanged', async () => {
+  const app = createApp()
+  const store = new Store(app, 'pc-1')
+  store.upsert(info('t-5', 'e-1'), 'pc-1')
+  flushFrames()
+
+  const selected: (string | undefined)[] = []
+  const changed: string[] = []
+  let listEvents = 0
+  app.on(threadSelect, id => void selected.push(id))
+  app.on(threadChange, id => void changed.push(id))
+  app.on(threadsChange, () => void listEvents++)
+
+  const wire = {
+    ready: () => true,
+    hello: () => undefined,
+    call: (req: unknown) => {
+      if (req === sessionOpen) {
+        const opened: OpenedSession = {
+          info: info('t-5', 'e-1'),
+          entries: [{ id: 'e-1', session: 't-5', seq: 1, parent: null, at: 1, type: 'message', data: { role: 'user', content: [] } }],
+        }
+        return Promise.resolve(opened)
+      }
+      return Promise.resolve(undefined)
+    },
+  } as unknown as Wire
+  const pcs = {
+    here: () => ({ id: 'pc-1' }),
+    list: () => [],
+  } as unknown as Pcs
+
+  const threads = createThreads(app, wire, pcs, store, () => undefined)
+  threads.show({ thread: 't-5' })
+  flushFrames()
+  expect(selected).toEqual(['t-5'])
+  expect(listEvents).toBe(0)
+
+  await threads.load('t-5')
+  flushFrames()
+  expect(changed).toContain('t-5')
+  expect(listEvents).toBe(0)
+
+  store.upsert({ ...info('t-5', 'e-1'), title: 'Renamed' }, 'pc-1')
+  flushFrames()
+  expect(listEvents).toBe(1)
   store.dispose()
 })
