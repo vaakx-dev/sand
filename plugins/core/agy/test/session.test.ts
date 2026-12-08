@@ -233,6 +233,22 @@ test('agy may run sand’s tools, but its own built-in tools are refused and the
   await session.close()
 })
 
+test('agy may load sand’s tools through its MCP tool caller without ending the turn', async () => {
+  const agy = fakeAgy()
+  const seen = recorder()
+  const session = await open(agy, seen, { tools: [{ name: 'read', description: 'Read a file', inputSchema: { type: 'object' } }] })
+  const next = agy.nextPrompt()
+  session.send([{ type: 'text', text: 'Read the notes' }])
+  const prompt = await next
+
+  expect(await agy.askPermission('call_mcp_tool')).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
+  prompt.reply.resolve({ stopReason: 'end_turn' })
+
+  await seen.finished
+  expect(seen.finishes).toEqual(['end_turn'])
+  await session.close()
+})
+
 test('sand tool calls agy makes together reach sand as one batch, with one pause after the last', async () => {
   const agy = fakeAgy()
   const seen = recorder()

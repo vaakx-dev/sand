@@ -38,12 +38,13 @@ const RATE_LIMIT_TEXT = /rate limit|resource_exhausted/i
 const QUOTA_TEXT = /quota reached|quota will reset|exhausted your capacity/i
 const ALLOW = ['allow_always', 'allow_once']
 const REJECT = ['reject_once', 'reject_always']
+const MCP_CALLER = 'call_mcp_tool'
 const ATTACH_ATTEMPTS = 3
 const TOOLS_MISSING = `Antigravity started without sand's tools ${ATTACH_ATTEMPTS} times in a row, so sand stopped trying. Ask again to retry.`
 const TOOLS_LOST = "Antigravity lost its connection to sand's tools"
 
 function sandToolsOnly(serverName: string): string {
-  return `Your built-in tools, such as read_file, write_file, edit_file and run_command, are turned off here, and calling one ends your turn. Use the tools whose names start with mcp_${serverName}_ instead. The one exception: when a tool result says "[Resource offloaded to file:///...]", call read_file on exactly that file to see it. Ignore any notice that your subagents and background tasks were stopped due to a server restart: it comes from Antigravity, not sand, which runs its own subagents and background tasks, so they are still running and need no new message.`
+  return `Your built-in tools, such as read_file, write_file, edit_file and run_command, are turned off here, and calling one ends your turn. Use the tools whose names start with mcp_${serverName}_ instead, directly or through ${MCP_CALLER}. The one exception: when a tool result says "[Resource offloaded to file:///...]", call read_file on exactly that file to see it. Ignore any notice that your subagents and background tasks were stopped due to a server restart: it comes from Antigravity, not sand, which runs its own subagents and background tasks, so they are still running and need no new message.`
 }
 
 function serverNameFor(shared: boolean): string {
@@ -162,7 +163,7 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
   async function onRequest(method: string, params: Json): Promise<unknown> {
     if (method !== 'session/request_permission') return {}
     const tool = String(fieldsOf(params.toolCall).name)
-    const allowed = sandTools.has(tool)
+    const allowed = tool === MCP_CALLER || sandTools.has(tool)
     if (!allowed) refused = tool
     const optionId = permissionOption(params.options, allowed)
     return { outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' } }
