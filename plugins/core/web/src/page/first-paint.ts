@@ -24,4 +24,4 @@ export const font = '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "
 export const themeColors = `<meta name="theme-color" media="${lightScheme}" content="${light.background}">
   <meta name="theme-color" content="${dark.background}">`
 
-export const firstPaintStyle = `<style>html{color-scheme:light dark;background:${dark.background};color:${dark.text}}@media ${lightScheme}{html{background:${light.background};color:${light.text}}}</style>`
+export const firstPaintStyle = `<style>html,body{color-scheme:light dark;background:${dark.background};color:${dark.text}}@media ${lightScheme}{html,body{background:${light.background};color:${light.text}}}</style>`

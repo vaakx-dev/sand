@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
@@ -19,12 +20,14 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ScriptHandler
 import androidx.webkit.ServiceWorkerClientCompat
@@ -48,6 +51,7 @@ private fun stringsOf(array: JSONArray) = List(array.length(), array::getString)
 class MainActivity : ComponentActivity() {
     private lateinit var pc: Pc
     private lateinit var proxy: Proxy
+    private lateinit var frame: FrameLayout
     private lateinit var web: WebView
     private var start: ScriptHandler? = null
     private var wantedApk: Apk? = null
@@ -70,11 +74,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         pc = Pc(this)
         proxy = Proxy(pc, assets)
         web = pageView()
-        setContentView(insetFrame(web))
+        frame = insetFrame(web)
+        setContentView(frame)
         WebViewCompat.addWebMessageListener(web, BRIDGE, PAGE_ORIGINS, ::heard)
         ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
             override fun shouldInterceptRequest(request: WebResourceRequest) = proxy.response(request)
@@ -128,11 +137,28 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun insetFrame(view: WebView) = FrameLayout(this).apply {
+        val pageColor = getColor(R.color.page)
+        setBackgroundColor(pageColor)
+        view.setBackgroundColor(pageColor)
         addView(view)
-        ViewCompat.setOnApplyWindowInsetsListener(this) { frame, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(this) { container, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
-            frame.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            container.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             WindowInsetsCompat.CONSUMED
+        }
+    }
+
+    private fun applyTheme(background: String, mode: String) {
+        val color = runCatching { Color.parseColor(background) }.getOrNull() ?: return
+        val light = mode == "light"
+        runOnUiThread {
+            frame.setBackgroundColor(color)
+            window.decorView.setBackgroundColor(color)
+            web.setBackgroundColor(color)
+            WindowInsetsControllerCompat(window, window.decorView).apply {
+                isAppearanceLightStatusBars = light
+                isAppearanceLightNavigationBars = light
+            }
         }
     }
 
@@ -214,6 +240,7 @@ class MainActivity : ComponentActivity() {
             "install" -> install(Apk(body.getString("url"), body.optString("sha256").ifEmpty { null }))
             "save" -> saver.save(body.getString("name"), body.getString("data"))
             "take-share" -> Shares.take()?.let(Page::send)
+            "theme" -> applyTheme(body.optString("background"), body.optString("mode"))
         }
     }
 }
