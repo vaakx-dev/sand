@@ -4,6 +4,7 @@ import type { Fitted } from './fitted'
 import { basename, extname } from 'node:path'
 import { maxPdfBytes, pdf, text } from './document'
 import { image, imageExtensions, type ImageLimits } from './image'
+import { isVideo } from './video'
 
 const extensionOf = (name: string) => extname(name).slice(1).toLowerCase()
 
@@ -18,7 +19,7 @@ const looksLikePdf = (data: Uint8Array) => Buffer.from(data.subarray(0, PDF_HEAD
 
 export const isMedia = (path: string) => imageExtensions.has(extensionOf(path)) || extensionOf(path) === 'pdf'
 
-export const worthFitting = (name: string, size: number) => size <= maxPdfBytes || looksLikeImage(name)
+export const worthFitting = (name: string, size: number) => !isVideo(name) && (size <= maxPdfBytes || looksLikeImage(name))
 
 export const fit = async (data: Uint8Array, name: string, limits: ImageLimits): Promise<Fitted | undefined> => {
   const picture = looksLikeImage(name) ? await image(data, name, limits) : undefined

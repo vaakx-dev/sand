@@ -1,4 +1,4 @@
-import type { DocumentBlock, ImageBlock, Prompt, UserContent } from '@sand/chats/contract'
+import type { DocumentBlock, ImageBlock, Prompt, ToolResultContent, UserContent } from '@sand/chats/contract'
 import { helloField, type InputOf, request, schema, type } from '@sand/host-hub/contract'
 import { service } from 'drydock'
 
@@ -8,8 +8,10 @@ export interface AttachmentLimits {
 
 export interface Attachments {
   isMedia(path: string): boolean
+  isVideo(path: string): boolean
   fromFile(path: string): Promise<ImageBlock | DocumentBlock>
   fromBytes(data: Uint8Array, name: string): Promise<ImageBlock | DocumentBlock>
+  readVideo(path: string): Promise<ToolResultContent[]>
 }
 
 export const attachments = service<Attachments>('attachments')
