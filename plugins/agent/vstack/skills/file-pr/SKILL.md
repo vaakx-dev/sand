@@ -31,7 +31,7 @@ Use the repository's PR template if it has one. Otherwise:
 Made by <model> in sand.
 ```
 
-Any UI change a user can see, in a screen, a style or a state like a menu, a toast or a scroll position, requires an **annotated, stitched before-and-after image** for each screen it touches, with numbered callouts and legend labels highlighting what changed. Never attach raw unannotated screenshots or put before/after shots in a markdown table. Leave images out only when nothing on screen changes. For a big PR, add a Review section saying where to start reading.
+Any visible UI change on **any** surface (web, Android, iOS, desktop), including a screen, style, or state like a menu, toast, or scroll position, **MUST** include a stitched, annotated before-and-after image for each affected screen, with numbered callouts and legend labels. Never attach raw unannotated screenshots or markdown tables. Treating a UI change as a quick commit-and-merge does not waive screenshots; **only** PRs with zero visible UI changes may skip them. If you cannot capture screenshots (for example, no emulator, device, or preview is available), you **MUST stop and report the blocker** to the user instead of silently skipping screenshots or merging without them. For a big PR, add a Review section saying where to start reading.
 
 Create it with `gh pr create --title "<title>" --body-file <file>`.
 
