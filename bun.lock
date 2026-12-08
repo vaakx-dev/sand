@@ -807,6 +807,9 @@
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
         "zod": "^4.6.5",
       },
+      "devDependencies": {
+        "@sand/harness": "workspace:*",
+      },
     },
     "plugins/agent/provider-threads": {
       "name": "@sand/provider-threads",
