@@ -15,6 +15,7 @@ interface TailscaleOptions {
 
 export interface TailscaleRunner extends Tailscale {
   resume(): Promise<TailscaleState>
+  resuming(): boolean
 }
 
 export const createTailscale = async ({ home, port, changed }: TailscaleOptions): Promise<TailscaleRunner> => {
@@ -101,8 +102,8 @@ export const createTailscale = async ({ home, port, changed }: TailscaleOptions)
     enqueue(async () => {
       await recheck()
       if (resumePending && detected.running) {
-        resumePending = false
         if (settings.https) await turnOn()
+        if (!settings.https || serving() || occupied()) resumePending = false
       }
       return publish()
     })
@@ -125,5 +126,5 @@ export const createTailscale = async ({ home, port, changed }: TailscaleOptions)
 
   const share = async (shared: number) => (binary && detected.name && serving() ? shareOn(binary, detected.name, shared) : undefined)
 
-  return { state: () => current, refresh, setHttps, share, peers: () => readPeers(binary), resume }
+  return { state: () => current, refresh, setHttps, share, peers: () => readPeers(binary), resume, resuming: () => resumePending }
 }

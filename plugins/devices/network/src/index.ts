@@ -103,7 +103,16 @@ export default definePlugin({
     ctx.effect(() => ctx.hub.greet(helloRoutes, () => routes.current()))
     ctx.effect(() => ctx.hub.handle(pcsDiscover, () => discovery.discover()))
     ctx.effect(() => {
-      const addresses = setInterval(() => routes.check() && discovery.announce(), addressCheckEvery)
+      let lastLan = JSON.stringify(lanAddresses())
+      const addresses = setInterval(() => {
+        const nextLan = JSON.stringify(lanAddresses())
+        const lanChanged = nextLan !== lastLan
+        if (lanChanged) {
+          lastLan = nextLan
+          void runner?.refresh()
+        }
+        if (routes.check() || lanChanged) discovery.announce()
+      }, addressCheckEvery)
       const beacon = setInterval(discovery.tick, beaconEvery)
       return () => {
         clearInterval(addresses)

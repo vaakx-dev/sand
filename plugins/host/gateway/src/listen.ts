@@ -7,6 +7,7 @@ import type { Respond } from './http/respond'
 
 const maxPayloadLength = 64 * 1024 * 1024
 const idleTimeoutSecs = 120
+const wsIdleTimeoutSecs = 45
 const refusedClose = 4401
 
 export type SocketData = { ok: true; caller: Caller; session: string; proof?: IdentityReply } | { ok: false; refusal: TicketRefusal }
@@ -38,6 +39,8 @@ export const createListen =
         data: {} as SocketData,
         maxPayloadLength,
         perMessageDeflate: true,
+        idleTimeout: wsIdleTimeoutSecs,
+        sendPings: true,
         open: ws => {
           const { data } = ws
           if (!data.ok) return refuse(ws, data.refusal)
