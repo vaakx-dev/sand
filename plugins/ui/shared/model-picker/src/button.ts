@@ -1,16 +1,16 @@
-import { derive, div, dynamicChild, onMount, show, sig, SPACE, span, type Child } from '@vaakx-dev/vrui'
+import { derive, dynamicChild, onMount, sig, SPACE, span, type Child } from '@vaakx-dev/vrui'
 import { whenAddressSettled } from '@sand/web-client/contract'
 import type { ButtonOptions, PickerTarget } from './contract'
 import type { Picker } from './deps'
 import { modelPanel } from './panel/panel'
 
-const panelWidth = `calc(${SPACE['96']} + ${SPACE['12']})`
+const PANEL_WIDTH = `calc(${SPACE['96']} + ${SPACE['12']})`
 
 type Press = Record<string, unknown>
 
 export const pickerButton = (picker: Picker, target: PickerTarget, { label, look = 'field', opened = false, opener }: ButtonOptions) => {
   const { ctx, changes, pcs } = picker
-  const { cardItem, dropdown, modelLogo, pickerButton: pickerField, pressOpens } = ctx.kit
+  const { cardItem, dropdown, modelLogo, pickerButton: pickerField } = ctx.kit
   const open = sig(false)
   const close = () => open.set(false)
   const reveal = () => whenAddressSettled(() => open.set(true))
@@ -31,21 +31,16 @@ export const pickerButton = (picker: Picker, target: PickerTarget, { label, look
     )
   const name = (extra: string): Child => span({ class: () => [extra, shown.get()?.model ? '' : 'text-warning-400'] }, text)
 
-  const field = (press: Press) =>
-    pickerField({ ...press, ...named, field: true, lead: logo() }, name(''))
+  const field = (press: Press) => pickerField({ ...press, ...named, field: true, lead: logo() }, name(''))
   const row = (press: Press) => cardItem({ ...press, ...named, lead: logo(), menu: true }, name(''))
 
-  const panel = () => modelPanel(picker, target, close)
-  const popup = (trigger: (press: Press) => HTMLElement) =>
-    dropdown({ open, placement: 'below-right', width: panelWidth, trigger: press => trigger(press), items: () => [panel()] })
-  const inline = (trigger: (press: Press) => HTMLElement) =>
-    div(
-      { class: 'flex min-w-0 flex-col' },
-      trigger(pressOpens(open, () => open.update(value => !value))),
-      show(open, () => div({ class: 'ui-panel mt-2 flex min-w-0 flex-col bg-neutral-950 p-2' }, panel())),
-    )
-
-  const node = look === 'row' ? inline(row) : popup(field)
+  const node = dropdown({
+    open,
+    placement: 'below-right',
+    width: PANEL_WIDTH,
+    trigger: look === 'row' ? row : field,
+    items: () => [modelPanel(picker, target, close)],
+  })
   if (opened) reveal()
   if (opener) onMount(node, () => opener(reveal))
   return node

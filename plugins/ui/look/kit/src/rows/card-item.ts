@@ -12,7 +12,7 @@ export type CardItemProps = Props<HTMLButtonElement> & {
 
 const itemLook = (pressable: boolean) => [
   'ui-row flex w-full min-w-0 items-center gap-3 px-2 text-left text-sm text-neutral-100',
-  pressable ? 'hover:bg-neutral-800' : '',
+  pressable ? 'hover:bg-neutral-800 aria-expanded:bg-neutral-800' : '',
 ]
 
 const itemHeight = () => {
