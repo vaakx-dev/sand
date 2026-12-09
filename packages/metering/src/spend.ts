@@ -1,12 +1,11 @@
-import type { LLM, UsageRecord } from '@sand/accounts/contract'
-import { billedCost, tokensOf } from '@sand/usage/contract'
+import type { LLM, Usage, UsageRecord } from '@sand/accounts/contract'
+import { billedCost } from '@sand/usage/contract'
 import { DAY_MS, grouped } from '@sand/util'
 import type { Bill, Bills } from './bills'
 import {
   type Caps,
   type Charge,
   costSince,
-  DEFAULT_CAPS,
   estimateOf,
   type Hold,
   type Limit,
@@ -89,12 +88,14 @@ const defaultInheritReason = <T extends MeteredEntity>(ancestor: T, limit: Limit
 
 const defaultParentSession = (place: Place) => place.parent ?? undefined
 
+const meteredTokens = ({ input, output, cacheWrite }: Usage) => input + output + cacheWrite
+
 const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
   bills,
   llm,
   sessions,
   turns,
-  caps = DEFAULT_CAPS,
+  caps = {},
   now = Date.now,
   ownerOf,
   parentSessionOf = defaultParentSession,
@@ -131,7 +132,7 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
 
   const chargeOf = (entry: UsageEntry): Charge => {
     const record = entry.data as UsageRecord
-    return { id: record.id, turn: entry.turn ?? record.id, session: entry.session, at: entry.at, record, cost: billedCost([record], llm), tokens: tokensOf(record.usage) }
+    return { id: record.id, turn: entry.turn ?? record.id, session: entry.session, at: entry.at, record, cost: billedCost([record], llm), tokens: meteredTokens(record.usage) }
   }
 
   const add = (entry: UsageEntry) => {

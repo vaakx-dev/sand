@@ -44,7 +44,7 @@ interface AgentsOptions {
   sessions: Sessions
   turns: Turns
   models: ModelSettings
-  caps: AgentCaps
+  caps?: AgentCaps
 }
 
 interface ActiveSubagent {

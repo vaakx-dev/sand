@@ -1,7 +1,6 @@
 import type { LLM } from '@sand/accounts/contract'
 import type { ChatKind, Session, Sessions } from '@sand/chats/contract'
 import type { Ledger } from '@sand/ledger/contract'
-import { DEFAULT_CAPS } from '@sand/metering'
 import type { ModelSettings } from '@sand/model/contract'
 import { turnChange, type TurnInfo, type Turns, type TurnStatus, type WaitReason } from '@sand/engine/contract'
 import { Database } from 'bun:sqlite'
@@ -116,7 +115,6 @@ function createHarness() {
     sessions,
     turns,
     models,
-    caps: DEFAULT_CAPS,
   })
 
   return { app, db, service, sessions, activeTurns, storedSessions, nextSeq: () => ++seq }

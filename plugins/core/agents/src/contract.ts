@@ -167,8 +167,8 @@ const topLevelRoleSchema = schema(z => z.enum(topLevelRoles))
 const childRoleSchema = schema(z => z.enum(childRoles))
 const botColorSchema = schema(z => z.enum(botColors))
 const computerSchema = schema(z => z.union([z.enum(['none', 'own', 'this-pc']), z.templateLiteral(['pc:', z.string().min(1)])]))
-const turnCapSchema = schema(z => z.number().int().positive().max(100_000).nullable())
-const tokenCapSchema = schema(z => z.number().int().positive().max(1_000_000_000_000).nullable())
+const turnCapSchema = schema(z => z.number().int().min(0).max(100_000).nullable())
+const tokenCapSchema = schema(z => z.number().int().min(0).max(1_000_000_000_000).nullable())
 
 const agentMutableFields = schema(z =>
   z.object({
