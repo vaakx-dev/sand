@@ -1,5 +1,6 @@
 import { cpus } from 'node:os'
 import { hostChannel } from '@sand/host-runtimes/contract'
+import { backgroundJobs } from '@sand/jobs/contract'
 import { logins } from '@sand/logins/contract'
 import { processes, type TrackedJob } from '@sand/processes/contract'
 import { tools } from '@sand/tools/contract'
@@ -36,6 +37,7 @@ export default definePlugin({
     const slots = createShellSlots({ concurrent: config.max_concurrent, heavy: config.max_heavy_concurrent })
     const trackFor = (conversation: string, command: string) => (pid: number, job?: TrackedJob) =>
       ctx.get(processes)?.track({ conversation, pid, label: oneLine(command, LABEL_CHARS), kind: 'command', job })
+    const runningJobs = (conversation: string) => ctx.get(backgroundJobs)?.list(conversation).filter(job => job.status === 'running') ?? []
     ctx.watch(hostChannel, channel => {
       const commands = createCommands({
         keeping: channel ? hostKeeping(channel) : localKeeping,
@@ -67,6 +69,6 @@ export default definePlugin({
           ]
         : []),
     ]
-    ctx.watch(logins, found => joinDisposers(...shells.map(entry => ctx.tools.register(shellTool(ctx, { ...entry, limits: config, logins: found, slots, trackFor })))))
+    ctx.watch(logins, found => joinDisposers(...shells.map(entry => ctx.tools.register(shellTool(ctx, { ...entry, limits: config, logins: found, slots, trackFor, runningJobs })))))
   },
 })

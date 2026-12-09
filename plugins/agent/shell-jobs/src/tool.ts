@@ -22,7 +22,7 @@ export const backgroundTool = (ctx: Context, jobs: BackgroundJobs, runner: Shell
   input,
   needs: ['thread', 'pc'],
   act: ({ command }) => ({ effect: 'run', summary: command }),
-  hint: () => ({ tools: ['job_wait', 'job_read', 'job_stop'], purpose: 'to wait for, read or stop it' }),
+  hint: () => ({ tools: ['job'], purpose: 'to wait for, read or stop it' }),
   run({ command, label }, { conversation, cwd, call }) {
     const output = outputTail()
     const job = jobs.start({
@@ -43,6 +43,6 @@ export const backgroundTool = (ctx: Context, jobs: BackgroundJobs, runner: Shell
       read: output.read,
       output: output.last,
     })
-    return `Started ${job.id}. Its exit arrives as a <task-notification>. Wait until it's up with job_wait and until, read its output with job_read, and stop it with job_stop when you no longer need it.`
+    return `Started ${job.id}. Its exit arrives as a <task-notification>. Wait for it with job(action: "wait", id: "${job.id}") (or pass until), read its output with job(action: "read", id: "${job.id}"), and stop it with job(action: "stop", id: "${job.id}") when you no longer need it.`
   },
 })

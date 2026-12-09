@@ -17,6 +17,7 @@
     "@sand/command-keeper": "workspace:*",
     "@sand/engine": "workspace:*",
     "@sand/host-runtimes": "workspace:*",
+    "@sand/jobs": "workspace:*",
     "@sand/logins": "workspace:*",
     "@sand/process-tree": "workspace:*",
     "@sand/processes": "workspace:*",
