@@ -5,7 +5,7 @@ import { fileIndex, skillIndex, threadSelect, threadsChange } from '@sand/web-cl
 import { keyval } from '@sand/keyval'
 import { owned, pulse } from '@sand/reactive'
 import { quotedText } from '@sand/util'
-import { listen, onMount, sig } from '@vaakx-dev/vrui'
+import { collectScope, disposeAll, div, list, listen, mount, onMount, scoped, sig, untrack, type Disposer } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { fileTrigger } from './complete/files'
 import { createTriggers } from './complete/registry'
@@ -51,16 +51,27 @@ export default definePlugin({
       shelf.set(found)
     })
 
+    interface KeptDock {
+      id: number
+      node: HTMLElement
+      built: Field
+      scope: Disposer[]
+    }
+
     const mounted: Field[] = []
     const live = () => mounted.at(-1)
-    const track = (built: Field) =>
-      onMount(built.node, () => {
-        mounted.push(built)
-        if (takeReply()) built.editor.focusEnd()
-        return () => {
-          mounted.splice(mounted.indexOf(built), 1)
-        }
-      })
+    const parked = sig<KeptDock[]>([])
+    const unmountParked = mount(
+      document.body,
+      list(
+        parked,
+        entry => entry.id,
+        entry => div({ class: 'contents' }, untrack(() => entry.get().node)),
+        div({ class: 'hidden' }),
+      ),
+    )
+    let nextDockId = 0
+    const MAX_PARKED = 2
 
     const { model, session, errors, placeholders } = owned(ctx, () => {
       const model = createModel(threadTarget(ctx), [triggers], shelf, sendsIn(sends, 'threads'))
@@ -84,11 +95,52 @@ export default definePlugin({
       placeholder: () => placeholders.text.get(),
     }
 
+    const createDock = (): KeptDock => {
+      const { value, scope } = collectScope(() => {
+        const built = field(parts)
+        return { built, node: dock(parts, built, turnErrorBanner(ctx, model, errors)) }
+      })
+      return { id: ++nextDockId, ...value, scope }
+    }
+
+    const takeDock = () => {
+      const current = untrack(() => parked.get())
+      const reused = current.at(-1)
+      if (!reused) return createDock()
+      parked.set(current.slice(0, -1))
+      return reused
+    }
+
+    const releaseDock = (entry: KeptDock) => {
+      entry.built.completion.close()
+      const current = untrack(() => parked.get())
+      if (current.length >= MAX_PARKED) {
+        disposeAll(entry.scope)
+        return
+      }
+      parked.set([...current, entry])
+    }
+
+    ctx.effect(() => () => {
+      for (const entry of untrack(() => parked.get())) disposeAll(entry.scope)
+      parked.set([])
+      unmountParked()
+    })
+
     const composer: Composer = {
       view() {
-        const built = field(parts)
-        track(built)
-        return dock(parts, built, turnErrorBanner(ctx, model, errors))
+        const entry = takeDock()
+        const holder = div({ class: 'contents' }, entry.node)
+        onMount(holder, () => {
+          mounted.push(entry.built)
+          if (takeReply()) entry.built.editor.focusEnd()
+          return () => {
+            const at = mounted.indexOf(entry.built)
+            if (at >= 0) mounted.splice(at, 1)
+          }
+        })
+        scoped(() => releaseDock(entry))
+        return holder
       },
       focus: () => live()?.editor.focus(),
       value: () => model.text.get(),

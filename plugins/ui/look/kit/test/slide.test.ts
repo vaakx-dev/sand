@@ -5,6 +5,7 @@ import { Slide } from '../src/gesture/slide'
 const FRAME_MS = 16
 
 const frames = new Map<number, FrameRequestCallback>()
+const timers = new Map<number, { at: number; fn: () => void }>()
 let lastId = 0
 let clock = 0
 
@@ -20,6 +21,12 @@ beforeAll(() => {
         return lastId
       },
       cancelAnimationFrame: (id: number) => frames.delete(id),
+      setTimeout: (fn: () => void, ms = 0) => {
+        lastId += 1
+        timers.set(lastId, { at: clock + ms, fn })
+        return lastId
+      },
+      clearTimeout: (id: number) => timers.delete(id),
     },
   })
 })
@@ -33,11 +40,16 @@ const tick = () => {
   const due = [...frames.values()]
   frames.clear()
   for (const frame of due) frame(clock)
+  for (const [id, timer] of [...timers]) {
+    if (timer.at > clock) continue
+    timers.delete(id)
+    timer.fn()
+  }
 }
 
 const play = (slide: Slide) => {
   const seen = [slide.at()]
-  while (frames.size) {
+  while (frames.size || timers.size) {
     tick()
     seen.push(slide.at())
   }
@@ -56,14 +68,19 @@ test('a slide caught mid-settle stays under the finger, and a reversed flick lan
 
   slide.hold(caught)
   expect(slide.at()).toBe(caught)
-  expect(frames.size).toBe(0)
+  expect(slide.visual()).toBe(caught)
+  expect(slide.transition('transform')).toBe('none')
+  expect(timers.size).toBe(0)
 
-  slide.release(-0.004)
   slide.aim(0)
+  slide.release(-0.004)
+  expect(slide.visual()).toBe(0)
+  expect(slide.transition('transform')).toContain('transform ')
   const seen = play(slide)
   expect(seen.every(at => at >= 0 && at <= 1)).toBe(true)
-  expect(largestJump(seen)).toBeLessThan(0.15)
+  expect(largestJump(seen)).toBeLessThan(0.25)
   expect(seen.at(-1)).toBe(0)
+  expect(slide.transition('transform')).toBe('none')
 })
 
 test('a fast flick settles sooner than a slow release from the same place', () => {

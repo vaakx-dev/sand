@@ -56,15 +56,25 @@ export const phoneSidebar = (model: Model) => {
   effect(() => {
     if (model.drawerShown.get()) built.set(true)
   })
-  const barsActive = derive(() => model.phone.get() && model.drawer.at() >= 0.5)
+  const barsActive = derive(() => model.phone.get() && model.drawerOpen.get() && !model.drawer.moving())
   return nav(
     {
       'aria-label': 'Sidebar',
       'data-part': 'sidebar',
       class: () => ['flex h-full w-full flex-col', model.safeEdges.get(), drawerLook(model)],
       style: drawerStyle(model),
-      inert: () => !model.drawerOpen.get() || model.drawer.moving(),
-      onMount: node => syncBarSurface(model.systemBars, () => barsActive.get(), node),
+      onMount: node => {
+        const stopBars = syncBarSurface(model.systemBars, () => barsActive.get(), node)
+        const stopFocus = effect(() => {
+          if (model.drawerOpen.get() || model.drawer.moving()) return
+          const active = document.activeElement
+          if (active instanceof HTMLElement && node.contains(active)) active.blur()
+        })
+        return () => {
+          stopBars?.()
+          stopFocus()
+        }
+      },
     },
     dynamicChild(built, ready => (ready ? phoneList(model) : null)),
   )

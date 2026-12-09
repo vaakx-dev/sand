@@ -23,8 +23,8 @@ const slideSwipe = ({ slide, reachPx, opening, settle }: Track): Swipe => {
     move: delta => slide.hold(from + (opening * delta) / reachPx),
     end(velocity) {
       const speed = (opening * velocity) / reachPx
-      slide.release(speed)
       settle(opens(slide.at(), speed))
+      slide.release(speed)
     },
   }
 }

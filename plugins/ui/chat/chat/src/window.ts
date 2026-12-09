@@ -1,7 +1,7 @@
 import type { ThreadView } from './view'
 
 export const growStep = 10
-const firstShown = 4
+const firstShown = 2
 export const fetchWithin = 3 * growStep
 export const keptAtEnd = 40
 export const trimAt = 2 * keptAtEnd
