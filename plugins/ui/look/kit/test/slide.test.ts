@@ -150,3 +150,19 @@ test('Slide.moving stays true through hold and spring animation until rested or 
   expect(slide.moving()).toBe(false)
   expect(slide.at()).toBe(0)
 })
+
+test('a zero-velocity settle tracks the ease curve so catching mid-slide does not jump ahead', () => {
+  const closing = new Slide(1)
+  closing.aim(0)
+  for (let frame = 0; frame < 7; frame++) tick()
+  expect(closing.at()).toBeLessThan(0.5)
+  play(closing)
+
+  const opening = new Slide(0)
+  opening.hold(0.6)
+  opening.aim(1)
+  opening.release(0)
+  for (let frame = 0; frame < 4; frame++) tick()
+  expect(opening.at()).toBeLessThan(0.85)
+  play(opening)
+})
