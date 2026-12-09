@@ -1,8 +1,9 @@
 import { collectScope, onTimeout, sig, type Sig } from '@vaakx-dev/vrui'
 
-const BASE_MS = 320
-const MIN_MS = 180
-const MAX_MS = 360
+const BASE_MS = 380
+const MIN_SETTLE_MS = 300
+const MIN_FLICK_MS = 140
+const MAX_MS = 420
 const REST = 0.001
 const EASE = 'cubic-bezier(0.25, 0.9, 0.35, 1)'
 
@@ -12,8 +13,8 @@ const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 2
 
 const settleDuration = (distance: number, velocity: number, toward: boolean) => {
   const base = BASE_MS * Math.sqrt(distance)
-  const raw = toward && velocity > 0 ? Math.min(base, (distance / velocity) * 1.5) : base
-  return Math.round(clamp(raw, MIN_MS, MAX_MS))
+  if (toward && velocity > 0) return Math.round(clamp(Math.min(base, (distance / velocity) * 1.5), MIN_FLICK_MS, MAX_MS))
+  return Math.round(clamp(base, MIN_SETTLE_MS, MAX_MS))
 }
 
 const wait = (fn: () => void, ms: number) => collectScope(() => onTimeout(fn, ms)).value
