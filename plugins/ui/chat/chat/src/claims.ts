@@ -25,6 +25,7 @@ export const claims = () => {
         if (width > 0) appear(claim)
         else leave(claim)
       }
+      if (!node.closest('[hidden], .hidden')) appear(claim)
       const observer = resizeObserver(node, check)
       return () => {
         observer.disconnect()
