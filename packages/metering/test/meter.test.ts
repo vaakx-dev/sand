@@ -6,7 +6,6 @@ import {
   costSince,
   createBills,
   createSpend,
-  DEFAULT_CAPS,
   estimateOf,
   HOUR_MS,
   type ListedSession,
@@ -162,7 +161,6 @@ test('rolling hourly and daily turn and token caps count turns once, expire afte
   const turnsHour = limitOf({
     target: { budget: null, turnsPerHour: 2 },
     rolled,
-    caps: DEFAULT_CAPS,
     month: MONTH,
     now: NOW,
     estimate: () => 0,
@@ -177,7 +175,6 @@ test('rolling hourly and daily turn and token caps count turns once, expire afte
   const afterHour = limitOf({
     target: { budget: null, turnsPerHour: 2 },
     rolled,
-    caps: DEFAULT_CAPS,
     month: MONTH,
     now: t1 + HOUR_MS,
     estimate: () => 0,
@@ -187,7 +184,6 @@ test('rolling hourly and daily turn and token caps count turns once, expire afte
   const turnsDay = limitOf({
     target: { budget: null, turnsPerDay: 2 },
     rolled,
-    caps: DEFAULT_CAPS,
     month: MONTH,
     now: NOW,
     estimate: () => 0,
@@ -197,7 +193,6 @@ test('rolling hourly and daily turn and token caps count turns once, expire afte
   const tokensDay = limitOf({
     target: { budget: null, tokensPerDay: 1_000 },
     rolled,
-    caps: DEFAULT_CAPS,
     month: MONTH,
     now: NOW,
     estimate: () => 0,
@@ -212,12 +207,82 @@ test('rolling hourly and daily turn and token caps count turns once, expire afte
   const combined = limitOf({
     target: { budget: null, turnsPerHour: 2, tokensPerHour: 1_000 },
     rolled,
-    caps: DEFAULT_CAPS,
     month: MONTH,
     now: NOW,
     estimate: () => 0,
   })
   expect(combined).toMatchObject({ kind: 'tokensPerHour', stops: true })
+})
+
+test('turn and token caps are unlimited by default, apply when configured globally or per target, and can be disabled with zero or null', () => {
+  const heavy = Array.from({ length: 500 }, (_, index) =>
+    chargeOf(`h${index}`, { turn: `t-${index}`, at: NOW - 1_000, cost: 0, tokens: 1_000_000 }),
+  )
+
+  expect(limitOf({ target: { budget: null }, rolled: heavy, month: MONTH, now: NOW, estimate: () => 0 })).toBeUndefined()
+  expect(
+    limitOf({
+      target: { budget: null },
+      rolled: heavy,
+      caps: { turnsPerHour: 0, turnsPerDay: null, tokensPerHour: 0, tokensPerDay: null },
+      month: MONTH,
+      now: NOW,
+      estimate: () => 0,
+    }),
+  ).toBeUndefined()
+
+  const globalCap = limitOf({
+    target: { budget: null, tokensPerHour: null },
+    rolled: heavy,
+    caps: { tokensPerHour: 100_000_000 },
+    month: MONTH,
+    now: NOW,
+    estimate: () => 0,
+  })
+  expect(globalCap).toMatchObject({ kind: 'tokensPerHour', stops: true })
+
+  const disabledOverride = limitOf({
+    target: { budget: null, tokensPerHour: 0 },
+    rolled: heavy,
+    caps: { tokensPerHour: 100_000_000 },
+    month: MONTH,
+    now: NOW,
+    estimate: () => 0,
+  })
+  expect(disabledOverride).toBeUndefined()
+})
+
+test('createSpend excludes cacheRead tokens from token rate limits while still billing cacheRead cost', () => {
+  const { put, append, sessions } = memorySessions()
+  const llm = fakeLlm({ 'fake/m': { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 1.25 } })
+  put({ id: 'bot', kind: 'bot', parent: null })
+
+  const spend = createSpend({
+    llm,
+    sessions,
+    now: () => NOW,
+    ownerOf: place => (place.kind === 'bot' ? place.id : undefined),
+    modelOf: () => 'fake/m',
+  })
+
+  const bot: MeteredEntity = { id: 'bot', paused: false, budget: null, tokensPerHour: 1_000_000 }
+  spend.add(
+    append('bot', recordOf('cached-turn', 0, { usage: usageOf(200_000, { output: 100_000, cacheWrite: 200_000, cacheRead: 50_000_000 }) }), {
+      turn: 'turn-1',
+    }),
+  )
+
+  const underLimit = spend.of(bot)
+  expect(underLimit.hold).toBeUndefined()
+  expect(underLimit.spent).toBeCloseTo(0.2 + 0.2 + 5.0 + 0.25, 5)
+
+  spend.add(
+    append('bot', recordOf('second-turn', 0, { usage: usageOf(300_000, { output: 200_000, cacheRead: 10_000_000 }) }), {
+      turn: 'turn-2',
+    }),
+  )
+
+  expect(spend.of(bot)).toMatchObject({ hold: 'limit', limit: { kind: 'tokensPerHour', stops: true } })
 })
 
 test('createSpend rolls up a three-level project tree, propagates parent pauses and limits downward, and works flat without a roster', () => {

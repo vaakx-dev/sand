@@ -2,11 +2,9 @@ export { type Bill, type Bills, createBills } from './bills'
 export {
   type CapKey,
   capKeys,
-  type CapOverrides,
   type Caps,
   type Charge,
   costSince,
-  DEFAULT_CAPS,
   estimateOf,
   type Hold,
   HOUR_MS,

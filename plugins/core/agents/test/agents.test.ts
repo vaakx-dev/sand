@@ -723,3 +723,51 @@ test('migrates legacy model, effort and speed columns into modelSettings once on
     .all()
   expect(remaining).toEqual([])
 })
+
+test('agents have no default turn or token caps, exclude cacheRead from opt-in caps, and allow disabling global caps with zero', async () => {
+  const { ask, sessions } = await start()
+  const bot = await ask(agentCreate, { role: 'bot', name: 'Uncapped' })
+
+  sessions.require(bot.id).append('usage', {
+    id: 'u-huge',
+    source: 'fake',
+    model: 'fake/m',
+    billing: 'api',
+    usage: { input: 200_000_000, output: 0, cacheRead: 500_000_000, cacheWrite: 0 },
+  })
+  expect((await ask(agentGet, { agentId: bot.id }))?.hold).toBeUndefined()
+
+  await ask(agentUpdate, { agentId: bot.id, patch: { tokensPerHour: 250_000_000 } })
+  expect((await ask(agentGet, { agentId: bot.id }))?.hold).toBeUndefined()
+
+  sessions.require(bot.id).append('usage', {
+    id: 'u-over',
+    source: 'fake',
+    model: 'fake/m',
+    billing: 'api',
+    usage: { input: 60_000_000, output: 0, cacheRead: 0, cacheWrite: 0 },
+  })
+  expect((await ask(agentGet, { agentId: bot.id }))?.limit).toMatchObject({ kind: 'tokensPerHour', stops: true })
+
+  await ask(agentUpdate, { agentId: bot.id, patch: { tokensPerHour: null } })
+  expect((await ask(agentGet, { agentId: bot.id }))?.hold).toBeUndefined()
+
+  await sand?.stop()
+  sand = await startSand(
+    [{ id: 'fake', models: ['m'], replies: [], api: 'anthropic', price: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+    { plugins: ['core/agents'], options: { agents: { tokens_per_hour: 1_000, turns_per_hour: 0 } } },
+  )
+
+  const capped = await sand.ask(agentCreate, { role: 'bot', name: 'GlobalCap' })
+  sand.sessions.require(capped.id).append('usage', {
+    id: 'u-global',
+    source: 'fake',
+    model: 'fake/m',
+    billing: 'api',
+    usage: { input: 1_500, output: 0, cacheRead: 0, cacheWrite: 0 },
+  })
+  expect((await sand.ask(agentGet, { agentId: capped.id }))?.limit).toMatchObject({ kind: 'tokensPerHour', stops: true })
+
+  await sand.ask(agentUpdate, { agentId: capped.id, patch: { tokensPerHour: 0 } })
+  expect((await sand.ask(agentGet, { agentId: capped.id }))?.hold).toBeUndefined()
+})

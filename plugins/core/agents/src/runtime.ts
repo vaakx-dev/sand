@@ -2,7 +2,6 @@ import { llm } from '@sand/accounts/contract'
 import { sessions } from '@sand/chats/contract'
 import { turns } from '@sand/engine/contract'
 import { ledger } from '@sand/ledger/contract'
-import { DEFAULT_CAPS } from '@sand/metering'
 import { modelSettings } from '@sand/model/contract'
 import { paths } from '@sand/paths/contract'
 import { definePlugin } from 'drydock'
@@ -17,25 +16,29 @@ import { restrictContext } from './restrict'
 import { schema } from './schema'
 import { serveAgents } from './serve'
 
+const optionalCap = z.number().int().min(0).nullable().optional()
+
+const normalizeCap = (value: number | null | undefined): number | null => (value && value > 0 ? value : null)
+
 export default definePlugin({
   name: 'agents',
   description: 'Unified agent registry, lifecycle, discovery, spend rollup, tool limits and wire handlers',
   inject: { paths, ledger, llm, sessions, turns, modelSettings },
   config: z.object({
-    turns_per_hour: z.number().int().positive().default(DEFAULT_CAPS.turnsPerHour),
-    turns_per_day: z.number().int().positive().default(DEFAULT_CAPS.turnsPerDay),
-    tokens_per_hour: z.number().int().positive().default(DEFAULT_CAPS.tokensPerHour),
-    tokens_per_day: z.number().int().positive().default(DEFAULT_CAPS.tokensPerDay),
+    turns_per_hour: optionalCap,
+    turns_per_day: optionalCap,
+    tokens_per_hour: optionalCap,
+    tokens_per_day: optionalCap,
     max_depth: z.number().int().min(0).default(6),
   }),
   apply(ctx, config) {
     const root = join(ctx.paths.home, 'agents')
     ctx.ledger.migrate('agents', schema)
     const caps = {
-      turnsPerHour: config.turns_per_hour,
-      turnsPerDay: config.turns_per_day,
-      tokensPerHour: config.tokens_per_hour,
-      tokensPerDay: config.tokens_per_day,
+      turnsPerHour: normalizeCap(config.turns_per_hour),
+      turnsPerDay: normalizeCap(config.turns_per_day),
+      tokensPerHour: normalizeCap(config.tokens_per_hour),
+      tokensPerDay: normalizeCap(config.tokens_per_day),
     }
     const service = createAgents(ctx, {
       ledger: ctx.ledger,

@@ -6,9 +6,7 @@ const capKeys = ['turnsPerHour', 'turnsPerDay', 'tokensPerHour', 'tokensPerDay']
 
 type CapKey = (typeof capKeys)[number]
 
-type Caps = Record<CapKey, number>
-
-type CapOverrides = Partial<Record<CapKey, number | null>>
+type Caps = Partial<Record<CapKey, number | null>>
 
 type Hold = 'paused' | 'limit'
 
@@ -38,7 +36,7 @@ interface UsageEntry {
   turn?: string
 }
 
-interface Metered extends CapOverrides {
+interface Metered extends Caps {
   budget: number | null
 }
 
@@ -61,13 +59,6 @@ interface Mark {
 }
 
 const HOUR_MS = 3_600_000
-
-const DEFAULT_CAPS: Caps = {
-  turnsPerHour: 300,
-  turnsPerDay: 3_000,
-  tokensPerHour: 100_000_000,
-  tokensPerDay: 1_000_000_000,
-}
 
 const WINDOW_MS: Record<Window, number> = { hour: HOUR_MS, day: 24 * HOUR_MS }
 
@@ -115,7 +106,14 @@ const clearsAt = (marks: Mark[], cap: number, window: Window, now: number) => {
   return undefined
 }
 
-const capLimit = (key: CapKey, cap: number, marks: Record<Measure, Mark[]>, now: number): Limit | undefined => {
+const capOf = (override: number | null | undefined, fallback: number | null | undefined): number | null => {
+  if (override === 0) return null
+  const value = override ?? fallback
+  return value !== undefined && value !== null && value > 0 ? value : null
+}
+
+const capLimit = (key: CapKey, cap: number | null, marks: Record<Measure, Mark[]>, now: number): Limit | undefined => {
+  if (cap === null) return undefined
   const { measure, window } = CAP_RULES[key]
   const until = clearsAt(marks[measure], cap, window, now)
   if (until === undefined) return undefined
@@ -136,9 +134,9 @@ const strongest = (limits: Limit[]) => limits.find(limit => limit.stops) ?? limi
 const stopsWork = ({ hold, limit }: { hold?: Hold; limit?: Pick<Limit, 'stops'> }) => hold === 'paused' || limit?.stops === true
 
 const limitOf = (reading: Reading) => {
-  const { target, rolled, caps = DEFAULT_CAPS, now } = reading
+  const { target, rolled, caps = {}, now } = reading
   const marks = marksOf(rolled)
-  const capped = capKeys.map(key => capLimit(key, target[key] ?? caps[key], marks, now))
+  const capped = capKeys.map(key => capLimit(key, capOf(target[key], caps[key]), marks, now))
   return strongest([budgetLimit(reading), ...capped].filter((limit): limit is Limit => limit !== undefined))
 }
 
@@ -157,11 +155,9 @@ const estimateOf = (own: Charge[], model: string | undefined, llm: LLM) => {
 export {
   type CapKey,
   capKeys,
-  type CapOverrides,
   type Caps,
   type Charge,
   costSince,
-  DEFAULT_CAPS,
   estimateOf,
   type Hold,
   HOUR_MS,
