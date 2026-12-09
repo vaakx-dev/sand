@@ -97,7 +97,7 @@ function jobTools(ctx: JobsContext, store: Store, delivery: Delivery) {
       name: group,
       label: 'Background jobs',
       summary: 'list, read, wait for and stop your background commands',
-      load: 'on-demand',
+      load: 'always',
     }),
   )
   const started = Date.now()

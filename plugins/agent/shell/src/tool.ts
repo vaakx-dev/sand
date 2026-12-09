@@ -1,3 +1,4 @@
+import type { Job } from '@sand/jobs/contract'
 import type { Logins } from '@sand/logins/contract'
 import type { Tool } from '@sand/tools/contract'
 import { duration, elide, oneLine } from '@sand/util'
@@ -9,6 +10,7 @@ import { liveTail } from './live'
 import { loginEnv, loginsAct, loginsField } from './logins'
 import type { Track } from '@sand/process-tree'
 import { run, type Stop, type Timeouts } from './run'
+import { sleepPollingError } from './sleep'
 import type { ShellSlots } from './slots'
 
 export interface Limits {
@@ -79,9 +81,10 @@ interface ShellToolOptions {
   logins: Logins | undefined
   slots: ShellSlots
   trackFor(conversation: string, command: string): Track
+  runningJobs(conversation: string): readonly Job[]
 }
 
-export const shellTool = (ctx: Context, { spec, shell, limits, logins, slots, trackFor }: ShellToolOptions): Tool<z.ZodType<ShellInput>> => {
+export const shellTool = (ctx: Context, { spec, shell, limits, logins, slots, trackFor, runningJobs }: ShellToolOptions): Tool<z.ZodType<ShellInput>> => {
   const redact = logins ? (text: string) => logins.redact(text) : unchanged
   return {
     ...spec,
@@ -92,6 +95,8 @@ export const shellTool = (ctx: Context, { spec, shell, limits, logins, slots, tr
     timeoutMs: limits.limit_ms + stopGrace,
     hint: ({ command }) => (WAITS_ON_CI.test(command) ? CI_HINT : undefined),
     async run({ command, silence_ms: silence = limits.silence_ms, logins: wanted }, context) {
+      const sleepError = sleepPollingError(command, runningJobs(context.conversation.id))
+      if (sleepError) throw new Error(sleepError)
       await ctx.waterfall(shellReady, context.cwd, context.signal, context.progress)
       context.signal.throwIfAborted()
       const env = logins && wanted ? { ...AGENT_ENV, ...(await loginEnv(logins, wanted, context.conversation)) } : AGENT_ENV
