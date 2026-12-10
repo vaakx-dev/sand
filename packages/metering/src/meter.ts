@@ -77,9 +77,17 @@ const RECENT_TURNS = 5
 
 const newestFirst = (first: { at: number }, second: { at: number }) => second.at - first.at
 
-const costOf = (charges: Charge[]) => charges.reduce((sum, charge) => sum + charge.cost, 0)
+const costOf = (charges: Charge[]) => {
+  let sum = 0
+  for (const charge of charges) sum += charge.cost
+  return sum
+}
 
-const costSince = (charges: Charge[], since: number) => costOf(charges.filter(charge => charge.at >= since))
+const costSince = (charges: Charge[], since: number) => {
+  let sum = 0
+  for (const charge of charges) if (charge.at >= since) sum += charge.cost
+  return sum
+}
 
 const nextMonth = (month: number) => {
   const date = new Date(month)
@@ -89,17 +97,39 @@ const nextMonth = (month: number) => {
 
 const byTurn = (charges: Charge[]) => [...Map.groupBy(charges, charge => charge.turn).values()]
 
-const latest = (charges: Charge[]) => Math.max(...charges.map(charge => charge.at))
+const latest = (charges: Charge[]) => {
+  let max = -Infinity
+  for (const charge of charges) if (charge.at > max) max = charge.at
+  return max
+}
 
-const marksOf = (charges: Charge[]): Record<Measure, Mark[]> => ({
-  turns: byTurn(charges).map(turn => ({ at: latest(turn), amount: 1 })),
-  tokens: charges.map(charge => ({ at: charge.at, amount: charge.tokens })),
-})
+const marksOf = (charges: Charge[], cutoff = -Infinity): Record<Measure, Mark[]> => {
+  const turnLatest = new Map<string, number>()
+  const tokens: Mark[] = []
+  for (const charge of charges) {
+    if (charge.at <= cutoff) continue
+    const prev = turnLatest.get(charge.turn)
+    if (prev === undefined || charge.at > prev) turnLatest.set(charge.turn, charge.at)
+    tokens.push({ at: charge.at, amount: charge.tokens })
+  }
+  const turns: Mark[] = []
+  for (const at of turnLatest.values()) turns.push({ at, amount: 1 })
+  return { turns, tokens }
+}
 
 const clearsAt = (marks: Mark[], cap: number, window: Window, now: number) => {
   const span = WINDOW_MS[window]
+  const cutoff = now - span
+  let total = 0
+  let count = 0
+  for (const mark of marks) {
+    if (mark.at <= cutoff) continue
+    total += mark.amount
+    count++
+  }
+  if (count === 0 || total < cap) return undefined
   let kept = 0
-  for (const mark of marks.filter(mark => mark.at > now - span).toSorted(newestFirst)) {
+  for (const mark of marks.filter(mark => mark.at > cutoff).toSorted(newestFirst)) {
     kept += mark.amount
     if (kept >= cap) return mark.at + span
   }
@@ -112,6 +142,8 @@ const capOf = (override: number | null | undefined, fallback: number | null | un
   return value !== undefined && value !== null && value > 0 ? value : null
 }
 
+const hasAnyCap = (target: Metered, caps: Caps): boolean => capKeys.some(key => capOf(target[key], caps[key]) !== null)
+
 const capLimit = (key: CapKey, cap: number | null, marks: Record<Measure, Mark[]>, now: number): Limit | undefined => {
   if (cap === null) return undefined
   const { measure, window } = CAP_RULES[key]
@@ -120,9 +152,15 @@ const capLimit = (key: CapKey, cap: number | null, marks: Record<Measure, Mark[]
   return { kind: key, reason: `Reached its limit of ${cap.toLocaleString('en')} ${measure} ${PER[window]}`, until, stops: STOPS[measure] }
 }
 
-const budgetLimit = ({ target: { budget }, rolled, month, estimate }: Reading): Limit | undefined => {
+const capLimitOf = (target: Metered, charges: Charge[], caps: Caps, now: number): Limit | undefined => {
+  if (!hasAnyCap(target, caps)) return undefined
+  const marks = marksOf(charges, now - WINDOW_MS.day)
+  const capped = capKeys.map(key => capLimit(key, capOf(target[key], caps[key]), marks, now))
+  return strongest(capped.filter((limit): limit is Limit => limit !== undefined))
+}
+
+const budgetLimitOf = (budget: number | null, spent: number, month: number, estimate: () => number): Limit | undefined => {
   if (budget === null) return undefined
-  const spent = costSince(rolled, month)
   const until = nextMonth(month)
   if (spent >= budget) return { kind: 'budget', reason: `Reached its ${dollars(budget)} monthly limit`, until, stops: true }
   if (spent + estimate() > budget) return { kind: 'estimate', reason: `Would likely pass its ${dollars(budget)} monthly limit with the next turn`, until, stops: false }
@@ -134,10 +172,10 @@ const strongest = (limits: Limit[]) => limits.find(limit => limit.stops) ?? limi
 const stopsWork = ({ hold, limit }: { hold?: Hold; limit?: Pick<Limit, 'stops'> }) => hold === 'paused' || limit?.stops === true
 
 const limitOf = (reading: Reading) => {
-  const { target, rolled, caps = {}, now } = reading
-  const marks = marksOf(rolled)
-  const capped = capKeys.map(key => capLimit(key, capOf(target[key], caps[key]), marks, now))
-  return strongest([budgetLimit(reading), ...capped].filter((limit): limit is Limit => limit !== undefined))
+  const { target, rolled, caps = {}, now, month, estimate } = reading
+  const budget = budgetLimitOf(target.budget, costSince(rolled, month), month, estimate)
+  const cap = capLimitOf(target, rolled, caps, now)
+  return strongest([budget, cap].filter((limit): limit is Limit => limit !== undefined))
 }
 
 const contextOf = ({ input, cacheRead, cacheWrite }: Usage): Usage => ({ input: input + cacheRead + cacheWrite, output: 0, cacheRead: 0, cacheWrite: 0 })
@@ -153,12 +191,15 @@ const estimateOf = (own: Charge[], model: string | undefined, llm: LLM) => {
 }
 
 export {
+  budgetLimitOf,
   type CapKey,
   capKeys,
+  capLimitOf,
   type Caps,
   type Charge,
   costSince,
   estimateOf,
+  hasAnyCap,
   type Hold,
   HOUR_MS,
   type Limit,

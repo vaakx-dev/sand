@@ -24,6 +24,7 @@ const initial = [
   'create index chats_parent on chats (parent)',
   'create index entries_session_type_at on entries (session, type, at)',
   'create index entries_session_seq on entries (session, seq)',
+  'create index entries_type_at on entries (type, at)',
   'create table changes (seq integer primary key autoincrement, session text not null unique)',
   'create table sync (id integer primary key check (id = 1), epoch text not null)',
   'insert into sync (id, epoch) values (1, lower(hex(randomblob(8))))',
@@ -65,9 +66,11 @@ const denormalizeSummaries = [
   end`,
 ]
 
+const indexEntriesByType = ['create index if not exists entries_type_at on entries (type, at)']
+
 const SCHEMA_VERSION = 5
 
-const schema: string[][] = [initial, ...Array.from({ length: SCHEMA_VERSION - 1 }, () => []), denormalizeSummaries]
+const schema: string[][] = [initial, ...Array.from({ length: SCHEMA_VERSION - 1 }, () => []), denormalizeSummaries, indexEntriesByType]
 
 const migrateChats = (ledger: Ledger) => ledger.migrate('chats', schema)
 

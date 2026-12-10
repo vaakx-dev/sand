@@ -132,6 +132,10 @@ test('summary queries avoid scanning entries and incremental changedSql is drive
     expect(childPlan.some(line => /\bentries\b/i.test(line))).toBe(false)
     expect(childPlan[0]).toMatch(/SEARCH c USING INDEX chats_parent/i)
 
+    const typePlan = planOf("select id, session, at from entries e where e.type = 'usage' order by e.at")
+    expect(typePlan[0]).toMatch(/SEARCH e USING INDEX entries_type_at/i)
+    expect(typePlan.some(line => /TEMP B-TREE/i.test(line))).toBe(false)
+
     db.run("insert into chats (id, created, cwd, kind, parent) values ('c1', 100, '/a', 'agent', 'p1')")
     expect(childSummaries(db)('p1')).toHaveLength(1)
   } finally {

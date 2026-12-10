@@ -80,3 +80,34 @@ test("a thread's usage counts its subagents on other PCs, and pages hear when th
   const usage = await sand.ask(usageThread, { session: thread.id })
   expect(small(usage)?.cost).toBeCloseTo((500 * 1 + 50 * 10) / 1_000_000)
 })
+
+test('rapid usage bursts coalesce into a single accurate usageThreadChange broadcast', async () => {
+  sand = await startSand([{ id: 'fake', models: ['big'], price, replies: [] }], { plugins: ['ui/inspector/usage'] })
+  const thread = sand.chat('fake/big')
+  const helper = sand.sessions.agent({ parent: thread.id, cwd: thread.cwd, title: 'Helper' })
+  const seen: ThreadUsage[] = []
+  const settled = new Promise<ThreadUsage>(resolve => {
+    const stop = sand.hear(usageThreadChange, usage => {
+      if (usage.session !== thread.id) return
+      seen.push(usage)
+      if (usage.total.turns === 3) {
+        stop()
+        resolve(usage)
+      }
+    })
+  })
+
+  for (let i = 1; i <= 3; i++) {
+    helper.append('usage', {
+      id: `u-burst-${i}`,
+      model: 'fake/big',
+      source: 'fake',
+      usage: { input: 1_000, output: 100, cacheRead: 0, cacheWrite: 0 },
+    })
+  }
+
+  const final = await settled
+  expect(seen).toHaveLength(1)
+  expect(final.total).toMatchObject({ turns: 3, usage: { input: 3_000, output: 300 } })
+})
+
