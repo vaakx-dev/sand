@@ -213,7 +213,64 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   const records = createRecords(db)
   const roster = new Map<string, AgentRecord>()
   const summaries = new Map<string, AgentSummary>()
+  const rosterChildren = new Map<string, Set<string>>()
+  const summaryChildren = new Map<string, Set<string>>()
   const startedTimes = new Map<string, number>()
+
+  const linkChild = (index: Map<string, Set<string>>, parent: string | undefined, id: string) => {
+    if (!parent) return
+    let set = index.get(parent)
+    if (!set) {
+      set = new Set()
+      index.set(parent, set)
+    }
+    set.add(id)
+  }
+
+  const unlinkChild = (index: Map<string, Set<string>>, parent: string | undefined, id: string) => {
+    if (!parent) return
+    const set = index.get(parent)
+    if (!set) return
+    set.delete(id)
+    if (set.size === 0) index.delete(parent)
+  }
+
+  const setRoster = (agent: AgentRecord) => {
+    const prev = roster.get(agent.id)
+    if (prev && prev.parent !== agent.parent) unlinkChild(rosterChildren, prev.parent, agent.id)
+    roster.set(agent.id, agent)
+    linkChild(rosterChildren, agent.parent, agent.id)
+  }
+
+  const deleteRoster = (id: string) => {
+    const prev = roster.get(id)
+    if (prev) unlinkChild(rosterChildren, prev.parent, id)
+    roster.delete(id)
+  }
+
+  const setSummary = (summary: AgentSummary) => {
+    const prev = summaries.get(summary.id)
+    if (prev && prev.parent !== summary.parent) unlinkChild(summaryChildren, prev.parent, summary.id)
+    summaries.set(summary.id, summary)
+    linkChild(summaryChildren, summary.parent, summary.id)
+  }
+
+  const deleteSummary = (id: string) => {
+    const prev = summaries.get(id)
+    if (prev) unlinkChild(summaryChildren, prev.parent, id)
+    summaries.delete(id)
+  }
+
+  const rosterChildrenOf = (id: string): AgentRecord[] => {
+    const ids = rosterChildren.get(id)
+    if (!ids) return []
+    const found: AgentRecord[] = []
+    for (const childId of ids) {
+      const child = roster.get(childId)
+      if (child) found.push(child)
+    }
+    return found
+  }
   const finishedTimes = new Map<string, number>()
   const activeSubagents = new Map<string, ActiveSubagent>()
   const runningJobs = new Map<string, RunningJob>()
@@ -255,7 +312,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     parentSessionOf: place => roster.get(place.id)?.parent ?? place.parent ?? undefined,
     modelOf: id => models.select(chatOf(id))?.model,
     parentOf: (agent, map) => (agent.parent ? (map ?? roster).get(agent.parent) : undefined),
-    childrenOf: (id, map) => [...(map ?? roster).values()].filter(other => other.parent === id),
+    childrenOf: (id, map) => (map === undefined || map === roster ? rosterChildrenOf(id) : [...map.values()].filter(other => other.parent === id)),
   })
 
   function settingsOf(chat: Session): AgentSettings {
@@ -281,7 +338,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     }
   }
 
-  function buildBaseSummary(agent: AgentRecord): AgentSummary {
+  function buildBaseSummary(agent: AgentRecord, calculated = spend.of(agent, roster)): AgentSummary {
     const chat = chatOf(agent.id)
     const latestTurn = latestTurnOf(chat)
     if (latestTurn && isActiveStatus(TURN_STATUS_MAP[latestTurn.status])) startedTimes.set(agent.id, latestTurn.started)
@@ -293,7 +350,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       ...settingsOf(chat),
       talked: chat.talked,
       ...statusFrom(latestTurn),
-      ...spend.of(agent, roster),
+      ...calculated,
       ...(last && { last }),
       activeChildren: [],
       recentChildren: [],
@@ -305,12 +362,20 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     const result: ActiveDescendantSummary[] = []
     const seen = new Set<string>([rootId])
     const visit = (parentId: string) => {
-      const children = [...summaries.values()]
-        .filter(summary => summary.parent === parentId && isChildRole(summary.role) && !seen.has(summary.id))
-        .sort(
+      const childIds = summaryChildren.get(parentId)
+      if (!childIds || childIds.size === 0) return
+      const children: AgentSummary[] = []
+      for (const childId of childIds) {
+        if (seen.has(childId)) continue
+        const summary = summaries.get(childId)
+        if (summary && isChildRole(summary.role)) children.push(summary)
+      }
+      if (children.length > 1) {
+        children.sort(
           (a, b) =>
             Math.max(b.talked, b.updated, b.created) - Math.max(a.talked, a.updated, a.created) || b.id.localeCompare(a.id),
         )
+      }
       for (const child of children) {
         seen.add(child.id)
         if (isActiveStatus(child.status)) {
@@ -327,19 +392,21 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       }
     }
     visit(rootId)
-    const sessionSubs = [...activeSubagents.values()]
-      .filter(sub => !seen.has(sub.id) && ancestorsOf(sub.id).includes(rootId))
-      .sort((a, b) => b.started - a.started || b.id.localeCompare(a.id))
-    for (const sub of sessionSubs) {
-      seen.add(sub.id)
-      result.push({
-        id: sub.id,
-        name: sub.name,
-        role: 'sub',
-        parent: sub.parent,
-        status: sub.status,
-        ...(sub.waiting && { waiting: sub.waiting }),
-      })
+    if (activeSubagents.size > 0) {
+      const sessionSubs = [...activeSubagents.values()]
+        .filter(sub => !seen.has(sub.id) && ancestorsOf(sub.id).includes(rootId))
+        .sort((a, b) => b.started - a.started || b.id.localeCompare(a.id))
+      for (const sub of sessionSubs) {
+        seen.add(sub.id)
+        result.push({
+          id: sub.id,
+          name: sub.name,
+          role: 'sub',
+          parent: sub.parent,
+          status: sub.status,
+          ...(sub.waiting && { waiting: sub.waiting }),
+        })
+      }
     }
     return result
   }
@@ -353,9 +420,12 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   }
 
   function directChildSummaries(parentId: string, role?: ChildAgentRole): AgentChildSummary[] {
+    const childIds = summaryChildren.get(parentId)
+    if (!childIds || childIds.size === 0) return []
     const found: AgentChildSummary[] = []
-    for (const summary of summaries.values()) {
-      if (summary.parent !== parentId || !isChildRole(summary.role)) continue
+    for (const childId of childIds) {
+      const summary = summaries.get(childId)
+      if (!summary || !isChildRole(summary.role)) continue
       if (role && summary.role !== role) continue
       found.push(toChildSummary(summary, finishedTimes.get(summary.id), activeDescendantsOf(summary.id)))
     }
@@ -416,7 +486,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
 
   function publish(summary: AgentSummary): AgentSummary {
     const enriched = withChildren(summary)
-    summaries.set(enriched.id, enriched)
+    setSummary(enriched)
     cachedList = undefined
     ctx.emit(agentChange, enriched)
     return enriched
@@ -454,7 +524,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     const agent = adoptableThread(id)
     if (!agent) return
     records.save(agent)
-    roster.set(agent.id, agent)
+    setRoster(agent)
     publish(buildBaseSummary(agent))
   }
 
@@ -494,11 +564,13 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     const queue = [id]
     const seen = new Set<string>([id])
     for (const parentId of queue) {
-      for (const agent of roster.values()) {
-        if (agent.parent !== parentId || seen.has(agent.id)) continue
-        seen.add(agent.id)
-        result.push(agent.id)
-        queue.push(agent.id)
+      const children = rosterChildren.get(parentId)
+      if (!children) continue
+      for (const childId of children) {
+        if (seen.has(childId)) continue
+        seen.add(childId)
+        result.push(childId)
+        queue.push(childId)
       }
     }
     return result
@@ -514,15 +586,30 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     recheck = setTimeout(renew, delay)
   }
 
+  function holdKey(summary: AgentSummary | undefined): string {
+    return `${summary?.hold ?? ''}|${summary?.limit?.kind ?? ''}|${summary?.limit?.until ?? ''}|${summary?.limit?.reason ?? ''}|${summary?.limit?.stops ?? ''}`
+  }
+
   function remeter(ids: Iterable<string>): void {
-    const changedAncestors = new Set<string>()
+    const targets: { before: AgentSummary; record: AgentRecord }[] = []
     for (const id of new Set(ids)) {
       const before = summaries.get(id)
       const record = roster.get(id)
-      if (!before || !record) continue
-      const after = withSpend(before, spend.of(record, roster))
+      if (before && record) targets.push({ before, record })
+    }
+    if (targets.length === 0) return
+    const calculated = spend.ofMany(
+      targets.map(target => target.record),
+      roster,
+    )
+    const changedAncestors = new Set<string>()
+    for (const { before, record } of targets) {
+      const nextSpend = calculated.get(record.id)
+      if (!nextSpend) continue
+      const after = withSpend(before, nextSpend)
       if (spendKey(before) === spendKey(after)) continue
       publish(after)
+      changedAncestors.delete(after.id)
       for (const ancestorId of ancestorsOf(after.id)) changedAncestors.add(ancestorId)
     }
     refreshAncestors(changedAncestors)
@@ -589,12 +676,13 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     if (loaded) return
     loaded = true
     const stored = records.list()
-    for (const agent of stored) roster.set(agent.id, agent)
+    for (const agent of stored) setRoster(agent)
     migrateLegacySettings()
     spend.load()
     seedActiveSubagents()
-    for (const agent of stored) summaries.set(agent.id, buildBaseSummary(agent))
-    for (const [id, summary] of summaries) summaries.set(id, withChildren(summary))
+    const initialSpend = spend.ofMany(stored, roster)
+    for (const agent of stored) setSummary(buildBaseSummary(agent, initialSpend.get(agent.id)))
+    for (const summary of summaries.values()) setSummary(withChildren(summary))
     cachedList = undefined
     schedule()
   }
@@ -621,7 +709,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   async function removeOne(id: string): Promise<boolean> {
     const agent = roster.get(id)
     if (!agent) return false
-    const directChildren = [...roster.values()].filter(other => other.parent === id)
+    const directChildren = rosterChildrenOf(id)
     for (const child of directChildren) await removeOne(child.id)
     const chat = sessions.open(id)
     if (chat) {
@@ -633,8 +721,8 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       records.remove(id)
     })
     const ancestors = ancestorsOf(id)
-    roster.delete(id)
-    summaries.delete(id)
+    deleteRoster(id)
+    deleteSummary(id)
     cachedList = undefined
     startedTimes.delete(id)
     finishedTimes.delete(id)
@@ -666,8 +754,15 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       const payer = spend.add(entry)
       if (payer) {
         const ancestors = ancestorsOf(payer)
-        const rootId = ancestors.at(-1) ?? payer
-        remeter([rootId, ...descendantsOf(rootId)])
+        const path = [payer, ...ancestors]
+        const beforeHold = new Map(path.map(id => [id, holdKey(summaries.get(id))]))
+        remeter(path)
+        const cascadeRoot = [...path].reverse().find(id => {
+          const record = roster.get(id)
+          if (record && record.budget !== null) return true
+          return beforeHold.get(id) !== holdKey(summaries.get(id))
+        })
+        if (cascadeRoot) remeter(descendantsOf(cascadeRoot))
       }
     }
     const cached = summaries.get(session.id)
@@ -823,7 +918,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
         records.save(agent)
         return createBackingSession(sessions, agent, cwd)
       })
-      roster.set(agent.id, agent)
+      setRoster(agent)
       activeSubagents.delete(agent.id)
       if (hasSettingsPatch(input)) models.change(chat, settings)
       if (name && chat.title !== name) sessions.update(chat.id, { title: name })
@@ -845,7 +940,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       const settings = hasSettingsPatch(patch) ? models.match(settingsAsked(patch), before.model ?? undefined) : undefined
       const next = mergePatch(existing, patch, transition.role, transition.parent, Date.now())
       records.save(next)
-      roster.set(agentId, next)
+      setRoster(next)
       activeSubagents.delete(agentId)
 
       const chat = chatOf(agentId)
@@ -857,7 +952,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
 
       const { parent: _parent, group: _group, cwd: _cwd, ...beforeBase } = before
       const nextBase = withSpend({ ...beforeBase, ...next, ...settingsOf(chat) }, spend.of(next, roster))
-      summaries.set(agentId, nextBase)
+      setSummary(nextBase)
       if (settings) models.change(chat, settings)
       const latest = summaries.get(agentId) ?? nextBase
       const updated = latest === nextBase ? publish(nextBase) : latest

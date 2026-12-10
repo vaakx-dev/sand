@@ -404,3 +404,36 @@ test('createBills persists turn reassignments in a named table and createSpend p
   expect(bills.since(0)).toEqual([])
   db.close()
 })
+
+test('createSpend.ofMany matches createSpend.of across a multi-level tree with budgets, caps, and pauses', () => {
+  const { put, append, sessions } = memorySessions()
+  const llm = fakeLlm({ 'fake/m': PRICE_ONE })
+
+  const root: Agent = { id: 'root', name: 'Root', role: 'Project', parent: null, paused: false, budget: 4, tokensPerHour: 3_500_000 }
+  const branchA: Agent = { id: 'a', name: 'Branch A', role: 'Internal', parent: 'root', paused: false, budget: null }
+  const branchB: Agent = { id: 'b', name: 'Branch B', role: 'Internal', parent: 'root', paused: true, budget: null }
+  const leafA: Agent = { id: 'a1', name: 'Leaf A1', role: 'Sub', parent: 'a', paused: false, budget: null }
+  const leafB: Agent = { id: 'b1', name: 'Leaf B1', role: 'Sub', parent: 'b', paused: false, budget: null }
+  const all = [root, branchA, branchB, leafA, leafB]
+  const roster = new Map<string, Agent>(all.map(agent => [agent.id, agent]))
+  for (const agent of all) put({ id: agent.id, kind: 'project', parent: agent.parent })
+
+  const spend = createSpend<Agent>({
+    llm,
+    sessions,
+    now: () => NOW,
+    ownerOf: place => (roster.has(place.id) ? place.id : undefined),
+    modelOf: () => 'fake/m',
+    parentOf: (agent, map) => (agent.parent ? map?.get(agent.parent) : undefined),
+    childrenOf: (id, map) => (map ? [...map.values()].filter(agent => agent.parent === id) : []),
+  })
+
+  spend.add(append('a1', recordOf('u1', 1_500_000), { turn: 't1', at: NOW - 10_000 }))
+  spend.add(append('b1', recordOf('u2', 2_000_000), { turn: 't2', at: NOW - 5_000 }))
+
+  const batch = spend.ofMany(all, roster)
+  for (const agent of all) expect(batch.get(agent.id)).toEqual(spend.of(agent, roster))
+  expect(batch.get('a1')).toMatchObject({ hold: 'limit', limit: { kind: 'tokensPerHour', stops: true } })
+  expect(batch.get('b1')).toEqual({ spent: 2, spentOwn: 2, hold: 'paused' })
+})
+

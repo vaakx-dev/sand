@@ -771,3 +771,31 @@ test('agents have no default turn or token caps, exclude cacheRead from opt-in c
   await sand.ask(agentUpdate, { agentId: capped.id, patch: { tokensPerHour: 0 } })
   expect((await sand.ask(agentGet, { agentId: capped.id }))?.hold).toBeUndefined()
 })
+
+test('usage in one child cascades inherited root cap and budget limits to sibling descendants', async () => {
+  const { ask, sessions } = await start()
+  const root = await ask(agentCreate, { role: 'project', name: 'Root', tokensPerHour: 1_000 })
+  const workerA = await ask(agentCreate, { role: 'internal', parent: root.id, name: 'Worker A' })
+  const workerB = await ask(agentCreate, { role: 'internal', parent: root.id, name: 'Worker B' })
+
+  sessions.require(workerA.id).append('usage', {
+    id: 'u-under',
+    source: 'fake',
+    model: 'fake/m',
+    billing: 'api',
+    usage: { input: 600, output: 0, cacheRead: 0, cacheWrite: 0 },
+  })
+  expect((await ask(agentGet, { agentId: root.id }))?.hold).toBeUndefined()
+  expect((await ask(agentGet, { agentId: workerB.id }))?.hold).toBeUndefined()
+
+  sessions.require(workerA.id).append('usage', {
+    id: 'u-over',
+    source: 'fake',
+    model: 'fake/m',
+    billing: 'api',
+    usage: { input: 500, output: 0, cacheRead: 0, cacheWrite: 0 },
+  })
+  expect((await ask(agentGet, { agentId: root.id }))?.limit).toMatchObject({ kind: 'tokensPerHour', stops: true })
+  expect((await ask(agentGet, { agentId: workerB.id }))?.limit).toMatchObject({ kind: 'tokensPerHour', stops: true })
+})
+

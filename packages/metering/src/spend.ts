@@ -3,13 +3,14 @@ import { billedCost } from '@sand/usage/contract'
 import { DAY_MS, grouped } from '@sand/util'
 import type { Bill, Bills } from './bills'
 import {
+  budgetLimitOf,
   type Caps,
+  capLimitOf,
   type Charge,
-  costSince,
   estimateOf,
+  hasAnyCap,
   type Hold,
   type Limit,
-  limitOf,
   type Metered,
   nextMonth,
   strongest,
@@ -71,6 +72,7 @@ interface SpendTracker<T extends MeteredEntity, R = ReadonlyMap<string, T>> {
   renew(): void
   forget(id: string): void
   of(entity: T, roster?: R): Spend
+  ofMany(entities: Iterable<T>, roster?: R): Map<string, Spend>
   payerOf(session: string): string | undefined
   renewsAt(): number
 }
@@ -197,39 +199,137 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
     return chain
   }
 
-  const rolled = (id: string, roster?: R, seen = new Set<string>()): Charge[] => {
-    if (seen.has(id)) return []
-    seen.add(id)
-    const children = childrenOf ? childrenOf(id, roster) : []
-    return [...paidBy(id), ...children.flatMap(child => rolled(child.id, roster, seen))]
-  }
-
   const ownChat = (id: string) => paidBy(id).filter(charge => charge.session === id)
 
-  const estimateFor = (entity: T) => () => estimateOf(ownChat(entity.id), modelOf(entity.id), llm)
+  const evaluator = (roster?: R) => {
+    const nowMs = now()
+    const dayCutoff = nowMs - DAY_MS
+    const childCache = new Map<string, T[]>()
+    const ownCache = new Map<string, { monthCost: number; ownChatMonthCost: number; recent: Charge[] }>()
+    const spentCache = new Map<string, number>()
+    const recentCache = new Map<string, Charge[]>()
+    const capCache = new Map<string, Limit | undefined>()
+    const estimateCache = new Map<string, number>()
 
-  const limitFor = (entity: T, roster: R | undefined, turnTaker: T) =>
-    limitOf({ target: entity, rolled: rolled(entity.id, roster), caps, month, now: now(), estimate: estimateFor(turnTaker) })
+    const getChildren = (id: string): T[] => {
+      let found = childCache.get(id)
+      if (!found) {
+        found = childrenOf ? childrenOf(id, roster) : []
+        childCache.set(id, found)
+      }
+      return found
+    }
 
-  const holdOf = (entity: T, roster?: R): { hold?: Hold; limit?: Limit } => {
-    const ancestors = ancestorsOf(entity, roster)
-    if (entity.paused || ancestors.some(ancestor => ancestor.paused)) return { hold: 'paused' }
-    const own = limitFor(entity, roster, entity)
-    const inherited = ancestors.flatMap(ancestor => {
-      const parentLimit = limitFor(ancestor, roster, entity)
-      return parentLimit ? [{ ...parentLimit, reason: inheritReason(ancestor, parentLimit) }] : []
+    const ownStats = (id: string) => {
+      let found = ownCache.get(id)
+      if (found) return found
+      let monthCost = 0
+      let ownChatMonthCost = 0
+      const recent: Charge[] = []
+      const held = charges.get(id)
+      if (held) {
+        for (const charge of held.values()) {
+          if (charge.at >= month) {
+            monthCost += charge.cost
+            if (charge.session === id) ownChatMonthCost += charge.cost
+          }
+          if (charge.at > dayCutoff) recent.push(charge)
+        }
+      }
+      found = { monthCost, ownChatMonthCost, recent }
+      ownCache.set(id, found)
+      return found
+    }
+
+    const subtreeSpent = (id: string, visiting = new Set<string>()): number => {
+      const cached = spentCache.get(id)
+      if (cached !== undefined) return cached
+      if (visiting.has(id)) return 0
+      visiting.add(id)
+      let total = ownStats(id).monthCost
+      let hitCycle = false
+      for (const child of getChildren(id)) {
+        if (visiting.has(child.id)) hitCycle = true
+        else total += subtreeSpent(child.id, visiting)
+      }
+      visiting.delete(id)
+      if (!hitCycle) spentCache.set(id, total)
+      return total
+    }
+
+    const subtreeRecent = (id: string, visiting = new Set<string>()): Charge[] => {
+      const cached = recentCache.get(id)
+      if (cached !== undefined) return cached
+      if (visiting.has(id)) return []
+      visiting.add(id)
+      const own = ownStats(id).recent
+      const children = getChildren(id)
+      let result: Charge[]
+      let hitCycle = false
+      if (children.length === 0) {
+        result = own
+      } else {
+        result = own.slice()
+        for (const child of children) {
+          if (visiting.has(child.id)) hitCycle = true
+          else for (const charge of subtreeRecent(child.id, visiting)) result.push(charge)
+        }
+      }
+      visiting.delete(id)
+      if (!hitCycle) recentCache.set(id, result)
+      return result
+    }
+
+    const capFor = (entity: T): Limit | undefined => {
+      if (capCache.has(entity.id)) return capCache.get(entity.id)
+      const found = hasAnyCap(entity, caps) ? capLimitOf(entity, subtreeRecent(entity.id), caps, nowMs) : undefined
+      capCache.set(entity.id, found)
+      return found
+    }
+
+    const estimateFor = (entity: T) => () => {
+      const cached = estimateCache.get(entity.id)
+      if (cached !== undefined) return cached
+      const value = estimateOf(ownChat(entity.id), modelOf(entity.id), llm)
+      estimateCache.set(entity.id, value)
+      return value
+    }
+
+    const limitFor = (entity: T, turnTaker: T): Limit | undefined => {
+      const budget = budgetLimitOf(entity.budget, subtreeSpent(entity.id), month, estimateFor(turnTaker))
+      const cap = capFor(entity)
+      return strongest([budget, cap].filter((limit): limit is Limit => limit !== undefined))
+    }
+
+    const holdOf = (entity: T): { hold?: Hold; limit?: Limit } => {
+      const ancestors = ancestorsOf(entity, roster)
+      if (entity.paused || ancestors.some(ancestor => ancestor.paused)) return { hold: 'paused' }
+      const own = limitFor(entity, entity)
+      const inherited = ancestors.flatMap(ancestor => {
+        const parentLimit = limitFor(ancestor, entity)
+        return parentLimit ? [{ ...parentLimit, reason: inheritReason(ancestor, parentLimit) }] : []
+      })
+      const limit = strongest([own, ...inherited].filter((found): found is Limit => found !== undefined))
+      return limit ? { hold: 'limit', limit } : {}
+    }
+
+    return (entity: T): Spend => ({
+      spent: subtreeSpent(entity.id),
+      spentOwn: ownStats(entity.id).ownChatMonthCost,
+      ...holdOf(entity),
     })
-    const limit = strongest([own, ...inherited].filter((found): found is Limit => found !== undefined))
-    return limit ? { hold: 'limit', limit } : {}
   }
 
-  const of = (entity: T, roster?: R): Spend => ({
-    spent: costSince(rolled(entity.id, roster), month),
-    spentOwn: costSince(ownChat(entity.id), month),
-    ...holdOf(entity, roster),
-  })
+  const of = (entity: T, roster?: R): Spend => evaluator(roster)(entity)
 
-  return { load, add, bill, renew, forget, of, payerOf, renewsAt: () => nextMonth(month) }
+  const ofMany = (entities: Iterable<T>, roster?: R): Map<string, Spend> => {
+    const evaluate = evaluator(roster)
+    const results = new Map<string, Spend>()
+    for (const entity of entities) results.set(entity.id, evaluate(entity))
+    return results
+  }
+
+  return { load, add, bill, renew, forget, of, ofMany, payerOf, renewsAt: () => nextMonth(month) }
 }
 
 export {
