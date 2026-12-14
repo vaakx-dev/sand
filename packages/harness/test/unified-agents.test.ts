@@ -228,16 +228,20 @@ test('isolates private per-agent memory, rebriefs via stepPrepare on external ed
 
   expect(JSON.stringify(lanternReq1!.system)).toContain('Lantern private rule.')
   expect(JSON.stringify(lanternReq1!.system)).not.toContain('Use CSV files for storage.')
-  expect(toolNamesOf(lanternReq1!)).toContain('memory')
+  expect(toolNamesOf(lanternReq1!)).toContain('memory_search')
+  expect(toolNamesOf(lanternReq1!)).toContain('memory_write')
 
   expect(JSON.stringify(atlasReq1!.system)).toContain('Use CSV files for storage.')
   expect(JSON.stringify(atlasReq1!.system)).not.toContain('Lantern private rule.')
-  expect(toolNamesOf(atlasReq1!)).toContain('memory')
+  expect(toolNamesOf(atlasReq1!)).toContain('memory_search')
+  expect(toolNamesOf(atlasReq1!)).toContain('memory_write')
 
   expect(JSON.stringify(threadReq1!.system)).not.toContain('## Your memory')
-  expect(toolNamesOf(threadReq1!)).not.toContain('memory')
+  expect(toolNamesOf(threadReq1!)).not.toContain('memory_search')
+  expect(toolNamesOf(threadReq1!)).not.toContain('memory_write')
   expect(JSON.stringify(subReq1!.system)).not.toContain('## Your memory')
-  expect(toolNamesOf(subReq1!)).not.toContain('memory')
+  expect(toolNamesOf(subReq1!)).not.toContain('memory_search')
+  expect(toolNamesOf(subReq1!)).not.toContain('memory_write')
 
   await sand.ask(memorySave, { agentId: lantern.id, kind: 'rule', topic: 'release', text: 'Always verify checksums before publish.' })
   await sand.turns.run(sand.sessions.require(lantern.id), 'Confirm updated rules')
@@ -245,7 +249,7 @@ test('isolates private per-agent memory, rebriefs via stepPrepare on external ed
   const lanternReq2 = parseBody(sand.requests('fake')[4]!)
   expect(JSON.stringify(lanternReq2.system)).toContain('Always verify checksums before publish.')
 
-  const superseded = await runRegisteredTool(sand, sand.sessions.require(atlas.id), 'memory', {
+  const superseded = await runRegisteredTool(sand, sand.sessions.require(atlas.id), 'memory_write', {
     action: 'save',
     kind: 'decision',
     topic: 'storage',
@@ -465,9 +469,7 @@ test('executes collapsed action-based agent, folder, and schedule tools end-to-e
   expect(deletedAgent.isError).toBe(false)
   expect(await sand.ask(agentGet, { agentId: reviewer!.id })).toBeUndefined()
 
-  const addedSchedule = await runRegisteredTool(sand, atlasSession, 'schedule', {
-    action: 'add',
-    kind: 'routine',
+  const addedSchedule = await runRegisteredTool(sand, atlasSession, 'schedule_add_routine', {
     agentId: atlas.id,
     name: 'Daily Triage',
     instructions: 'Check open issues.',
@@ -476,8 +478,7 @@ test('executes collapsed action-based agent, folder, and schedule tools end-to-e
   expect(addedSchedule.isError).toBe(false)
   expect(addedSchedule.text).toContain('Daily Triage')
 
-  const listedSchedules = await runRegisteredTool(sand, atlasSession, 'schedule', {
-    action: 'list',
+  const listedSchedules = await runRegisteredTool(sand, atlasSession, 'schedule_list', {
     agentId: atlas.id,
   })
   expect(listedSchedules.isError).toBe(false)
@@ -485,15 +486,14 @@ test('executes collapsed action-based agent, folder, and schedule tools end-to-e
   const [routine] = sand.schedules.list(atlas.id)
   expect(routine).toBeDefined()
 
-  const pausedSchedule = await runRegisteredTool(sand, atlasSession, 'schedule', {
+  const pausedSchedule = await runRegisteredTool(sand, atlasSession, 'schedule_manage', {
     action: 'pause',
     id: routine!.id,
-    paused: true,
   })
   expect(pausedSchedule.isError).toBe(false)
   expect(sand.schedules.list(atlas.id)[0]?.paused).toBe(true)
 
-  const removedSchedule = await runRegisteredTool(sand, atlasSession, 'schedule', {
+  const removedSchedule = await runRegisteredTool(sand, atlasSession, 'schedule_manage', {
     action: 'remove',
     id: routine!.id,
   })

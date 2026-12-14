@@ -6,20 +6,20 @@ import { pageOf, pagePart, type Page } from './fetch/page'
 import type { Hit } from './search/hit'
 import { providers, search } from './search/providers'
 
-const ACTIONS = ['search', 'fetch'] as const
-
 const GROUP = 'web'
 const DEFAULT_COUNT = 8
 const SNIPPET_LENGTH = 200
 const KEEP_MS = 15 * 60_000
 const KEEP_COUNT = 20
 
-const input = z.object({
-  action: z.enum(ACTIONS).describe('search or fetch'),
-  query: z.string().min(1).optional().describe('What to search for in a few specific words, for search'),
-  count: z.number().int().min(1).max(10).optional().describe('How many results to return, up to 10 (default 8), for search'),
-  url: z.string().optional().describe('http or https URL of the page, for fetch'),
-  offset: z.number().int().min(0).optional().describe('Character offset for reading further into a long page (default 0), for fetch'),
+const searchInput = z.object({
+  query: z.string().min(1).describe('What to search for in a few specific words'),
+  count: z.number().int().min(1).max(10).optional().describe('How many results to return, up to 10 (default 8)'),
+})
+
+const fetchInput = z.object({
+  url: z.string().min(1).describe('http or https URL of the page'),
+  offset: z.number().int().min(0).optional().describe('Character offset for reading further into a long page (default 0)'),
 })
 
 function hitText({ title, url, snippet }: Hit, index: number) {
@@ -40,26 +40,39 @@ function recentPages() {
   }
 }
 
-function webTool(exaApiKey?: string): Tool<typeof input> {
+function webSearchTool(exaApiKey?: string): Tool<typeof searchInput> {
   const chain = providers(exaApiKey)
+  return {
+    name: 'web_search',
+    group: GROUP,
+    description: 'Search the web for results.',
+    parallel: true,
+    input: searchInput,
+    act: () => ({ effect: 'read' }),
+    async run({ query, count = DEFAULT_COUNT }, { signal }) {
+      const hits = (await search(chain, { text: query, count }, signal)).slice(0, count)
+      return hits.length ? hits.map(hitText).join('\n\n') : 'No results'
+    },
+  }
+}
+
+function webFetchTool(): Tool<typeof fetchInput> {
   const load = recentPages()
   return {
-    name: 'web',
+    name: 'web_fetch',
     group: GROUP,
-    description: 'Search the web for results or fetch a web page as markdown.',
+    description: 'Fetch a web page as markdown.',
     parallel: true,
-    input,
+    input: fetchInput,
     act: () => ({ effect: 'read' }),
-    async run({ action, query, count = DEFAULT_COUNT, url, offset = 0 }, { signal }) {
-      if (action === 'search') {
-        if (!query) throw new Error('search requires query.')
-        const hits = (await search(chain, { text: query, count }, signal)).slice(0, count)
-        return hits.length ? hits.map(hitText).join('\n\n') : 'No results'
-      }
-      if (!url) throw new Error('fetch requires url.')
+    async run({ url, offset = 0 }, { signal }) {
       return pagePart(await load(url, signal), offset)
     },
   }
 }
 
-export { GROUP as group, webTool }
+function webTools(exaApiKey?: string): Tool[] {
+  return [webSearchTool(exaApiKey), webFetchTool()]
+}
+
+export { GROUP as group, webFetchTool, webSearchTool, webTools }

@@ -1,24 +1,14 @@
-import type { McpGroup, McpTool, McpToolContext, McpTools } from '@sand/mcp-server/contract'
+import type { McpGroup, McpTool, McpTools } from '@sand/mcp-server/contract'
 import { systemZone } from '@sand/schedules/contract'
 import { joinDisposers } from '@sand/util'
 import { checkPattern } from '@sand/watches/contract'
 import { z } from 'zod'
-import {
-  scheduleAdd,
-  type ScheduleAddInput,
-  scheduleKinds,
-  scheduleList,
-  schedulePause,
-  scheduleRemove,
-  scheduleRetry,
-  scheduleWatchKinds,
-} from './contract'
-import { scheduleLine, scheduleListText } from './text'
+import { scheduleAdd, scheduleList, schedulePause, scheduleRemove, scheduleRetry, scheduleWatchKinds } from './contract'
+import { scheduleLine, scheduleListText, watchKindsText } from './text'
 
-type ScheduleToolInput = z.output<typeof scheduleInput>
-
-const ACTIONS = ['list', 'add', 'pause', 'remove', 'retry'] as const
-const READ_ACTIONS = new Set<ScheduleToolInput['action']>(['list'])
+const DEFAULT_LIMIT = 30
+const MAX_LIMIT = 200
+const MANAGE_ACTIONS = ['pause', 'resume', 'remove', 'retry'] as const
 
 const group: McpGroup = {
   name: 'schedules',
@@ -28,112 +18,148 @@ const group: McpGroup = {
 
 const patternField = z.string().min(1).superRefine(checkPattern)
 
-const scheduleInput = z.object({
-  action: z.enum(ACTIONS).describe('The schedule operation to perform'),
+const listInput = z.object({
   agentId: z.string().min(1).optional().describe('Target agent id (default: current agent)'),
-  id: z.string().min(1).optional().describe('Schedule id (required for pause, remove, retry)'),
-  paused: z.boolean().optional().describe('Pause with true or resume with false (required for pause)'),
-  kind: z.enum(scheduleKinds).optional().describe('Schedule kind for add: routine (timed) or watch (event-driven)'),
-  name: z.string().trim().min(1).max(60).optional().describe('Short name the user sees (required for add)'),
-  instructions: z.string().trim().min(1).optional().describe('What to do when triggered (required for add)'),
-  at: z.string().optional().describe('Routine once at a local time like 2026-11-04 18:00'),
-  in_minutes: z.number().int().min(1).optional().describe('Routine once, this many minutes from now'),
-  repeat: z.string().optional().describe('Routine cron in local time, like "0 9 * * 1-5"'),
-  zone: z.string().optional().describe(`Time zone for routine (default: ${systemZone()})`),
-  if_missed: z.enum(['run', 'skip']).optional().describe('Routine behavior if sand was off when due (default: run)'),
-  check: z.string().trim().min(1).optional().describe('Routine shell command run first; fires only if it exits 0 and prints output'),
-  watchKind: z.string().min(1).optional().describe('Watch kind name from list output (required when kind is watch)'),
-  input: z.record(z.string(), z.unknown()).optional().describe('Watch kind fields (required when kind is watch)'),
-  include: patternField.optional().describe('Wake only for watch changes matching this regex (case-insensitive)'),
-  exclude: patternField.optional().describe('Never wake for watch changes matching this regex'),
-  cooldown_minutes: z.number().int().positive().optional().describe('Minimum minutes between watch wakes'),
-  max_wakes_per_hour: z.number().int().positive().optional().describe('Maximum watch wakes per hour'),
+  paused: z.boolean().optional().describe('Filter to only paused (true) or active (false) schedules'),
+  verbose: z.boolean().optional().describe('Include full instructions and watch options instead of 1-line previews'),
+  limit: z.number().int().min(1).max(MAX_LIMIT).optional().describe(`Maximum schedules to return (default ${DEFAULT_LIMIT})`),
+})
+
+const watchKindsInput = z.object({
+  kind: z.string().min(1).optional().describe('Filter to a single watch kind by name'),
+})
+
+const addRoutineInput = z.object({
+  agentId: z.string().min(1).optional().describe('Target agent id (default: current agent)'),
+  name: z.string().trim().min(1).max(60).describe('Short name the user sees'),
+  instructions: z.string().trim().min(1).describe('What to do when triggered'),
+  at: z.string().optional().describe('Run once at a local time like 2026-11-04 18:00'),
+  in_minutes: z.number().int().min(1).optional().describe('Run once, this many minutes from now'),
+  repeat: z.string().optional().describe('Cron in local time, like "0 9 * * 1-5"'),
+  zone: z.string().optional().describe(`Time zone (default: ${systemZone()})`),
+  if_missed: z.enum(['run', 'skip']).optional().describe('Behavior if sand was off when due (default: run)'),
+  check: z.string().trim().min(1).optional().describe('Shell command run first; fires only if it exits 0 and prints output'),
   fresh: z.boolean().optional().describe('Run with earlier chat omitted'),
 })
 
-function required<Value>(value: Value | undefined, field: string): Value {
-  if (value === undefined) throw new Error(`Missing required field: ${field}`)
-  return value
-}
+const addWatchInput = z.object({
+  agentId: z.string().min(1).optional().describe('Target agent id (default: current agent)'),
+  name: z.string().trim().min(1).max(60).describe('Short name the user sees'),
+  instructions: z.string().trim().min(1).describe('What to do when triggered'),
+  watchKind: z.string().min(1).describe('Watch kind name from schedule_watch_kinds'),
+  input: z.record(z.string(), z.unknown()).describe('Watch kind fields'),
+  include: patternField.optional().describe('Wake only for changes matching this regex (case-insensitive)'),
+  exclude: patternField.optional().describe('Never wake for changes matching this regex'),
+  cooldown_minutes: z.number().int().positive().optional().describe('Minimum minutes between wakes'),
+  max_wakes_per_hour: z.number().int().positive().optional().describe('Maximum wakes per hour'),
+  fresh: z.boolean().optional().describe('Run with earlier chat omitted'),
+})
 
-function addPayload(input: ScheduleToolInput): ScheduleAddInput {
-  const kind = required(input.kind, 'kind')
-  const name = required(input.name, 'name')
-  const instructions = required(input.instructions, 'instructions')
-  if (kind === 'routine') {
-    return {
-      kind,
-      agentId: input.agentId,
-      name,
-      instructions,
-      at: input.at,
-      in_minutes: input.in_minutes,
-      repeat: input.repeat,
-      zone: input.zone,
-      if_missed: input.if_missed,
-      check: input.check,
-      fresh: input.fresh,
-    }
-  }
-  return {
-    kind,
-    agentId: input.agentId,
-    name,
-    instructions,
-    watchKind: required(input.watchKind, 'watchKind'),
-    input: required(input.input, 'input'),
-    include: input.include,
-    exclude: input.exclude,
-    cooldown_minutes: input.cooldown_minutes,
-    max_wakes_per_hour: input.max_wakes_per_hour,
-    fresh: input.fresh,
-  }
-}
+const manageInput = z.object({
+  action: z.enum(MANAGE_ACTIONS).describe('Operation to perform on the schedule'),
+  id: z.string().min(1).describe('Schedule id from schedule_list'),
+})
 
-async function runSchedule(input: ScheduleToolInput, { call }: McpToolContext) {
-  switch (input.action) {
-    case 'list': {
-      const [items, kinds] = await Promise.all([
-        call(scheduleList, { ...(input.agentId && { agentId: input.agentId }) }),
-        call(scheduleWatchKinds, {}),
-      ])
-      return scheduleListText(items, kinds)
-    }
-    case 'add': {
-      const created = await call(scheduleAdd, addPayload(input))
-      return `Added schedule ${scheduleLine(created)}`
-    }
-    case 'pause': {
-      const id = required(input.id, 'id')
-      const paused = required(input.paused, 'paused')
-      const updated = await call(schedulePause, { id, paused })
-      return `${paused ? 'Paused' : 'Resumed'} schedule ${scheduleLine(updated)}`
-    }
-    case 'remove': {
-      const id = required(input.id, 'id')
-      return (await call(scheduleRemove, { id })) ? `Removed schedule ${id}.` : `No schedule ${id}.`
-    }
-    case 'retry': {
-      const id = required(input.id, 'id')
-      const retried = await call(scheduleRetry, { id })
-      return `Retrying schedule ${scheduleLine(retried)}`
-    }
-  }
-}
-
-const scheduleTool: McpTool<typeof scheduleInput> = {
-  name: 'schedule',
-  description: 'List, add, pause, remove, or retry agent routines and event watches.',
-  input: scheduleInput,
+const scheduleListTool: McpTool<typeof listInput> = {
+  name: 'schedule_list',
+  description: 'List agent routines and event watches with compact 1-line previews.',
+  input: listInput,
   access: 'operate',
-  act: ({ action }) => ({ effect: READ_ACTIONS.has(action) ? 'read' : 'run' }),
+  act: () => ({ effect: 'read' }),
   group: group.name,
   always: ['bot'],
-  run: runSchedule,
+  async run({ agentId, paused, verbose, limit = DEFAULT_LIMIT }, { call }) {
+    const all = await call(scheduleList, { ...(agentId && { agentId }) })
+    const filtered = paused === undefined ? all : all.filter(item => item.paused === paused)
+    return scheduleListText(filtered.slice(0, limit), { verbose, total: filtered.length })
+  },
+}
+
+const scheduleWatchKindsTool: McpTool<typeof watchKindsInput> = {
+  name: 'schedule_watch_kinds',
+  description: 'List available event watch kinds and their input field schemas.',
+  input: watchKindsInput,
+  access: 'operate',
+  act: () => ({ effect: 'read' }),
+  group: group.name,
+  async run({ kind }, { call }) {
+    const kinds = await call(scheduleWatchKinds, {})
+    const filtered = kind ? kinds.filter(entry => entry.kind === kind) : kinds
+    if (kind && !filtered.length) return `No watch kind named "${kind}".`
+    return watchKindsText(filtered)
+  },
+}
+
+const scheduleAddRoutineTool: McpTool<typeof addRoutineInput> = {
+  name: 'schedule_add_routine',
+  description: 'Add a timed routine (one-shot or recurring cron) for an agent.',
+  input: addRoutineInput,
+  access: 'operate',
+  act: () => ({ effect: 'run' }),
+  group: group.name,
+  always: ['bot'],
+  async run(input, { call }) {
+    const created = await call(scheduleAdd, { kind: 'routine', ...input })
+    return `Added schedule ${scheduleLine(created)}`
+  },
+}
+
+const scheduleAddWatchTool: McpTool<typeof addWatchInput> = {
+  name: 'schedule_add_watch',
+  description: 'Add an event-driven watch for an agent. Call schedule_watch_kinds first to see valid watchKind schemas.',
+  input: addWatchInput,
+  access: 'operate',
+  act: () => ({ effect: 'run' }),
+  group: group.name,
+  always: ['bot'],
+  async run(input, { call }) {
+    const created = await call(scheduleAdd, { kind: 'watch', ...input })
+    return `Added schedule ${scheduleLine(created)}`
+  },
+}
+
+const scheduleManageTool: McpTool<typeof manageInput> = {
+  name: 'schedule_manage',
+  description: 'Pause, resume, remove, or retry an existing schedule.',
+  input: manageInput,
+  access: 'operate',
+  act: ({ action }) => ({ effect: action === 'remove' ? 'delete' : 'run' }),
+  group: group.name,
+  always: ['bot'],
+  async run({ action, id }, { call }) {
+    switch (action) {
+      case 'pause':
+      case 'resume': {
+        const paused = action === 'pause'
+        const updated = await call(schedulePause, { id, paused })
+        return `${paused ? 'Paused' : 'Resumed'} schedule ${scheduleLine(updated)}`
+      }
+      case 'remove':
+        return (await call(scheduleRemove, { id })) ? `Removed schedule ${id}.` : `No schedule ${id}.`
+      case 'retry': {
+        const retried = await call(scheduleRetry, { id })
+        return `Retrying schedule ${scheduleLine(retried)}`
+      }
+    }
+  },
 }
 
 function offerScheduleTools(tools: McpTools) {
-  return joinDisposers(tools.group(group), tools.register(scheduleTool))
+  return joinDisposers(
+    tools.group(group),
+    tools.register(scheduleListTool),
+    tools.register(scheduleWatchKindsTool),
+    tools.register(scheduleAddRoutineTool),
+    tools.register(scheduleAddWatchTool),
+    tools.register(scheduleManageTool),
+  )
 }
 
-export { offerScheduleTools, scheduleTool }
+export {
+  offerScheduleTools,
+  scheduleAddRoutineTool,
+  scheduleAddWatchTool,
+  scheduleListTool,
+  scheduleManageTool,
+  scheduleWatchKindsTool,
+}

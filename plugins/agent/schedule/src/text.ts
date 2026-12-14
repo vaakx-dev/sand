@@ -1,10 +1,21 @@
 import { type LastRun, systemZone } from '@sand/schedules/contract'
-import { timestamp } from '@sand/util'
+import { clip, timestamp } from '@sand/util'
 import type { z } from 'zod'
 import type { RoutineScheduleItem, ScheduleItem, ScheduleWatchKind, WatchScheduleItem } from './contract'
 import { timeIn, timingText, zoneOf } from './time'
 
 type JsonSchema = z.core.JSONSchema._JSONSchema
+
+interface ListFormat {
+  verbose?: boolean
+  total?: number
+}
+
+const PREVIEW_LIMIT = 80
+
+function previewOf(text: string) {
+  return clip(text.replace(/\s+/g, ' ').trim(), PREVIEW_LIMIT)
+}
 
 function lastText({ outcome, error, reason }: LastRun) {
   const why = error ?? reason
@@ -50,6 +61,11 @@ function scheduleLine(item: ScheduleItem) {
   return item.kind === 'routine' ? routineLine(item) : watchLine(item)
 }
 
+function compactBlock(item: ScheduleItem) {
+  const error = item.kind === 'watch' && item.error ? ` (error: ${previewOf(item.error)})` : ''
+  return `- ${scheduleLine(item)}${error} — ${previewOf(item.instructions)}`
+}
+
 function scheduleBlock(item: ScheduleItem) {
   if (item.kind === 'routine') return `- ${routineLine(item)}\n  Instructions: ${item.instructions}`
   const details = Object.entries(item.info ?? {}).map(([key, value]) => `  ${key}: ${value}`)
@@ -86,16 +102,19 @@ function watchKindBlock({ kind, label, description, input: { properties = {}, re
   return [`- ${kind} (${label}): ${description}`, ...(fields.length ? fields : ['  No fields.'])].join('\n')
 }
 
-function scheduleListText(items: ScheduleItem[], kinds: ScheduleWatchKind[]) {
+function scheduleListText(items: ScheduleItem[], { verbose = false, total = items.length }: ListFormat = {}) {
   const zone = systemZone()
+  const format = verbose ? scheduleBlock : compactBlock
   const lines = [
     `Now: ${timeIn(Date.now(), zone)} (${zone}).`,
-    ...(items.length ? items.map(scheduleBlock) : ['No schedules.']),
+    ...(items.length ? items.map(format) : ['No schedules.']),
   ]
-  if (kinds.length) {
-    lines.push('', 'Watch kinds:', ...kinds.map(watchKindBlock))
-  }
+  if (total > items.length) lines.push(`Showing ${items.length} of ${total} schedules.`)
   return lines.join('\n')
 }
 
-export { scheduleLine, scheduleListText }
+function watchKindsText(kinds: ScheduleWatchKind[]) {
+  return kinds.length ? kinds.map(watchKindBlock).join('\n') : 'No watch kinds available.'
+}
+
+export { scheduleLine, scheduleListText, watchKindsText }

@@ -7,7 +7,9 @@ import type { Kind, Watch, Watches } from '@sand/watches/contract'
 import { expect, test } from 'bun:test'
 import { z } from 'zod'
 import { fireRoutine } from '../src/routine'
+import { scheduleAdd, scheduleList, schedulePause, scheduleRemove, scheduleRetry, scheduleWatchKinds } from '../src/contract'
 import { createScheduleService } from '../src/service'
+import { scheduleAddRoutineTool, scheduleAddWatchTool, scheduleListTool, scheduleManageTool, scheduleWatchKindsTool } from '../src/tools'
 import { wakeAgent } from '../src/watch'
 
 function createFakeStores() {
@@ -334,4 +336,65 @@ test('wakeAgent skips paused watches, rejects paused agents, and completes activ
   expect(sent).toHaveLength(1)
   expect(sent[0]!.origin).toBe('wake')
   expect(sent[0]!.priority).toBe('watch')
+})
+
+test('split schedule tools support compact/verbose list filtering, on-demand watch kinds, add, and manage', async () => {
+  const { schedules, watches } = createFakeStores()
+  const service = createScheduleService({ schedules: () => schedules, watches: () => watches, onWatchChange: () => {} })
+  const call = (async (method: unknown, input: Record<string, unknown>) => {
+    if (method === scheduleList) return service.list(input.agentId as string | undefined)
+    if (method === scheduleWatchKinds) return service.watchKinds()
+    if (method === scheduleAdd) return service.add({ ...input, agentId: (input.agentId as string | undefined) ?? 'bot-1' } as Parameters<typeof service.add>[0])
+    if (method === schedulePause) return service.pause(input.id as string, input.paused as boolean)
+    if (method === scheduleRemove) return service.remove(input.id as string)
+    if (method === scheduleRetry) return service.retry(input.id as string)
+    throw new Error(`Unexpected method ${String(method)}`)
+  }) as unknown as Parameters<typeof scheduleListTool.run>[1]['call']
+  const ctx = { call } as Parameters<typeof scheduleListTool.run>[1]
+
+  const longInstructions = `${'Check deploy logs carefully. '.repeat(5)}END_MARKER`
+  const addedRoutine = await scheduleAddRoutineTool.run(
+    { name: 'Morning', instructions: longInstructions, in_minutes: 10 },
+    ctx,
+  )
+  expect(addedRoutine).toContain('Added schedule sched-1 [routine] "Morning"')
+
+  const addedWatch = await scheduleAddWatchTool.run(
+    { name: 'Logs', instructions: 'Inspect errors', watchKind: 'files', input: { path: '/tmp/app.log' }, include: 'ERR' },
+    ctx,
+  )
+  expect(addedWatch).toContain('Added schedule watch-2 [watch] "Logs"')
+
+  const compact = String(await scheduleListTool.run({}, ctx))
+  expect(compact).toContain('sched-1 [routine] "Morning"')
+  expect(compact).not.toContain('END_MARKER')
+  expect(compact).not.toContain('Watch kinds:')
+
+  const verbose = String(await scheduleListTool.run({ verbose: true }, ctx))
+  expect(verbose).toContain('END_MARKER')
+  expect(verbose).toContain('include /ERR/')
+
+  const limited = String(await scheduleListTool.run({ limit: 1 }, ctx))
+  expect(limited).toContain('Showing 1 of 2 schedules.')
+
+  await scheduleManageTool.run({ action: 'pause', id: 'sched-1' }, ctx)
+  const onlyPaused = String(await scheduleListTool.run({ paused: true }, ctx))
+  expect(onlyPaused).toContain('sched-1')
+  expect(onlyPaused).not.toContain('watch-2')
+
+  const onlyActive = String(await scheduleListTool.run({ paused: false }, ctx))
+  expect(onlyActive).toContain('watch-2')
+  expect(onlyActive).not.toContain('sched-1')
+
+  expect(await scheduleManageTool.run({ action: 'resume', id: 'sched-1' }, ctx)).toContain('Resumed schedule sched-1')
+  expect(await scheduleManageTool.run({ action: 'retry', id: 'sched-1' }, ctx)).toContain('Retrying schedule sched-1')
+  expect(await scheduleManageTool.run({ action: 'remove', id: 'watch-2' }, ctx)).toBe('Removed schedule watch-2.')
+
+  const allKinds = String(await scheduleWatchKindsTool.run({}, ctx))
+  expect(allKinds).toContain('- files (Files):')
+  expect(allKinds).toContain('- bot-state (Agent state):')
+
+  const oneKind = String(await scheduleWatchKindsTool.run({ kind: 'files' }, ctx))
+  expect(oneKind).toContain('- files (Files):')
+  expect(oneKind).not.toContain('bot-state')
 })

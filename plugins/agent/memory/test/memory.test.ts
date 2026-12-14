@@ -29,12 +29,13 @@ interface Harness {
   home: string
   registry: Map<string, AgentSummary>
   changes: MemoryChange[]
-  tool: Tool
+  tools: Map<string, Tool>
   ask<I, O>(request: Request<I, O>, input: I): Promise<O>
   conversation(role: AgentRole, cwd?: string): Conversation
   brief(conversation: Conversation): Promise<string[]>
   needsRebrief(conversation: Conversation): Promise<boolean>
   runTool(conversation: Conversation, args: Record<string, unknown>, turn?: string): Promise<string>
+  runSearch(conversation: Conversation, query: string, turn?: string): Promise<string>
   stop(): Promise<void>
 }
 
@@ -115,15 +116,15 @@ async function start(): Promise<Harness> {
   const registry = new Map<string, AgentSummary>()
   const wire = createHandlers()
   const changes: MemoryChange[] = []
-  let registeredTool: Tool | undefined
+  const registered = new Map<string, Tool>()
   let seq = 0
 
   app.provide(ledger, createLedger(db))
   app.provide(tools, {
     register(tool: Tool) {
-      registeredTool = tool
+      registered.set(tool.name, tool)
       return () => {
-        if (registeredTool === tool) registeredTool = undefined
+        if (registered.get(tool.name) === tool) registered.delete(tool.name)
       }
     },
   } as Tools)
@@ -142,15 +143,33 @@ async function start(): Promise<Harness> {
   app.plugin(memoryPlugin)
   await app.settled()
 
-  const tool = registeredTool
-  if (!tool) throw new Error('memory tool was not registered')
+  const writeTool = registered.get('memory_write')
+  const searchTool = registered.get('memory_search')
+  if (!writeTool || !searchTool) throw new Error('memory tools were not registered')
+
+  async function invoke(tool: Tool, conversation: Conversation, args: Record<string, unknown>, turn = 't1') {
+    const parsed = tool.input.parse(args)
+    const controller = new AbortController()
+    const context: ToolContext = {
+      cwd: conversation.cwd,
+      signal: controller.signal,
+      messaged: controller.signal,
+      conversation,
+      call: { type: 'tool_call', id: 'c1', name: tool.name, input: args },
+      turn,
+      progress() {},
+      wait: () => () => {},
+    }
+    const output = await tool.run(parsed, context)
+    return typeof output === 'string' ? output : JSON.stringify(output)
+  }
 
   return {
     app,
     home,
     registry,
     changes,
-    tool,
+    tools: registered,
     ask: (request, input) => wire.ask(request, input, { device: 'page', kind: 'browser' }),
     conversation(role, cwd = home) {
       const id = `${role}-${++seq}`
@@ -163,22 +182,8 @@ async function start(): Promise<Harness> {
       const result = await app.bail(stepPrepare, {} as never, conversation, {} as never, controller.signal)
       return Boolean(result)
     },
-    async runTool(conversation, args, turn = 't1') {
-      const parsed = tool.input.parse(args)
-      const controller = new AbortController()
-      const context: ToolContext = {
-        cwd: conversation.cwd,
-        signal: controller.signal,
-        messaged: controller.signal,
-        conversation,
-        call: { type: 'tool_call', id: 'c1', name: 'memory', input: args },
-        turn,
-        progress() {},
-        wait: () => () => {},
-      }
-      const output = await tool.run(parsed, context)
-      return typeof output === 'string' ? output : JSON.stringify(output)
-    },
+    runTool: (conversation, args, turn) => invoke(writeTool, conversation, args, turn),
+    runSearch: (conversation, query, turn) => invoke(searchTool, conversation, { query }, turn),
     async stop() {
       await app.dispose()
       db.close()
@@ -203,7 +208,8 @@ test('role gating gives private memory to bot agents and denies thread and sub a
     await expect(harness.ask(memorySave, { agentId: denied.id, kind: 'rule', topic: 'x', text: 'Denied.' })).rejects.toThrow('does not have private memory')
     await expect(memory.drop(denied.id, 'aaaaaaaa')).rejects.toThrow('does not have private memory')
     await expect(memory.keep(denied.id, 'aaaaaaaa')).rejects.toThrow('does not have private memory')
-    expect(harness.tool.active?.(denied)).toBe(false)
+    expect(harness.tools.get('memory_write')?.active?.(denied)).toBe(false)
+    expect(harness.tools.get('memory_search')?.active?.(denied)).toBe(false)
     expect(await harness.brief(denied)).toEqual([])
     expect(await harness.needsRebrief(denied)).toBe(false)
     expect(await harness.app.waterfall(compactionFocus, [], denied)).toEqual([])
@@ -215,7 +221,8 @@ test('role gating gives private memory to bot agents and denies thread and sub a
     [bot, 'Bot private rule.', 'Other bot private rule.'],
     [otherBot, 'Other bot private rule.', 'Bot private rule.'],
   ] as const) {
-    expect(harness.tool.active?.(conversation)).toBe(true)
+    expect(harness.tools.get('memory_write')?.active?.(conversation)).toBe(true)
+    expect(harness.tools.get('memory_search')?.active?.(conversation)).toBe(true)
     const sections = await harness.brief(conversation)
     expect(sections).toHaveLength(1)
     expect(sections[0]).toContain('## Your memory\n\nYours alone, across all your conversations.')
@@ -235,7 +242,10 @@ test('memory tool supports save, search, keep, and drop actions on private entri
   expect(entry).toMatchObject({ kind: 'observation', topic: 'builds', text: 'Cold builds take about two minutes.', status: 'candidate' })
   expect(saved).toContain(`Saved ^${entry.id} as candidate.`)
 
-  const searched = await harness.runTool(bot, { action: 'search', query: 'cold builds' })
+  expect(harness.tools.get('memory_search')).toMatchObject({ effect: 'read', parallel: true })
+  expect(harness.tools.get('memory_write')).toMatchObject({ effect: 'write' })
+
+  const searched = await harness.runSearch(bot, 'cold builds')
   expect(searched).toContain(`- builds: Cold builds take about two minutes. (observation, candidate) ^${entry.id}`)
 
   const kept = await harness.runTool(bot, { action: 'keep', id: entry.id }, 't2')

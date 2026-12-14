@@ -24,12 +24,23 @@ beforeAll(async () => {
 
 afterAll(() => sand.stop())
 
-test('plugin list puts each plugin on one line, problems first', async () => {
-  const lines = String(await pluginTool.run({ action: 'list' }, { call: sand.ask })).split('\n')
+test('plugin list defaults to summary counts and non-active problems, and filters by status or query', async () => {
+  const summaryLines = String(await pluginTool.run({ action: 'list' }, { call: sand.ask })).split('\n')
 
-  expect(lines[0]).toMatch(/^\d+ plugins: 1 failed, 1 pending, \d+ active/)
-  expect(lines.slice(1, 3)).toEqual(['- broken: failed, bad config', '- waiter: pending, waiting for: absent'])
-  expect(lines).toContain('- model: active')
+  expect(summaryLines[0]).toMatch(/^\d+ plugins: 1 failed, 1 pending, \d+ active/)
+  expect(summaryLines.slice(1, 3)).toEqual(['- broken: failed, bad config', '- waiter: pending, waiting for: absent'])
+  expect(summaryLines).not.toContain('- model: active')
+  expect(summaryLines.at(-1)).toMatch(/^\(\d+ active plugins omitted; pass status: "all" or query to list them\)$/)
+
+  const allLines = String(await pluginTool.run({ action: 'list', status: 'all' }, { call: sand.ask })).split('\n')
+  expect(allLines).toContain('- model: active')
+
+  const failedLines = String(await pluginTool.run({ action: 'list', status: 'failed' }, { call: sand.ask })).split('\n')
+  expect(failedLines.slice(1)).toEqual(['- broken: failed, bad config'])
+
+  const queriedLines = String(await pluginTool.run({ action: 'list', query: 'model' }, { call: sand.ask })).split('\n')
+  expect(queriedLines).toContain('- model: active')
+  expect(queriedLines).not.toContain('- broken: failed, bad config')
 })
 
 test('plugin show gives a failed plugin its stack and a running one the services it provides', async () => {

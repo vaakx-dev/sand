@@ -12,7 +12,7 @@ import { memory, memoryChange, memoryChangeWire, memoryDrop, memoryKeep, memoryL
 import { type Tidied, createMemory } from './memory'
 import { memorySectionLength } from './prompt'
 import { openStore } from './store'
-import { memoryTool } from './tool'
+import { memoryTools } from './tool'
 
 const TIDY = { owner: 'memory', subject: 'tidy', cron: '0 4 * * 1' }
 const FOCUS_TEXT_LIMIT = 160
@@ -59,11 +59,11 @@ export default definePlugin({
       }),
     )
     ctx.effect(() =>
-      ctx.tools.register(
-        memoryTool({
+      joinDisposers(
+        ...memoryTools({
           active: engine.active,
           open: context => engine.remembering(context.conversation, context),
-        }),
+        }).map(tool => ctx.tools.register(tool)),
       ),
     )
     ctx.watch(schedules, found => {
