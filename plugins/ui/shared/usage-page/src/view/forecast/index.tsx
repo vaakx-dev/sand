@@ -70,7 +70,8 @@ function Legend({ color, pace }: { color: string; pace: boolean }) {
     </div>
   )
 }
-const rowClass = 'col-span-full grid grid-cols-subgrid items-baseline whitespace-nowrap px-1 py-1.5 text-right text-xs sm:px-2'
+const rowStyle = { gridColumn: '1 / -1', gridTemplateColumns: 'subgrid' }
+const rowClass = 'grid items-baseline whitespace-nowrap px-1 py-1.5 text-right text-xs sm:px-2'
 const name = (item: ForecastSeries) => (
   <span className="flex min-w-0 items-center gap-1 text-left sm:gap-2">
     <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
@@ -95,7 +96,7 @@ function Card({ title, series, domain }: { title: string; series: ForecastSeries
     )
     if (single || !forecast)
       return (
-        <div key={key} className={rowClass}>
+        <div key={key} className={rowClass} style={rowStyle}>
           {content}
         </div>
       )
@@ -104,6 +105,7 @@ function Card({ title, series, domain }: { title: string; series: ForecastSeries
         key={key}
         type="button"
         aria-pressed={pinned === key}
+        style={rowStyle}
         className={[
           rowClass,
           'cursor-pointer rounded-md transition-all',
