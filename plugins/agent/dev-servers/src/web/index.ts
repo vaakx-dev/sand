@@ -4,7 +4,7 @@ import { transcript } from '@sand/transcript/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { toastsOf } from '@sand/toasts/contract'
 import type { Subject } from '@sand/ui-shell/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import { definePlugin } from 'drydock'
 import {
   type ClientDevServer,

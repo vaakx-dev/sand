@@ -14,7 +14,7 @@ import {
   type SavedFolder,
   type SavedFolderList,
 } from '@sand/folders/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { savedFoldersChange, type ClientSavedFolders, type FolderLocation, type FolderPlace } from '../contract'
 import { onPcHello } from '../greeted'

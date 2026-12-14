@@ -1,6 +1,6 @@
 import type { ChatRef, Suggestion } from '@sand/composer/contract'
 import type { Wire } from '@sand/devices-contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import { type Guess, guessChange, guessRead } from '../contract'
 
 export const createGuesses = (wire: Pick<Wire, 'call' | 'on'>) => {

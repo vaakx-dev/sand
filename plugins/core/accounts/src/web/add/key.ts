@@ -1,5 +1,5 @@
 import type { Kit } from '@sand/ui-kit/contract'
-import { keys, sig } from '@vaakx-dev/vrui'
+import { keys, sig } from '@sand/reactive'
 import { loginKey, loginShared, type KeyKind } from '../../contract'
 import { problem, whileBusy } from '../parts'
 import type { LoginControl } from '../state'
@@ -47,7 +47,7 @@ export const keyStep = (kit: Kit, control: LoginControl, kind: KeyKind, saved: (
       problem(kit, () => error.get()),
       settingsRow(
         { title: 'Share with my PCs', detail: 'Your other PCs can use this key too' },
-        toggleSwitch({ on: share, 'aria-label': 'Share with my PCs', onClick: share.toggle() }),
+        toggleSwitch({ on: () => share.get(), 'aria-label': 'Share with my PCs', onClick: share.toggle() }),
       ),
     ],
     primaryAction({ disabled: () => !ready(), onClick: submit }, 'Save'),

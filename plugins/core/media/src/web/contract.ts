@@ -1,5 +1,4 @@
 import type { ImageBlock } from '@sand/chats/contract'
-import type { ClassValue, Props, StyleMap } from '@vaakx-dev/vrui'
 import { service } from 'drydock'
 
 export type ImageSource = { block: ImageBlock } | { src: string }
@@ -10,9 +9,20 @@ export interface VideoSource {
   name?: string
 }
 
-export type ImageProps = Omit<Props<HTMLImageElement>, 'class' | 'style' | 'src' | 'alt' | 'title' | 'width' | 'height' | 'loading'> & { style?: StyleMap }
+type ClassValue = string | (string | (() => string | null))[]
 
-export type VideoProps = Omit<Props<HTMLVideoElement>, 'class' | 'style' | 'src' | 'title' | 'controls' | 'playsInline' | 'preload'> & { style?: StyleMap }
+export interface ImageProps {
+  draggable?: boolean
+  style?: { height?: string; willChange?: string; transform?: string | { get(): string } }
+  onMount?(node: HTMLImageElement): void | (() => void)
+  onDblClick?(event: MouseEvent): void
+  onPointerDown?(event: PointerEvent): void
+  onPointerMove?(event: PointerEvent): void
+  onPointerUp?(event: PointerEvent): void
+  onPointerCancel?(event: PointerEvent): void
+}
+
+export type VideoProps = Omit<React.VideoHTMLAttributes<HTMLVideoElement>, 'className' | 'src' | 'title' | 'controls' | 'playsInline' | 'preload'>
 
 export interface ImageOptions {
   class?: ClassValue

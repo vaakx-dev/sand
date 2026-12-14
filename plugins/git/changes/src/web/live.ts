@@ -1,6 +1,6 @@
 import { isPcUnavailable, pcHello, type Pcs, type Wire } from '@sand/devices-contract'
 import { joinDisposers } from '@sand/util'
-import { sig, untrack } from '@vaakx-dev/vrui'
+import { sig, untrack } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { type ChangesLive, changesChange, changesList, type ThreadChanges } from '../contract'
 

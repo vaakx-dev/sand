@@ -2,7 +2,7 @@ import { androidApp, pcs, wire } from '@sand/devices-contract'
 import { lazySheetSlot } from '@sand/ui-shell/contract'
 import { settings } from '@sand/settings/contract'
 import { kit } from '@sand/ui-kit/contract'
-import { owned } from '@sand/reactive'
+import { derive, owned } from '@sand/reactive'
 import { definePlugin } from 'drydock'
 import { createAppUpdate } from './app/update'
 import { createFleet } from './fleet/model'
@@ -23,7 +23,9 @@ export default definePlugin({
     const installed = ctx.get(androidApp)
     const app = installed?.versionCode ? createAppUpdate(ctx, installed, fleet.target) : undefined
     const items = [latestItem, ...(app ? [appItem] : []), pcsItem, channelItem]
-    const dot = () => fleet.pcs.get().some(pc => pc.state?.notices?.length) || fleet.pending.get().some(pc => !pc.state?.later) || !!app?.offer.get()
+    const dot = owned(ctx, () =>
+      derive(() => fleet.pcs.get().some(pc => pc.state?.notices?.length) || fleet.pending.get().some(pc => !pc.state?.later) || !!app?.offer.get()),
+    )
     const pageBody = () => {
       sheet.prefetch()
       return loadPage().then(({ updatesPage }) => () => updatesPage(ctx.kit, fleet, open, app))

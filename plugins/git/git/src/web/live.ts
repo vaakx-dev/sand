@@ -1,7 +1,6 @@
 import { isPcUnavailable, pcHello, type Wire } from '@sand/devices-contract'
-import { owned } from '@sand/reactive'
+import { collectScope, hasScope, onInterval, onTimeout, owned, registerInScope, sig, untrack } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
-import { collectScope, hasScope, onInterval, onTimeout, registerInScope, sig, untrack } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
 import { type GitLive, type GitPlace, type GitStatus, gitLocalChange, gitRemoteChange, gitWatch, placeKey } from '../contract'
 

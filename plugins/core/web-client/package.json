@@ -4,7 +4,8 @@
   "description": "Keeps the threads, models, projects and the rest of your PCs on the page, cached by PC",
   "type": "module",
   "exports": {
-    "./contract": "./src/contract/index.ts"
+    "./contract": "./src/contract/index.ts",
+    "./web/contract": "./src/web/contract.tsx"
   },
   "sand": {
     "web": "./src/index.ts",
@@ -29,8 +30,10 @@
     "@sand/reactive": "workspace:*",
     "@sand/server": "workspace:*",
     "@sand/skills": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/util": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

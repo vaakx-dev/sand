@@ -1,7 +1,7 @@
 import type { wire } from '@sand/devices-contract'
 import type { Request } from '@sand/host-hub/contract'
 import { errorMessage } from '@sand/util'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { loginAdd, loginChange, loginDetect, loginStatus, type DetectedServer, type LoginState } from '../contract'
 

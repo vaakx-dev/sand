@@ -1,7 +1,7 @@
 import { wire, wireHello } from '@sand/devices-contract'
 import { settings } from '@sand/settings/contract'
 import { kit } from '@sand/ui-kit/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import { definePlugin } from 'drydock'
 import { mcpServers, mcpServersWire, type ServerState } from '../contract'
 

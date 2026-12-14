@@ -1,9 +1,10 @@
+import { filePickers } from './integrations/file-pickers'
 import { bytes } from '@sand/util'
-import { effect, input, span, type Derive, type Props, type Sig } from '@vaakx-dev/vrui'
+import { effect, type Derive } from '@sand/reactive'
 import { mediaView } from '@sand/media/web/contract'
 import { helloAttachments } from '../contract'
 import type { ShelfContext } from './context'
-import type { Held, PickSource, Shelf, ShelfPlace } from './contract'
+import type { HeldItems, Held, Shelf, ShelfPlace } from './contract'
 import { drops } from './drop'
 import type { Uploads } from './uploads'
 import { shelfView, type Tray } from './view'
@@ -16,15 +17,15 @@ const pastedFile = (text: string) => new File([text], 'Pasted text.txt', { type:
 
 export const uploadLimit = (ctx: ShelfContext) => ctx.wire.hello(helloAttachments)?.uploadBytes ?? fallbackUploadBytes
 
-export const createShelf = (ctx: ShelfContext, attachable: Derive<boolean>, uploads: Uploads, items: Sig<Held[]>, place: ShelfPlace): Shelf => {
+export const createShelf = (ctx: ShelfContext, attachable: Derive<boolean>, uploads: Uploads, items: HeldItems, place: ShelfPlace): Shelf => {
   const tooLarge = (item: Held) => item instanceof File && item.size > uploadLimit(ctx)
   const add = (files: Iterable<File>) => items.update(list => [...list, ...files])
   const files = () => items.get().filter((item): item is File => item instanceof File && !tooLarge(item))
 
-  effect(() => {
+  const uploadFiles = () => {
     const device = place.device()
     if (attachable.get()) for (const file of files()) uploads.start(file, device)
-  })
+  }
 
   const tray: Tray = {
     items,
@@ -38,53 +39,26 @@ export const createShelf = (ctx: ShelfContext, attachable: Derive<boolean>, uplo
     },
   }
 
-  const pickers: Record<PickSource, HTMLInputElement>[] = []
-  const picker = (props: Props<HTMLInputElement>) => {
-    const found = input({
-      ...props,
-      type: 'file',
-      hidden: true,
-      onChange: () => {
-        add(found.files ?? [])
-        found.value = ''
-      },
-    })
-    return found
-  }
-  const filePickers = () => {
-    const shown = {
-      files: picker({ multiple: true }),
-      camera: picker({ accept: 'image/*', capture: 'environment' }),
-      video: picker({ accept: 'video/*', capture: 'environment' }),
-      library: picker({ accept: 'image/*,video/*', multiple: true }),
-    }
-    return span(
-      {
-        hidden: true,
-        onMount: () => {
-          pickers.push(shown)
-          return () => {
-            pickers.splice(pickers.indexOf(shown), 1)
-          }
-        },
-      },
-      shown.files,
-      shown.camera,
-      shown.video,
-      shown.library,
-    )
-  }
-
+  const pickers = filePickers(add)
   return {
     attachable: () => attachable.get(),
     rejected: () => items.get().some(tooLarge),
-    pick: (source = 'files') => pickers.at(-1)?.[source].click(),
+    pick: pickers.pick,
     paste(text) {
       if (text.length <= pasteLimit || !attachable.get()) return false
       add([pastedFile(text)])
       return true
     },
-    view: () => shelfView({ kit: ctx.kit, media: ctx.get(mediaView), tray, picker: filePickers() }),
+    view: () =>
+      shelfView({
+        kit: ctx.kit,
+        media: ctx.get(mediaView),
+        tray,
+        connect(host) {
+          pickers.connect(host)
+          effect(uploadFiles)
+        },
+      }),
     drops: area => drops(ctx.kit, { attachable: () => attachable.get(), add }, area),
   }
 }

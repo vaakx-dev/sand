@@ -1,7 +1,7 @@
 import { pcs, wire } from '@sand/devices-contract'
 import { featureState } from '@sand/features/contract'
 import { joinDisposers } from '@sand/util'
-import { effect, untrack } from '@vaakx-dev/vrui'
+import { derive } from '@sand/reactive'
 import { definePlugin } from 'drydock'
 import { changesLive } from '../contract'
 import { followChanges } from './live'
@@ -15,6 +15,24 @@ export default definePlugin({
       const { live, stop } = followChanges(ctx, ctx.wire, ctx.pcs)
       return joinDisposers(ctx.provide(changesLive, live), stop)
     }
-    ctx.watch(featureState, found => found && effect(() => (found.on('merge') ? untrack(follow) : undefined)))
+    ctx.watch(featureState, found => {
+      if (!found) return
+      const enabled = derive(() => Boolean(found.on('merge')))
+      let stop: (() => void) | undefined
+      const sync = () => {
+        if (enabled.get()) stop ??= follow()
+        else {
+          stop?.()
+          stop = undefined
+        }
+      }
+      sync()
+      const unsubscribe = enabled.subscribe(sync)
+      return () => {
+        unsubscribe()
+        enabled.dispose()
+        stop?.()
+      }
+    })
   },
 })

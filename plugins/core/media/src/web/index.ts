@@ -1,5 +1,5 @@
 import { wire, wireHello } from '@sand/devices-contract'
-import { onTimeout } from '@vaakx-dev/vrui'
+import { onTimeout } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
 import { threads } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'

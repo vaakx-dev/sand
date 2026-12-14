@@ -1,5 +1,5 @@
 import type { PcView } from '@sand/devices-contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { Projects } from '@sand/web-client/contract'
 import { cache } from '../cache'
 import { tildeHome } from '@sand/util'

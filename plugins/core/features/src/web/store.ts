@@ -1,6 +1,6 @@
 import { type wire, wireHello } from '@sand/devices-contract'
 import { errorMessage } from '@sand/util'
-import { type Sig, sig } from '@vaakx-dev/vrui'
+import { type Sig, sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { addonsInstall, addonsPicture, addonsRemove, addonsSourceAdd, addonsSourceRemove, addonsUpdate, type FeatureChoice, featuresList, featuresSet } from '../contract'
 

@@ -1,5 +1,5 @@
 import type { Kit } from '@sand/ui-kit/contract'
-import { keys, sig, type Sig } from '@vaakx-dev/vrui'
+import { keys, sig, type Sig } from '@sand/reactive'
 import { loginServer, type LoginAccount, type ServerDraft } from '../../contract'
 import { problem, whileBusy } from '../parts'
 import type { LoginControl } from '../state'

@@ -1,5 +1,5 @@
 import { errorMessage } from '@sand/util'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 
 export type Loaded<T> = { state: 'loading' } | { state: 'done'; value: T } | { state: 'failed'; error: string }
 

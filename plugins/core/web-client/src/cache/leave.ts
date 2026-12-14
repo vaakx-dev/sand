@@ -1,5 +1,4 @@
-import { owned } from '@sand/reactive'
-import { listen } from '@vaakx-dev/vrui'
+import { listen, owned } from '@sand/reactive'
 import type { Context } from 'drydock'
 
 export const onLeave = (ctx: Context, run: () => void) =>

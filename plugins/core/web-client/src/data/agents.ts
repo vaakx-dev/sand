@@ -9,7 +9,7 @@ import {
 } from '@sand/agents/contract'
 import { wireHello, type Wire } from '@sand/devices-contract'
 import { joinDisposers } from '@sand/util'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { agentsChange, type ClientAgents } from '../contract'
 
