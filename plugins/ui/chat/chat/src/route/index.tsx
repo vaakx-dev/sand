@@ -1,17 +1,24 @@
-import type { Pulse } from '@sand/reactive'
+import { untrack, type Pulse } from '@sand/reactive'
 import type { Route, Screen, Shell } from '@sand/ui-shell/contract'
 import { threadRouteKind } from '@sand/web-client/contract'
-import { div, untrack } from '@vaakx-dev/vrui'
+import { useLayoutEffect } from 'react'
 import type { Dispose } from 'drydock'
 import type { ChatContext } from '../context'
 import { draftRoute, type ThreadView } from '../contract'
-import { draftHead } from '../head/draft'
-import { breadcrumb } from '../head/view'
+import { DraftHead } from '../head/draft'
+import { Breadcrumb } from '../head/view'
 import type { ThreadScreens } from '../screens'
+
+function Redirect({ shell, to }: { shell: Shell; to: Route }) {
+  useLayoutEffect(() => {
+    shell.open(to, { replace: true })
+  }, [shell, to])
+  return null
+}
 
 const movedScreen = (shell: Shell, to: Route): Screen => ({
   head: () => null,
-  main: () => div({ onMount: () => shell.open(to, { replace: true }) }),
+  main: () => <Redirect shell={shell} to={to} />,
 })
 
 interface RouteParts {
@@ -26,12 +33,12 @@ export const threadRoutes = (ctx: ChatContext, shell: Shell, { screens, view, ch
     const shown = view.route(id)
     if (shown.kind !== threadRouteKind) return movedScreen(shell, shown)
     return {
-      head: () => breadcrumb(ctx, { shell, view, changes }, id),
+      head: () => <Breadcrumb ctx={ctx} shell={shell} view={view} changes={changes} id={id} />,
       main: () => screens.thread(id),
     }
   }
   const draftScreen = (route: () => Route): Screen => ({
-    head: () => draftHead(ctx, changes),
+    head: () => <DraftHead ctx={ctx} changes={changes} />,
     main: () => screens.draft(untrack(route)),
   })
   const routes = [

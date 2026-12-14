@@ -1,4 +1,4 @@
-import type { ToolRenderer, ToolView, ToolViews } from '@sand/transcript/contract'
+import type { ToolRenderer, ToolView, ToolViews } from '../../contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { grouped, plural, tildeHome } from '@sand/util'
 import { div, el, span, type Child } from '@vaakx-dev/vrui'

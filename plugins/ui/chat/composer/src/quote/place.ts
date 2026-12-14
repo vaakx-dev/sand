@@ -1,4 +1,4 @@
-import type { Picked } from './integrations/selection'
+import type { Picked } from './selection'
 
 const margin = 8
 const gap = 10

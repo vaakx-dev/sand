@@ -1,13 +1,13 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import type { ProjectShown } from '@sand/web-client/contract'
-import type { Child } from '@vaakx-dev/vrui'
+import type { RowChild } from '@sand/ui-shell/contract'
 import type { RowPart, RowThread } from '../contract'
 
 const markSize = 14
 
 export class RowLooks {
-  private marks = new Map<string, () => Child>()
-  private trails = new Map<string, () => Child[]>()
+  private marks = new Map<string, () => RowChild>()
+  private trails = new Map<string, () => RowChild[]>()
   private parts: RowPart[] = []
 
   mark(kit: Kit, { name, icon }: ProjectShown) {

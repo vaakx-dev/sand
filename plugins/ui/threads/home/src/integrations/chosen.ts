@@ -1,4 +1,4 @@
-import { stored } from '@vaakx-dev/vrui'
+import { stored } from '@sand/reactive'
 
 export interface Chosen {
   path: string

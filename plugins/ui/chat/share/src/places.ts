@@ -4,14 +4,14 @@ import { listedThread } from '@sand/threads-home/contract'
 import type { FaceState } from '@sand/ui-kit/contract'
 import type { ShellRow } from '@sand/ui-shell/contract'
 import type { Thread } from '@sand/web-client/contract'
-import type { Child } from '@vaakx-dev/vrui'
+import type { HybridContent } from '@sand/ui'
 import type { ShareContext } from './context'
 
 interface Place {
   id: string
   label: string
   meta: string
-  lead(): Child
+  lead(): HybridContent
   open(): Destination
 }
 

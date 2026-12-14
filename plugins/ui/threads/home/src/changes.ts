@@ -1,6 +1,6 @@
 import { changesLive, type ChangesLive, type ChangeState, type ThreadChanges } from '@sand/changes/contract'
 import type { Status } from '@sand/ui-shell/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 
 export type Changes = ReturnType<typeof changesModel>

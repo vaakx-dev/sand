@@ -6,6 +6,7 @@ import { chatImages } from './image'
 import { flasher } from './integrations/flash'
 import { createShownChats } from './integrations/shown'
 import { createParts, createToolViews } from './parts'
+import { registerRenderers } from './renderers'
 import { rendererRegistry } from './registry'
 import { notificationRenderer } from './rows/notification'
 import { css } from './style'
@@ -20,7 +21,9 @@ export default definePlugin({
     const images = chatImages(ctx)
     ctx.effect(() => registry.entry(notificationTag, notificationRenderer(ctx.kit, registry)))
     ctx.provide(transcript, { tool: registry.tool, entry: registry.entry, ending: registry.ending, notice: registry.notice })
-    ctx.provide(toolViews, createToolViews(ctx, registry, images.image))
+    const views = createToolViews(ctx, registry, images.image)
+    ctx.effect(() => registerRenderers(ctx, registry, views))
+    ctx.provide(toolViews, views)
     const flash = flasher()
     ctx.provide(transcriptParts, createParts(ctx, registry, images, flash))
     ctx.provide(shownChats, createShownChats(flash))

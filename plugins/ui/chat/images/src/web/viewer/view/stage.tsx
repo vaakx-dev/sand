@@ -1,6 +1,8 @@
 import type { Point, ZoomControl } from '@sand/ui-kit/contract'
 import type { Draw, Picture } from '../gallery'
-import { derive, div, event, sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
+import { DomNode } from '@sand/ui'
+import { useState } from 'react'
 
 const swipeDistance = 60
 
@@ -36,7 +38,7 @@ const inBounds = (image: HTMLElement, scale: number, { x, y }: Point): Point => 
   return { x: clamp(x, image.offsetWidth * room), y: clamp(y, image.offsetHeight * room) }
 }
 
-export const viewerStage = ({ shown, draw, zoom, flip, close }: StageParts) => {
+const createPicture = ({ shown, draw, zoom, flip }: StageParts) => {
   const offset = sig(RESTING)
   let drag: Drag | undefined
 
@@ -67,12 +69,12 @@ export const viewerStage = ({ shown, draw, zoom, flip, close }: StageParts) => {
     drag = undefined
   }
 
-  const picture = draw(shown, {
+  return draw(shown, {
     class: ['max-h-full max-w-full touch-none select-none rounded-md object-contain', () => (zoom.zoomed.get() ? 'cursor-grab' : null)],
     props: {
-      onMount: (image: HTMLImageElement) => zoom.show({ node: stage, content: image, wheel: 'zooms', moveBy: by => moveBy(image, by) }),
+      onMount: (image: HTMLImageElement) => zoom.show({ node: image.closest<HTMLElement>('[data-image-stage]')!, content: image, wheel: 'zooms', moveBy: by => moveBy(image, by) }),
       draggable: false,
-      style: { willChange: 'transform', transform: derive(() => `translate(${offset.get().x}px, ${offset.get().y}px) scale(${zoom.level.get()})`) },
+      style: { willChange: 'transform', transform: { get: () => `translate(${offset.get().x}px, ${offset.get().y}px) scale(${zoom.level.get()})` } },
       onDblClick: (click: MouseEvent) => zoom.toggle(pointOf(click)),
       onPointerDown: press,
       onPointerMove: pan,
@@ -80,13 +82,15 @@ export const viewerStage = ({ shown, draw, zoom, flip, close }: StageParts) => {
       onPointerCancel: cancel,
     },
   })
+}
 
-  const stage = div(
-    {
-      class: 'flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden px-4 pb-2 md:px-16',
-      onMouseDown: event(close, { self: true }),
-    },
-    picture,
+export function ViewerStage(parts: StageParts) {
+  const [picture] = useState(() => createPicture(parts))
+  return (
+    <div data-image-stage="" className="flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden px-4 pb-2 md:px-16" onMouseDown={event => {
+      if (event.target === event.currentTarget) parts.close()
+    }}>
+      <DomNode node={picture} />
+    </div>
   )
-  return stage
 }

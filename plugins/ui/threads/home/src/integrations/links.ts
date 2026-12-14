@@ -2,7 +2,6 @@ import { threadScheme } from '@sand/chats/contract'
 import type { LinkScheme } from '@sand/markdown/contract'
 import type { Shell, ShellRow } from '@sand/ui-shell/contract'
 import { threadRouteKind } from '@sand/web-client/contract'
-import { div } from '@vaakx-dev/vrui'
 
 export interface LinkParts {
   shell: Shell
@@ -17,6 +16,9 @@ export const threadLinks = ({ shell, row }: LinkParts): LinkScheme => ({
   scheme: threadScheme,
   render(thread, label) {
     const text = textOf(label)
-    return div({ class: '-mx-2' }, shell.row(() => row(thread) ?? unknownRow(thread, text)))
+    const link = document.createElement('div')
+    link.className = '-mx-2'
+    link.append(shell.row(() => row(thread) ?? unknownRow(thread, text)))
+    return link
   },
 })

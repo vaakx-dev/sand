@@ -2,7 +2,7 @@ import { errorMessage } from '@sand/util'
 import katex, { type KatexOptions } from 'katex'
 import 'katex/contrib/mhchem'
 import type { Typeset } from '../contract'
-import { frame } from './frame'
+import { frame } from './integrations/frame'
 import { preloadMathFonts } from './integrations/fonts'
 
 export { mathCss } from './style'

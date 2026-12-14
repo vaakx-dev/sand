@@ -1,5 +1,5 @@
 import type { MathRenderer, Typeset } from '../contract'
-import { frame } from './frame'
+import { frame } from './integrations/frame'
 
 type Renderer = typeof import('./render')
 

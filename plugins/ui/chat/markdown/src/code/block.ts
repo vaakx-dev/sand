@@ -1,6 +1,6 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import { tildeHome } from '@sand/util'
-import { appendChild, div, sig, span } from '@vaakx-dev/vrui'
+import { block, codeLines } from '../integrations/dom'
 import { indentOf } from '../blocks/rules'
 import type { CodeRenderer, StreamingCode } from '../contract'
 import { highlight } from './highlight'
@@ -14,22 +14,21 @@ const fingerprint = (value: string) => {
 const notYet = () => ''
 
 export const codeBlock = (kit: Kit, code: string, language: string) =>
-  kit.ownedByNode(() => div({ class: 'prose-block', 'data-code': fingerprint(code) }, kit.codeBlock({ copy: () => code, language, class: 'whitespace-pre' }, highlight(tildeHome(code), language))))
+  kit.ownedByNode(() => block(kit.codeBlock({ copy: () => code, language, class: 'whitespace-pre' }, highlight(tildeHome(code), language)), fingerprint(code)))
 
-export const renderedCode = (renderer: CodeRenderer, code: string) => div({ class: 'prose-block' }, renderer.render(code))
+export const renderedCode = (renderer: CodeRenderer, code: string) => block(renderer.render(code))
 
 export const streamingCodeBlock = (kit: Kit, code: string, language = '') =>
-  kit.ownedByNode(() => div({ class: 'prose-block', 'data-code': 'streaming' }, kit.codeBlock({ copy: notYet, language, class: 'whitespace-pre' }, tildeHome(code))))
+  kit.ownedByNode(() => block(kit.codeBlock({ copy: notYet, language, class: 'whitespace-pre' }, tildeHome(code)), 'streaming'))
 
 export interface LiveCodeBlock extends StreamingCode {
   at(source: string): void
 }
 
 export const liveCodeBlock = (kit: Kit, language: string, indent: number, closing: RegExp, initialLines: string[]): LiveCodeBlock => {
-  const lines = span()
-  const tail = sig('')
+  const { lines, tail, append, update } = codeLines()
   const node = kit.ownedByNode(() =>
-    div({ class: 'prose-block', 'data-code': 'streaming-live' }, kit.codeBlock({ copy: notYet, language, class: 'whitespace-pre' }, lines, span(tail))),
+    block(kit.codeBlock({ copy: notYet, language, class: 'whitespace-pre' }, lines, tail), 'streaming-live'),
   )
   let consumed = ''
   let lineBuf = initialLines.at(-1) ?? ''
@@ -40,13 +39,10 @@ export const liveCodeBlock = (kit: Kit, language: string, indent: number, closin
     return expanded.slice(Math.min(indent, indentOf(expanded)))
   }
 
-  const insertLine = (line: string) => {
-    appendChild(lines, highlight(tildeHome(line), language))
-    appendChild(lines, '\n')
-  }
+  const insertLine = (line: string) => append(highlight(tildeHome(line), language))
 
   for (let index = 0; index < initialLines.length - 1; index++) insertLine(initialLines[index]!)
-  tail.set(tildeHome(lineBuf))
+  update(tildeHome(lineBuf))
 
   return {
     node,
@@ -62,7 +58,7 @@ export const liveCodeBlock = (kit: Kit, language: string, indent: number, closin
       if (!delta.includes('\n')) {
         lineBuf += delta
         if (closing.test(lineBuf.replaceAll('\t', '    '))) return false
-        tail.set(tildeHome(lineDedented ? lineBuf.replaceAll('\t', '    ') : dedent(lineBuf)))
+        update(tildeHome(lineDedented ? lineBuf.replaceAll('\t', '    ') : dedent(lineBuf)))
         return true
       }
       const parts = (lineBuf + delta).split('\n')
@@ -74,7 +70,7 @@ export const liveCodeBlock = (kit: Kit, language: string, indent: number, closin
       lineBuf = parts[parts.length - 1]!
       lineDedented = false
       if (closing.test(lineBuf.replaceAll('\t', '    '))) return false
-      tail.set(tildeHome(dedent(lineBuf)))
+      update(tildeHome(dedent(lineBuf)))
       return true
     },
   }

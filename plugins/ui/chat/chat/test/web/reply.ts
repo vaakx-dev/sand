@@ -40,5 +40,9 @@ test('a reloaded thread invites a reply and keeps its typography without runtime
     }
   })
   expect(prose).toEqual({ heading: '16px', paragraph: '12px', indent: '20px', quote: '1px' })
+  const reply = page.getByText('Hello from the thread', { exact: true }).filter({ visible: true }).first()
+  await reply.evaluate(element => window.getSelection()?.selectAllChildren(element))
+  await page.getByRole('button', { name: 'Quote in reply', exact: true }).click({ timeout: 5000 })
+  await composer.getByText('Hello from the thread').waitFor({ timeout: 5000 })
   await page.close()
 }, 60_000)

@@ -26,6 +26,8 @@
     "@sand/orchestrator": "workspace:*",
     "@sand/reactive": "workspace:*",
     "@sand/skills": "workspace:*",
+    "@sand/ui": "workspace:*",
+    "react": "^19.3.1",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",

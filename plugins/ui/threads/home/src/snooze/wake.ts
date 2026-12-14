@@ -1,5 +1,5 @@
 import { threadsChange, type Threads } from '@sand/web-client/contract'
-import { onTimeout } from '@vaakx-dev/vrui'
+import { onTimeout } from '@sand/reactive'
 import type { Context } from 'drydock'
 
 const longestTimer = 2 ** 31 - 1

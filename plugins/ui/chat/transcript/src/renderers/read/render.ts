@@ -1,5 +1,5 @@
 import type { Markdown } from '@sand/markdown/contract'
-import type { ToolRenderer, ToolView, ToolViews } from '@sand/transcript/contract'
+import type { ToolRenderer, ToolView, ToolViews } from '../../contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { plural } from '@sand/util'
 import { div, span } from '@vaakx-dev/vrui'
