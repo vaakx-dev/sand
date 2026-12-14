@@ -101,24 +101,18 @@ const uiInput = z.object({
 
 const appInput = z.object({
   udid: z.string().min(1),
-  action: z.enum([
-    'install',
-    'uninstall',
-    'launch',
-    'terminate',
-    'open_url',
-    'privacy',
-    'push',
-    'appearance',
-    'status_bar',
-    'location',
-    'clipboard',
-    'container',
-  ]),
+  action: z.enum(['install', 'uninstall', 'launch', 'terminate', 'open_url', 'container']),
   appPath: z.string().min(1).optional(),
   bundleId: z.string().min(1).optional(),
   launchArgs: z.array(z.string()).optional(),
   url: z.string().min(1).optional(),
+  container: z.enum(['app', 'data', 'groups']).optional(),
+})
+
+const simSettingsInput = z.object({
+  udid: z.string().min(1),
+  action: z.enum(['privacy', 'push', 'appearance', 'status_bar', 'location', 'clipboard']),
+  bundleId: z.string().min(1).optional(),
   privacyAction: z.enum(['grant', 'revoke', 'reset']).optional(),
   service: z.string().min(1).optional(),
   payload: z.record(z.string(), z.unknown()).optional(),
@@ -128,7 +122,6 @@ const appInput = z.object({
   lon: z.number().min(-180).max(180).optional(),
   clipboardMode: z.enum(['get', 'set']).optional(),
   text: z.string().optional(),
-  container: z.enum(['app', 'data', 'groups']).optional(),
 })
 
 const logsInput = z.object({
@@ -351,9 +344,12 @@ function uiAct({ action }: z.output<typeof uiInput>): Act {
   return { effect: action === 'snapshot' || action === 'screenshot' || action === 'wait' ? 'read' : 'run' }
 }
 
-function appAct({ action, clipboardMode }: z.output<typeof appInput>): Act {
-  const readOnly = action === 'container' || (action === 'clipboard' && clipboardMode === 'get')
-  return { effect: readOnly ? 'read' : 'run' }
+function appAct({ action }: z.output<typeof appInput>): Act {
+  return { effect: action === 'container' ? 'read' : 'run' }
+}
+
+function simSettingsAct({ action, clipboardMode }: z.output<typeof simSettingsInput>): Act {
+  return { effect: action === 'clipboard' && clipboardMode === 'get' ? 'read' : 'run' }
 }
 
 function logsAct({ action }: z.output<typeof logsInput>): Act {
@@ -483,7 +479,7 @@ function appTool(deps: IosToolDeps): Tool<typeof appInput> {
   return {
     name: 'ios_app',
     group: group.name,
-    description: 'Install or uninstall apps, launch or terminate, open URLs, manage privacy permissions, send simulated push notifications, change appearance, status bar, location, clipboard, or inspect app containers.',
+    description: 'Install or uninstall apps, launch or terminate, open URLs, or inspect app containers.',
     input: appInput,
     act: appAct,
     async run(input, context) {
@@ -497,6 +493,30 @@ function appTool(deps: IosToolDeps): Tool<typeof appInput> {
           bundleId: input.bundleId,
           launchArgs: input.launchArgs,
           url: input.url,
+          container: input.container,
+        },
+        context,
+      )
+      return formatAppAction(input.action, result)
+    },
+  }
+}
+
+function simSettingsTool(deps: IosToolDeps): Tool<typeof simSettingsInput> {
+  return {
+    name: 'ios_sim_settings',
+    group: group.name,
+    description: 'Manage simulator privacy permissions, send simulated push notifications, change light/dark appearance, override the status bar, mock GPS location, or read and write the clipboard.',
+    input: simSettingsInput,
+    act: simSettingsAct,
+    async run(input, context) {
+      const result = await askHost(
+        deps,
+        iosAppAction,
+        {
+          udid: input.udid,
+          action: input.action,
+          bundleId: input.bundleId,
           privacyAction: input.privacyAction,
           service: input.service,
           payload: input.payload,
@@ -506,7 +526,6 @@ function appTool(deps: IosToolDeps): Tool<typeof appInput> {
           lon: input.lon,
           clipboardMode: input.clipboardMode,
           text: input.text,
-          container: input.container,
         },
         context,
       )
@@ -548,7 +567,7 @@ function logsTool(deps: IosToolDeps): Tool<typeof logsInput> {
 }
 
 function iosTools(deps: IosToolDeps): Tool[] {
-  return [deviceTool(deps), buildTool(deps), uiTool(deps), appTool(deps), logsTool(deps)]
+  return [deviceTool(deps), buildTool(deps), uiTool(deps), appTool(deps), simSettingsTool(deps), logsTool(deps)]
 }
 
 export { group, iosTools, type IosToolDeps, type StoredImage }

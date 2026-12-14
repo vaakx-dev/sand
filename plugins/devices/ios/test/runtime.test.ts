@@ -318,12 +318,13 @@ describe('ios runtime tools', () => {
     expect(tapOut).toContain('Matched: @e1 Button "Sign in" id=sign_in_btn (24,700 345x48)')
   })
 
-  test('dispatches ios_app and ios_logs with crash report formatting', async () => {
+  test('dispatches ios_app, ios_sim_settings, and ios_logs with crash report formatting', async () => {
     const harness = createHarness()
     const udid = 'SIM-UDID-1'
     harness.handlers.handle(iosAppAction, ({ action }) => {
       if (action === 'launch') return { ok: true, pid: 4120 }
       if (action === 'container') return { ok: true, path: '/tmp/sim/data/Container' }
+      if (action === 'clipboard') return { ok: true, text: 'hello' }
       return { ok: true, detail: `ran ${action}` }
     })
     harness.handlers.handle(iosLogsTail, ({ crashesOnly }) => ({
@@ -358,12 +359,16 @@ describe('ios runtime tools', () => {
 
     const launchOut = await runTool(harness, 'ios_app', { udid, action: 'launch', bundleId: 'com.example.sample' })
     const containerOut = await runTool(harness, 'ios_app', { udid, action: 'container', bundleId: 'com.example.sample', container: 'data' })
+    const appearanceOut = await runTool(harness, 'ios_sim_settings', { udid, action: 'appearance', appearance: 'dark' })
+    const clipboardOut = await runTool(harness, 'ios_sim_settings', { udid, action: 'clipboard', clipboardMode: 'get' })
     const crashOut = await runTool(harness, 'ios_logs', { udid, action: 'crashes', sinceLastAction: true })
     const tailOut = await runTool(harness, 'ios_logs', { udid, action: 'tail', limit: 20 })
     const clearOut = await runTool(harness, 'ios_logs', { udid, action: 'clear' })
 
     expect(launchOut).toBe('PID: 4120')
     expect(containerOut).toBe('Path: /tmp/sim/data/Container')
+    expect(appearanceOut).toBe('OK: appearance (ran appearance)')
+    expect(clipboardOut).toBe('Clipboard: hello')
     expect(crashOut).toBe(
       [
         'Crashes (1):',
@@ -375,12 +380,14 @@ describe('ios runtime tools', () => {
     expect(tailOut).toContain('14:02:10.120 INFO SampleApp[4120] (com.example.sample/auth): Loaded sign-in screen')
     expect(clearOut).toBe('Cleared simulator logs on SIM-UDID-1.')
 
-    expect(harness.calls[2]?.id).toBe('ios.logs.tail')
-    expect(harness.calls[2]?.input).toMatchObject({ udid, crashesOnly: true, sinceLastAction: true })
-    expect(harness.calls[4]?.id).toBe('ios.logs.clear')
+    expect(harness.calls[2]?.id).toBe('ios.app.action')
+    expect(harness.calls[2]?.input).toMatchObject({ udid, action: 'appearance', appearance: 'dark' })
+    expect(harness.calls[4]?.id).toBe('ios.logs.tail')
+    expect(harness.calls[4]?.input).toMatchObject({ udid, crashesOnly: true, sinceLastAction: true })
+    expect(harness.calls[6]?.id).toBe('ios.logs.clear')
   })
 
-  test('runtime plugin registers tool group, 5 tools, and bundled skill directory', async () => {
+  test('runtime plugin registers tool group, 6 tools, and bundled skill directory', async () => {
     const app = createApp()
     const registeredGroups: ToolGroup[] = []
     const registeredTools: Tool[] = []
@@ -424,6 +431,7 @@ describe('ios runtime tools', () => {
       'ios_build',
       'ios_ui',
       'ios_app',
+      'ios_sim_settings',
       'ios_logs',
     ])
     expect(registeredSkills).toHaveLength(1)
