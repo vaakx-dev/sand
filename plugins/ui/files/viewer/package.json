@@ -1,7 +1,7 @@
 {
   "name": "@sand/file-viewer",
   "version": "0.0.0",
-  "description": "Opens the files agents write and mention beside the chat: text, code, Markdown, images, audio and video, with add-ons for more formats",
+  "description": "Opens the files a thread mentions in the side panel with built-in lazy format renderers for text, code, Markdown, images, audio, video, archives, documents, fonts, TIFF, notebooks, Office, PDF, and SQLite",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"
@@ -9,7 +9,7 @@
   "sand": {
     "feature": "file-viewer",
     "runtime": "./src/runtime/index.ts",
-    "web": "./src/web/index.ts",
+    "web": "./src/web/index.tsx",
     "webTier": "defer:panel",
     "label": "File viewer",
     "summary": "Opens the files your agents write and mention, without leaving the chat",
@@ -31,18 +31,28 @@
     "@sand/host-hub": "workspace:*",
     "@sand/markdown": "workspace:*",
     "@sand/panel": "workspace:*",
+    "@sand/reactive": "workspace:*",
     "@sand/scripts": "workspace:*",
     "@sand/server": "workspace:*",
     "@sand/tools": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
+    "@sand/ui-theme": "workspace:*",
     "@sand/util": "workspace:*",
-    "@sand/web": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
+    "@sand/zip": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "lucide": "^1.52.0",
+    "mammoth": "^1.13.0",
+    "numfmt": "^4.1.3",
+    "pdfjs-dist": "6.5.438",
+    "react": "^19.3.1",
+    "sql.js": "^1.16.0",
+    "utif2": "^4.1.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@sand/harness": "workspace:*"
+    "@sand/harness": "workspace:*",
+    "@types/sql.js": "^1.4.11"
   }
 }

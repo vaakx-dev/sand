@@ -1,7 +1,6 @@
 import type { Markdown } from '@sand/markdown/contract'
-import type { Kit } from '@sand/ui-kit/contract'
 
-export type Highlight = NonNullable<Parameters<Kit['diffRow']>[1]>
+export type Highlight = (code: string) => (string | Node)[]
 
 const languageOf = (path: string) => {
   const name = path.slice(path.lastIndexOf('/') + 1)

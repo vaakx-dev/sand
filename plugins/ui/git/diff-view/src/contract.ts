@@ -1,9 +1,22 @@
 import type { DiffPatch } from '@sand/git-diff/contract'
-import type { FileChangeKind, Kit } from '@sand/ui-kit/contract'
-import type { Child, Derive, MaybeReactive, Sig } from '@vaakx-dev/vrui'
+import type { Derive, ReactiveValue, Sig } from '@sand/reactive'
 import { service } from 'drydock'
+import type { ReactNode } from 'react'
 
-export type DiffLine = Parameters<Kit['diffRow']>[0]
+export type FileChangeKind = 'added' | 'modified' | 'deleted' | 'renamed' | 'conflicted' | 'untracked'
+
+export interface DiffMark {
+  start: number
+  end: number
+}
+
+export interface DiffLine {
+  kind: 'add' | 'del' | 'ctx' | 'gap' | 'empty'
+  text: string
+  old?: number
+  new?: number
+  marks?: DiffMark[]
+}
 
 export type DiffSide = 'old' | 'new'
 
@@ -21,10 +34,10 @@ export interface DiffSelection {
   clear(path?: string): void
 }
 
-export type DiffNote = () => Child
+export type DiffNote = () => ReactNode
 
 export interface DiffFileOptions {
-  split: MaybeReactive<boolean>
+  split: boolean | ReactiveValue<boolean>
   selection?: DiffSelection
   decorate?(line: DiffLine): DiffNote | null
 }
@@ -39,8 +52,8 @@ export interface DiffHeadFile {
 
 export interface DiffHeadOptions {
   open: Sig<boolean>
-  tags?: Child
-  actions?: Child
+  tags?: ReactNode
+  actions?: ReactNode
 }
 
 export type PatchState = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ready'; patch: DiffPatch } | { kind: 'error'; message: string }
@@ -64,24 +77,24 @@ export interface DiffSectionFile extends DiffHeadFile, PatchFile {}
 export interface DiffSectionOptions<F extends DiffSectionFile> {
   patches: PatchStore<F>
   open: Sig<boolean>
-  tags?: Child
-  actions?: Child
-  body(patch: DiffPatch): HTMLElement
+  tags?: ReactNode
+  actions?: ReactNode
+  body(patch: DiffPatch): ReactNode
 }
 
 export interface DiffLayout {
   split: Derive<boolean>
-  measure(element: HTMLElement): void
-  splitButton(): Child
+  measure(element: HTMLElement): () => void
+  splitButton(): ReactNode
 }
 
 export interface DiffView {
   selection(): DiffSelection
-  head(file: () => DiffHeadFile, options: DiffHeadOptions): HTMLElement
-  file(patch: DiffPatch, options: DiffFileOptions): HTMLElement
+  head(file: () => DiffHeadFile, options: DiffHeadOptions): ReactNode
+  file(patch: DiffPatch, options: DiffFileOptions): ReactNode
   lines(patch: DiffPatch): DiffLine[]
   patches<F extends PatchFile>(load: (file: F) => Promise<DiffPatch>, loaded?: (path: string) => void): PatchStore<F>
-  section<F extends DiffSectionFile>(file: Sig<F>, options: DiffSectionOptions<F>): HTMLElement
+  section<F extends DiffSectionFile>(file: Sig<F>, options: DiffSectionOptions<F>): ReactNode
   layout(): DiffLayout
 }
 

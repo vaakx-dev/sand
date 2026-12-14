@@ -52,7 +52,25 @@
   "vrui": {
     "check": [
       "apps/sand",
-      "plugins"
+      "plugins/agent",
+      "plugins/automation",
+      "plugins/calendar",
+      "plugins/cli",
+      "plugins/computer",
+      "plugins/connections",
+      "plugins/core",
+      "plugins/devices",
+      "plugins/extend",
+      "plugins/git",
+      "plugins/host",
+      "plugins/pcs",
+      "plugins/project",
+      "plugins/ui/agents",
+      "plugins/ui/chat",
+      "plugins/ui/look",
+      "plugins/ui/shared",
+      "plugins/ui/shell",
+      "plugins/ui/threads"
     ],
     "ui": [
       "@vaakx-dev/vrui"
@@ -72,11 +90,8 @@
       "plugins/ui/look/kit/src/**",
       "plugins/ui/look/theme/src/**",
       "plugins/ui/look/themes/src/web/**",
-      "plugins/ui/git/*/src/**",
       "plugins/ui/shared/*/src/**",
       "plugins/ui/threads/*/src/**",
-      "plugins/ui/inspector/*/src/*.ts",
-      "plugins/ui/panel/*/src/**",
       "plugins/ui/chat/chat/src/**",
       "plugins/ui/chat/composer/src/**",
       "plugins/ui/chat/markdown/src/**",

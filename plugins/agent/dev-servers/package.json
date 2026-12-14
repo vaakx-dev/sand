@@ -34,7 +34,7 @@
     "@sand/host-gateway": "workspace:*",
     "@sand/host-hub": "workspace:*",
     "@sand/host-runtimes": "workspace:*",
-    "@sand/panel-plan": "workspace:*",
+    "@sand/panel": "workspace:*",
     "@sand/machine": "workspace:*",
     "@sand/mcp-server": "workspace:*",
     "@sand/processes": "workspace:*",

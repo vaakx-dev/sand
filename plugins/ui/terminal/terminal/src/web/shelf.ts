@@ -1,7 +1,7 @@
 import { isPcUnavailable, type Wire } from '@sand/devices-contract'
 import { type TerminalInfo, terminalList } from '@sand/devices-terminal/contract'
 import { errorMessage } from '@sand/util'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { ITheme } from '@xterm/xterm'
 import type { CreateScreen } from './integrations/xterm'
 import { createTab, type Place, type Tab } from './tab'

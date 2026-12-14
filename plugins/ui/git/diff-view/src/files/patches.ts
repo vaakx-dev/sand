@@ -1,6 +1,6 @@
 import type { DiffPatch } from '@sand/git-diff/contract'
 import { errorMessage } from '@sand/util'
-import { sig, type Sig } from '@vaakx-dev/vrui'
+import { sig, type Sig } from '@sand/reactive'
 import type { PatchFile, PatchState, PatchStore } from '../contract'
 
 interface Entry<F> {
