@@ -9,6 +9,11 @@ interface ShellSlotsOptions {
   heavy: number
 }
 
+const defaultSlots = (cores: number): ShellSlotsOptions => ({
+  concurrent: Math.max(3, cores),
+  heavy: Math.max(1, Math.floor(cores / 2)),
+})
+
 const HEAVY_COMMAND =
   /\b(?:tsc|tsgo|tsrs|vrui-check|bun\s+(?:test|run\s+(?:build|check|test|typecheck))|(?:npm|pnpm|yarn)\s+(?:test|run\s+(?:build|check|test|typecheck))|vitest|jest|pytest|cargo\s+(?:build|test|check|clippy)|go\s+(?:build|test)|dotnet\s+(?:build|test)|gradle|gradlew|mvn|vite\s+build|webpack|turbo|nx\s+run|make|cmake|ninja|rustc|gcc|g\+\+|clang)\b/i
 
@@ -100,5 +105,5 @@ function createShellSlots({ concurrent, heavy }: ShellSlotsOptions) {
 
 type ShellSlots = ReturnType<typeof createShellSlots>
 
-export { createShellSlots, createSlots, heavyCommand }
+export { createShellSlots, createSlots, defaultSlots, heavyCommand }
 export type { ShellSlots }

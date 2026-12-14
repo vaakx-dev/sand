@@ -7,19 +7,11 @@ import { type Launch, type ServerHandlers, startServer } from './server'
 
 type Listener = (method: string, params: Json) => void
 
-interface Member {
-  exit(error: Error): void
-  busy: boolean
-  used: number
-}
-
 export interface ThreadServer {
   pid: number
   request(method: string, params?: Json): Promise<Json>
   close(): Promise<void>
 }
-
-const live = 4
 
 const unhandled = (params: Json) => Promise.reject(new Error(`No sand chat runs Codex thread ${String(params.threadId)} here`))
 
@@ -31,12 +23,7 @@ export interface CodexPlace {
 }
 
 export const createPool = ({ folder, home }: CodexPlace, version: string) => {
-  const listeners = new Set<Listener>()
-  const members = new Map<Member, Rpc>()
   let launch: Promise<Launch> | undefined
-  let control: Promise<Rpc> | undefined
-
-  const broadcast: Listener = (method, params) => listeners.forEach(listen => listen(method, params))
 
   const survey = async () => {
     const binary = await codex.require()
@@ -54,7 +41,15 @@ export const createPool = ({ folder, home }: CodexPlace, version: string) => {
       throw error
     }))
 
-  const spawn = async (handlers: ServerHandlers) => startServer(await surveyed(), version, handlers)
+  return serverPool(async handlers => startServer(await surveyed(), version, handlers))
+}
+
+export const serverPool = (spawn: (handlers: ServerHandlers) => Promise<Rpc>) => {
+  const listeners = new Set<Listener>()
+  const members = new Set<Promise<Rpc>>()
+  let control: Promise<Rpc> | undefined
+
+  const broadcast: Listener = (method, params) => listeners.forEach(listen => listen(method, params))
 
   const controlRpc = () =>
     (control ??= spawn({ notify: broadcast, call: unhandled, exit: () => (control = undefined) }).catch(error => {
@@ -62,42 +57,28 @@ export const createPool = ({ folder, home }: CodexPlace, version: string) => {
       throw error
     }))
 
-  const makeRoom = () => {
-    if (members.size < live) return
-    const idle = [...members].filter(([member]) => !member.busy).sort(([a], [b]) => a.used - b.used)[0]
-    if (!idle) return
-    const [member, rpc] = idle
-    members.delete(member)
-    member.exit(new Error('Codex closed this idle thread to make room for another'))
-    rpc.close()
-  }
-
   const open = async (handlers: ServerHandlers): Promise<ThreadServer> => {
-    makeRoom()
-    const member: Member = { exit: handlers.exit, busy: false, used: Date.now() }
-    const rpc = await spawn({
+    const starting = spawn({
       notify(method, params) {
-        member.used = Date.now()
-        if (method === 'turn/completed') member.busy = false
         broadcast(method, params)
         handlers.notify(method, params)
       },
       call: handlers.call,
       exit(error) {
-        members.delete(member)
+        members.delete(starting)
         handlers.exit(error)
       },
     })
-    members.set(member, rpc)
+    members.add(starting)
+    const rpc = await starting.catch(error => {
+      members.delete(starting)
+      throw error
+    })
     return {
       pid: rpc.pid,
-      request(method, params = {}) {
-        member.used = Date.now()
-        if (method === 'turn/start') member.busy = true
-        return rpc.request(method, params)
-      },
+      request: rpc.request,
       close() {
-        members.delete(member)
+        members.delete(starting)
         return rpc.close()
       },
     }
@@ -113,7 +94,7 @@ export const createPool = ({ folder, home }: CodexPlace, version: string) => {
     close() {
       void control?.then(rpc => rpc.close(), () => {})
       control = undefined
-      members.forEach(rpc => rpc.close())
+      members.forEach(starting => void starting.then(rpc => rpc.close(), () => {}))
       members.clear()
     },
   }

@@ -1,5 +1,21 @@
 import { expect, test } from 'bun:test'
-import { createShellSlots, createSlots, heavyCommand } from '../src/slots'
+import { createShellSlots, createSlots, defaultSlots, heavyCommand } from '../src/slots'
+
+test('default slots scale with available CPUs and leave room for light commands', async () => {
+  expect(defaultSlots(1)).toEqual({ concurrent: 3, heavy: 1 })
+  const slots = createShellSlots(defaultSlots(16))
+  const signal = new AbortController().signal
+  const notices: string[] = []
+  const acquire = (command: string) => slots.acquire(command, signal, message => notices.push(message))
+  const heavy = await Promise.all(Array.from({ length: 8 }, () => acquire('bun test')))
+  const waiting = acquire('cargo test')
+  const light = await acquire('git status')
+  expect(notices).toEqual(['Waiting for a heavy command slot (8 running)…'])
+  light()
+  for (const release of heavy) release()
+  const release = await waiting
+  release()
+})
 
 test('caps concurrent holders, hands off in FIFO order, and ignores duplicate release', async () => {
   const slots = createSlots(2)

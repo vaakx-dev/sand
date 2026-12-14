@@ -2,7 +2,7 @@ import { type AppOutput, type ContextReport, ProviderTrouble, type ToolSpec, typ
 import type { Media } from '@sand/media/contract'
 import { expect, test } from 'bun:test'
 import type { Json } from '@sand/app-plan'
-import type { Pool } from '../src/server/pool'
+import { type Pool, serverPool } from '../src/server/pool'
 import type { ServerHandlers } from '../src/server/server'
 import { openSession } from '../src/session/session'
 
@@ -60,6 +60,44 @@ const opened = async (tools: ToolSpec[] = []) => {
   const session = await openSession({ pool, media, report() {} }, { model: 'gpt-test', system: '', tools, cwd: '/work', persist: false }, output)
   return { session, notify, sent, seen }
 }
+
+test('ten Codex sessions can finish setup and run turns together without losing a server', async () => {
+  const running = new Set<number>()
+  const closed: number[] = []
+  const errors: unknown[] = []
+  const servers: ServerHandlers[] = []
+  const pool = serverPool(async handlers => {
+    const pid = servers.push(handlers)
+    return {
+      pid,
+      notify() {},
+      async request(method) {
+        if (closed.includes(pid)) throw new Error('Codex was closed')
+        if (method === 'turn/start') running.add(pid)
+        return method === 'thread/start' ? { thread: { id: String(pid) } } : {}
+      },
+      async close() {
+        closed.push(pid)
+        running.delete(pid)
+      },
+    }
+  })
+  const sessions = []
+  const setup = { model: 'gpt-test', system: '', tools: [], cwd: '/work', persist: false }
+  const output = { ...recorder().output, exit: (error: Error) => errors.push(error), fail: (error: unknown) => errors.push(error) }
+  for (let i = 0; i < 10; i++) sessions.push(await openSession({ pool, media, report() {} }, setup, output))
+  for (const session of sessions) session.send([{ type: 'text', text: 'Hi' }])
+  await Promise.resolve()
+  expect(errors).toEqual([])
+  expect(running.size).toBe(10)
+  expect(closed).toEqual([])
+  for (const server of servers) server.notify('turn/completed', { turn: { status: 'completed' } })
+  await sessions[0]!.close()
+  pool.close()
+  await Promise.resolve()
+  expect(closed).toHaveLength(10)
+  expect(running.size).toBe(0)
+})
 
 const failedTurn = (codexErrorInfo: unknown) => ({ turn: { id: 'turn-1', status: 'failed', error: { message: 'Codex stopped', codexErrorInfo } } })
 
