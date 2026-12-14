@@ -6,37 +6,60 @@ export interface ReactiveBridge {
   observe?<T>(fn: () => T, onInvalidate: () => void): { value: T; dispose: () => void }
 }
 
-const bridges = new Set<ReactiveBridge>()
+const bridges: ReactiveBridge[] = []
+const noop = () => {}
 
 export function registerReactiveBridge(bridge: ReactiveBridge): () => void {
-  bridges.add(bridge)
+  bridges.push(bridge)
   return () => {
-    bridges.delete(bridge)
+    const index = bridges.indexOf(bridge)
+    if (index >= 0) bridges.splice(index, 1)
   }
 }
 
 export function bridgeTrack(signal: object): void {
-  for (const bridge of bridges) bridge.track?.(signal)
+  const len = bridges.length
+  if (len === 0) return
+  if (len === 1) {
+    bridges[0]!.track?.(signal)
+    return
+  }
+  for (let i = 0; i < len; i++) bridges[i]!.track?.(signal)
 }
 
 export function bridgeNotify(signal: object): void {
-  for (const bridge of bridges) bridge.notify?.(signal)
+  const len = bridges.length
+  if (len === 0) return
+  if (len === 1) {
+    bridges[0]!.notify?.(signal)
+    return
+  }
+  for (let i = 0; i < len; i++) bridges[i]!.notify?.(signal)
 }
 
 export function bridgeDispose(signal: object): void {
-  for (const bridge of bridges) bridge.dispose?.(signal)
+  const len = bridges.length
+  if (len === 0) return
+  if (len === 1) {
+    bridges[0]!.dispose?.(signal)
+    return
+  }
+  for (let i = 0; i < len; i++) bridges[i]!.dispose?.(signal)
 }
 
 export function bridgeCollectScope<T>(fn: () => T): { value: T; dispose: () => void } {
-  const active = [...bridges].filter((bridge): bridge is ReactiveBridge & { collectScope: NonNullable<ReactiveBridge['collectScope']> } =>
-    Boolean(bridge.collectScope),
-  )
-  if (!active.length) return { value: fn(), dispose: () => {} }
+  const len = bridges.length
+  if (len === 0) return { value: fn(), dispose: noop }
+  if (len === 1) {
+    const collect = bridges[0]!.collectScope
+    return collect ? collect(fn) : { value: fn(), dispose: noop }
+  }
   const disposers: (() => void)[] = []
   const run = (index: number): T => {
-    const bridge = active[index]
-    if (!bridge) return fn()
-    const result = bridge.collectScope(() => run(index + 1))
+    if (index >= len) return fn()
+    const collect = bridges[index]!.collectScope
+    if (!collect) return run(index + 1)
+    const result = collect(() => run(index + 1))
     disposers.push(result.dispose)
     return result.value
   }
@@ -44,21 +67,24 @@ export function bridgeCollectScope<T>(fn: () => T): { value: T; dispose: () => v
   return {
     value,
     dispose: () => {
-      for (const stop of disposers.toReversed()) stop()
+      for (let i = disposers.length - 1; i >= 0; i--) disposers[i]!()
     },
   }
 }
 
 export function bridgeObserve<T>(fn: () => T, onInvalidate: () => void): { value: T; dispose: () => void } {
-  const active = [...bridges].filter((bridge): bridge is ReactiveBridge & { observe: NonNullable<ReactiveBridge['observe']> } =>
-    Boolean(bridge.observe),
-  )
-  if (!active.length) return { value: fn(), dispose: () => {} }
+  const len = bridges.length
+  if (len === 0) return { value: fn(), dispose: noop }
+  if (len === 1) {
+    const observe = bridges[0]!.observe
+    return observe ? observe(fn, onInvalidate) : { value: fn(), dispose: noop }
+  }
   const disposers: (() => void)[] = []
   const run = (index: number): T => {
-    const bridge = active[index]
-    if (!bridge) return fn()
-    const result = bridge.observe(() => run(index + 1), onInvalidate)
+    if (index >= len) return fn()
+    const observe = bridges[index]!.observe
+    if (!observe) return run(index + 1)
+    const result = observe(() => run(index + 1), onInvalidate)
     disposers.push(result.dispose)
     return result.value
   }
@@ -66,7 +92,7 @@ export function bridgeObserve<T>(fn: () => T, onInvalidate: () => void): { value
   return {
     value,
     dispose: () => {
-      for (const stop of disposers.toReversed()) stop()
+      for (let i = disposers.length - 1; i >= 0; i--) disposers[i]!()
     },
   }
 }

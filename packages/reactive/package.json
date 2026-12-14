@@ -2,6 +2,7 @@
   "name": "@sand/reactive",
   "version": "0.0.0",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts"
   },
@@ -14,5 +15,6 @@
   "devDependencies": {
     "linkedom": "^0.18.13",
     "react-dom": "^19.3.1"
-  }
+  },
+  "sideEffects": false
 }
