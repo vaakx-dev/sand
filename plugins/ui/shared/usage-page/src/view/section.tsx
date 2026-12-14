@@ -20,4 +20,4 @@ export const Swatch = ({ color, opacity }: { color: string; opacity: number }) =
   <span className="h-2 w-2 shrink-0 rounded-sm" style={{ backgroundColor: color, opacity }} />
 )
 export const Meta = ({ children }: { children: ReactNode }) => <span className="min-w-0 truncate text-xs text-neutral-500">{children}</span>
-export const RowName = ({ children }: { children: ReactNode }) => <span className="min-w-0 truncate text-sm font-medium text-neutral-100">{children}</span>
+export const RowName = ({ children }: { children: string }) => <span title={children} className="min-w-0 truncate text-sm font-medium text-neutral-100">{children}</span>

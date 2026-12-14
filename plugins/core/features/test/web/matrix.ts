@@ -3,7 +3,7 @@ import type { Shell } from '@sand/ui-shell/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { type Browser, chromium, type Page } from 'playwright'
 import type { FeatureState } from '../../src/contract'
-import { startSandbox } from './sandbox'
+import { startSandbox } from '@sand/harness/sandbox'
 
 declare global {
   interface Window {

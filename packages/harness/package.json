@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./sandbox": "./src/sandbox.ts",
     "./until": "./src/until.ts"
   },
   "dependencies": {

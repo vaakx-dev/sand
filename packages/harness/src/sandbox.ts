@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const main = join(import.meta.dir, '../../../../../apps/sand/src/main.ts')
+const main = join(import.meta.dir, '../../../apps/sand/src/main.ts')
 
 const sand = async (home: string, ...args: string[]) => {
   const run = Bun.spawn([process.execPath, main, '--home', home, ...args], { stdout: 'pipe', stderr: 'pipe' })
@@ -23,7 +23,7 @@ emptyCatalog.unref()
 const offline = `[plugins.features]\ncatalog = "${new URL('/sand-addons.json', emptyCatalog.url).href}"\n\n`
 
 export const startSandbox = async (settings: string) => {
-  const home = mkdtempSync(join(tmpdir(), 'sand-features-'))
+  const home = mkdtempSync(join(tmpdir(), 'sand-web-'))
   await Bun.write(join(home, 'sandbox.toml'), offline + settings)
   const out = await sand(home, 'sandbox')
   rmSync(home, { recursive: true, force: true })
