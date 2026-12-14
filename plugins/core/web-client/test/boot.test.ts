@@ -46,7 +46,12 @@ const flushFrames = () => {
   for (const callback of callbacks) callback()
 }
 
-const waitTick = () => new Promise<void>(resolve => setTimeout(resolve, 10))
+const nextTask = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+
+const settleBoot = async () => {
+  await nextTask()
+  await nextTask()
+}
 
 const fakeWire = (initialHello: Record<string, unknown> = {}) => {
   const listeners = new Map<string, WireListener<unknown>[]>()
@@ -153,30 +158,30 @@ test('createSkillIndex uses helloSkills without calling skills.list on hello or 
   } as unknown as Threads
 
   const index = createSkillIndex(ctx, wire, threads)
-  await waitTick()
+  await settleBoot()
 
   expect(index.list()).toEqual(globalSkills)
   expect(calls).toEqual([])
 
   ctx.emit(wireHello)
-  await waitTick()
+  await settleBoot()
   expect(calls).toEqual([])
 
   const store = new Store(ctx, 'home')
   active = store.upsert(summary('t1', { cwd: '/repo', project: 'p1' }), 'home')
   ctx.emit(threadSelect, 't1')
-  await waitTick()
+  await settleBoot()
 
   expect(calls).toEqual([{ type: 'skills.list', input: { session: 't1' }, pc: undefined }])
   expect(index.list()).toEqual(projectSkills)
 
   ctx.emit(wireHello)
-  await waitTick()
+  await settleBoot()
   expect(calls).toHaveLength(1)
   expect(index.list()).toEqual(projectSkills)
 
   emit(skillsUpdate, undefined)
-  await waitTick()
+  await settleBoot()
   expect(calls).toHaveLength(2)
 })
 
@@ -196,13 +201,13 @@ test('createSkillIndex loads cwd project skills on wireHello for a draft with cw
   } as unknown as Threads
 
   const index = createSkillIndex(ctx, wire, threads)
-  await waitTick()
+  await settleBoot()
 
   expect(calls).toEqual([{ type: 'skills.list', input: { cwd: '/repo' }, pc: undefined }])
   expect(index.list()).toEqual(draftSkills)
 
   ctx.emit(wireHello)
-  await waitTick()
+  await settleBoot()
   expect(calls).toHaveLength(1)
   expect(index.list()).toEqual(draftSkills)
 })
@@ -292,7 +297,7 @@ test('createModels preserves cached thread settings on unchanged reconnect or mo
   } as unknown as Threads
 
   const models = createModels(ctx, wire, fakePcs(), threads, store)
-  await waitTick()
+  await settleBoot()
 
   expect(store.settings.get('t1')).toEqual(sampleSettings)
   expect(models.state('t1')).toEqual(sampleSettings)
@@ -300,14 +305,14 @@ test('createModels preserves cached thread settings on unchanged reconnect or mo
 
   ctx.emit(pcHello, 'home', false)
   emit(modelsUpdate, baseCatalog, 'home')
-  await waitTick()
+  await settleBoot()
 
   expect(store.settings.get('t1')).toEqual(sampleSettings)
   expect(calls).toEqual([])
 
   store.current = undefined
   expect(models.state()).toBeUndefined()
-  await waitTick()
+  await settleBoot()
   expect(calls).toEqual([{ type: 'settings.get', input: { settings: {} }, pc: 'home' }])
   expect(models.state()).toEqual(sampleSettings)
 
@@ -325,7 +330,7 @@ test('createModels preserves cached thread settings on unchanged reconnect or mo
     [helloPicks.id]: updatedCatalog.picks,
   })
   emit(modelsUpdate, updatedCatalog, 'home')
-  await waitTick()
+  await settleBoot()
 
   expect(store.settings.has('t1')).toBe(false)
 })
@@ -376,7 +381,7 @@ test('threadLoader only emits modelsChange when settings change and does not blo
   expect(modelEvents).toBe(1)
 
   finishHydrate?.()
-  await waitTick()
+  await settleBoot()
 
   await loader.load('t1')
   expect(calls.map(call => call.type)).toEqual(['session.open', 'context.get', 'session.since', 'context.get'])
