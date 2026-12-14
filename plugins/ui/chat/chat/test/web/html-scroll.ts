@@ -111,14 +111,18 @@ for (const { name, options, touch } of sizes) {
       await page.frameLocator('iframe[aria-label="Tall Report"]').getByText('Report row 1:').waitFor({ state: 'visible' })
       expect(await settledFromEnd(page)).toBeLessThanOrEqual(2)
 
+      const scrollerBox = await page.locator('[data-part="transcript"]:not([hidden])').boundingBox()
       const box = await frame.boundingBox()
       expect(box).not.toBeNull()
+      expect(scrollerBox).not.toBeNull()
+      const visibleTop = Math.max(box!.y, scrollerBox!.y)
+      const visibleBottom = Math.min(box!.y + box!.height, options.viewport!.height - 180)
       const cx = Math.round(box!.x + box!.width / 2)
-      const cy = Math.round(Math.max(box!.y + 60, Math.min(box!.y + box!.height / 2, options.viewport!.height - 180)))
+      const cy = Math.round((visibleTop + visibleBottom) / 2)
 
       if (touch) {
-        const startY = Math.max(Math.round(box!.y) + 40, cy - 80)
-        const endY = Math.min(options.viewport!.height - 120, startY + 240)
+        const startY = Math.round(Math.max(visibleTop + 40, cy - 80))
+        const endY = Math.min(options.viewport!.height - 140, startY + 240)
         await touchDrag(page, cx, startY, endY)
       } else {
         await page.mouse.move(cx, cy)
