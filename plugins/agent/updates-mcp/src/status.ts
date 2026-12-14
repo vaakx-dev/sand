@@ -2,6 +2,8 @@ import type { ReleaseInfo, UpdateState } from '@sand/host-updates/contract'
 import { plural } from '@sand/util'
 import type { BuildChange, BuildInfo } from '@sand/util/release'
 
+const MAX_CHANGES = 10
+
 const buildText = ({ id, commit }: BuildInfo) => (commit ? `build ${id} (commit ${commit})` : `build ${id}`)
 
 const runsLine = ({ installed, current, channel }: UpdateState, pc: string) => {
@@ -16,10 +18,17 @@ const releaseVerdict = ({ available, later }: UpdateState) => {
 
 const changeLine = ({ type, scope, summary }: BuildChange) => `- ${type}${scope ? `(${scope})` : ''}: ${summary}`
 
+const changeLines = (changes: BuildChange[]) => {
+  const lines = changes.slice(0, MAX_CHANGES).map(changeLine)
+  const remaining = changes.length - lines.length
+  if (remaining) lines.push(`... and ${remaining} more (see release notes)`)
+  return ['Changes:', ...lines]
+}
+
 const releaseLines = (state: UpdateState, latest: ReleaseInfo) => [
   `Newest: ${latest.tag} "${latest.name}", ${buildText(latest.build)}: ${releaseVerdict(state)}.`,
   `Notes: ${latest.notesUrl}`,
-  ...(state.available && latest.changes?.length ? ['Changes:', ...latest.changes.map(changeLine)] : []),
+  ...(state.available && latest.changes?.length ? changeLines(latest.changes) : []),
 ]
 
 const phaseLine = ({ phase, error, running }: UpdateState) => {
