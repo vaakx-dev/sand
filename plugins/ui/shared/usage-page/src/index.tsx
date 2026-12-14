@@ -2,7 +2,7 @@ import { pcs, wire } from '@sand/devices-contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Shell } from '@sand/ui-shell/contract'
 import { limits, limitsChange, models, modelsChange } from '@sand/web-client/contract'
-import { lazyValues, pulse, scoped, sig, useComputed, useSignal } from '@sand/reactive'
+import { lazyValues, onIdle, pulse, scoped, sig, useComputed, useSignal } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
 import type { ReactElement } from 'react'
 import { loadRoot, mount, outlet } from './integrations/mount'
@@ -22,6 +22,7 @@ export default definePlugin({
     const changes = pulse(ctx, [limitsChange, modelsChange], [limits, models])
     const pcViews = pcList(ctx)
     const bodies = lazyValues<UsageBody>(ctx)
+    ctx.effect(() => onIdle(() => void loadRoot().catch(ctx.report)))
 
     const parts = {
       wire: ctx.wire,
@@ -131,6 +132,10 @@ export default definePlugin({
               prefetch: route => {
                 void loadRoot().catch(ctx.report)
                 bodies.prefetch(viewOf(route.id).body)
+                if (route.id && route.id !== kind && route.id !== performance.id) return
+                bodies.prefetch(route.id === performance.id ? usage.body : performance.body)
+                void import('./view/page').catch(ctx.report)
+                void import('./performance/web/view/page').catch(ctx.report)
               },
             }),
           )

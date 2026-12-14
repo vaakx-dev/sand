@@ -1,6 +1,7 @@
 import { effect } from '@sand/reactive'
 import { DomBridge, mountReact, SandThemeProvider } from '@sand/ui'
 import { useSyncExternalStore, type ReactElement } from 'react'
+import { flushSync } from 'react-dom'
 import { styles } from '../styles'
 
 const mode = () => (document.documentElement.style.colorScheme === 'light' ? 'light' : 'dark')
@@ -21,7 +22,7 @@ function Root({ content }: { content: ReactElement }) {
   )
 }
 export function render(host: HTMLElement, content: ReactElement) {
-  return mountReact(<Root content={content} />, host, { withProvider: false })
+  return flushSync(() => mountReact(<Root content={content} />, host, { withProvider: false }))
 }
 export function Control({ build }: { build: () => Node }) {
   return (
