@@ -24,7 +24,7 @@ interface Shown {
   choice: FeatureChoice
 }
 
-const installedRows = ({ kit, store, links, choice }: Shown, addon: Addon) => {
+const installedRows = ({ kit, store, links, choice }: Shown, addon: Addon, own: FeatureChoice['features']) => {
   const feature = choice.features.find(found => found.id === addon.id)
   const line = [addonLine(choice, addon, feature), extrasLine(choice, addon.id)].filter(Boolean).join(' · ')
   const head = kit.settingsRow(
@@ -32,7 +32,6 @@ const installedRows = ({ kit, store, links, choice }: Shown, addon: Addon) => {
     working(kit, store, addon.id),
     ...addonControls(kit, store, choice, addon, feature),
   )
-  const own = choice.features.filter(found => !choice.addons.some(other => other.id === found.id && isExtra(choice, other)))
   const children = feature
     ? tree(own, feature)
         .slice(1)
@@ -64,10 +63,12 @@ const cards = ({ kit, store, links }: Shown, available: Addon[]) => {
 const addonSections = (shown: Shown, found: Addon[], note: string | undefined) => {
   const { settingsSection } = shown.kit
   const addons = hostsOf(shown.choice, found)
+  const extraIds = new Set(shown.choice.addons.filter(addon => isExtra(shown.choice, addon)).map(addon => addon.id))
+  const own = shown.choice.features.filter(feature => !extraIds.has(feature.id))
   const installed = addons.filter(addon => addon.status !== 'available')
   const available = addons.filter(addon => addon.status === 'available')
   return [
-    installed.length ? settingsSection({ title: 'Installed' }, ...installed.flatMap(addon => installedRows(shown, addon))) : null,
+    installed.length ? settingsSection({ title: 'Installed' }, ...installed.flatMap(addon => installedRows(shown, addon, own))) : null,
     available.length || note
       ? settingsSection({ ...settingMark(availableItem.id), title: 'Available', note }, available.length ? cards(shown, available) : null)
       : null,

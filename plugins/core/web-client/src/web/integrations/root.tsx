@@ -1,5 +1,6 @@
 import { DomBridge, mountReact, SandThemeProvider, sandDarkPalette, sandLightPalette } from '@sand/ui'
 import { useSyncExternalStore, type Context, type ReactElement } from 'react'
+import { flushSync } from 'react-dom'
 
 const theme = () => (document.documentElement.style.colorScheme === 'light' ? 'light' : 'dark')
 const watchTheme = (refresh: () => void) => {
@@ -60,5 +61,5 @@ function PluginRoot({ tree }: { tree: ReactElement }) {
 }
 
 export function mountView(root: HTMLElement, tree: ReactElement, bridge: Context<typeof DomBridge | null>) {
-  return mountReact(<PluginRoot tree={<bridge.Provider value={DomBridge}>{tree}</bridge.Provider>} />, root, { withProvider: false })
+  return flushSync(() => mountReact(<PluginRoot tree={<bridge.Provider value={DomBridge}>{tree}</bridge.Provider>} />, root, { withProvider: false }))
 }
