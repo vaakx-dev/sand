@@ -1,3 +1,5 @@
+@import "tailwindcss/theme.css" theme(inline);
+
 *, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
 html { -webkit-tap-highlight-color: transparent; }
 button, input, select, textarea { font: inherit; color: inherit; background: none; text-align: inherit; }
@@ -37,7 +39,7 @@ sand-device-view, sand-device-view [data-sand-theme] { display: contents; }
   }
 }
 
-@theme {
+@theme inline {
   --text-xs--line-height: 1rem;
   --text-sm--line-height: 1.25rem;
   --text-base--line-height: 1.5rem;

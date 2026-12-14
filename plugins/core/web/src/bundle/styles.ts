@@ -3,11 +3,11 @@ import type { BuildArtifact } from 'bun'
 import { join } from 'node:path'
 import { compile } from 'tailwindcss'
 
-export const styleInputs = [
-  Bun.resolveSync('tailwindcss/theme.css', import.meta.dir),
-  join(import.meta.dir, 'utilities.css'),
-  join(import.meta.dir, 'prose.css'),
-]
+const themePath = Bun.resolveSync('tailwindcss/theme.css', import.meta.dir)
+const utilitiesPath = join(import.meta.dir, 'utilities.css')
+const prosePath = join(import.meta.dir, 'prose.css')
+
+export const styleInputs = [themePath, utilitiesPath, prosePath]
 
 const colors = (palette: Record<string, Record<string, string>>, rule: (name: string, value: string) => string) =>
   Object.entries(palette).flatMap(([role, shades]) => Object.entries(shades).map(([shade, value]) => rule(`${role}-${shade}`, value))).join('')
@@ -30,7 +30,12 @@ const utilityTokensFromChunks = async (outputs: BuildArtifact[]) => {
 }
 
 export async function stylesheet(outputs: BuildArtifact[]) {
-  const [theme, utilities, prose] = await Promise.all(styleInputs.map(path => Bun.file(path).text()))
-  const compiler = await compile(`${theme}\n${palette}\n${utilities}\n${prose}\n@scope (:root) { @tailwind utilities; }`)
+  const [utilities, prose] = await Promise.all([Bun.file(utilitiesPath).text(), Bun.file(prosePath).text()])
+  const compiler = await compile(`${utilities}\n${palette}\n${prose}\n:root { @tailwind utilities; }`, {
+    loadStylesheet: async (id, base) => {
+      if (id !== 'tailwindcss/theme.css') throw new Error(`Unknown stylesheet: ${id}`)
+      return { path: themePath, base, content: await Bun.file(themePath).text() }
+    },
+  })
   return new TextEncoder().encode(compiler.build(await utilityTokensFromChunks(outputs)))
 }
