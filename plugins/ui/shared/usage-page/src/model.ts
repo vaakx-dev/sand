@@ -30,7 +30,7 @@ export interface Notice {
 
 
 export const usageModel = (deps: UsageDeps) => {
-  const { range, origin, pc, forecast } = usagePrefs()
+  const { range, origin, pc, forecast, forecastWindow } = usagePrefs()
   const signature = derive(() => JSON.stringify(deps.pcs()))
   const pcs = derive(() => {
     signature.get()
@@ -150,6 +150,7 @@ export const usageModel = (deps: UsageDeps) => {
     origin,
     pc,
     forecast,
+    forecastWindow,
     checking,
     now,
     usage,
