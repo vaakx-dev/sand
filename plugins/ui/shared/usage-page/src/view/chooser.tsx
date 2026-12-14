@@ -2,6 +2,8 @@ import type { Kit } from '@sand/ui-kit/contract'
 import { menuLabel } from '../integrations/label'
 import { Control } from '../integrations/root'
 
+import { memo } from 'react'
+
 interface Option {
   key: string
   label: string
@@ -12,10 +14,10 @@ interface Props {
   options: Option[]
   selected: Option
   title: string
-  choose: (value: string) => void
+  choice: { set(value: string): void }
   right?: boolean
 }
-export function Chooser({ kit, options, selected, title, choose, right }: Props) {
+function Menu({ kit, options, selected, title, choice, right }: Props) {
   if (options.length < 2) return null
   return (
     <Control
@@ -29,7 +31,7 @@ export function Chooser({ kit, options, selected, title, choose, right }: Props)
                 {
                   selected: () => selected.key === option.key,
                   onClick: () => {
-                    choose(option.key)
+                    choice.set(option.key)
                     close()
                   },
                 },
@@ -42,3 +44,17 @@ export function Chooser({ kit, options, selected, title, choose, right }: Props)
     />
   )
 }
+
+const sameOption = (a: Option, b: Option) => a.key === b.key && a.label === b.label && a.online === b.online
+
+export const Chooser = memo(
+  Menu,
+  (a, b) =>
+    a.kit === b.kit &&
+    a.choice === b.choice &&
+    a.title === b.title &&
+    a.right === b.right &&
+    sameOption(a.selected, b.selected) &&
+    a.options.length === b.options.length &&
+    a.options.every((option, index) => sameOption(option, b.options[index]!)),
+)

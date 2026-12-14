@@ -164,10 +164,10 @@ export function ForecastSection({ kit, model }: Props) {
           options={[all, ...providers]}
           selected={providers.find(item => item.key === plan?.kind) ?? all}
           title="Provider to forecast"
-          choose={value => model.forecast.set(value)}
+          choice={model.forecast}
         />
       )}
-      {win && <Chooser kit={kit} options={windows} selected={win} title="Window duration" choose={value => model.forecastWindow.set(value)} />}
+      {win && <Chooser kit={kit} options={windows} selected={win} title="Window duration" choice={model.forecastWindow} />}
     </Row>
   )
   return usageSection(

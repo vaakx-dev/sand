@@ -1,6 +1,7 @@
 import { collectScope, derive, disposeAll, scoped } from '@sand/reactive'
 import type { ReactElement } from 'react'
-import type { UsageBody } from '../contract'
+import type { Control } from './root'
+export type Page = () => Promise<{ main: ReactElement; action?: ReactElement }>
 
 const tag = 'sand-usage-slot'
 export const loadRoot = () => import('./root')
@@ -32,31 +33,32 @@ function slot(connect: Connect) {
   return Object.assign(document.createElement(tag), { connect })
 }
 
-export function outlet(current: () => UsageBody | undefined) {
-  return slot(host => {
+export function outlet(current: () => Page | undefined, header: (control: typeof Control, action?: ReactElement) => ReactElement, report: (error: unknown) => void) {
+  const head = slot(() => {})
+  const main = slot(host => {
     const body = derive(current)
+    let dispose = () => {}
     const show = () => {
       const build = body.get()
-      if (build) host.replaceChildren(build())
+      if (!build) return
+      dispose()
+      const { value, scope } = collectScope(build)
+      let disposed = false
+      let unmount: (() => void) | undefined
+      dispose = () => {
+        disposed = true
+        unmount?.()
+        disposeAll(scope)
+      }
+      void Promise.all([value, loadRoot()])
+        .then(([page, { render, Control }]) => {
+          if (!disposed) unmount = render(host, page.main, head, header(Control, page.action))
+        })
+        .catch(report)
     }
     scoped(body.subscribe(show))
-    scoped(() => host.replaceChildren())
+    scoped(() => dispose())
     show()
   })
-}
-
-export function mount(content: () => Promise<ReactElement>, report: (error: unknown) => void) {
-  return slot(host => {
-    let disposed = false
-    let unmount: (() => void) | undefined
-    scoped(() => {
-      disposed = true
-      unmount?.()
-    })
-    void Promise.all([content(), loadRoot()])
-      .then(([element, { render }]) => {
-        if (!disposed) unmount = render(host, element)
-      })
-      .catch(report)
-  })
+  return { head, main }
 }

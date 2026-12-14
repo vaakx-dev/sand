@@ -47,7 +47,7 @@ export function SpendSection({ kit, model, usage }: Props & { usage: Merged }) {
   return usageSection(
     'Spend',
     <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-      {pcs.length > 1 && <Chooser kit={kit} options={[all, ...options]} selected={selected} title="Show spend from" choose={value => model.pc.set(value)} right />}
+      {pcs.length > 1 && <Chooser kit={kit} options={[all, ...options]} selected={selected} title="Show spend from" choice={model.pc} right />}
       <Control build={() => periodPicker(kit, model)} />
     </div>,
     <div className="flex w-full sm:w-auto">
