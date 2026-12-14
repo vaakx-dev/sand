@@ -4,7 +4,17 @@ import { tools, type Act, type Effect, type ToolMeta } from '@sand/tools/contrac
 import type { Context } from 'drydock'
 import type { MetaStore } from './meta'
 
-const RECURSIVE_TOOLS = new Set(['agent'])
+const RECURSIVE_TOOLS = new Set([
+  'agent',
+  'agent_search',
+  'agent_get',
+  'agent_create',
+  'agent_send',
+  'agent_update',
+  'agent_wait',
+  'agent_stop',
+  'agent_delete',
+])
 const UNRESTRICTED_TOOLS = new Set(['history_read'])
 const FINDER_EFFECTS: ReadonlySet<Effect> = new Set(['read', 'run'])
 

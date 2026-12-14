@@ -117,7 +117,19 @@ export default definePlugin({
       const views = ctx.get(toolViews)
       return joinDisposers(
         found.entry(freshEntry, () => ctx.kit.textRule('Earlier chat left out')),
-        ...(views ? [found.tool('agent', agentRenderer(ctx.kit, views, watch, { open: openThread, stop: stopAgent }))] : []),
+        ...(views
+          ? [
+              'agent',
+              'agent_search',
+              'agent_get',
+              'agent_create',
+              'agent_send',
+              'agent_update',
+              'agent_wait',
+              'agent_stop',
+              'agent_delete',
+            ].map(name => found.tool(name, agentRenderer(ctx.kit, views, watch, { open: openThread, stop: stopAgent })))
+          : []),
         found.notice('agent', notice),
         found.notice('thread', notice),
       )

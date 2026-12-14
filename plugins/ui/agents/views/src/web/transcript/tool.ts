@@ -5,7 +5,7 @@ import { oneLine, tildeHome } from '@sand/util'
 import { dd, div, dl, dt } from '@vaakx-dev/vrui'
 import type { ChildState, ChildWatch } from './children'
 
-type AgentAction = 'list' | 'create' | 'send' | 'update' | 'stop' | 'delete' | 'wait'
+type AgentAction = 'list' | 'search' | 'get' | 'create' | 'send' | 'update' | 'stop' | 'delete' | 'wait'
 
 interface ChildActions {
   open(thread: string): void
@@ -28,13 +28,15 @@ const DETAIL_FIELDS: Record<string, string> = {
 }
 
 const TRACKED_ACTIONS = new Set<AgentAction>(['create', 'send', 'wait', 'stop'])
-const ACTIONS = new Set<string>(['list', 'create', 'send', 'update', 'stop', 'delete', 'wait'])
+const ACTIONS = new Set<string>(['list', 'search', 'get', 'create', 'send', 'update', 'stop', 'delete', 'wait'])
 
 function firstSentence(text: string): string {
   return oneLine(/^[^\n]*?[.!?](?=\s|$)/.exec(text.trim())?.[0] ?? text, 80)
 }
 
 function actionOf(views: ToolViews, tool: ToolView): AgentAction {
+  const fromName = tool.call.name.replace(/^mcp_/, '').replace(/^agent_/, '')
+  if (fromName !== tool.call.name.replace(/^mcp_/, '') && ACTIONS.has(fromName)) return fromName as AgentAction
   const raw = views.field(tool.call.input, 'action')
   return ACTIONS.has(raw) ? (raw as AgentAction) : 'create'
 }
@@ -70,10 +72,17 @@ function labelFor(views: ToolViews, tool: ToolView, action: AgentAction, target:
       const title = views.field(tool.call.input, 'label') || views.field(tool.call.input, 'name') || views.field(tool.call.input, 'title')
       return title || firstSentence(text)
     }
-    case 'list': {
-      const scope = views.field(tool.call.input, 'role') || views.field(tool.call.input, 'project') || tildeHome(views.field(tool.call.input, 'cwd'))
-      return ['list', scope].filter(Boolean).join(' ')
+    case 'list':
+    case 'search': {
+      const scope =
+        views.field(tool.call.input, 'query') ||
+        views.field(tool.call.input, 'role') ||
+        views.field(tool.call.input, 'project') ||
+        tildeHome(views.field(tool.call.input, 'cwd'))
+      return [action, scope].filter(Boolean).join(' ')
     }
+    case 'get':
+      return ['get', name].filter(Boolean).join(' ')
     case 'send': {
       const head = ['send', name].filter(Boolean).join(' ')
       const summary = firstSentence(text)

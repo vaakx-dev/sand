@@ -43,6 +43,6 @@ export const backgroundTool = (ctx: Context, jobs: BackgroundJobs, runner: Shell
       read: output.read,
       output: output.last,
     })
-    return `Started ${job.id}. Its exit arrives as a <task-notification>. Wait for it with job(action: "wait", id: "${job.id}") (or pass until), read its output with job(action: "read", id: "${job.id}"), and stop it with job(action: "stop", id: "${job.id}") when you no longer need it.`
+    return `Started ${job.id}. Its exit arrives as a <task-notification>. Wait for it with job_wait(id: "${job.id}") (or pass until), read its output with job_read(id: "${job.id}"), and stop it with job_stop(id: "${job.id}") when you no longer need it.`
   },
 })

@@ -62,7 +62,8 @@ test('restrictContext enforces finder read-only gating, max depth recursion guar
 
   const readTool = { name: 'read_file' } as ToolMeta
   const editTool = { name: 'edit_file' } as ToolMeta
-  const agentTool = { name: 'agent' } as ToolMeta
+  const agentTool = { name: 'agent_create' } as ToolMeta
+  const agentSendTool = { name: 'agent_send' } as ToolMeta
   const historyTool = { name: 'history_read' } as ToolMeta
 
   expect(predicate!(readTool, finder, { effect: 'read' })).toBe(true)
@@ -74,6 +75,7 @@ test('restrictContext enforces finder read-only gating, max depth recursion guar
   const deepChild = stubSession('deep-2', finder.id)
   limits.give(deepChild, { depth: 2, role: 'builder' })
   expect(predicate!(agentTool, deepChild, { effect: 'run' })).toBe(false)
+  expect(predicate!(agentSendTool, deepChild, { effect: 'run' })).toBe(false)
   expect(predicate!(historyTool, deepChild, { effect: 'read' })).toBe(true)
 
   const specs: ToolSpec[] = [

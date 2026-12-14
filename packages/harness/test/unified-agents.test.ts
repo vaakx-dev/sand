@@ -436,8 +436,7 @@ test('executes collapsed action-based agent, folder, and schedule tools end-to-e
   expect(removedFolder.isError).toBe(false)
   expect((await sand.ask(folderList, {})).folders).toEqual([])
 
-  const createdAgent = await runRegisteredTool(sand, atlasSession, 'agent', {
-    action: 'create',
+  const createdAgent = await runRegisteredTool(sand, atlasSession, 'agent_create', {
     role: 'sub',
     parent: atlas.id,
     name: 'Reviewer',
@@ -445,8 +444,7 @@ test('executes collapsed action-based agent, folder, and schedule tools end-to-e
   expect(createdAgent.isError).toBe(false)
   expect(createdAgent.text).toContain('Reviewer')
 
-  const listedAgents = await runRegisteredTool(sand, atlasSession, 'agent', {
-    action: 'list',
+  const listedAgents = await runRegisteredTool(sand, atlasSession, 'agent_search', {
     parent: atlas.id,
   })
   expect(listedAgents.isError).toBe(false)
@@ -454,16 +452,14 @@ test('executes collapsed action-based agent, folder, and schedule tools end-to-e
   const [reviewer] = await sand.ask(agentChildren, { agentId: atlas.id })
   expect(reviewer).toBeDefined()
 
-  const updatedAgent = await runRegisteredTool(sand, atlasSession, 'agent', {
-    action: 'update',
+  const updatedAgent = await runRegisteredTool(sand, atlasSession, 'agent_update', {
     agentId: reviewer!.id,
     name: 'Lead Reviewer',
   })
   expect(updatedAgent.isError).toBe(false)
   expect((await sand.ask(agentGet, { agentId: reviewer!.id }))?.name).toBe('Lead Reviewer')
 
-  const deletedAgent = await runRegisteredTool(sand, atlasSession, 'agent', {
-    action: 'delete',
+  const deletedAgent = await runRegisteredTool(sand, atlasSession, 'agent_delete', {
     agentId: reviewer!.id,
   })
   expect(deletedAgent.isError).toBe(false)

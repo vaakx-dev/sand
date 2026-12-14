@@ -45,7 +45,7 @@ const use = async (name: string, input: Record<string, unknown>) => {
 test("a bot's agent adds an event to the calendar and reads its agenda back", async () => {
   const { ask } = await start(
     [
-      [{ type: 'call', name: 'agent', input: { action: 'create', role: 'sub', name: 'Book lunch', model: 'aide/m', prompt: 'Put lunch with Ana on the calendar and read the day back', notify: false } }],
+      [{ type: 'call', name: 'agent_create', input: { role: 'sub', name: 'Book lunch', model: 'aide/m', prompt: 'Put lunch with Ana on the calendar and read the day back', notify: false } }],
       [{ type: 'text', text: 'Started it.' }],
     ],
     [
@@ -56,7 +56,7 @@ test("a bot's agent adds an event to the calendar and reads its agenda back", as
       [{ type: 'text', text: 'Lunch is booked.' }],
     ],
   )
-  const created = await use('agent', { action: 'create', role: 'bot', name: 'Planner', model: 'fake/m' })
+  const created = await use('agent_create', { role: 'bot', name: 'Planner', model: 'fake/m' })
   const [, botId] = /^Created agent (\S+) /.exec(created.text) ?? []
   expect(botId).toBeDefined()
   const chat = sand.sessions.require(botId!)
