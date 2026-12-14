@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { Runtimes } from '@sand/host-runtimes/contract'
 import { createClient } from '../src/client'
-import { type Caller, type HubSocket, helloField, wireEvent } from '../src/contract'
+import { type Caller, type HubSocket, helloField, helloReloadEpoch, wireEvent } from '../src/contract'
 import { createGreetings } from '../src/greetings'
 import { mergeHello } from '../src/hello'
 import { createHub } from '../src/hub'
@@ -123,4 +123,22 @@ test('hub compresses frames at or above the threshold and skips tiny frames', as
   expect(sent[0]!.compress).toBe(false)
   expect(sent[1]!.compress).toBe(true)
   dispose()
+})
+
+test('mergeHello always includes helloReloadEpoch in hello.fresh even when shared tags are unchanged', () => {
+  const greetings = createGreetings()
+  let epoch = '0:boot-1'
+  greetings.greet(helloReloadEpoch, () => epoch, { fresh: true })
+
+  const client = createClient(socketStub(), { device: 'browser', kind: 'browser' })
+  const first = mergeHello({ tag: 'rt-1', tags: { models: 'm-1' }, fresh: { active: [] }, shared: { models: ['a'] } }, [], greetings.values(client))
+  expect(first.fresh[helloReloadEpoch.id]).toBe('0:boot-1')
+
+  epoch = '1:boot-2'
+  const second = mergeHello({ tag: 'rt-1', tags: { models: 'm-1' }, fresh: { active: [] } }, [], greetings.values(client), {
+    tag: first.tag,
+    tags: first.tags,
+  })
+  expect(second.shared).toBeUndefined()
+  expect(second.fresh[helloReloadEpoch.id]).toBe('1:boot-2')
 })

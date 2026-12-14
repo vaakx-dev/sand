@@ -1,4 +1,5 @@
 import { pageBuild, wire, wireHello, type Wire } from '@sand/devices-contract'
+import { helloReloadEpoch } from '@sand/host-hub/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { createApp } from 'drydock'
 import { reloadOnNewBuild } from '../src/boot/reload'
@@ -54,6 +55,56 @@ test('reloadOnNewBuild evicts cached shell before calling location.reload', asyn
   expect(events).toEqual(['delete:/', 'reload'])
 
   events.length = 0
+  app.emit(wireHello)
+  await new Promise(resolve => setTimeout(resolve, 10))
+  expect(events).toEqual(['delete:/', 'reload'])
+})
+
+test('reloadOnNewBuild reloads when helloReloadEpoch advances even with an unchanged web.build hash', async () => {
+  const events: string[] = []
+  Object.defineProperty(globalThis, 'caches', {
+    value: {
+      open: async (name: string) => {
+        expect(name).toBe(SHELL_CACHE)
+        return {
+          delete: async (path: string) => {
+            events.push(`delete:${path}`)
+            return true
+          },
+        }
+      },
+    },
+    configurable: true,
+    writable: true,
+  })
+  Object.defineProperty(globalThis, 'location', {
+    value: { reload: () => events.push('reload') },
+    configurable: true,
+    writable: true,
+  })
+
+  let epoch = '0:boot-1'
+  const app = createApp()
+  app.provide(wire, {
+    on: () => () => {},
+    hello: (field: unknown) => {
+      if (field === helloWebBuild) return 'build-1'
+      if (field === helloReloadEpoch) return epoch
+      return undefined
+    },
+  } as unknown as Wire)
+
+  reloadOnNewBuild(app, 'build-1')
+
+  app.emit(wireHello)
+  await new Promise(resolve => setTimeout(resolve, 10))
+  expect(events).toEqual([])
+
+  app.emit(wireHello)
+  await new Promise(resolve => setTimeout(resolve, 10))
+  expect(events).toEqual([])
+
+  epoch = '1:boot-2'
   app.emit(wireHello)
   await new Promise(resolve => setTimeout(resolve, 10))
   expect(events).toEqual(['delete:/', 'reload'])
