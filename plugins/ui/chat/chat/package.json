@@ -26,12 +26,14 @@
     "@sand/scripts": "workspace:*",
     "@sand/toasts": "workspace:*",
     "@sand/transcript": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",
     "@sand/web-client": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@sand/harness": "workspace:*",

@@ -1,6 +1,6 @@
 import type { KeyVal } from '@sand/keyval'
 import { draftStarted, type DraftTarget } from '@sand/web-client/contract'
-import { effect, onTimeout, untrack } from '@vaakx-dev/vrui'
+import { effect, onTimeout, untrack } from '@sand/reactive'
 import type { ComposerContext } from '../context'
 import type { DraftStore, Drafts } from '../contract'
 import type { Model } from '../model'

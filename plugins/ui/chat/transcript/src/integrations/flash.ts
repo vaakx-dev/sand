@@ -1,4 +1,4 @@
-import { onTimeout } from '@vaakx-dev/vrui'
+import { onTimeout } from '@sand/reactive'
 
 const HIGHLIGHT = 'chat-flash'
 const SHOWN_FOR_MS = 2000

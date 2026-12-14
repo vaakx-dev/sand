@@ -1,5 +1,5 @@
 import { threadChange } from '@sand/web-client/contract'
-import { sig, type Sig } from '@vaakx-dev/vrui'
+import { sig, type Sig } from '@sand/reactive'
 import type { BotsContext } from '../context'
 
 export const botChats = (ctx: BotsContext) => {

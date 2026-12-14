@@ -1,5 +1,5 @@
 import type { Thread } from '@sand/web-client/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { WaitLine, WaitLines } from './contract'
 
 export interface ShownWait {

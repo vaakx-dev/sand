@@ -1,4 +1,4 @@
-import { input, label, textarea, type Child, type Props, type Sig } from '@vaakx-dev/vrui'
+import { input, label, textarea, type Child, type Props } from '@vaakx-dev/vrui'
 import { paneHead } from '../heads/page-head'
 import { icon } from '../icons/lucide'
 
@@ -6,7 +6,7 @@ const inputSizes = { sm: 'h-8 text-sm touch:min-h-8 touch:text-base', md: 'h-10 
 
 const fieldLook = 'ui-input w-full min-w-0 px-3 text-neutral-100 outline-none placeholder:text-neutral-500'
 
-export type TextAreaProps = Props<HTMLTextAreaElement> & { bindValue: Sig<string>; rows?: number }
+export type TextAreaProps = Props<HTMLTextAreaElement> & { bindValue: NonNullable<Props<HTMLTextAreaElement>['bindValue']>; rows?: number }
 
 export const textInput = ({ class: extra, ...props }: Props<HTMLInputElement>, size: keyof typeof inputSizes = 'sm') =>
   input({

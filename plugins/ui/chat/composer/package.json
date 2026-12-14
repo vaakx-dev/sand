@@ -8,7 +8,7 @@
   },
   "sand": {
     "feature": "composer",
-    "web": "./src/index.ts",
+    "web": "./src/index.tsx",
     "label": "Composer",
     "summary": "Where you write messages: attachments, pending messages, context, drafts and slots for other controls"
   },
@@ -26,11 +26,12 @@
     "@sand/orchestrator": "workspace:*",
     "@sand/reactive": "workspace:*",
     "@sand/skills": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",
     "@sand/web-client": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "react": "^19.3.1"
   }
 }

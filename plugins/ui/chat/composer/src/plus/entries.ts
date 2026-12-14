@@ -1,6 +1,6 @@
 import { byOrder } from '@sand/util'
 import type { PlusEntry } from '../contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 
 interface Ranked {
   entry: PlusEntry

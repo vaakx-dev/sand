@@ -1,6 +1,6 @@
 import type { Swipe, Way } from '@sand/ui-shell/contract'
 import { alongWay, canScrollToward, direction, type Drag, editing, follow, fromSystemEdge, onSelection } from '@sand/ui-kit/contract'
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
 import { swipeEnd, swipeMove, swipeStart } from '../protocol'
 import { post } from './post'
 

@@ -1,6 +1,6 @@
-import { collectScope, disposeAll, effect, onIdle, sig, useComputed, useSignal, type ReadableSignal, type Sig } from '@sand/reactive'
-import type { DomBridge } from '@sand/ui'
-import { createContext, useContext, Fragment, useLayoutEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { collectScope, disposeAll, effect, onIdle, sig, useComputed, useSignal, type Derive, type ReadableSignal, type Sig } from '@sand/reactive'
+import { DomNode, HybridNode, type HybridContent, type DomBridge } from '@sand/ui'
+import { createContext, useContext, isValidElement, Fragment, useLayoutEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 
 const loadPluginView = () => import('./root')
 
@@ -86,31 +86,29 @@ export function reactView(tree: ReactElement, options?: ViewOptions): HTMLElemen
 
 function DomSlot({ node }: { node: Node }) {
   const Bridge = useContext(bridge)
-  if (!Bridge) throw new Error('Missing plugin view root')
+
   const mount = useMemo(
     () => (host: HTMLDivElement) => {
       host.append(node)
     },
     [node],
   )
+  if (!Bridge) return <DomNode node={node} />
   return <Bridge className="sand-dom-slot" style={{ display: 'contents' }} mount={mount} />
 }
 
 export type DomContent = Node | string | number | boolean | null | undefined | DomContent[] | (() => DomContent)
-export type ViewContent = DomContent | ReactElement | ViewContent[] | (() => ViewContent)
+export type ViewContent = HybridContent
 
 export function slot(value: ViewContent): ReactNode {
+  if (isValidElement(value)) return value
   if (value instanceof Node) return trees.get(value) ?? <DomSlot node={value} />
   if (Array.isArray(value)) return value.map((item, index) => <Fragment key={index}>{slot(item)}</Fragment>)
-  if (typeof value === 'function') return <Computed read={value} />
+  if (typeof value === 'function' || (value && typeof value === 'object')) return <HybridNode value={value} />
   return value
 }
 
-function Computed({ read }: { read: () => ViewContent }) {
-  return slot(useComputed(read))
-}
-
-type Source<T> = ReadableSignal<T> | (() => T)
+type Source<T> = ReadableSignal<T> | Derive<T> | (() => T)
 type WatchProps<T> = { source: Source<T>; children: (value: T) => ViewContent }
 
 function Branch<T>({ value, children }: { value: T; children: WatchProps<T>['children'] }) {
@@ -144,7 +142,7 @@ export function Rows<T>({
   identify,
   children,
 }: {
-  items: ReadableSignal<T[]>
+  items: ReadableSignal<T[]> | Derive<T[]>
   identify: (item: T) => string | number
   children: (row: Sig<T>) => ViewContent
 }) {

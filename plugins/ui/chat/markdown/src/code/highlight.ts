@@ -1,4 +1,4 @@
-import { span } from '@vaakx-dev/vrui'
+import { element } from '../integrations/dom'
 import type { Inline } from '../nodes'
 
 type Kind = 'keyword' | 'string' | 'number' | 'comment' | 'add' | 'del' | 'hunk'
@@ -42,7 +42,7 @@ const tones: Record<Kind, string> = {
   hunk: 'text-accent-400',
 }
 
-const token = (kind: Kind, value: string) => span({ class: tones[kind] }, value)
+const token = (kind: Kind, value: string) => element('span', tones[kind], [value])
 
 const diffKind = (line: string): Kind | undefined => {
   if (line.startsWith('+')) return 'add'

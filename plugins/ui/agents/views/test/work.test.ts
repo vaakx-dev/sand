@@ -1,3 +1,4 @@
+import { mount } from './mount'
 import type { AgentChildSummary, AgentSummary } from '@sand/agents/contract'
 import { expect, test } from 'bun:test'
 import { parseHTML } from 'linkedom'
@@ -187,10 +188,10 @@ test('activityChips lists only active subagents and background jobs without stat
     Text: window.Text,
   })
   const { kit } = await import('../../../look/kit/src/kit')
-  const view = activityChipsView(kit, activityChips(mixed))
+  const host = mount(activityChipsView(kit, activityChips(mixed)))
+  const view = host.firstElementChild!
   expect(view.children.length).toBe(2)
   expect(view.textContent).toBe('3 subs2 jobs')
   expect(view.querySelectorAll('.ui-status-dot').length).toBe(0)
   expect(view.querySelectorAll('svg').length).toBe(2)
 })
-

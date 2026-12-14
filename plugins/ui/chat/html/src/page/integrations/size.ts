@@ -1,4 +1,4 @@
-import { listen, resizeObserver } from '@vaakx-dev/vrui'
+import { listen, resizeObserver } from '@sand/reactive'
 import { pageHeight } from '../height'
 import { sizeChanged } from '../protocol'
 import { post } from './post'

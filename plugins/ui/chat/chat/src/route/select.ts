@@ -21,7 +21,8 @@ export const claimRoute = (ctx: ChatContext, shell: Shell, { kind, id }: Route) 
   if (kind === threadRouteKind && id) return ctx.threads.show({ thread: id })
   if (kind !== draftRoute) return
   if (id) return showDraft(ctx, id)
-  newDraft(ctx, shell)
+  const requested = shell.requested()
+  if (requested.kind === draftRoute && !requested.id) newDraft(ctx, shell)
 }
 
 export const followStart = (shell: Shell, draft: string, thread: string) => {

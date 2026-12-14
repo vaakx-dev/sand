@@ -1,7 +1,7 @@
 import { stored, type Held, type Shelves } from '@sand/attachments/web/contract'
 import type { SessionSettings, SettingsPatch } from '@sand/model/contract'
 import { errorMessage } from '@sand/util'
-import { derive, sig, untrack, type Sig } from '@vaakx-dev/vrui'
+import { derive, sig, untrack, type Sig } from '@sand/reactive'
 import { commandChar } from './complete/detect'
 import { boundTriggers, type Triggers } from './complete/registry'
 import type { Command, ComposerContent, Destination, Message } from './contract'

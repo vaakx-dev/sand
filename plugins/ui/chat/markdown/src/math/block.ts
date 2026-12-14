@@ -1,4 +1,4 @@
-import { div } from '@vaakx-dev/vrui'
+import { element } from '../integrations/dom'
 import { codeBlock } from '../code/block'
 import type { Scope } from '../scope'
 import { closingIn, mathOpener } from './delimiters'
@@ -6,7 +6,7 @@ import { closingIn, mathOpener } from './delimiters'
 const punctuation = /^[.,;:!?]*$/
 
 const unreadable = ({ kit }: Scope, tex: string, error: string) =>
-  div({ class: 'mb-3 flex flex-col gap-1 last:mb-0' }, codeBlock(kit, tex, 'math'), kit.errorText(`Couldn't show this formula. ${error}`))
+  element('div', 'prose-block flex flex-col gap-1', [codeBlock(kit, tex, 'math'), kit.errorText(`Couldn't show this formula. ${error}`)])
 
 export const displayMath = (scope: Scope, tex: string) => {
   const shown = scope.math?.display(tex)

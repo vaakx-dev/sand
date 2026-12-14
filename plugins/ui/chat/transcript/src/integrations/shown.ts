@@ -1,5 +1,5 @@
 import { wordMatches } from '@sand/util'
-import { onTimeout, sig, untrack } from '@vaakx-dev/vrui'
+import { onTimeout, sig, untrack } from '@sand/reactive'
 import type { ChatAction, ChatSpot, ShownChat, ShownChats } from '../contract'
 import { textNodes, type Flash } from './flash'
 

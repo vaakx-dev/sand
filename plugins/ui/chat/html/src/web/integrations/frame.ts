@@ -1,6 +1,8 @@
 import type { Swipe, Way } from '@sand/ui-shell/contract'
 import { reportScrollIntent, type Point, type ZoomTarget } from '@sand/ui-kit/contract'
-import { el, listen, type Props } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
+import { hostPath } from '../../page/protocol'
+
 import {
   hostContext,
   openImage,
@@ -69,8 +71,15 @@ const clickedIn = (frame: HTMLIFrameElement) => document.activeElement === frame
 
 const post = (frame: HTMLIFrameElement, message: object) => frame.contentWindow?.postMessage({ jsonrpc: '2.0', ...message }, '*')
 
-export const sandboxedFrame = (props: Props<HTMLIFrameElement>) =>
-  el('iframe', { ref: frame => frame.setAttribute('sandbox', 'allow-scripts'), ...props })
+export const sandboxedFrame = (title: string, onLoad: () => void) => {
+  const frame = document.createElement('iframe')
+  frame.setAttribute('sandbox', 'allow-scripts')
+  frame.setAttribute('aria-label', title)
+  frame.className = 'block h-full w-full border-0'
+  listen(frame, 'load', onLoad)
+  frame.src = hostPath
+  return frame
+}
 
 export const showPageIn = (frame: HTMLIFrameElement, html: string) => post(frame, { method: showPage, params: { html } })
 

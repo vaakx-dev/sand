@@ -1,7 +1,7 @@
 import type { AgentHold, AgentSummary } from '@sand/agents/contract'
 import type { Composer } from '@sand/composer/contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import { derive, effect, untrack } from '@vaakx-dev/vrui'
+import { derive, effect, untrack } from '@sand/reactive'
 
 interface HoldParts {
   agent: () => AgentSummary | undefined

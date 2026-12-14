@@ -116,8 +116,6 @@
       "plugins/ui/chat/markdown/src/**",
       "plugins/ui/chat/model-panel/src/**",
       "plugins/ui/chat/outbox/src/**",
-      "plugins/ui/chat/quote/src/**",
-      "plugins/ui/chat/tool-views/src/**",
       "plugins/ui/chat/transcript/src/**",
       "plugins/calendar/calendar-space/src/**"
     ],

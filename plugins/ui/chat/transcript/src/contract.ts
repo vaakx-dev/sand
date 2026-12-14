@@ -5,7 +5,8 @@ import type { ImageOptions as ShownImageOptions, VideoOptions as ShownVideoOptio
 import type { MenuAction } from '@sand/ui-shell/contract'
 import type { ContextMenu, IconName } from '@sand/ui-kit/contract'
 import type { ToolProgress } from '@sand/web-client/contract'
-import type { Child, Derive, Sig } from '@vaakx-dev/vrui'
+import { type Derive, type Sig } from '@sand/reactive'
+import type { HybridContent as Child } from '@sand/ui'
 import { service, type Dispose } from 'drydock'
 
 export type ToolStatus = 'pending' | 'running' | 'done' | 'failed'
@@ -34,11 +35,11 @@ export interface ToolRenderer {
   meta?(tool: ToolView): string
   badge?(tool: ToolView): ToolBadge | undefined
   copy?(tool: ToolView): string
-  body?(tool: ToolView): HTMLElement | undefined
+  body?(tool: ToolView): Child
   actions?(tool: ToolView): MenuAction[]
 }
 
-export type RenderEntry = (entry: Entry, conversation: string) => HTMLElement | undefined
+export type RenderEntry = (entry: Entry, conversation: string) => Child
 
 export interface NoticeKind {
   icon?: IconName
@@ -132,7 +133,7 @@ export interface Place {
 export interface Row<T = unknown> {
   key: string
   data: T
-  view(data: Sig<T>, place?: Sig<Place>): HTMLElement
+  view(data: Derive<T>, place?: Derive<Place>): Child
 }
 
 export type UserItem = Extract<Item, { kind: 'user' }>

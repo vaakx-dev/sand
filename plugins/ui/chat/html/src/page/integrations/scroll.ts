@@ -1,5 +1,5 @@
 import { editing, watchScrollWay } from '@sand/ui-kit/contract'
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
 import { scrollIntent } from '../protocol'
 import { post } from './post'
 

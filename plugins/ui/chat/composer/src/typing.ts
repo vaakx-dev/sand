@@ -1,4 +1,4 @@
-import { collectScope, onTimeout } from '@vaakx-dev/vrui'
+import { collectScope, onTimeout } from '@sand/reactive'
 import type { Typing } from './contract'
 
 const pause = 1500

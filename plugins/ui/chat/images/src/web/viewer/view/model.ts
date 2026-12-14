@@ -1,6 +1,6 @@
 import type { Picture } from '../gallery'
 import { ZoomControl, type ZoomRange } from '@sand/ui-kit/contract'
-import { derive, sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 
 const IMAGE_ZOOM: ZoomRange = { least: 1, most: 8, step: 1.5, doubleTap: 2.5 }
 
@@ -20,8 +20,6 @@ export const viewerModel = (images: Picture[], start: number) => {
     step: (by: number) => go(current.get() + by),
     first: () => go(0),
     last: () => go(images.length - 1),
-    atFirst: derive(() => current.get() === 0),
-    atLast: derive(() => current.get() === images.length - 1),
   }
 }
 

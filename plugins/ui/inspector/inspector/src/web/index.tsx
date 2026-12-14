@@ -1,5 +1,6 @@
 import { pcs, pcsChange, wire, wireHello } from '@sand/devices-contract'
 import { featureState, type FeatureState } from '@sand/features/contract'
+import { unanswered } from '@sand/host-hub/contract'
 import { modelButton, modelTargets } from '@sand/model-panel/contract'
 import { pulse, sig, stored, wireValues } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
@@ -145,7 +146,14 @@ export default definePlugin({
 
       const usageOf = wireValues(ctx, foundWire, {
         key: ({ session }: Subject) => session,
-        read: ({ session, device }: Subject) => foundWire.call(usageThread, { session }, device),
+        read: async ({ session, device }: Subject) => {
+          try {
+            return await foundWire.call(usageThread, { session }, device)
+          } catch (error) {
+            if (unanswered(error)) return undefined
+            throw error
+          }
+        },
         change: usageThreadChange,
         changed: (usage): [string, ThreadUsage] => [usage.session, usage],
       })

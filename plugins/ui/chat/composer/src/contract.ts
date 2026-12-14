@@ -1,11 +1,11 @@
-import type { Sig as ReactiveSig } from '@sand/reactive'
 import type { ContextRecord, Prompt, UserContent } from '@sand/chats/contract'
 import type { SessionSettings, SettingsPatch } from '@sand/model/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import type { IconName } from '@sand/ui-kit/contract'
 import type { Held } from '@sand/attachments/web/contract'
 import type { DraftTarget } from '@sand/web-client/contract'
-import type { Child, Sig } from '@vaakx-dev/vrui'
+import { type Sig } from '@sand/reactive'
+import type { HybridContent as Child } from '@sand/ui'
 import { event, service, type Context, type Dispose } from 'drydock'
 
 export type ComposerSlot = 'above' | 'banner' | 'start' | 'end' | 'tab'
@@ -13,7 +13,7 @@ export type ComposerSlot = 'above' | 'banner' | 'start' | 'end' | 'tab'
 export interface PlusEntry {
   icon(): IconName
   label(): string
-  open: Sig<boolean> | ReactiveSig<boolean>
+  open: Sig<boolean>
   panel(): Child
   unusual(): string | undefined
   reset(): void
@@ -31,7 +31,7 @@ export interface ComposerView {
   insertWords(text: string): void
 }
 
-export type SlotView = (here: ComposerView) => HTMLElement
+export type SlotView = (here: ComposerView) => Child
 
 export interface Aside extends ComposerContent {
   chat: string
@@ -109,7 +109,7 @@ export interface Message {
 }
 
 export interface Composer {
-  view(): HTMLElement
+  view(): Child
   focus(): void
   value(): string
   set(text: string): void

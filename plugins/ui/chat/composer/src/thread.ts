@@ -1,17 +1,15 @@
 import { pcs, pcsChange, wire } from '@sand/devices-contract'
-import { type EffectiveSettings, type SessionSettings, type SettingsPatch } from '@sand/model/contract'
+import type { EffectiveSettings, SessionSettings, SettingsPatch } from '@sand/model/contract'
 import { modelButton } from '@sand/model-panel/contract'
 import { threadUpdate } from '@sand/orchestrator/contract'
-import { pulse } from '@sand/reactive'
+import { pulse, sig } from '@sand/reactive'
 import { errorMessage } from '@sand/util'
 import { draftStarted, models, modelsChange, outbox, outboxChange, threadChange, threadSelect } from '@sand/web-client/contract'
-import { sig } from '@vaakx-dev/vrui'
 import type { ComposerContext } from './context'
 import type { ChatRef, Destination } from './contract'
 import type { Model } from './model'
 import { destination, interrupt, modelMissing, sendDevice, stoppable, submit } from './send/submit'
 import type { Delivery, Target } from './target'
-
 const deliveryOf = (ctx: ComposerContext): Delivery => {
   const pc = sendDevice(ctx)
   if (ctx.get(wire)?.ready(pc) ?? true) return 'now'
@@ -36,7 +34,10 @@ export const nextSettings = (ctx: ComposerContext, picked: SessionSettings): Ses
 export const chooseSettings = (ctx: ComposerContext, model: Model) => (patch: SettingsPatch) => {
   const session = ctx.threads.current()?.id
   if (!session) return model.choose(patch)
-  void ctx.get(wire)?.call(threadUpdate, { session, ...patch }).catch(error => model.fail(errorMessage(error)))
+  void ctx
+    .get(wire)
+    ?.call(threadUpdate, { session, ...patch })
+    .catch(error => model.fail(errorMessage(error)))
 }
 
 export const threadTarget = (ctx: ComposerContext): Target => {

@@ -1,4 +1,4 @@
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
 import { openImage } from '../protocol'
 import { post } from './post'
 

@@ -33,7 +33,7 @@ const scriptStep = ({ kit, views, run }: StepParts): ToolRenderer => {
       reactView(
         <div className="flex min-w-0 flex-col gap-2">
           {slot(codeView(kit, codeOf(tool)))}
-          {slot(views.steps(derive(() => callViews(run(tool))) as unknown as Parameters<ToolViews['steps']>[0], tool.thread))}
+          {slot(views.steps(derive(() => callViews(run(tool))), tool.thread))}
           {slot(outputView(views, tool))}
         </div>,
       ),

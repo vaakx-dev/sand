@@ -1,9 +1,14 @@
-import { derive, sig } from '@vaakx-dev/vrui'
+import { derive, sig } from '@sand/reactive'
 import type { SendHold } from '../contract'
 
 export const createHolds = () => {
   const holds = sig<SendHold[]>([])
-  const reason = derive(() => holds.get().map(hold => hold()).find(Boolean))
+  const reason = derive(() =>
+    holds
+      .get()
+      .map(hold => hold())
+      .find(Boolean),
+  )
   return {
     reason,
     add(hold: SendHold) {

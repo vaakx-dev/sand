@@ -1,3 +1,4 @@
+import { reactView } from '@sand/web-client/web/contract'
 import { drawChip, openContext } from '@sand/context/contract'
 import { deferredExtensions } from '@sand/web/contract'
 import { models } from '@sand/web-client/contract'
@@ -39,7 +40,18 @@ export const createParts = (ctx: TranscriptContext, registry: RendererRegistry, 
     prompt: (entry, parts) => userItems(entry, parts, true, custom),
     rows(surface) {
       const { kit, markdown } = ctx
-      const context: RowContext = { ...surface, kit, registry, markdown, chip, open, media: images.image, video: images.video, prose: { image: images.replyImage(surface.conversation), files: replyFiles(ctx, surface.conversation) }, fileOpener: fileOpener(ctx, surface.conversation) }
+      const context: RowContext = {
+        ...surface,
+        kit,
+        registry,
+        markdown,
+        chip,
+        open,
+        media: images.image,
+        video: images.video,
+        prose: { image: images.replyImage(surface.conversation), files: replyFiles(ctx, surface.conversation) },
+        fileOpener: fileOpener(ctx, surface.conversation),
+      }
       return {
         item: item => itemRows(item, context),
         user: (item, actions, note) => userMessage(item, context, actions, note),
@@ -53,9 +65,9 @@ export const createParts = (ctx: TranscriptContext, registry: RendererRegistry, 
 export const createToolViews = (ctx: TranscriptContext, registry: RendererRegistry, image: MediaImage): ToolViews => ({
   field,
   resultText,
-  errorBody,
-  outputText,
-  truncatedNote: (count, position) => truncatedNote(ctx.kit, count, position),
+  errorBody: tool => reactView(errorBody(tool)),
+  outputText: (text, error) => reactView(outputText(text, error)),
+  truncatedNote: (count, position) => reactView(truncatedNote(ctx.kit, count, position)),
   image,
-  steps: toolSteps(ctx, registry),
+  steps: (tools, thread) => reactView(toolSteps(ctx, registry)(tools, thread)),
 })

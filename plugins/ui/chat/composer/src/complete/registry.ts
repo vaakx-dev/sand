@@ -1,5 +1,5 @@
 import { byOrder, matching } from '@sand/util'
-import { derive, sig } from '@vaakx-dev/vrui'
+import { derive, sig } from '@sand/reactive'
 import type { Command, Trigger, TriggerItem } from '../contract'
 import { commandChar } from './detect'
 

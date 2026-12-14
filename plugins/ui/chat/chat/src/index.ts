@@ -1,9 +1,8 @@
 import { composer, type Composer } from '@sand/composer/contract'
 import { modelTargets } from '@sand/model-panel/contract'
-import { pulse } from '@sand/reactive'
+import { pulse, sig } from '@sand/reactive'
 import { shell } from '@sand/ui-shell/contract'
 import { draftStarted, projects, projectsChange, threadRouteKind, threadSelect, threadsChange } from '@sand/web-client/contract'
-import { sig } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { inject } from './context'
 import { draftRoute, threadOwners, threadView, waitLines } from './contract'
@@ -13,7 +12,6 @@ import { followStart } from './route/select'
 import { threadScreens } from './screens'
 import { threadViewService } from './service'
 import { createWaitLines } from './wait'
-
 export default definePlugin({
   name: 'chat',
   description: 'The thread chat: a thread transcript with "Worked for" turns, branches, waiting messages and scrolling that keeps your place',

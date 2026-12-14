@@ -46,12 +46,11 @@ test('a bot chat whose newest page shows one reply loads its whole history as yo
   await openBot(page, sand.seeded.bot)
   await page.getByText(`Done task ${turns - 1}`).waitFor()
   const first = page.getByText('Do task 0', { exact: true })
+  const scroller = page.locator('[data-part="transcript"]:visible')
+  await scroller.hover({ force: true })
+  const height = await scroller.evaluate(element => element.clientHeight)
   for (let tries = 0; tries < 100 && !(await first.isVisible()); tries++) {
-    await page.evaluate(() => {
-      let scroller = [...document.querySelectorAll('p')].find(node => node.textContent?.startsWith('Done task') && node.checkVisibility())?.parentElement
-      while (scroller && getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement
-      if (scroller) scroller.scrollTop -= scroller.clientHeight
-    })
+    await page.mouse.wheel(0, -height)
     await Bun.sleep(150)
   }
   expect(await first.isVisible()).toBe(true)

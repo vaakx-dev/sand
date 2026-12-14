@@ -1,4 +1,4 @@
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
 import { sampleRate } from '../audio'
 
 interface Recording {

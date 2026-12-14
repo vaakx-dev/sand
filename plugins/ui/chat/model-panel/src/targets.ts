@@ -1,4 +1,4 @@
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { ModelTarget, ModelTargets, TargetSource } from './contract'
 
 export const modelTargets = (): ModelTargets => {

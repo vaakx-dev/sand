@@ -1,5 +1,5 @@
 import type { MenuAction } from '@sand/ui-shell/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 
 export const createSendMenu = () => {
   const actions = sig<MenuAction[]>([])

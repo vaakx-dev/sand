@@ -1,6 +1,6 @@
 import { type Wire, wireHello } from '@sand/devices-contract'
 import { uploadBlob } from '@sand/transfers/contract'
-import { derive, sig } from '@vaakx-dev/vrui'
+import { derive, sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { type Choice, helloVoice, voiceChanged, voiceState, voiceTranscribe, voiceUse, voiceWarm, type VoiceState } from '../contract'
 

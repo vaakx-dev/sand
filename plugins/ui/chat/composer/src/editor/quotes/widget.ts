@@ -1,6 +1,7 @@
+import { reactView } from '@sand/web-client/web/contract'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { Kit } from '@sand/ui-kit/contract'
-import { collectScope, disposeAll, type Disposer } from '@vaakx-dev/vrui'
+import { collectScope, disposeAll, type Disposer } from '@sand/reactive'
 import { remove, reply } from './commands'
 import { quoteSpans } from './field'
 import { quoteRow } from './row'
@@ -21,7 +22,7 @@ class QuoteWidget extends WidgetType {
 
   toDOM(view: EditorView) {
     const at = () => view.posAtDOM(row)
-    const { value: row, scope } = collectScope(() => quoteRow(this.kit, this.text, { reply: () => reply(view, at()), remove: () => remove(view, at()) }))
+    const { value: row, scope } = collectScope(() => reactView(quoteRow(this.kit, this.text, { reply: () => reply(view, at()), remove: () => remove(view, at()) })))
     owned.set(row, () => disposeAll(scope))
     return row
   }

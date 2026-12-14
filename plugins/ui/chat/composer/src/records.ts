@@ -1,5 +1,5 @@
 import { linkedRecords, type ContextBlock, type ContextLink, type ContextRecord } from '@sand/chats/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 
 export const contextOf = (records: ContextRecord[] = []): ContextBlock[] => (records.length ? [{ type: 'context', records }] : [])
 

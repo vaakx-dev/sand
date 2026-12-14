@@ -1,9 +1,8 @@
 import type { SheetSpec } from '@sand/ui-shell/contract'
 import type { Point, ZoomChange, ZoomTarget } from '@sand/ui-kit/contract'
-import { keys, sig } from '@vaakx-dev/vrui'
+import { keys, sig } from '@sand/reactive'
 import type { HtmlRenderEntry } from '../contract'
 import { columnWidth } from '../page/limits'
-import { hostPath } from '../page/protocol'
 import type { FrameContext } from './context'
 import { pageHeightWithin } from './heights'
 import { sandboxedFrame, type FrameZoom } from './integrations/frame'
@@ -42,8 +41,8 @@ class ScreenZoom implements FrameZoom {
 export const expandedPage = (ctx: FrameContext, data: HtmlRenderEntry, html: string, height: number): SheetSpec => {
   const { kit } = ctx
   const size = sig({ width: columnWidth, height })
-  const zoom = kit.fitZoom(size)
-  const frame = sandboxedFrame({ 'aria-label': data.title, src: hostPath, class: 'block h-full w-full border-0', onLoad: () => connection.show(html) })
+  const zoom = kit.fitZoom(() => size.get())
+  const frame = sandboxedFrame(data.title, () => connection.show(html))
   const connection = connectPage(ctx, frame, {
     zoom: new ScreenZoom(frame, zoom.control),
     resize: next => size.set({ width: columnWidth, height: pageHeightWithin(next) }),

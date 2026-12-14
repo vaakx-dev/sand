@@ -1,3 +1,11 @@
+import { wireHello } from '@sand/devices-contract'
+import type { FolderAddInput } from '@sand/folders/contract'
+import { toastsOf } from '@sand/toasts/contract'
+import { agentsChange, savedFoldersChange } from '@sand/web-client/contract'
+import { derive, sig, untrack } from '@sand/reactive'
+import type { BotsContext } from './context'
+import { pendingCreates } from './pending'
+
 import {
   scheduleAdd,
   scheduleList,
@@ -19,13 +27,6 @@ import {
   type AgentSummary,
   type AgentUpdatePatch,
 } from '@sand/agents/contract'
-import { wireHello } from '@sand/devices-contract'
-import type { FolderAddInput } from '@sand/folders/contract'
-import { toastsOf } from '@sand/toasts/contract'
-import { agentsChange, savedFoldersChange } from '@sand/web-client/contract'
-import { derive, sig, untrack } from '@vaakx-dev/vrui'
-import type { BotsContext } from './context'
-import { pendingCreates } from './pending'
 
 function byCreated(list: AgentSummary[]) {
   return [...list].sort((first, second) => first.created - second.created)
@@ -114,7 +115,11 @@ function schedulesSync(ctx: BotsContext) {
     byAgent.update(current => {
       const next = new Map(current)
       for (const [agentId, items] of next) {
-        if (items.some(item => item.id === id)) next.set(agentId, items.filter(item => item.id !== id))
+        if (items.some(item => item.id === id))
+          next.set(
+            agentId,
+            items.filter(item => item.id !== id),
+          )
       }
       return next
     })
@@ -142,9 +147,7 @@ function botStore(ctx: BotsContext) {
   const pending = pendingCreates(ctx, {
     create: input => ctx.wire.call(agentCreate, input).then(agents.keep),
     send: (agentId, prompt) =>
-      toastsOf(ctx).attempt('Couldn’t send the first message', () =>
-        ctx.wire.call(agentSend, { agentId, prompt, clientRequestId: crypto.randomUUID() }),
-      ),
+      toastsOf(ctx).attempt('Couldn’t send the first message', () => ctx.wire.call(agentSend, { agentId, prompt, clientRequestId: crypto.randomUUID() })),
   })
 
   const all = derive(() => {

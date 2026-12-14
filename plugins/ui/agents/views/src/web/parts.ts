@@ -2,7 +2,7 @@ import type { AgentUpdatePatch } from '@sand/agents/contract'
 import type { ThreadView } from '@sand/chat/contract'
 import type { Toasts } from '@sand/toasts/contract'
 import type { Thread } from '@sand/web-client/contract'
-import type { Derive } from '@vaakx-dev/vrui'
+import type { Derive } from '@sand/reactive'
 import type { BotsContext } from './context'
 import type { BotStore } from './store'
 

@@ -3,7 +3,7 @@ import { stored, type Held, type Progress, type Shelves } from '@sand/attachment
 import type { UserContent } from '@sand/chats/contract'
 import type { KeyVal } from '@sand/keyval'
 import { bytes, errorMessage } from '@sand/util'
-import { derive, effect, onTimeout, sig, untrack, type Sig } from '@vaakx-dev/vrui'
+import { derive, effect, onTimeout, sig, untrack, type Sig } from '@sand/reactive'
 import type { Destination, Sending } from '../contract'
 import type { Saved } from '../drafts/store'
 import { contextOf } from '../records'
@@ -113,10 +113,12 @@ export const createOutgoing = ({ target, shelves, saved, returned, edit }: Outgo
 
   const run = (send: Send) => {
     const before = chains.get(send.to.conversation) ?? Promise.resolve()
-    const after = before.then(() => deliver(send)).then(
-      () => remove(send.id),
-      error => fail(send, error),
-    )
+    const after = before
+      .then(() => deliver(send))
+      .then(
+        () => remove(send.id),
+        error => fail(send, error),
+      )
     chains.set(send.to.conversation, after)
   }
 
@@ -175,17 +177,15 @@ export const createOutgoing = ({ target, shelves, saved, returned, edit }: Outgo
   const actionsOf = (send: Send) => (handed.get().has(send.id) ? [] : changes(send))
 
   const shown = derive(() =>
-    sends.get().map(
-      (send): Sending => ({
-        id: send.id,
-        conversation: target.shownIn(send.to),
-        prompt: untrack(() => shownPrompt(send)),
-        at: send.at,
-        failed: Boolean(send.failed),
-        caption: captionOf(send),
-        actions: actionsOf(send),
-      }),
-    ),
+    sends.get().map((send): Sending => ({
+      id: send.id,
+      conversation: target.shownIn(send.to),
+      prompt: untrack(() => shownPrompt(send)),
+      at: send.at,
+      failed: Boolean(send.failed),
+      caption: captionOf(send),
+      actions: actionsOf(send),
+    })),
   )
 
   const resume = async () => {

@@ -1,6 +1,6 @@
 import type { Branch } from '@sand/chats/contract'
 import type { Thread } from '@sand/web-client/contract'
-import { sig, untrack } from '@vaakx-dev/vrui'
+import { sig, untrack } from '@sand/reactive'
 
 interface Round {
   head: string | null

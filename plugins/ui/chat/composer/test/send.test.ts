@@ -1,6 +1,6 @@
 import type { Shelves } from '@sand/attachments/web/contract'
 import type { Prompt, UserContent } from '@sand/chats/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import { expect, test } from 'bun:test'
 import { createModel, type Model } from '../src/model'
 import type { SendsSaved } from '../src/send/outgoing'
@@ -40,12 +40,23 @@ const act = (model: Model, prompt: string, action: string) =>
     ?.actions.find(found => found.id === action)
     ?.run()
 
-const actionsOn = (model: Model, prompt: string) => model.sending().find(send => send.prompt === prompt)?.actions.map(action => action.id)
+const actionsOn = (model: Model, prompt: string) =>
+  model
+    .sending()
+    .find(send => send.prompt === prompt)
+    ?.actions.map(action => action.id)
 
 const slowUploads = () => {
   const uploads: PromiseWithResolvers<UserContent[]>[] = []
   const shelves: Shelves = {
-    create: () => ({ attachable: () => true, rejected: () => false, pick: () => {}, paste: () => false, view: () => document.createElement('div'), drops: () => document.createElement('div') }),
+    create: () => ({
+      attachable: () => true,
+      rejected: () => false,
+      pick: () => {},
+      paste: () => false,
+      view: () => document.createElement('div'),
+      drops: () => document.createElement('div'),
+    }),
     content: () => {
       const upload = Promise.withResolvers<UserContent[]>()
       uploads.push(upload)
