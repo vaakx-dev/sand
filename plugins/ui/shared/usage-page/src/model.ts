@@ -39,6 +39,7 @@ export const usageModel = (deps: UsageDeps) => {
   const fleet = fleetLoader(deps.wire, () => pcs.get(), () => summaryView(range.get(), origin.get()))
   const history = fleetLoader(deps.wire, () => pcs.get(), () => historyView)
   const checking = sig(false)
+  const refreshFailed = sig(false)
   const now = clock(30_000)
 
   effect(() => {
@@ -124,9 +125,17 @@ export const usageModel = (deps: UsageDeps) => {
   const checkWith = (after?: () => void) => {
     if (checking.get()) return
     checking.set(true)
+    refreshFailed.set(false)
     void deps
       .refreshLimits()
-      .then(after)
+      .then(() => {
+        refreshFailed.set(false)
+        after?.()
+      })
+      .catch(() => {
+        refreshFailed.set(true)
+        after?.()
+      })
       .finally(() => checking.set(false))
   }
 
@@ -152,6 +161,7 @@ export const usageModel = (deps: UsageDeps) => {
     forecast,
     forecastWindow,
     checking,
+    refreshFailed,
     now,
     usage,
     plans,

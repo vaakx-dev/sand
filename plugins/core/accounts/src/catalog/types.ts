@@ -13,6 +13,7 @@ export interface SourceMeta {
   pc?: string
   account?: string
   online?: boolean
+  reportsLimits?: boolean
 }
 
 export interface Entry {

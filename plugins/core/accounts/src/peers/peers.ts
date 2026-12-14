@@ -91,9 +91,14 @@ export const createPeers = ({ home, media, links, changed, limitsChanged }: Peer
   }
 
   const remember = (pc: SharePc, { limits: sent, ...info }: ShareInfo) => {
-    const limits = sent.map(found => ownedBy(pc, found))
+    const incoming = new Map(sent.filter(found => found.windows.length > 0).map(found => [found.source, ownedBy(pc, found)]))
     const current = state(pc)
     const before = new Map(current.limits.map(found => [found.source, found]))
+    const active = new Set(info.accounts.map(account => account.id))
+    const merged = new Map<string, Limits>()
+    for (const [source, found] of before) if (active.has(source) && found.windows.length > 0) merged.set(source, found)
+    for (const [source, found] of incoming) merged.set(source, found)
+    const limits = [...merged.values()]
     Object.assign(current, { info, limits, online: true, checked: true, refused: false, error: undefined })
     limits.filter(found => !same(found, before.get(found.source))).forEach(limitsChanged)
     if (!same(saved[pc.id], info)) save({ ...saved, [pc.id]: info })

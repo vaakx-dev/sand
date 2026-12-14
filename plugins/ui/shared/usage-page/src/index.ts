@@ -32,7 +32,7 @@ export default definePlugin({
         changes.version.get()
         return ctx.get(models)?.sources() ?? []
       },
-      refreshLimits: () => ctx.get(limits)?.refresh().catch(() => {}) ?? Promise.resolve(),
+      refreshLimits: () => ctx.get(limits)?.refresh() ?? Promise.resolve(),
     }
 
     const headerAction = sig<(() => HTMLElement) | undefined>(undefined)

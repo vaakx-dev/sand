@@ -9,6 +9,7 @@ export interface PoolAccount {
   plan?: string
   windows: LimitWindow[]
   updated: number
+  reportsLimits: boolean
 }
 
 export interface PlanWindow {
@@ -23,6 +24,7 @@ export interface Plan {
   provider: string
   accounts: PoolAccount[]
   windows: PlanWindow[]
+  reportsLimits: boolean
 }
 
 interface PoolSources {
@@ -34,17 +36,33 @@ interface PoolSources {
 
 const pooled = (account: AccountUsage) => account.billing === 'plan' && !!account.kind
 
-const newest = (saved?: Limits, live?: Limits) => (!saved || (live && live.updated > saved.updated) ? live : saved)
+const validLimits = (limits?: Limits) => (limits?.windows.length ? limits : undefined)
+
+const newest = (saved?: Limits, live?: Limits) => {
+  const kept = validLimits(saved)
+  const fresh = validLimits(live)
+  if (!kept) return fresh
+  if (!fresh) return kept
+  return fresh.updated > kept.updated ? fresh : kept
+}
 
 const keyedByLabel = (window: LimitWindow): LimitWindow => ({ ...window, id: window.label })
 
-const poolAccount = (account: AccountUsage, limits?: Limits): PoolAccount => ({
+const reportsLimitsOf = (account: AccountUsage, sources: SourceInfo[], home: string): boolean => {
+  if (account.reportsLimits !== undefined) return account.reportsLimits
+  const match = sources.find(source => (source.account ?? source.id) === account.source && (source.pc ?? home) === (account.pc ?? home))
+  if (match?.reportsLimits !== undefined) return match.reportsLimits
+  return true
+}
+
+const poolAccount = (account: AccountUsage, limits: Limits | undefined, reportsLimits: boolean): PoolAccount => ({
   key: account.key,
   label: account.label,
   pcName: account.pcName ?? '',
   ...(account.plan && { plan: account.plan }),
   windows: limits?.windows.map(keyedByLabel) ?? [],
   updated: limits?.updated ?? 0,
+  reportsLimits,
 })
 
 const windowsOf = (accounts: PoolAccount[]) => {
@@ -55,14 +73,21 @@ const windowsOf = (accounts: PoolAccount[]) => {
 }
 
 export const plansOf = ({ accounts, live, sources, home }: PoolSources): Plan[] => {
-  const fresh = new Map(live.map(limits => [accountKey({ source: limits.source, pc: limits.pc ?? home }), limits]))
+  const fresh = new Map(live.filter(limits => limits.windows.length > 0).map(limits => [accountKey({ source: limits.source, pc: limits.pc ?? home }), limits]))
   const byKind = new Map<string, Plan>()
   for (const account of accounts.filter(pooled)) {
     const kind = account.kind ?? ''
     const label = sources.find(source => source.id === kind)?.label ?? account.label
-    grouped(byKind, kind, (): Plan => ({ kind, label, provider: account.provider, accounts: [], windows: [] })).accounts.push(poolAccount(account, newest(account.limits, fresh.get(account.key))))
+    const reportsLimits = reportsLimitsOf(account, sources, home)
+    grouped(byKind, kind, (): Plan => ({ kind, label, provider: account.provider, accounts: [], windows: [], reportsLimits: false })).accounts.push(
+      poolAccount(account, newest(account.limits, fresh.get(account.key)), reportsLimits),
+    )
   }
-  return [...byKind.values()].map(plan => ({ ...plan, windows: windowsOf(plan.accounts) }))
+  return [...byKind.values()].map(plan => ({
+    ...plan,
+    windows: windowsOf(plan.accounts),
+    reportsLimits: plan.accounts.some(account => account.reportsLimits || account.windows.length > 0),
+  }))
 }
 
 export const lastChecked = (plans: Plan[]) => Math.max(0, ...plans.flatMap(plan => plan.accounts.map(account => account.updated)))

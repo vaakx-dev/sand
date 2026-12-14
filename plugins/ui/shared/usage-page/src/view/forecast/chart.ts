@@ -49,14 +49,47 @@ export const forecastChart = (
     return !single && !!active && active !== key
   }
 
-  const track = (event: PointerEvent) => {
+  const SCRUB_THRESHOLD_PX = 6
+  let touchOrigin: { x: number; y: number; scrubbing: boolean } | undefined
+
+  const updateHovered = (event: PointerEvent) => {
     if (!(event.currentTarget instanceof Element)) return
     const box = event.currentTarget.getBoundingClientRect()
     const fraction = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width))
     hovered.set(start + fraction * spanMs)
   }
+
+  const down = (event: PointerEvent) => {
+    if (event.pointerType === 'mouse') {
+      updateHovered(event)
+      return
+    }
+    touchOrigin = { x: event.clientX, y: event.clientY, scrubbing: false }
+  }
+
+  const track = (event: PointerEvent) => {
+    if (event.pointerType === 'mouse') {
+      updateHovered(event)
+      return
+    }
+    if (!touchOrigin) return
+    if (!touchOrigin.scrubbing) {
+      const dx = Math.abs(event.clientX - touchOrigin.x)
+      const dy = Math.abs(event.clientY - touchOrigin.y)
+      if (dx < SCRUB_THRESHOLD_PX || dy > dx) return
+      touchOrigin.scrubbing = true
+    }
+    updateHovered(event)
+  }
+
+  const release = () => {
+    touchOrigin = undefined
+    hovered.set(undefined)
+  }
+
   const leave = (event: PointerEvent) => {
     if (event.pointerType === 'mouse') hovered.set(undefined)
+    else release()
   }
 
   const strokeBase = { fill: 'none', strokeLinejoin: 'round', strokeLinecap: 'round', vectorEffect: 'non-scaling-stroke' } as const
@@ -82,7 +115,10 @@ export const forecastChart = (
       height,
       label: `${label} limit left, with forecast`,
       axis: levels.map(level => ({ text: percent(level), top: cssPercent(toY(level) / height) })),
+      onPointerDown: down,
       onPointerMove: track,
+      onPointerUp: release,
+      onPointerCancel: release,
       onPointerLeave: leave,
     },
     [

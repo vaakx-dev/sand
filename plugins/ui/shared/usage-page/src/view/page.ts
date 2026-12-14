@@ -19,7 +19,7 @@ const poolSections = (kit: Kit, model: UsageModel) =>
   div(
     { class: 'flex flex-col gap-10' },
     forecastSection({ kit, gauges: model.gauges, chosen: model.forecast, window: model.forecastWindow }),
-    plansSection(kit, { plans: model.plans, gauges: model.gauges, now: model.now }),
+    plansSection(kit, { plans: model.plans, gauges: model.gauges, checking: model.checking, now: model.now }),
   )
 
 const sections = (kit: Kit, model: UsageModel) => div({ class: 'flex flex-col gap-10' }, poolSections(kit, model), spendSection(kit, model))
@@ -37,7 +37,6 @@ export const usagePage = (kit: Kit, deps: UsageDeps, registerHeadAction?: (rende
     { class: 'flex w-full flex-col gap-6' },
     noticesBar(kit, model),
     div(
-      { class: ['transition', () => (model.busy.get() && model.usage.get() ? 'opacity-75' : '')] },
       dynamicChild(
         derive(() => stateOf(model)),
         state => bodyOf(kit, state, model),

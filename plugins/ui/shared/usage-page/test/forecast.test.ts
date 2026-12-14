@@ -8,6 +8,7 @@ import {
   domainOf,
   forecastPlans,
   pointIn,
+  readingAt,
   resolvePlan,
   resolveWindow,
   seriesOf,
@@ -144,5 +145,16 @@ describe('forecast model', () => {
     expect(windowTypeLabel(24 * hour)).toBe('1-day')
     expect(windowTypeLabel(2 * hour)).toBe('2-hour')
     expect(windowTypeLabel(30 * 60_000)).toBe('30-minute')
+  })
+
+  test('legend reading matches Now remaining percent by default and only reflects scrubbed points when hovered', () => {
+    const gauges = makeGauges()
+    const weekly = windowOptions(gauges)[0]!
+    const codex = seriesOf(gauges, undefined, weekly, provider => provider).find(item => item.label === 'Codex')!
+
+    expect(readingAt(codex, undefined)).toEqual({ left: codex.gauge.state.left })
+    expect(Math.round((readingAt(codex, undefined).left ?? 0) * 100)).toBe(70)
+    expect(readingAt(codex, codex.forecast!.start)).toEqual({ left: 1 })
+    expect(readingAt(codex, codex.forecast!.reset + hour)).toEqual({ afterReset: codex.forecast!.reset })
   })
 })

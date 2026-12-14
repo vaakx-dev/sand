@@ -21,7 +21,11 @@ const checkedText = ({ metaLine }: Kit, model: UsageModel) => {
     { class: 'ui-section-meta ui-metric hidden shrink-0 text-neutral-500 sm:inline', title: () => (updated.get() ? exactTime(updated.get()) : '') },
     metaLine(() => {
       model.now.get()
-      return updated.get() ? `Checked ${agoText(updated.get())}` : ''
+      const at = updated.get()
+      const failed = model.refreshFailed.get()
+      if (at && failed) return `Checked ${agoText(at)} · refresh failed`
+      if (at) return `Checked ${agoText(at)}`
+      return failed ? 'Refresh failed' : ''
     }),
   )
 }

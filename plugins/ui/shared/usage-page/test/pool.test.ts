@@ -1,6 +1,7 @@
 import type { Limits, LimitWindow } from '@sand/accounts/contract'
 import { type AccountUsage, day, type History, hour, hourKey, startOfHour } from '@sand/usage/contract'
 import { expect, test } from 'bun:test'
+import { preserveAccountLimits } from '../src/data/fleet'
 import { gaugesOf } from '../src/data/gauges'
 import { plansOf } from '../src/data/pool'
 
@@ -64,4 +65,31 @@ test('two accounts pool each limit into one row with a forecast, whichever sourc
   expect(rows([roomy, spent], liveFromHeaders.slice(0, 1))).toEqual(pooled)
   expect(rows([spent, roomy], liveFromHeaders.slice(1))).toEqual(pooled)
   expect(rows([roomy, spent], liveFromHeaders)).toEqual(pooled)
+})
+
+test('transient empty limits never wipe cached account limits or misclassify a reporting plan as unsupported', () => {
+  const agySaved = limits('agy', [window('weekly-gemini', 'Weekly · Gemini', 0.35, 7 * day, 4 * day)], now - 30_000)
+  const previous = { accounts: [{ ...account('agy', agySaved), kind: 'agy', label: 'Antigravity', provider: 'antigravity', reportsLimits: true }] }
+  const incoming = { accounts: [{ ...previous.accounts[0]!, limits: undefined }] }
+
+  const merged = preserveAccountLimits(previous, incoming)
+  expect(merged.accounts[0]?.limits?.windows).toHaveLength(1)
+
+  const plans = plansOf({
+    accounts: merged.accounts,
+    live: [limits('agy', [], now)],
+    sources: [],
+    home,
+  })
+  expect(plans[0]?.windows).toHaveLength(1)
+  expect(plans[0]?.reportsLimits).toBe(true)
+
+  const unsupported = plansOf({
+    accounts: [{ ...previous.accounts[0]!, limits: undefined, reportsLimits: false }],
+    live: [],
+    sources: [],
+    home,
+  })
+  expect(unsupported[0]?.windows).toHaveLength(0)
+  expect(unsupported[0]?.reportsLimits).toBe(false)
 })

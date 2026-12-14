@@ -1,4 +1,4 @@
-import { historyQuery, usageHistory, type UsageHistory, usageQuery, type UsageRange, usageSummary, type UsageSummary } from '@sand/usage/contract'
+import { type AccountUsage, historyQuery, usageHistory, type UsageHistory, usageQuery, type UsageRange, usageSummary, type UsageSummary } from '@sand/usage/contract'
 import type { Wire } from '@sand/devices-contract'
 import { unanswered } from '@sand/host-hub/contract'
 import { errorMessage } from '@sand/util'
@@ -12,6 +12,7 @@ export interface FleetView<T> {
   key: string
   load(wire: Wire, pc: string): Promise<T>
   valid(value: unknown): value is T
+  merge?(previous: T | undefined, incoming: T): T
 }
 
 interface PcState<T> {
@@ -23,10 +24,23 @@ interface PcState<T> {
 
 const queryOf = (range: UsageRange, origin: PageOrigin) => ({ ...usageQuery(range), ...(origin !== 'all' && { origin }) })
 
+const preserveAccountLimits = <T extends { accounts: AccountUsage[] }>(previous: T | undefined, incoming: T): T => {
+  if (!previous) return incoming
+  const prior = new Map(previous.accounts.flatMap(account => (account.limits?.windows.length ? [[account.key, account.limits] as const] : [])))
+  if (!prior.size) return incoming
+  const accounts = incoming.accounts.map(account => {
+    if (account.limits?.windows.length) return account
+    const kept = prior.get(account.key)
+    return kept ? { ...account, limits: kept } : account
+  })
+  return { ...incoming, accounts }
+}
+
 export const summaryView = (range: UsageRange, origin: PageOrigin): FleetView<UsageSummary> => ({
   key: `${range}|${origin}`,
   load: (wire, pc) => wire.call(usageSummary, queryOf(range, origin), pc),
   valid: isSummary,
+  merge: preserveAccountLimits,
 })
 
 export const historyView: FleetView<UsageHistory> = {
@@ -36,6 +50,7 @@ export const historyView: FleetView<UsageHistory> = {
     return wire.call(usageHistory, { since, zone }, pc)
   },
   valid: isHistory,
+  merge: preserveAccountLimits,
 }
 
 const idle = <T>(cached?: Cached<T>): PcState<T> => ({ at: cached?.at ?? 0, summary: cached?.summary, failure: '', busy: false })
@@ -57,14 +72,16 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
   }
 
   const ask = (pc: Pc) => {
-    const { key, load } = view()
+    const { key, load, merge } = view()
     const run = generation
     asked.add(pc.id)
     put(pc.id, { busy: true })
     load(wire, pc.id)
       .then(result => {
         if (run !== generation) return
-        const cached = { at: Date.now(), summary: result }
+        const previous = states.get().get(pc.id)?.summary
+        const merged = merge ? merge(previous, result) : result
+        const cached = { at: Date.now(), summary: merged }
         writeCache(pc.id, key, cached)
         put(pc.id, { ...cached, failure: '', busy: false })
       })
@@ -92,15 +109,22 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
     sync()
   }
 
+  const load = () => {
+    const { key, valid } = view()
+    const seeded = new Map<string, PcState<T>>()
+    for (const pc of pcs()) seeded.set(pc.id, idle(readCache(pc.id, key, valid)))
+    states.set(seeded)
+    refresh()
+  }
+
   return {
     states,
     busy: derive(() => [...states.get().values()].some(state => state.busy)),
-    load: () => {
-      states.set(new Map())
-      refresh()
-    },
+    load,
     refresh,
     reload,
     sync,
   }
 }
+
+export { preserveAccountLimits }

@@ -13,6 +13,7 @@ export interface AccountId {
   plan?: string
   pc?: string
   pcName?: string
+  reportsLimits?: boolean
 }
 
 export type Known = Map<string, AccountId>
@@ -24,7 +25,7 @@ const prefixOf = (model: string) => {
   return at > 0 ? model.slice(0, at) : undefined
 }
 
-const knownOf = ({ id, account, kind, label, provider, billing, plan, pc, via }: SourceInfo): AccountId => {
+const knownOf = ({ id, account, kind, label, provider, billing, plan, pc, via, reportsLimits }: SourceInfo): AccountId => {
   const source = account ?? id
   return {
     key: accountKey({ source, pc }),
@@ -36,6 +37,7 @@ const knownOf = ({ id, account, kind, label, provider, billing, plan, pc, via }:
     ...(plan && { plan }),
     ...(pc && { pc }),
     ...(via && { pcName: via }),
+    ...(reportsLimits !== undefined && { reportsLimits }),
   }
 }
 
@@ -61,6 +63,7 @@ export const identityResolver = (llm?: LLM, known = knownAccounts(llm)) => {
       ...(plan && { plan }),
       ...(turn.pc && { pc: turn.pc }),
       ...(pcName && { pcName }),
+      ...(current?.reportsLimits !== undefined && { reportsLimits: current.reportsLimits }),
     }
   }
 }

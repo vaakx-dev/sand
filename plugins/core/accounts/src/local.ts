@@ -92,9 +92,31 @@ export const createLocal = ({ accounts, plans, catalog, claude, openai, compat, 
     return found.flat()
   }
 
+  const PROBE_TIMEOUT_MS = 20_000
+  let pendingRefresh: Promise<ReturnType<typeof firstLimits>> | undefined
+
+  const withTimeout = <T>(work: Promise<T>): Promise<T | undefined> => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    return Promise.race([
+      work,
+      new Promise<undefined>(resolve => {
+        timer = setTimeout(() => resolve(undefined), PROBE_TIMEOUT_MS)
+        timer.unref?.()
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer)
+    })
+  }
+
   const checkUsage = async (id: string) => {
-    const found = await planUsage(id)
-    if (found) limits.save(id, found)
+    const found = await withTimeout(planUsage(id))
+    if (found?.windows.length) limits.save(id, found)
+  }
+
+  const runRefreshLimits = async () => {
+    await accounts.ready
+    await Promise.allSettled(signedInPlans().map(plan => checkUsage(plan.id)))
+    return firstLimits()
   }
 
   return {
@@ -121,10 +143,11 @@ export const createLocal = ({ accounts, plans, catalog, claude, openai, compat, 
     allLimits,
     pastTurns,
     price: (model: string): ModelPrice | undefined => catalog.price(view.find(model)?.id ?? model),
-    async refreshLimits() {
-      await accounts.ready
-      await Promise.allSettled(signedInPlans().map(plan => checkUsage(plan.id)))
-      return firstLimits()
+    refreshLimits() {
+      pendingRefresh ??= runRefreshLimits().finally(() => {
+        pendingRefresh = undefined
+      })
+      return pendingRefresh
     },
   }
 }

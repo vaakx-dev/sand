@@ -79,6 +79,7 @@ export interface SourceInfo {
   checked?: number
   error?: string
   caps?: ProviderCapabilities
+  reportsLimits?: boolean
 }
 
 export interface LLMRequest {

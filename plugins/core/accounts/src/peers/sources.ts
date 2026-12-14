@@ -40,6 +40,7 @@ const sourceOf = (peer: PeerState, account: SharedAccount, id: string, pinned: b
     pc: peer.pc.id,
     account: account.id,
     online: peer.online && !peer.refused,
+    ...(account.reportsLimits !== undefined && { reportsLimits: account.reportsLimits }),
   }
   const offered = (peer.info?.models ?? []).filter(model => model.source === account.id)
   const prices = peer.info?.prices ?? {}
