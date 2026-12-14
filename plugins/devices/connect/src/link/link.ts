@@ -14,6 +14,7 @@ export interface Link {
   readonly route: Route
   readonly transport: Transport
   call<I, O>(request: Request<I, O>, input: I, timeout: number): Promise<O>
+  closed(): boolean
   heard(): number
   retire(max: number): void
   close(): void
@@ -74,6 +75,7 @@ export const openLink = async (
       if (closed || !socket) return Promise.reject(listener.closedError())
       return rpc.call(request, input, wait)
     },
+    closed: () => closed,
     heard: () => heardAt,
     retire(max) {
       retiring = true
@@ -89,5 +91,6 @@ export const openLink = async (
 
   socket = await transport.socket(path, { message: receive, closed: lost }, init)
   if (closed) socket.close()
+  else if (init.signal.aborted) link.close()
   return link
 }

@@ -10,7 +10,9 @@ export const browserWake = (): WakeSource => ({
     const shown = () => {
       if (pageVisible()) listener('visible')
     }
+    const { connection } = navigator as Navigator & { connection?: EventTarget }
     return joinDisposers(
+      connection ? listen(connection, 'change', () => listener('network')) : () => {},
       listen(window, 'online', () => listener('online')),
       listen(window, 'offline', () => listener('offline')),
       listen(window, 'focus', () => listener('focus')),

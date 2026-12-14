@@ -26,6 +26,13 @@ class ReachTest {
     fun release() = hung.countDown()
 
     @Test
+    fun aBrokenProofCannotPoisonOtherRoutesOrTheNextSearch() {
+        val reach = Reach { route -> if (route == HOME_WIFI) error("invalid proof") else route }
+        assertEquals(null, reach.found(listOf(HOME_WIFI)))
+        assertEquals(TAILNET, reach.found(listOf(HOME_WIFI, TAILNET))?.route)
+    }
+
+    @Test
     fun aRouteThatHangsDoesNotHoldUpOneThatAnswers() {
         val reach = Reach { route -> if (route == TAILNET) hang() else route }
         val startedMs = System.currentTimeMillis()

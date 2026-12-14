@@ -58,9 +58,12 @@ class Reach<T : Any>(private val overallTimeoutMs: Long, private val prove: (Str
     private fun searching(routes: List<String>) = search ?: start(routes)
 
     private fun start(routes: List<String>): CompletableFuture<Found<T>?> {
-        val started = CompletableFuture.supplyAsync({ race(routes.sortedByDescending(::onLan)) }, pool)
+        val started = CompletableFuture<Found<T>?>()
         search = started
-        started.thenAccept { winner -> settle(started, winner) }
+        CompletableFuture.supplyAsync({ race(routes.sortedByDescending(::onLan)) }, pool).whenComplete { winner, error ->
+            settle(started, winner)
+            if (error == null) started.complete(winner) else started.completeExceptionally(error)
+        }
         return started
     }
 
@@ -74,7 +77,16 @@ class Reach<T : Any>(private val overallTimeoutMs: Long, private val prove: (Str
     private fun race(routes: List<String>): Found<T>? {
         if (routes.isEmpty()) return null
         val answers = ExecutorCompletionService<IndexedValue<T?>>(pool)
-        val probes = routes.mapIndexed { index, route -> answers.submit(Callable { IndexedValue(index, prove(route)) }) }
+        val probes = routes.mapIndexed { index, route ->
+            answers.submit(Callable {
+                val proof = try {
+                    prove(route)
+                } catch (_: Exception) {
+                    null
+                }
+                IndexedValue(index, proof)
+            })
+        }
         val race = Race<T>(routes, overallTimeoutMs)
         while (!race.decided()) {
             val remaining = race.waitNs()
