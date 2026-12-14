@@ -48,7 +48,8 @@ test('plugin show gives a failed plugin its stack and a running one the services
   const model = String(await pluginTool.run({ action: 'show', name: 'model' }, { call: sand.ask }))
 
   expect(broken).toStartWith('broken: failed\n')
-  expect(broken).toContain('stack:\nError: bad config')
+  expect(broken).toContain('problem: bad config\n')
+  expect(broken).toMatch(/\nstack:\nError(?:: bad config)?\n\s+at apply\b/)
   expect(model).toStartWith('model: active\n')
   expect(model).toMatch(/^provides: .*\bmodelSettings\b/m)
 })
