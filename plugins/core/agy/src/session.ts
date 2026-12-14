@@ -37,6 +37,8 @@ interface Link {
 const HTTP_STATUS = /\b(?:HTTP|code) (\d{3})\b/
 const RATE_LIMIT_TEXT = /rate limit|resource_exhausted/i
 const QUOTA_TEXT = /quota reached|quota will reset|exhausted your capacity/i
+const NOT_FOUND_TEXT = /\bNOT_FOUND\b|\b(?:HTTP|code) 404\b|Requested entity was not found/i
+const INLINE_ERROR = /^\n⚠\s+([^\n]+)\n?$/
 const ALLOW = ['allow_always', 'allow_once']
 const REJECT = ['reject_once', 'reject_always']
 const MCP_CALLER = 'call_mcp_tool'
@@ -152,6 +154,17 @@ function statusOf(message: string): number | undefined {
   return RATE_LIMIT_TEXT.test(message) || QUOTA_TEXT.test(message) ? RATE_LIMITED : undefined
 }
 
+function isNotFound(message: string): boolean {
+  return NOT_FOUND_TEXT.test(message)
+}
+
+function inlineErrorOf(text: string): string | undefined {
+  const match = INLINE_ERROR.exec(text)
+  if (!match) return undefined
+  const message = match[1]!.trim()
+  return statusOf(message) !== undefined || isNotFound(message) ? message : undefined
+}
+
 async function rateLimited({ folder, report }: SessionNeeds, message: string) {
   const limits = await readLimits(folder).catch(() => undefined)
   if (limits) report(limits)
@@ -185,13 +198,17 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
   let refused: string | undefined
   let activeBridge: Bridge | undefined
   let lost = false
+  let stepText = ''
 
   function onNotify(method: string, params: Json) {
     if (method !== 'session/update') return
     const update = fieldsOf(params.update)
     const content = fieldsOf(update.content)
     const text = content.type === 'text' && typeof content.text === 'string' ? content.text : undefined
-    if (update.sessionUpdate === 'agent_message_chunk' && text) output.text(text)
+    if (update.sessionUpdate === 'agent_message_chunk' && text) {
+      stepText += text
+      if (!inlineErrorOf(stepText)) output.text(text)
+    }
     if (update.sessionUpdate === 'agent_thought_chunk' && text) output.thinking(text)
     if (update.sessionUpdate === 'usage_update') reportContext(update, output)
   }
@@ -219,7 +236,10 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
           name: serverName,
           tools: setup.tools,
           media: needs.media,
-          call: ({ name, input }) => turns.call({ id: crypto.randomUUID(), name, input }),
+          call: ({ name, input }) => {
+            stepText = ''
+            return turns.call({ id: crypto.randomUUID(), name, input })
+          },
         })
       : undefined
 
@@ -272,11 +292,12 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
   const { client, bridge, sessionId, effortId } = linked
   let closing: Promise<void> | undefined
   const closeLink = () => (closing ??= shut(linked))
-  void bridge?.lost.then(async () => {
+  const dropResumable = async (message: string) => {
     lost = true
     await closeLink()
-    output.exit(new Error(TOOLS_LOST), { resumable: true })
-  })
+    output.exit(new Error(message), { resumable: true })
+  }
+  void bridge?.lost.then(() => dropResumable(TOOLS_LOST))
 
   let effort: Effort | undefined
   const chooseEffort = async (wanted?: Effort) => {
@@ -286,22 +307,32 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
   }
   await chooseEffort(setup.effort)
 
-  const end = (result: Json) => {
+  const end = async (result: Json) => {
     const tool = refused
     refused = undefined
-    if (!tool) return turns.finish(stopReasonOf(result.stopReason))
-    turns.fail(refusal(tool))
+    const inline = inlineErrorOf(stepText)
+    stepText = ''
+    if (tool) return turns.fail(refusal(tool))
+    if (inline) {
+      if (isNotFound(inline)) return dropResumable(inline)
+      turns.fail(await failureOf(needs, inline))
+      return
+    }
+    reportUsage(fieldsOf(result.usage), output)
+    turns.finish(stopReasonOf(result.stopReason))
   }
 
   const runPrompt = async (content: ModelContent[], wanted?: Effort) => {
+    stepText = ''
     try {
       await chooseEffort(wanted)
       const result = await client.request('session/prompt', { sessionId, prompt: promptBlocks(content, needs.media) })
       if (lost) return
-      reportUsage(fieldsOf(result.usage), output)
-      end(result)
+      await end(result)
     } catch (error) {
       if (lost) return
+      const message = errorMessage(error)
+      if (!turns.stopping && isNotFound(message)) return dropResumable(message)
       turns.fail(turns.stopping ? error : await failureOf(needs, error))
     }
   }
