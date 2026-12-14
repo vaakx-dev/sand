@@ -4,7 +4,6 @@ import type { Orchestrator } from '@sand/orchestrator/contract'
 
 interface Responsible {
   bot?: string
-  lead?: string
   threads: string[]
 }
 
@@ -15,8 +14,7 @@ interface Finders {
 }
 
 function isOwnerRole(agents: Agents | undefined, id: string) {
-  const role = agents?.get(id)?.role
-  return role === 'bot' || role === 'project'
+  return agents?.get(id)?.role === 'bot'
 }
 
 function parentOf(finders: Finders, id: string): string | undefined {
@@ -36,8 +34,7 @@ function responsibleFor(finders: Finders) {
       at = parentOf(finders, at)
     }
     if (!at || !isOwnerRole(finders.agents(), at)) return { threads }
-    const lead = finders.orchestrator()?.parentOf(at) ?? finders.agents()?.get(at)?.parent
-    return { bot: at, ...(lead && { lead }), threads }
+    return { bot: at, threads }
   }
 }
 

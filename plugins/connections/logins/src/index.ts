@@ -49,19 +49,14 @@ export default definePlugin({
     const title = (id: string) =>
       agentRegistry()?.get(id)?.name || ctx.get(orchestrator)?.label(id) || threads()?.open(id)?.title || id
     const needs = (id: string, text: string) => {
-      const found = ctx.get(orchestrator)
-      const acting = found?.actingOf(id) ?? id
-      const hasLead = Boolean(found?.parentOf(acting))
-      const target = hasLead ? acting : id
       void ctx
         .get(notify)
         ?.routeAttention(
-          { agentId: target, role: topLevelRole(target) },
+          { agentId: id, role: topLevelRole(id) },
           {
             kind: 'needs',
             title: title(id),
             text: oneLine(text, noticeChars),
-            ...(hasLead && { leadNote: 'Use login_manage to share a saved login or answer waiting secret and code requests.' }),
           },
         )
         .catch(error => ctx.report(error))

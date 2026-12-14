@@ -9,7 +9,7 @@ import { moveThread } from './move'
 const isMovable = (session: Session) => session.kind === 'thread' || (session.kind === 'agent' && session.parent === null)
 
 const checkMovable = async (deps: WorktreeDeps, session: Session) => {
-  if (!isMovable(session)) throw new Error('Only threads, bots and projects move into worktrees.')
+  if (!isMovable(session)) throw new Error('Only threads and bots move into worktrees.')
   const local = await repoAt(deps.repos, session.cwd)
   const others = threadsIn(deps.sessions, local.root).filter(other => other.id !== session.id && deps.busy(other.id))
   if (others.length) throw new Error(`Another thread is working in ${local.root}, and its uncommitted changes would move too. Start a new thread in a worktree instead.`)

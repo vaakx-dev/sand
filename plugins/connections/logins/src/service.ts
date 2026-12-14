@@ -171,8 +171,8 @@ export const createLogins = (vault: Vault<Data>, data: Data | undefined, deps: D
   }
 
   const grantOf = (entry: Saved, id: string): Grant | undefined => {
-    const { bot, lead, threads } = deps.responsible(id)
-    if ([bot, lead].some(owner => owner && entry.bots.includes(owner))) return 'bot'
+    const { bot, threads } = deps.responsible(id)
+    if (bot && entry.bots.includes(bot)) return 'bot'
     return threads.some(thread => entry.threads.includes(thread)) ? 'thread' : undefined
   }
 
