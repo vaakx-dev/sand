@@ -7,7 +7,7 @@ import { orchestrator } from '@sand/orchestrator/contract'
 import { paths } from '@sand/paths/contract'
 import { server } from '@sand/server/contract'
 import { tools } from '@sand/tools/contract'
-import { oneLine } from '@sand/util'
+import { joinDisposers, oneLine } from '@sand/util'
 import { openVault } from '@sand/vault'
 import { definePlugin } from 'drydock'
 import { rm } from 'node:fs/promises'
@@ -17,7 +17,7 @@ import { logins, loginsToolGroup, loginsWire } from './contract'
 import { responsibleFor } from './responsible'
 import { serveLogins } from './serve'
 import { createLogins, type Data } from './service'
-import { loginTool } from './tools'
+import { loginTools } from './tools'
 import type { ToolDeps } from './tools/deps'
 import { type CodeAnswer, createWaits, type SecretAnswer } from './waits'
 
@@ -87,6 +87,6 @@ export default definePlugin({
       needs,
     }
     ctx.effect(() => ctx.tools.group({ name: loginsToolGroup, label: 'Saved logins', summary: "use the user's saved website logins and keys without seeing them", load: 'always' }))
-    ctx.effect(() => ctx.tools.register(loginTool(deps)))
+    ctx.effect(() => joinDisposers(...loginTools(deps).map(tool => ctx.tools.register(tool))))
   },
 })

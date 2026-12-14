@@ -73,7 +73,7 @@ test('a thread adds a login, shares another with itself and lists its access thr
 
 test('an outside agent finds a waiting secret request and answers it; the asking thread gets a login, never the value', async () => {
   home = mkdtempSync(join(tmpdir(), 'sand-logins-mcp-'))
-  const sand = await start([call('login', { action: 'request_secret', title: 'Deploy token', reason: 'To deploy', once: false }), said('Saved.')])
+  const sand = await start([call('login_request_secret', { title: 'Deploy token', reason: 'To deploy', once: false }), said('Saved.')])
   try {
     const thread = sand.chat('fake/m')
     const ran = sand.turns.run(thread, 'Deploy')

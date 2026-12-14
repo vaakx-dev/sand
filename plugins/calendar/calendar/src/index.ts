@@ -6,7 +6,7 @@ import { calendarChange, calendars, calendarsChange } from './contract'
 import { serveCalendars } from './serve'
 import { createCalendars } from './service'
 import { createStore } from './store'
-import { calendarTool, group } from './tools'
+import { calendarTools, group } from './tools'
 
 export default definePlugin({
   name: 'calendar',
@@ -20,6 +20,6 @@ export default definePlugin({
     })
     ctx.provide(calendars, service)
     serveCalendars(ctx, service)
-    ctx.watch(tools, found => found && joinDisposers(found.group(group), found.register(calendarTool(service))))
+    ctx.watch(tools, found => found && joinDisposers(found.group(group), ...calendarTools(service).map(tool => found.register(tool))))
   },
 })

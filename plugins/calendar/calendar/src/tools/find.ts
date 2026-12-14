@@ -54,7 +54,7 @@ function matches(service: Calendars, id: string, calendar?: string): Found[] {
 
 function locate(service: Calendars, id: string, calendar?: string): Found {
   const [found, other] = matches(service, id, calendar)
-  if (!found) throw new Error(`No event with id ${id}. Look it up with calendar agenda first.`)
+  if (!found) throw new Error(`No event with id ${id}. Look it up with calendar_agenda first.`)
   if (other) throw new Error(`Event ${id} is in more than one calendar; say which`)
   return found
 }

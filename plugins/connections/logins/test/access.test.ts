@@ -39,7 +39,7 @@ test("a bot's subagents use the bot's logins; any other thread, or anyone once a
   home = mkdtempSync(join(tmpdir(), 'sand-logins-access-'))
   const ids = await setUp()
   const useKey = call('shell', { command: 'echo used', logins: { TOKEN: ids.key } })
-  const fillSite = call('login', { action: 'fill', login: ids.site })
+  const fillSite = call('login_fill', { login: ids.site })
   const sand = await start(
     [
       [delegateSub('Deploy')],
@@ -76,7 +76,7 @@ test("a bot's subagents use the bot's logins; any other thread, or anyone once a
     await waitIdle(sand, botChat, 'Subagent was refused.')
     const asked = chatEntries(sand, second.id)()
     expect(resultText(asked, 'shell')).toEndWith(asksEveryTime('Deploy key'))
-    expect(resultText(asked, 'login')).toEndWith(asksEveryTime('Northbank'))
+    expect(resultText(asked, 'login_fill')).toEndWith(asksEveryTime('Northbank'))
     expect(fills).toHaveLength(1)
 
     expect(await sand.ask(loginUses, { id: ids.key })).toEqual([

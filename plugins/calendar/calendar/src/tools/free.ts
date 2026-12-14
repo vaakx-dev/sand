@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import type { Busy, Calendars } from '../contract'
-import { instantOf, localZone, moment } from './find'
+import { instantOf, localZone, pickCalendar } from './find'
 import { clockText, dayText } from './format'
 
 interface FreeTimeInput {
+  calendar?: string
   from: string
   to: string
   minutes: number
@@ -41,11 +42,12 @@ function windows(from: number, to: number, zone: string, dayStart: string, dayEn
   return found.filter(window => window.to > window.from)
 }
 
-async function runFreeTime(service: Calendars, { from, to, minutes, day_start = DEFAULT_DAY_START, day_end = DEFAULT_DAY_END, people }: FreeTimeInput) {
+async function runFreeTime(service: Calendars, { calendar, from, to, minutes, day_start = DEFAULT_DAY_START, day_end = DEFAULT_DAY_END, people }: FreeTimeInput) {
   const zone = localZone()
   const range = { from: instantOf(from, zone), to: instantOf(to, zone) }
+  const chosen = pickCalendar(service, calendar)
   const theirs = people?.length ? Object.values(await service.freeBusy(people, range)).flat() : []
-  const busy = [...service.busy({ ...range, zone }), ...theirs].sort((a, b) => a.from - b.from)
+  const busy = [...service.busy({ ...range, zone, ...(chosen && { calendars: [chosen.id] }) }), ...theirs].sort((a, b) => a.from - b.from)
   const free = windows(range.from, range.to, zone, day_start, day_end)
     .flatMap(window => gaps(window, busy))
     .filter(gap => gap.to - gap.from >= minutes * 60_000)
@@ -55,4 +57,4 @@ async function runFreeTime(service: Calendars, { from, to, minutes, day_start = 
   return [`Free times in ${zone}:`, ...lines, ...more].join('\n')
 }
 
-export { clock, moment, runFreeTime }
+export { clock, runFreeTime }
