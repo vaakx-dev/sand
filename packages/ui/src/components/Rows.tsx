@@ -1,5 +1,5 @@
 import { forwardRef, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
-import { MOTION_TRANSITION } from '../tamagui.config'
+import { MOTION_TRANSITION } from '../theme'
 import { useSandTheme } from './SandThemeProvider'
 
 export interface RowProps extends HTMLAttributes<HTMLDivElement> {

@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type TextareaHTMLAttributes,
 } from 'react'
-import { MOTION_TRANSITION } from '../tamagui.config'
+import { MOTION_TRANSITION } from '../theme'
 import { useSandTheme } from './SandThemeProvider'
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {

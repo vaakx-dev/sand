@@ -1,6 +1,5 @@
 import { mountReact, SandThemeProvider } from '@sand/ui'
 import { useSyncExternalStore, type ReactElement } from 'react'
-import { deviceStyles } from './styles'
 
 const tag = 'sand-device-view'
 const theme = () => (document.documentElement.style.colorScheme === 'light' ? 'light' : 'dark')
@@ -12,14 +11,7 @@ const watchTheme = (changed: () => void) => {
 
 function DeviceRoot({ content }: { content: ReactElement }) {
   const mode = useSyncExternalStore(watchTheme, theme, theme)
-  return (
-    <SandThemeProvider mode={mode}>
-      <style href="sand-device-styles" precedence="devices">
-        {deviceStyles}
-      </style>
-      {content}
-    </SandThemeProvider>
-  )
+  return <SandThemeProvider mode={mode}>{content}</SandThemeProvider>
 }
 
 export function reactView(content: ReactElement) {

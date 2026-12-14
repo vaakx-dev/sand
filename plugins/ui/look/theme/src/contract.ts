@@ -1,8 +1,7 @@
 import type { ColorMode, ColorThemeInput } from '@vaakx-dev/vrui'
 import { service } from 'drydock'
 
-export * from './palette'
-export * from './palette-light'
+export { sandDarkPalette as sandPalette, sandLightPalette } from '@sand/ui/theme'
 
 export type ThemeRole = 'accent' | 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'orange' | 'sky' | 'violet'
 

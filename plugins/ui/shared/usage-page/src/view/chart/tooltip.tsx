@@ -41,7 +41,7 @@ export const tooltip = (kit: Kit, hover: Hover, key: string, bucket: UsageBucket
   return createPortal(
     <div
       role="tooltip"
-      data-usage-theme={mode}
+      data-sand-theme={mode}
       className={kit.layer.tooltip + ' ui-panel pointer-events-none fixed flex min-w-40 flex-col gap-1 bg-neutral-950 px-3 py-2 whitespace-nowrap shadow-xl'}
       style={placement(hover)}
     >

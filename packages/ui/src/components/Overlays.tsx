@@ -1,7 +1,7 @@
 import { autoUpdate, flip, offset, shift, useFloating, type Placement } from '@floating-ui/react-dom'
 import { listen } from '@sand/reactive'
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { MOTION_TRANSITION } from '../tamagui.config'
+import { MOTION_TRANSITION } from '../theme'
 import { dismissible, modal } from '../utils/layer-stack'
 import { useSandTheme } from './SandThemeProvider'
 

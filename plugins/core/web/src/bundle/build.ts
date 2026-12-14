@@ -4,6 +4,7 @@ import { basename, join } from 'node:path'
 import type { Extension } from '../extensions/discover'
 import { cacheKey, readCachedBundle, writeCachedBundle, type BundleCacheOptions } from './cache'
 import { createEncodedCache, type EncodedCache } from './compress'
+import { stylesheet } from './styles'
 import { deferredSource, manifestSource, virtualModules } from './virtual'
 
 type _BundledThemeMode = SandThemeMode
@@ -38,7 +39,6 @@ const shared = (extensions: Extension[], modules: Modules) => ({
   'react-dom/client': Bun.resolveSync('react-dom/client', import.meta.dir),
   'react/jsx-runtime': Bun.resolveSync('react/jsx-runtime', import.meta.dir),
   'react/jsx-dev-runtime': Bun.resolveSync('react/jsx-dev-runtime', import.meta.dir),
-  '@tamagui/core': Bun.resolveSync('@tamagui/core', import.meta.dir),
   '@sand/ui': Bun.resolveSync('@sand/ui', import.meta.dir),
   '@sand/reactive': Bun.resolveSync('@sand/reactive', import.meta.dir),
   ...modules,
@@ -59,7 +59,6 @@ const compile = async (
     define: {
       process: 'undefined',
       'process.env.NODE_ENV': '"production"',
-      'process.env.TAMAGUI_TARGET': '"web"',
       'process.env': '{}',
     },
     minify: true,
@@ -100,9 +99,12 @@ const asset = async (artifact: BuildArtifact, eager: Set<string>): Promise<[stri
 const pack = async ({ outputs, metafile }: BuildOutput) => {
   const entry = outputs.find(artifact => artifact.kind === 'entry-point')!
   const entryPath = urlOf(entry.path)
-  const preload = staticImports(metafile!.outputs, entry.path)
+  const css = await stylesheet(outputs)
+  const stylePath = `${ASSETS}styles-${Bun.hash(css).toString(16)}.css`
+  const preload = [stylePath, ...staticImports(metafile!.outputs, entry.path)]
   const eager = new Set([entryPath, ...preload])
   const assets = new Map(await Promise.all(outputs.map(artifact => asset(artifact, eager))))
+  assets.set(stylePath, { type: 'text/css', body: css, encoded: createEncodedCache(css, 'high') })
   await Promise.all([...eager].map(path => assets.get(path)?.encoded.warm()))
   return { entry: entryPath, preload, assets }
 }

@@ -18,7 +18,6 @@
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",
-    "@tamagui/core": "^3.3.3",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
     "react": "^19.3.1"
   }

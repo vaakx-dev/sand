@@ -1,18 +1,10 @@
 import { effect } from '@sand/reactive'
 import { DomBridge, useSandTheme } from '@sand/ui'
 import type { ReactNode } from 'react'
-import { styles } from '../styles'
 
 export function Surface({ children }: { children: ReactNode }) {
   const { mode } = useSandTheme()
-  return (
-    <div style={{ display: 'contents' }} data-usage-theme={mode}>
-      <style href="sand-usage" precedence="usage">
-        {styles}
-      </style>
-      {children}
-    </div>
-  )
+  return <div className="contents" data-sand-theme={mode}>{children}</div>
 }
 
 export function Control({ build }: { build: () => Node }) {

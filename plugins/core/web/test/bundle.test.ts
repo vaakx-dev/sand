@@ -19,7 +19,7 @@ const extension = async () => {
   const dir = mkdtempSync(join(tmpdir(), 'sand-web-bundle-'))
   roots.push(dir)
   await Bun.write(join(dir, 'shared.ts'), `export const shared = () => 'shared-marker'`)
-  await Bun.write(join(dir, 'lazy.ts'), `import { shared } from './shared'\nexport const lazy = () => 'lazy-marker' + shared()`)
+  await Bun.write(join(dir, 'lazy.ts'), `import { shared } from './shared'\nexport const lazy = () => 'lazy-marker touch:pb-safe dark:sm:text-info-500 focus-visible:ring-2 hover:bg-neutral-800' + shared()`)
   await Bun.write(
     join(dir, 'index.ts'),
     `import { shared } from './shared'\nexport default { name: 'probe', apply() { console.log(shared()); void import('./lazy').then(module => console.log(module.lazy())) } }`,
@@ -36,7 +36,13 @@ test('the page loads the entry and its shared chunks up front, and code imported
   const holding = (marker: string) => [...built.assets].filter(([, asset]) => text(asset.body).includes(marker)).map(([path]) => path)
 
   expect(html).toContain(`<script type="module" src="${built.entry}">`)
-  for (const path of built.preload) expect(html).toContain(`<link rel="modulepreload" href="${path}">`)
+  const [stylesheet, ...modules] = built.preload
+  expect(html).toContain(`<link rel="stylesheet" href="${stylesheet}">`)
+  const css = text(built.assets.get(stylesheet!)!.body)
+  for (const token of ['touch\\:pb-safe', 'dark\\:sm\\:text-info-500', 'focus-visible\\:ring-2', 'hover\\:bg-neutral-800', 'prose-heading']) {
+    expect(css).toContain('.' + token)
+  }
+  for (const path of modules) expect(html).toContain(`<link rel="modulepreload" href="${path}">`)
   expect(holding('shared-marker').every(path => upFront.includes(path))).toBe(true)
   expect(holding('lazy-marker')).toHaveLength(1)
   expect(upFront).not.toContain(holding('lazy-marker')[0])

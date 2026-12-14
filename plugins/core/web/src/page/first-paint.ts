@@ -8,7 +8,7 @@ export interface PageColors {
   accent: string
 }
 
-const colorsOf = ({ neutral, accent }: typeof sandPalette): PageColors => ({
+const colorsOf = ({ neutral, accent }: typeof sandPalette | typeof sandLightPalette): PageColors => ({
   background: neutral['900'],
   text: neutral['100'],
   muted: neutral['400'],

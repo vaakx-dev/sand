@@ -78,15 +78,12 @@ export {
   MOTION_EASE,
   MOTION_MS,
   MOTION_TRANSITION,
-  sandConfig,
   sandDarkPalette,
   sandDarkTheme,
   sandLightPalette,
   sandLightTheme,
-  sandTokens,
-  type SandTamaguiConfig,
   type SandThemeMode,
-} from './tamagui.config'
+} from './theme'
 export {
   alongWay,
   canScrollToward,

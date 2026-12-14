@@ -1,4 +1,3 @@
-import { Text, View } from '@tamagui/core'
 import type { CSSProperties } from 'react'
 import { useSandTheme } from './SandThemeProvider'
 
@@ -37,39 +36,26 @@ export function StatusMark({ status, showLabel = true, size = 'sm', style }: Sta
   if (!showLabel) {
     const dotSize = size === 'sm' ? 7 : 9
     return (
-      <View
+      <span
         role="status"
         aria-label={label}
-        width={dotSize}
-        height={dotSize}
-        borderRadius="$pill"
-        backgroundColor={palette.dot}
-        flexShrink={0}
-        style={style}
+        className="inline-flex shrink-0 rounded-full"
+        style={{ width: dotSize, height: dotSize, backgroundColor: palette.dot, ...style }}
       />
     )
   }
 
   return (
-    <View
+    <span
       role="status"
-      flexDirection="row"
-      alignItems="center"
-      gap="$1.5"
-      paddingHorizontal={size === 'sm' ? '$1.5' : '$2'}
-      height={size === 'sm' ? 20 : 24}
-      borderRadius="$1"
-      borderWidth={1}
-      borderColor={palette.border}
-      backgroundColor={palette.bg}
-      alignSelf="flex-start"
-      style={style}
+      className="flex items-center self-start gap-1.5 rounded border"
+      style={{ paddingInline: size === 'sm' ? 6 : 8, height: size === 'sm' ? 20 : 24, borderColor: palette.border, backgroundColor: palette.bg, ...style }}
     >
-      <View width={6} height={6} borderRadius="$pill" backgroundColor={palette.dot} flexShrink={0} />
-      <Text fontSize={size === 'sm' ? 11 : 12} lineHeight={size === 'sm' ? 14 : 16} fontWeight="500" color={palette.fg}>
+      <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: palette.dot }} />
+      <span className="font-medium" style={{ fontSize: size === 'sm' ? 11 : 12, lineHeight: size === 'sm' ? '14px' : '16px', color: palette.fg }}>
         {label}
-      </Text>
-    </View>
+      </span>
+    </span>
   )
 }
 
