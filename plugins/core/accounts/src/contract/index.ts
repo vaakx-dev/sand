@@ -46,6 +46,7 @@ export const llmLimitsWire = wireEvent<Limits>('llm.limits')
 export const loginChange = wireEvent<LoginState>('login.change')
 
 export const helloLimits = helloField<Limits>('limits')
+export const helloAllLimits = helloField<Limits[]>('allLimits')
 
 const account = schema(z => z.object({ account: z.string() }))
 const source = schema(z => z.object({ source: z.string() }))

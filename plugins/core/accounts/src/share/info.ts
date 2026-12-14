@@ -17,6 +17,7 @@ export interface SharedAccount {
   plan?: string
   email?: string
   caps?: ProviderCapabilities
+  reportsLimits?: boolean
 }
 
 export interface ShareInfo {
@@ -33,8 +34,8 @@ export type ShareLine = LLMEvent | { type: 'ping' } | { type: 'error'; message: 
 
 export const sharedIds = (accounts: Accounts) => accounts.ids().filter(accounts.shared)
 
-const shareable = ({ id, kind, provider, label, method, plan, email }: LoginAccount, caps?: ProviderCapabilities): SharedAccount[] =>
-  method ? [{ id, kind, provider, label, method, ...(plan && { plan }), ...(email && { email }), ...(caps && { caps }) }] : []
+const shareable = ({ id, kind, provider, label, method, plan, email }: LoginAccount, caps?: ProviderCapabilities, reportsLimits?: boolean): SharedAccount[] =>
+  method ? [{ id, kind, provider, label, method, ...(plan && { plan }), ...(email && { email }), ...(caps && { caps }), ...(reportsLimits !== undefined && { reportsLimits }) }] : []
 
 export const shareInfo = (local: LocalLLM, accounts: Accounts, userPrices: PriceList): ShareInfo => {
   const shared = new Set(sharedIds(accounts))
@@ -45,7 +46,11 @@ export const shareInfo = (local: LocalLLM, accounts: Accounts, userPrices: Price
       return price ? [[model.id, price] as const] : []
     }),
   )
-  const list = accounts.list().flatMap(found => (shared.has(found.id) ? shareable(found, local.view.entry(found.id)?.meta.caps) : []))
+  const list = accounts.list().flatMap(found => {
+    if (!shared.has(found.id)) return []
+    const meta = local.view.entry(found.id)?.meta
+    return shareable(found, meta?.caps, meta?.reportsLimits)
+  })
   const limits = local.allLimits().filter(found => shared.has(found.source))
   return { accounts: list, models, prices, userPrices: userPrices.own(), limits }
 }

@@ -45,6 +45,7 @@ export interface AccountUsage extends UsageTotals {
   plan?: string
   pc?: string
   pcName?: string
+  reportsLimits?: boolean
   limits?: Limits
 }
 

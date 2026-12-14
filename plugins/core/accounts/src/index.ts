@@ -1,9 +1,10 @@
 import { cli, sandConfig } from '@sand/config/contract'
+import { ledger } from '@sand/ledger/contract'
 import { mcpTools } from '@sand/mcp-server/contract'
 import { media } from '@sand/media/contract'
 import { processes } from '@sand/processes/contract'
 import { server as serverService, type Server } from '@sand/server/contract'
-import { apiKeys, helloLimits, llm, llmLimits, llmModels, llmPlans, loginChange, type Limits, type LoginSharePc } from './contract'
+import { apiKeys, helloAllLimits, helloLimits, llm, llmLimits, llmModels, llmPlans, loginChange, type Limits, type LoginSharePc } from './contract'
 import { peers as pcLinks } from '@sand/devices-contract'
 import { runtimeChanged } from '@sand/host-runtimes/contract'
 import { joinDisposers } from '@sand/util'
@@ -21,7 +22,7 @@ import { createCatalog } from './catalog'
 import { PriceList, priceSchema } from './catalog/prices'
 import { createClaude } from './claude/client'
 import { createCompat } from './compat/client'
-import { createLimits } from './limits'
+import { createLimits, createLimitsPersistence, mergeSavedLimits } from './limits'
 import { mergeLLM } from './llm'
 import { createLocal } from './local'
 import { offerAccountTools } from './mcp/tools'
@@ -35,13 +36,14 @@ import { createUsers } from './share/users'
 import { loginState } from './state'
 
 const refreshEvery = 60_000
+const limitsRefreshEvery = 3 * 60_000
 const discoverEvery = 6 * 3_600_000
 const maxTokens = 64_000
 const streamIdleMs = 20 * 60_000
 
 export default definePlugin({
   name: 'accounts',
-  inject: { cli, media, sandConfig },
+  inject: { cli, ledger, media, sandConfig },
   config: z
     .object({
       prices: z.record(z.string(), priceSchema).default({}),
@@ -76,14 +78,18 @@ export default definePlugin({
     const catalog = createCatalog({ home, accounts, plans, prices, changed, report: error => ctx.report(error) })
     const login = createLogin(accounts, plans, catalog.forget)
 
+    const limitsPersistence = createLimitsPersistence(ctx.ledger)
+    const persistedLimits = limitsPersistence.load()
     const limits = createLimits({
-      saved: (ctx.hot.data.sourceLimits ?? {}) as Record<string, Limits>,
+      saved: mergeSavedLimits(persistedLimits, (ctx.hot.data.sourceLimits ?? {}) as Record<string, Limits>),
+      persist: limitsPersistence.write,
       changed: (all, found) => {
         ctx.hot.data.sourceLimits = all
         ctx.emit(llmLimits, found)
       },
       report: error => ctx.report(error),
     })
+    ctx.hot.data.sourceLimits = limits.all()
     const inspect = (account: string) => limits.inspect(plans.api(account))
     const claude = createClaude({ accounts, plans, media: ctx.media, maxTokens, inspect })
     const openai = createOpenAI({ accounts, plans, media: ctx.media, inspect })
@@ -131,10 +137,22 @@ export default definePlugin({
       return peer && { device: peer.pc.id, pc: peer.pc.name }
     }
 
+    const warmLimits = () => {
+      if (!live) return
+      void local.refreshLimits().catch(() => {})
+    }
+
     ctx.on(llmLimits, tellBorrowers)
     ctx.provide(llm, merged.llm)
     ctx.provide(apiKeys, { key: accounts.apiKey })
-    ctx.provide(llmPlans, { register: plans.register, limits: limits.save })
+    ctx.provide(llmPlans, {
+      register: plan => {
+        const dispose = plans.register(plan)
+        warmLimits()
+        return dispose
+      },
+      limits: limits.save,
+    })
     ctx.watch(pcLinks, found => {
       void peers.refresh()
       const recheck = (_: unknown, pc: string) => peers.recheck(pc)
@@ -144,13 +162,17 @@ export default definePlugin({
       )
     })
     ctx.effect(() => {
+      warmLimits()
       const peerTimer = setInterval(() => void plans.refresh(), refreshEvery)
+      const limitsTimer = setInterval(warmLimits, limitsRefreshEvery)
       const discoverTimer = setInterval(() => void catalog.refresh(), discoverEvery)
       peerTimer.unref?.()
+      limitsTimer.unref?.()
       discoverTimer.unref?.()
       return async () => {
         live = false
         clearInterval(peerTimer)
+        clearInterval(limitsTimer)
         clearInterval(discoverTimer)
         login.dispose()
         bridges.close()
@@ -166,6 +188,7 @@ export default definePlugin({
       return joinDisposers(
         forget,
         found.hello(helloLimits, () => merged.llm.limits?.(), { fresh: true }),
+        found.hello(helloAllLimits, () => merged.llm.sourceLimits?.() ?? [], { fresh: true }),
         serveLogin(found, accounts, login, { plans, state, load: () => Promise.all([peers.refresh(), plans.refresh()]).then(() => {}), conflict }),
         serveModels(found, { view: merged.view, catalog, prices, refreshPeers: () => peers.refresh() }),
         serveShare(found, { local, accounts, prices, users, media: ctx.media }),

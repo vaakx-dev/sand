@@ -13,7 +13,7 @@ import {
   forecastPlans,
   type ForecastDomain,
   type ForecastSeries,
-  pointIn,
+  readingAt,
   resolvePlan,
   resolveWindow,
   seriesOf,
@@ -171,12 +171,9 @@ const timeHeader = ({ metaLine }: Kit, domain: ForecastDomain, hovered: Sig<numb
   )
 
 const valueText = (item: ForecastSeries, hovered: number | undefined): { text: string; muted: boolean } => {
-  const { forecast, gauge } = item
-  if (!forecast) return { text: `${percent(gauge.state.left)} left`, muted: false }
-  if (hovered === undefined) return { text: `${percent(pointIn(forecast, forecast.now)?.left ?? gauge.state.left)} left`, muted: false }
-  const point = pointIn(forecast, hovered)
-  if (point) return { text: `${percent(point.left)} left`, muted: false }
-  if (hovered > forecast.reset) return { text: `Resets ${whenText(forecast.reset)}`, muted: true }
+  const reading = readingAt(item, hovered)
+  if (reading.left !== undefined) return { text: `${percent(reading.left)} left`, muted: false }
+  if (reading.afterReset !== undefined) return { text: `Resets ${whenText(reading.afterReset)}`, muted: true }
   return { text: '—', muted: true }
 }
 

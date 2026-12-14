@@ -8,6 +8,7 @@ export const localMeta = (accounts: Accounts, id: string): SourceMeta | undefine
   const kind = accounts.kind(id)
   const method = accounts.method(id)
   if (!kind || !method) return undefined
+  const billing = billingOf(method)
   const plan = accounts.plan(id)
   const api = accounts.api(id)
   return {
@@ -15,8 +16,9 @@ export const localMeta = (accounts: Accounts, id: string): SourceMeta | undefine
     kind,
     label: accounts.label(id),
     provider: accounts.provider(id),
-    billing: billingOf(method),
+    billing,
     caps: accounts.appCaps(id) ?? capsOf(method, api),
+    ...(billing === 'plan' && { reportsLimits: accounts.reportsLimits(id) }),
     ...(api && { api }),
     ...(plan && { plan }),
   }

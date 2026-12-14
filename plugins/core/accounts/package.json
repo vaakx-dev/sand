@@ -23,6 +23,7 @@
     "@sand/host-gateway": "workspace:*",
     "@sand/host-hub": "workspace:*",
     "@sand/host-runtimes": "workspace:*",
+    "@sand/ledger": "workspace:*",
     "@sand/mcp-server": "workspace:*",
     "@sand/media": "workspace:*",
     "@sand/picker": "workspace:*",

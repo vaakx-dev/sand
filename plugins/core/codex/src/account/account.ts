@@ -32,6 +32,31 @@ const modelOf = (entry: Json): PlanModel[] => {
   ]
 }
 
+const LIMITS_TIMEOUT_MS = 15_000
+const LIMITS_RETRY_DELAY_MS = 1_000
+
+const readCodexLimits = async (pool: Pool) => {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const response = await Promise.race([
+        pool.request('account/rateLimits/read', {}),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Codex rate limits request timed out')), LIMITS_TIMEOUT_MS)
+        }),
+      ])
+      const found = limitsOf(response.rateLimits)
+      if (found) return found
+    } catch {
+      if (attempt === 2) return undefined
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+    if (attempt < 2) await Bun.sleep(LIMITS_RETRY_DELAY_MS)
+  }
+  return undefined
+}
+
 export const codexAccount = (pool: Pool) => ({
   async status(): Promise<AppStatus> {
     const account = fieldsOf((await pool.request('account/read', {})).account)
@@ -63,5 +88,5 @@ export const codexAccount = (pool: Pool) => ({
     return (Array.isArray(data) ? data : []).map(fieldsOf).flatMap(modelOf)
   },
 
-  usage: async () => limitsOf((await pool.request('account/rateLimits/read', {})).rateLimits),
+  usage: () => readCodexLimits(pool),
 })

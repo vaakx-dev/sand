@@ -136,3 +136,12 @@ export const pointIn = (forecast: Forecast, at: number): Point | undefined => {
   const points = at > forecast.now ? forecast.ahead : forecast.past
   return points.length ? nearest(points, at) : undefined
 }
+
+export const readingAt = (item: ForecastSeries, hovered: number | undefined): { left?: number; afterReset?: number } => {
+  const { forecast, gauge } = item
+  if (!forecast || hovered === undefined) return { left: gauge.state.left }
+  const point = pointIn(forecast, hovered)
+  if (point) return { left: point.left }
+  if (hovered > forecast.reset) return { afterReset: forecast.reset }
+  return {}
+}

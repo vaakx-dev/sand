@@ -17,8 +17,40 @@ export const probe = <T>(config: string | undefined, work: (connection: Connecti
 
 export const probeCatalog = <T>(config: string | undefined, work: (connection: Connection) => Promise<T>) => probeWith(claudeCatalogEnv(config), work)
 
-export const readUsage = (config?: string): Promise<PlanLimits | undefined> =>
+const USAGE_TIMEOUT_MS = 15_000
+const USAGE_RETRY_DELAY_MS = 1_000
+
+const probeUsageOnce = (config?: string): Promise<PlanLimits | undefined> =>
   probe(config, async connection => {
-    await connection.request('initialize', {})
-    return usageLimits(await connection.request('get_usage', { skip_behaviors: true }))
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        void connection.close()
+        reject(new Error('Claude usage probe timed out'))
+      }, USAGE_TIMEOUT_MS)
+    })
+    try {
+      return await Promise.race([
+        (async () => {
+          await connection.request('initialize', {})
+          return usageLimits(await connection.request('get_usage', { skip_behaviors: true }))
+        })(),
+        timeout,
+      ])
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
   })
+
+export const readUsage = async (config?: string): Promise<PlanLimits | undefined> => {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const found = await probeUsageOnce(config)
+      if (found) return found
+    } catch {
+      if (attempt === 2) return undefined
+    }
+    if (attempt < 2) await Bun.sleep(USAGE_RETRY_DELAY_MS)
+  }
+  return undefined
+}

@@ -35,8 +35,11 @@ export const createPlans = ({ saved, places, save, changed, dropped }: PlansOpti
 
   const check = async (plan: AppPlan) => {
     const found = await statusOf(plan)
-    if (plans.get(plan.id) !== plan || JSON.stringify(found) === JSON.stringify(statuses.get(plan.id))) return
-    statuses.set(plan.id, found)
+    if (plans.get(plan.id) !== plan) return
+    const previous = statuses.get(plan.id)
+    const next = previous?.signedIn && found.problem ? { ...previous, problem: found.problem } : found
+    if (JSON.stringify(next) === JSON.stringify(previous)) return
+    statuses.set(plan.id, next)
     keep()
     changed()
   }

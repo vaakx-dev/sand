@@ -12,6 +12,7 @@ import { framed, windowRow } from './row'
 export interface PlansProps {
   plans: Derive<Plan[]>
   gauges: Derive<Gauge[]>
+  checking: Sig<boolean>
   now: Sig<number>
 }
 
@@ -49,18 +50,24 @@ const gaugeRow = (gauge: Gauge) => {
   return windowRow({ label: gauge.window.label, state: gauge.state, tone, when: resetText(gauge, tone) })
 }
 
-const unreported = (plan: Plan) =>
-  framed(span({ class: 'px-3 py-2 text-sm text-neutral-500' }, `${plan.label} doesn’t report its usage limits, so sand can’t show them.`))
+const emptyNotice = (text: string) => framed(span({ class: 'px-3 py-2 text-sm text-neutral-500' }, text))
 
-const limitRows = (plan: Plan, gauges: Gauge[]) => (gauges.length ? framed(gauges.map(gauge => gaugeRow(gauge))) : unreported(plan))
+const emptyPlanText = (plan: Plan, checking: boolean) => {
+  if (!plan.reportsLimits) return `${plan.label} doesn’t report its usage limits, so sand can’t show them.`
+  return checking ? 'Checking usage limits…' : 'Usage limits temporarily unavailable.'
+}
 
-const planBlock = (kit: Kit, plan: Sig<Plan>, { gauges, now }: PlansProps) => {
+const limitRows = (plan: Plan, gauges: Gauge[], checking: boolean) =>
+  gauges.length ? framed(gauges.map(gauge => gaugeRow(gauge))) : emptyNotice(emptyPlanText(plan, checking))
+
+const planBlock = (kit: Kit, plan: Sig<Plan>, { gauges, checking, now }: PlansProps) => {
   const open = sig(false)
   const rows = derive(() => gauges.get().filter(gauge => gauge.plan.kind === plan.get().kind))
+  const state = derive(() => ({ shown: rows.get(), waiting: checking.get() }))
   return div(
     { class: 'flex flex-col gap-2' },
     planHead(kit, plan, open),
-    dynamicChild(rows, shown => limitRows(plan.get(), shown)),
+    dynamicChild(state, ({ shown, waiting }) => limitRows(plan.get(), shown, waiting)),
     show(open, () => dynamicChild(derive(() => ({ shown: plan.get(), at: now.get() })), ({ shown, at }) => accountList(kit, shown, at))),
   )
 }
