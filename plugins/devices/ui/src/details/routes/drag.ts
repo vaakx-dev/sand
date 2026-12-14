@@ -1,4 +1,5 @@
-import { onDocument, onTimeout, sig } from '@vaakx-dev/vrui'
+import type { PointerEvent as Press } from 'react'
+import { onDocument, onTimeout, sig } from '@sand/reactive'
 import { dropIndexAt } from './integrations/rows'
 
 export interface Dragging {
@@ -20,6 +21,7 @@ export const moveIndex = <T>(items: T[], from: number, drop: number) => {
 export const routeDrag = (moved: (from: number, drop: number) => void) => {
   const dragging = sig<Dragging | undefined>(undefined)
   let list: HTMLElement | undefined
+  let stop: (() => void) | undefined
 
   const follow = (owner: HTMLElement, from: number) => {
     dragging.set({ from, drop: from })
@@ -32,14 +34,17 @@ export const routeDrag = (moved: (from: number, drop: number) => void) => {
       onDocument(owner, 'pointercancel', () => finish(false)),
     ]
     const finish = (drop: boolean) => {
+      stop = undefined
       for (const stop of stops) stop()
       const state = dragging.get()
       dragging.set(undefined)
       if (drop && state && state.drop !== state.from && state.drop !== state.from + 1) moved(state.from, state.drop)
     }
+    stop = () => finish(false)
   }
 
-  const press = (index: number, event: PointerEvent) => {
+  const press = (index: number, event: Press) => {
+    stop?.()
     const owner = event.currentTarget
     if (!(owner instanceof HTMLElement) || event.button !== 0) return
     if (event.pointerType !== 'touch') {
@@ -51,6 +56,7 @@ export const routeDrag = (moved: (from: number, drop: number) => void) => {
     const cancel = () => {
       for (const stop of stops) stop()
     }
+    stop = cancel
     stops.push(
       onTimeout(
         () => {
@@ -69,8 +75,9 @@ export const routeDrag = (moved: (from: number, drop: number) => void) => {
 
   return {
     dragging,
-    bind: (node: HTMLElement) => {
-      list = node
+    bind: (node: HTMLElement | null) => {
+      if (!node) stop?.()
+      list = node ?? undefined
     },
     press,
   }

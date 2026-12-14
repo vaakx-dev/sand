@@ -1,9 +1,8 @@
 import { androidApp, pcs, pcsChange, wire, wireHello } from '@sand/devices-contract'
 import { settings } from '@sand/settings/contract'
 import { toastsOf } from '@sand/toasts/contract'
-import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import { definePlugin } from 'drydock'
 import { helloMomentsOff, helloPushKey, notifyMomentsOff, notifyNotice } from '../contract'
 import { onNoticeOpen, permission, showNotice, support } from './browser'
@@ -14,7 +13,7 @@ import { needsYouGroups, needsYouStore, openAgent } from './needs-you'
 export default definePlugin({
   name: 'devices-notify',
   description: 'Notifications on this device: the Settings page that turns them on, a notification when the page is hidden, and opening the thread or bot when one is tapped',
-  inject: { wire, pcs, kit },
+  inject: { wire, pcs },
   apply(ctx) {
     const record = () => {
       const pairing = ctx.pcs.pairing()
@@ -32,7 +31,7 @@ export default definePlugin({
 
     const app = ctx.get(androidApp)
     const channel = pushChannel(app, ctx.wire)
-    const page = { kit: ctx.kit, wire: ctx.wire, toasts: toastsOf(ctx), on, key, off, channel, device: () => record()?.name ?? 'This device' }
+    const page = { wire: ctx.wire, toasts: toastsOf(ctx), on, key, off, channel, device: () => record()?.name ?? 'This device' }
     ctx.watch(settings, found => found?.page({ id: 'notifications', label: 'Notifications', icon: 'bell', group: 'everyday', order: 20, items: notifyItems, body: () => import('./page').then(({ notificationsPage }) => () => notificationsPage(page)) }))
 
     const needsYou = needsYouStore(ctx)

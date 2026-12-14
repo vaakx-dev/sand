@@ -3,7 +3,7 @@ import { featureState } from '@sand/features/contract'
 import { owned } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
 import { lazySheetSlot, type SheetSpec } from '@sand/ui-shell/contract'
-import { derive, sig } from '@vaakx-dev/vrui'
+import { derive, sig } from '@sand/reactive'
 import { definePlugin } from 'drydock'
 import { reportJoins } from './add/joining'
 import { anywherePrompt } from './anywhere/prompt'
@@ -68,7 +68,15 @@ export default definePlugin({
         command: install => showSheet(({ commandSheet }) => commandSheet(ui, install, closeSheet)),
         prefetch: { sheet: sheet.prefetch, why: why.prefetch },
       }
-      const ui: Ui = { ctx, kit: ctx.kit, data, toasts, open, qr: qrCodes(ctx), device: () => (phone.get() ? 'This phone' : 'This browser'), several: () => ctx.get(featureState)?.on('pcs') === true }
+      const ui: Ui = {
+        ctx,
+        data,
+        toasts,
+        open,
+        qr: qrCodes(ctx),
+        device: () => (phone.get() ? 'This phone' : 'This browser'),
+        several: () => ctx.get(featureState)?.on('pcs') === true,
+      }
 
       ctx.provide(pcMarks, createMarks(ui))
       devicesSettings(ui)

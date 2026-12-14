@@ -1,6 +1,6 @@
 import { pcsChange, type PcView, wireHello } from '@sand/devices-contract'
 import { pulse } from '@sand/reactive'
-import { clock } from '@vaakx-dev/vrui'
+import { clock } from '@sand/reactive'
 import type { UiContext } from '../inject'
 import { devicesData } from './devices'
 import { installsData } from './installs'

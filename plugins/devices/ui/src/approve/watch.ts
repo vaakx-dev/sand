@@ -1,7 +1,7 @@
 import { afterTyping } from '@sand/composer/contract'
 import type { JoinRequest, PairSettled } from '@sand/devices-contract'
 import { sheetSlot } from '@sand/ui-shell/contract'
-import { derive, effect, sig, untrack } from '@vaakx-dev/vrui'
+import { derive, effect, sig, untrack } from '@sand/reactive'
 import type { Ui } from '../ui'
 import { approveLanding } from './landing'
 import { approvePrompt } from './prompt'

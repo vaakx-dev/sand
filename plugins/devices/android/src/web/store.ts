@@ -4,7 +4,7 @@ import { wireHello, type Wire } from '@sand/devices-contract'
 import { filesList } from '@sand/project/contract'
 import { toastsOf } from '@sand/toasts/contract'
 import { uploadBlob } from '@sand/transfers/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 import {
   androidAppAction,

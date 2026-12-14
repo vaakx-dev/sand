@@ -1,5 +1,5 @@
 import { lazySheetSlot } from '@sand/ui-shell/contract'
-import { derive, effect, stored, untrack } from '@vaakx-dev/vrui'
+import { derive, effect, stored, untrack } from '@sand/reactive'
 import type { Ui } from '../ui'
 
 const loadSheet = () => import('./sheet')

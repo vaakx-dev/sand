@@ -1,6 +1,6 @@
 import { unanswered } from '@sand/host-hub/contract'
 import { errorMessage } from '@sand/util'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 
 export const feed = <T>(load: () => Promise<T>, initial: T) => {
   const value = sig<T>(initial)

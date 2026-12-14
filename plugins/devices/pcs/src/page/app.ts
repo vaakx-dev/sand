@@ -1,6 +1,6 @@
 import { type AndroidApp, appReplyOf, appStartOf, type PcConnection, type WakeSource } from '@sand/devices-contract'
 import { joinDisposers, lazy } from '@sand/util'
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
 
 interface AppPort extends EventTarget {
   postMessage(message: string): void

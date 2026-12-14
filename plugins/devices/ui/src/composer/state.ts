@@ -1,5 +1,5 @@
 import type { PcView } from '@sand/devices-contract'
-import { derive, effect, onTimeout, sig, type Derive } from '@vaakx-dev/vrui'
+import { derive, effect, onTimeout, sig, type Derive } from '@sand/reactive'
 import { agoWords, secondsUntil } from '../shared/time'
 import { blockedWords } from '../status/words'
 import type { Ui } from '../ui'

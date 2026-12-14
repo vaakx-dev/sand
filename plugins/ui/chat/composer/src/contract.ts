@@ -1,3 +1,4 @@
+import type { Sig as ReactiveSig } from '@sand/reactive'
 import type { ContextRecord, Prompt, UserContent } from '@sand/chats/contract'
 import type { SessionSettings, SettingsPatch } from '@sand/model/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
@@ -12,7 +13,7 @@ export type ComposerSlot = 'above' | 'banner' | 'start' | 'end' | 'tab'
 export interface PlusEntry {
   icon(): IconName
   label(): string
-  open: Sig<boolean>
+  open: Sig<boolean> | ReactiveSig<boolean>
   panel(): Child
   unusual(): string | undefined
   reset(): void

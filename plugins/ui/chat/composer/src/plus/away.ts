@@ -12,7 +12,7 @@ export const awayChip = (kit: Kit, { entries }: Plus) => {
   const part = (entry: PlusEntry, index: number) => [
     index ? metaLine('·') : null,
     plainButton(
-      { ...pressOpens(entry.open, entry.open.toggle()), title: entry.label, class: 'ui-pill flex min-w-0 items-center gap-1 hover:text-neutral-100' },
+      { ...pressOpens(() => entry.open.get(), () => entry.open.update(open => !open)), title: entry.label, class: 'ui-pill flex min-w-0 items-center gap-1 hover:text-neutral-100' },
       icon(entry.icon(), 'xs'),
       metaLine(() => entry.unusual() ?? ''),
     ),

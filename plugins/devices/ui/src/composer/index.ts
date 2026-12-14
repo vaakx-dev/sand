@@ -1,6 +1,6 @@
 import { composer } from '@sand/composer/contract'
 import { outbox } from '@sand/web-client/contract'
-import { derive, effect } from '@vaakx-dev/vrui'
+import { derive, effect } from '@sand/reactive'
 import type { Ui } from '../ui'
 import { connectionBanner } from './banner'
 import { pcEntry } from './pc-entry'

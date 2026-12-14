@@ -3,7 +3,7 @@ import { pushTargetSchema, type Wire } from '@sand/devices-contract'
 import { decodeBase64url } from '@sand/devices-identity'
 import { pageZod } from '@sand/host-hub/contract'
 import { isRecord } from '@sand/util'
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
 import { type Notice, notifySubscribe, notifyUnsubscribe, type TopLevelAgentRef } from '../contract'
 import type { PushChannel, Support } from './channel'
 
