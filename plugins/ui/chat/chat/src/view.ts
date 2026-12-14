@@ -21,7 +21,7 @@ export type WatchRow = (node: Element) => () => void
 export const threadView = (id: string, branches: BranchLists): ThreadView => ({
   id,
   rows: sig<Row[]>([]),
-  rowList: div({ class: 'pb-6' }),
+  rowList: div({ class: 'pb-3' }),
   rowEntries: [],
   visible: sig(false),
   more: sig(false),
@@ -44,5 +44,4 @@ export const threadColumn = (kit: Kit, view: ThreadView, watch: WatchRow) =>
     { class: [kit.pageColumn, 'px-3 pt-4 md:px-4'], hidden: view.visible.map(value => !value) },
     show(view.more, () => moreRow(kit)),
     list(view.rows, row => row.key, rowNode(watch), view.rowList),
-    kit.dockFade(),
   )

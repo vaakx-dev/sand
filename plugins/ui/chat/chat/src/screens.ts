@@ -1,7 +1,7 @@
 import type { Composer } from '@sand/composer/contract'
 import { type Route, shell } from '@sand/ui-shell/contract'
 import { threadChange, threadRouteKind, type Thread } from '@sand/web-client/contract'
-import { derive, div, dynamicChild, list, untrack, type Child, type Sig } from '@vaakx-dev/vrui'
+import { derive, div, dynamicChild, list, resizeObserver, sig, untrack, type Child, type Sig } from '@vaakx-dev/vrui'
 import { claims } from './claims'
 import type { ChatContext } from './context'
 import { type ChatLook } from './contract'
@@ -11,6 +11,14 @@ import { sendingRows } from './rows/pending'
 import { claimRoute } from './route/select'
 
 const heldFromDevice = (thread: Thread) => Boolean(thread.cached) && !thread.loaded && thread.entries.size > 0
+
+const blockHeight = (entry: ResizeObserverEntry) => Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
+
+const trackDockHeight = (target: HTMLElement, height: Sig<number>) => {
+  resizeObserver(target, ([entry]) => {
+    if (entry) height.set(blockHeight(entry))
+  })
+}
 
 export const threadScreens = (ctx: ChatContext, composer: Sig<Composer | undefined>) => {
   const claim = claims()
@@ -22,8 +30,18 @@ export const threadScreens = (ctx: ChatContext, composer: Sig<Composer | undefin
   })
   const dock = () => dynamicChild(composer, found => found?.view() ?? null)
 
-  const screen = (route: Route, look: string, ...children: Child[]) => {
-    const node = div({ class: ['flex min-h-0 flex-1 flex-col', look] }, ...children, dock())
+  const screen = (route: Route, look: string, overlay: boolean, ...children: Child[]) => {
+    const dockHeight = overlay ? sig(0) : undefined
+    const dockWrap = overlay ? div({ class: [ctx.kit.layer.sticky, 'pointer-events-none absolute inset-x-0 bottom-0'] }, dock()) : undefined
+    const node = div(
+      {
+        class: [overlay ? 'relative' : '', 'flex min-h-0 flex-1 flex-col', look],
+        style: dockHeight && { '--dock-h': () => `${dockHeight.get()}px` },
+      },
+      ...children,
+      dockWrap ?? dock(),
+    )
+    if (dockWrap && dockHeight) trackDockHeight(dockWrap, dockHeight)
     claim(node, () => {
       const found = ctx.get(shell)
       if (found) claimRoute(ctx, found, route)
@@ -49,12 +67,12 @@ export const threadScreens = (ctx: ChatContext, composer: Sig<Composer | undefin
 
   const thread = (id: string, look: ChatLook = {}) => {
     if (!ctx.threads.get(id)?.loaded) void ctx.threads.load(id)
-    return screen({ kind: threadRouteKind, id }, '', chats.view(id, look))
+    return screen({ kind: threadRouteKind, id }, '', true, chats.view(id, look))
   }
 
   return {
     thread,
-    draft: (route: Route) => screen(route, 'justify-center', draftSending(route.id ?? '')),
+    draft: (route: Route) => screen(route, 'justify-center', false, draftSending(route.id ?? '')),
   }
 }
 

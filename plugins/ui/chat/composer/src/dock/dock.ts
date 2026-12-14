@@ -15,11 +15,11 @@ export const dock = ({ ctx, model, slots }: FieldParts, field: Field, ...banners
     { class: 'shrink-0 pt-2 pb-3' },
     div(
       { class: ['relative px-4', ctx.kit.pageColumn] },
-      slots.host('above', 'mb-2 flex items-center gap-1.5', field.here),
-      div({ class: 'flex flex-col', hidden: completing }, slots.host('banner', 'contents', field.here, bannerRow), failureBanner(ctx, model), ...banners),
-      tab(ctx.kit, slots, completing, field.here),
+      slots.host('above', 'pointer-events-auto mb-2 flex items-center gap-1.5', field.here),
+      div({ class: 'pointer-events-auto flex flex-col', hidden: completing }, slots.host('banner', 'contents', field.here, bannerRow), failureBanner(ctx, model), ...banners),
+      div({ class: 'pointer-events-auto' }, tab(ctx.kit, slots, completing, field.here)),
       div(
-        { class: 'relative', onMount: () => ctx.kit.onPressOutside(completions, field.completion.close, [completions, field.editor.node]) },
+        { class: 'pointer-events-auto relative', onMount: () => ctx.kit.onPressOutside(completions, field.completion.close, [completions, field.editor.node]) },
         completions,
         field.node,
       ),

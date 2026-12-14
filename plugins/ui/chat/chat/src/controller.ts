@@ -78,14 +78,17 @@ export const chatController = (ctx: ChatContext, id: string) => {
     edge.scrolled()
     if (!follow.pinned()) edge.pump()
   }
+  const fade = kit.dockFade()
   const scroller = div(
     { 'data-part': 'transcript', class: 'relative z-0 min-h-0 flex-1 overflow-auto overscroll-contain', onScroll },
     kit.topFade(),
     edge.sentinel,
     slot.node,
     threadColumn(kit, view, node => follow.watch(node)),
+    fade,
   )
   const follow = followEnd(scroller, view.rowList)
+  follow.watch(fade)
   edge.watch(scroller)
 
   const hideThread = () => {
