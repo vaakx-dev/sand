@@ -1,5 +1,5 @@
-import { onIntent, useComputed, useSignal } from '@sand/reactive'
-import { DomBridge, mountReact, useSandTheme } from '@sand/ui'
+import { onIntent, useComputed } from '@sand/reactive'
+import { DomBridge, useSandTheme } from '@sand/ui'
 import type { ContextMenu, HeadingAction } from '@sand/ui-kit/contract'
 import { useCallback, useMemo, type CSSProperties } from 'react'
 import type { Fold, GroupAction, MenuAction, NavItem, ShellGroup, ShellRow } from './contract'
@@ -353,21 +353,24 @@ export const singleRow = (model: Model, row: () => ShellRow): HTMLElement => {
   const host = document.createElement('div')
   host.style.display = 'contents'
   const menu = model.kit.contextMenu()
-  const SingleRowView = () => {
-    const phone = useSignal(model.phone)
-    const mountMenu = useCallback((container: HTMLDivElement) => {
-      const el = menu.view()
-      container.appendChild(el)
-      return () => el.remove()
-    }, [])
-    return (
-      <>
-        <WorkRowBridge model={model} menu={menu} row={row} look={{ phone }} />
-        <DomBridge mount={mountMenu} style={{ display: 'contents' }} />
-      </>
-    )
-  }
-  mountReact(<SingleRowView />, host, { withProvider: false })
+  const { workRow, rowBody } = model.kit
+  const current = () => model.isCurrent(row().to)
+  const target = itemMenu(menu, row, () => model.open(row().to))
+  const large = model.phone.get()
+  const el = workRow(
+    {
+      current,
+      large,
+      ...target,
+      onPointerDown: event => {
+        model.prefetch(row().to)
+        target.onPointerDown?.(event)
+      },
+    },
+    rowBody(row as () => ShellRow, { large }),
+  )
+  host.appendChild(el)
+  host.appendChild(menu.view())
   return host
 }
 

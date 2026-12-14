@@ -1,4 +1,5 @@
 import { collectScope, derive, disposeAll, untrack } from '@sand/reactive'
+import { isDomNode } from '@sand/ui'
 import type { Dispose } from 'drydock'
 import { screenKey } from './address'
 import type { Route, RouteSpec, Screen, ScreenNav, ShellChild, ShellElement } from './contract'
@@ -37,6 +38,7 @@ export const screenCache = (specFor: (kind: string) => RouteSpec | undefined, ro
   const drop = (entry: Built) => {
     built.delete(entry.key)
     disposeAll(entry.scope)
+    if (isDomNode(entry.main) && entry.main.parentNode) entry.main.parentNode.removeChild(entry.main)
   }
 
   const create = (key: string, spec: RouteSpec, first: Route): Built => {

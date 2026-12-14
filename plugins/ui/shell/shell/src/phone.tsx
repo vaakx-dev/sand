@@ -1,6 +1,7 @@
-import { effect, useComputed, useSignal } from '@sand/reactive'
+import { effect, untrack, useComputed, useSignal } from '@sand/reactive'
 import { useSandTheme } from '@sand/ui'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { screenKey } from './address'
 import { PhoneCard } from './aside'
 import { AsideCovers } from './cover'
@@ -65,7 +66,24 @@ function PhoneFrameItem({ model, frame }: { model: Model; frame: Frame }) {
 export function PhoneView({ model }: { model: Model }) {
   const viewRef = useRef<HTMLDivElement | null>(null)
   const framesRef = useRef<HTMLDivElement | null>(null)
-  const frames = useSignal(model.frames)
+  const [frames, setFrames] = useState<Frame[]>(() => untrack(() => model.frames.get()))
+
+  useEffect(() => {
+    let initial = true
+    return effect(() => {
+      const next = model.frames.get()
+      if (initial) {
+        initial = false
+        setFrames(next)
+        return
+      }
+      try {
+        flushSync(() => setFrames(next))
+      } catch {
+        setFrames(next)
+      }
+    })
+  }, [model])
 
   useDismissDrawer(model, viewRef)
 

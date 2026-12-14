@@ -1,7 +1,7 @@
 import { useComputed } from '@sand/reactive'
 import { isValidElement, useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { SandThemeProvider } from './components/SandThemeProvider'
+import { LiveSandThemeProvider, SandThemeProvider } from './components/SandThemeProvider'
 import type { SandThemeMode } from './tamagui.config'
 
 export type DomBridgeCleanup = (() => void) | void
@@ -112,11 +112,15 @@ export interface MountReactOptions {
 }
 
 export function mountReact(element: ReactElement, container: Element, options: MountReactOptions = {}): () => void {
-  const defaultTheme: SandThemeMode =
-    typeof document !== 'undefined' && document.documentElement.classList.contains('light') ? 'light' : 'dark'
-  const { theme = defaultTheme, withProvider = true } = options
+  const { theme, withProvider = true } = options
   const root: Root = createRoot(container)
-  const content = withProvider ? <SandThemeProvider mode={theme}>{element}</SandThemeProvider> : element
+  const content = !withProvider ? (
+    element
+  ) : theme ? (
+    <SandThemeProvider mode={theme}>{element}</SandThemeProvider>
+  ) : (
+    <LiveSandThemeProvider>{element}</LiveSandThemeProvider>
+  )
   root.render(content)
   let unmounted = false
   return () => {

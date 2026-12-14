@@ -66,7 +66,14 @@ export {
   type SettingsRowProps,
   type WorkRowProps,
 } from './components/Rows'
-export { SandThemeProvider, useSandTheme, type SandThemeProviderProps } from './components/SandThemeProvider'
+export {
+  SandThemeProvider,
+  LiveSandThemeProvider,
+  activeThemeMode,
+  setActiveThemeMode,
+  useSandTheme,
+  type SandThemeProviderProps,
+} from './components/SandThemeProvider'
 export {
   MOTION_EASE,
   MOTION_MS,

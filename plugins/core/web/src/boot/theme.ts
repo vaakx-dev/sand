@@ -1,5 +1,5 @@
 import { collectScope, onRaf, type Sig } from '@sand/reactive'
-import type { SandThemeMode } from '@sand/ui'
+import { setActiveThemeMode, type SandThemeMode } from '@sand/ui'
 import { type Theme, theme as themeService } from '@sand/ui-theme/contract'
 import { mount, theme } from '@vaakx-dev/vrui'
 import { type Context, inspector } from 'drydock'
@@ -163,6 +163,7 @@ const paintPage = (ctx: Context, themeMode?: Sig<SandThemeMode>) => {
       baseBackground = colors.colors.neutral?.['900']
       currentMode = current.mode
       themeMode?.set(current.mode)
+      setActiveThemeMode(current.mode)
       const unmount = mount(document.body, { theme: colors, mode: current.mode, class: current.page })
       sync()
       return unmount

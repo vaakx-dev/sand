@@ -1,4 +1,3 @@
-import { Text, View } from '@tamagui/core'
 import { forwardRef, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 import { MOTION_TRANSITION } from '../tamagui.config'
 import { useSandTheme } from './SandThemeProvider'
@@ -216,33 +215,43 @@ export interface SectionProps {
 export function Section({ title, meta, action, children, style }: SectionProps) {
   const { tokens } = useSandTheme()
   return (
-    <View flexDirection="column" gap="$2" style={style}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, ...style }}>
       {title || meta || action ? (
         <Row justify="space-between" align="center" style={{ padding: '0 2px' }}>
           <Row gap={8} align="baseline">
             {title ? (
-              <Text fontSize={12} lineHeight={16} fontWeight="600" color={tokens.colorMuted}>
+              <span
+                style={{
+                  fontSize: 11,
+                  lineHeight: '16px',
+                  fontWeight: 500,
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
+                  color: tokens.colorMuted,
+                }}
+              >
                 {title}
-              </Text>
+              </span>
             ) : null}
             {meta ? (
-              <Text fontSize={11} lineHeight={14} color={tokens.colorSubtle}>
+              <span style={{ fontSize: 11, lineHeight: '14px', color: tokens.colorSubtle }}>
                 {meta}
-              </Text>
+              </span>
             ) : null}
           </Row>
           {action ?? null}
         </Row>
       ) : null}
-      <View
-        borderRadius="$3"
-        borderWidth={1}
-        borderColor={tokens.borderColor}
-        backgroundColor={tokens.backgroundElevated}
-        overflow="hidden"
+      <div
+        style={{
+          borderRadius: 8,
+          border: `1px solid ${tokens.borderColor}`,
+          backgroundColor: tokens.backgroundElevated,
+          overflow: 'hidden',
+        }}
       >
         {children}
-      </View>
-    </View>
+      </div>
+    </div>
   )
 }
