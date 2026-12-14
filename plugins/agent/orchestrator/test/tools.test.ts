@@ -144,7 +144,7 @@ test('a thread waiting on its subagent gets the reply from the wait, not as a no
 
 test('reading a busy thread says what it does now, though its history shows only the prompt; an idle one reads clean', async () => {
   const HOLD: Reply = [{ type: 'hold' }]
-  const spawnChild: Reply = [{ type: 'call', name: 'agent', input: { action: 'create', role: 'sub', name: 'Dig', prompt: 'Dig into it', model: 'child/m', notify: false } }]
+  const spawnChild: Reply = [{ type: 'call', name: 'agent_create', input: { role: 'sub', name: 'Dig', prompt: 'Dig into it', model: 'child/m', notify: false } }]
   const waitChild: Reply = [{ type: 'call', name: 'wait_child', input: {} }]
   sand = await startSand(
     [
@@ -162,7 +162,7 @@ test('reading a busy thread says what it does now, though its history shows only
   }
   sand.tool('wait_child', async (_, context) => {
     const childId = await runningChild()
-    const call = { type: 'tool_call' as const, id: `${context.call.id}.wait`, name: 'agent', input: { action: 'wait', agentId: childId } }
+    const call = { type: 'tool_call' as const, id: `${context.call.id}.wait`, name: 'agent_wait', input: { agentId: childId } }
     return textOf((await sand.app.get(tools)!.run(call, context)).content)
   })
   const since = '\\(since \\w{3} \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d [+-]\\d\\d:\\d\\d\\)'
