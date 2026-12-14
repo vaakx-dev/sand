@@ -1,6 +1,6 @@
 import type { AndroidApp, AppReply } from '@sand/devices-contract'
 import type { AndroidRelease, ReleaseInfo } from '@sand/host-updates/contract'
-import { type Derive, derive, sig } from '@vaakx-dev/vrui'
+import { type Derive, derive, sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 
 type Install = { step: 'idle' } | { step: 'downloading'; fraction: number } | { step: 'failed'; reason: string }

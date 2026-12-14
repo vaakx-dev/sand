@@ -1,7 +1,7 @@
 import type { PluginEntry } from '@sand/host-plugin-library/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import type { MenuSpec } from '@sand/ui-kit/contract'
-import type { Sig } from '@vaakx-dev/vrui'
+import type { Sig } from '@sand/reactive'
 import { originLabels } from './filter'
 import type { RowActions } from './row'
 

@@ -1,5 +1,5 @@
 import type { Request } from '@sand/host-hub/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { WireContext } from './context'
 
 export const wireState = <T>(ctx: WireContext) => {

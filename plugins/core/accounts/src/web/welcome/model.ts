@@ -1,6 +1,5 @@
 import { models, modelsChange, threads, threadSelect, threadsChange } from '@sand/web-client/contract'
-import { pulse } from '@sand/reactive'
-import { derive, sig } from '@vaakx-dev/vrui'
+import { derive, pulse, sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 import type { LoginControl } from '../state'
 

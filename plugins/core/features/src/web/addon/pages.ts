@@ -1,5 +1,5 @@
 import type { Settings } from '@sand/settings/contract'
-import { effect, untrack } from '@vaakx-dev/vrui'
+import { effect, untrack } from '@sand/reactive'
 import type { Dispose } from 'drydock'
 import type { Addon } from '../../contract'
 import type { PageParts } from './page'

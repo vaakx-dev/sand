@@ -1,7 +1,7 @@
 import { pcs, wire } from '@sand/devices-contract'
 import { featureState } from '@sand/features/contract'
 import { joinDisposers } from '@sand/util'
-import { effect, untrack } from '@vaakx-dev/vrui'
+import { effect, untrack } from '@sand/reactive'
 import { definePlugin } from 'drydock'
 import { changesLive } from '../contract'
 import { followChanges } from './live'

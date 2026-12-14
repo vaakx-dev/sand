@@ -1,8 +1,7 @@
 import { wireHello } from '@sand/devices-contract'
 import { featureState, type FeatureState } from '@sand/features/contract'
 import { pluginsApply, pluginsChange, pluginsLocal, pluginsSkip, pluginsState, type PluginSyncState } from '@sand/host-plugin-sync/contract'
-import { owned } from '@sand/reactive'
-import { derive, effect, sig, untrack } from '@vaakx-dev/vrui'
+import { derive, effect, owned, sig, untrack } from '@sand/reactive'
 import type { WireContext } from '../context'
 import { wireState } from '../wire-state'
 

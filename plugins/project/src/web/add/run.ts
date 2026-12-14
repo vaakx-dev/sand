@@ -1,4 +1,4 @@
-import type { Derive } from '@vaakx-dev/vrui'
+import type { Derive } from '@sand/reactive'
 import type { AddedProject } from '../../contract'
 
 export interface Action {

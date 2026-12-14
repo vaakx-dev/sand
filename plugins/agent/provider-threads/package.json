@@ -12,7 +12,7 @@
     "print": "./src/index.ts",
     "label": "Provider threads",
     "summary": "What each model of a chat has seen, so switching models keeps caches warm",
-    "web": "./src/web/index.ts"
+    "web": "./src/web/index.tsx"
   },
   "dependencies": {
     "@sand/accounts": "workspace:*",
@@ -26,8 +26,8 @@
     "@sand/usage": "workspace:*",
     "@sand/util": "workspace:*",
     "@sand/web-client": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "react": "^19.3.1",
     "zod": "^4.6.5"
   },
   "devDependencies": {

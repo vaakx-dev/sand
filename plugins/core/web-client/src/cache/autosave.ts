@@ -1,4 +1,4 @@
-import { onIdle } from '@vaakx-dev/vrui'
+import { onIdle } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { after } from '../detached'
 import { askPersistence } from '../integrations/storage'

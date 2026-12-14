@@ -1,5 +1,5 @@
 import { type Version, type VersionTarget, versionsChange, versionsList, versionsRestore } from '@sand/host-plugin-versions/contract'
-import { derive, sig } from '@vaakx-dev/vrui'
+import { derive, sig } from '@sand/reactive'
 import type { PluginsContext } from '../context'
 import { whenShown } from '../shown'
 

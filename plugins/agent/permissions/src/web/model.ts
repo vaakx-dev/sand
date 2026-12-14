@@ -1,5 +1,5 @@
 import { pcHello, type Pcs, type Wire } from '@sand/devices-contract'
-import { derive, sig } from '@vaakx-dev/vrui'
+import { derive, sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { type Answer, type Decision, helloQuestions, permissionAnswer, questionsWire } from '../contract'
 

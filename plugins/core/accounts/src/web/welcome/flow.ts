@@ -1,4 +1,4 @@
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import { addFlow } from '../add/add-flow'
 import type { Step } from '../add/steps'
 import type { LoginControl } from '../state'

@@ -1,6 +1,8 @@
 import type { UserContent } from '@sand/chats/contract'
-import type { Sig } from '@vaakx-dev/vrui'
+import type { Sig } from '@sand/reactive'
 import { service } from 'drydock'
+
+export type HeldItems = Pick<Sig<Held[]>, 'get' | 'update'>
 
 export type Held = UserContent | File
 
@@ -33,7 +35,7 @@ export interface Progress {
 }
 
 export interface Shelves {
-  create(items: Sig<Held[]>, place: ShelfPlace): Shelf
+  create(items: HeldItems, place: ShelfPlace): Shelf
   content(items: Held[], device: string | undefined): Promise<UserContent[]>
   uploaded(items: Held[], device: string | undefined): UserContent[]
   progress(items: Held[], device: string | undefined): Progress | undefined

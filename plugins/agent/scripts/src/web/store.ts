@@ -1,5 +1,5 @@
 import { pcHello, type Pcs, type Wire, type WireListen } from '@sand/devices-contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { helloScripts, scriptUpdateWire, type ScriptCall, type ScriptRun, type ScriptUpdate } from '../contract'
 

@@ -1,7 +1,6 @@
 import { isPcUnavailable, pcHello, type Wire } from '@sand/devices-contract'
-import { owned } from '@sand/reactive'
+import { collectScope, hasScope, onInterval, onTimeout, owned, registerInScope, sig, untrack } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
-import { collectScope, hasScope, onInterval, onTimeout, registerInScope, sig, untrack } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
 import { type GitLive, type GitPlace, type GitStatus, gitLocalChange, gitRemoteChange, gitWatch, placeKey } from '../contract'
 
@@ -38,14 +37,14 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
     )
   }
 
-  const release = (key: string) => {
+  const release = (key: string, delay = idleMs) => {
     const entry = followed.get(key)
     if (!entry || --entry.readers > 0) return
     entry.idle = collectScope(() =>
       onTimeout(() => {
         followed.delete(key)
         drop(key)
-      }, idleMs),
+      }, delay),
     ).value
   }
 
@@ -60,7 +59,8 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
       followed.set(key, made)
       watch(made)
     }
-    registerInScope(() => release(key))
+    if (hasScope()) registerInScope(() => release(key))
+    else release(key, renewMs)
   }
 
   ctx.effect(() =>
@@ -93,7 +93,7 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
   return {
     status(device, cwd) {
       const place = { device, cwd }
-      if (hasScope()) untrack(() => hold(place))
+      untrack(() => hold(place))
       return statuses.get().get(placeKey(place))
     },
   }

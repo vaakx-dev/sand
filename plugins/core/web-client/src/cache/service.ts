@@ -1,5 +1,5 @@
 import { type Pcs, pcsChange, type Wire } from '@sand/devices-contract'
-import { onIdle } from '@vaakx-dev/vrui'
+import { onIdle } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { addressedThread, type Thread, threadSelect } from '../contract'
 import { after } from '../detached'

@@ -1,7 +1,7 @@
 import type { PluginEntry, PluginOrigin } from '@sand/host-plugin-library/contract'
 import type { Choice, Kit } from '@sand/ui-kit/contract'
 import { score } from '@sand/util'
-import { derive, sig } from '@vaakx-dev/vrui'
+import { derive, sig } from '@sand/reactive'
 import type { LibrarySource } from './source'
 
 type OriginFilter = 'all' | PluginOrigin

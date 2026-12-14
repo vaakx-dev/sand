@@ -1,4 +1,4 @@
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { WireContext } from '../context'
 import { type PluginRow, pluginsReport } from '../contract'
 import { folderName } from '../folder'
