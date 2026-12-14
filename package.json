@@ -86,7 +86,6 @@
       "plugins/ui/chat",
       "plugins/ui/look/kit",
       "plugins/ui/look/theme",
-      "plugins/ui/shared/performance",
       "plugins/ui/shared/usage-page",
       "plugins/ui/threads"
     ],
@@ -111,7 +110,6 @@
       "plugins/project/src/web/**",
       "plugins/ui/look/kit/src/**",
       "plugins/ui/look/theme/src/**",
-      "plugins/ui/shared/performance/src/**",
       "plugins/ui/shared/usage-page/src/**",
       "plugins/ui/threads/*/src/**",
       "plugins/ui/chat/chat/src/**",
