@@ -33,7 +33,6 @@
   "devDependencies": {
     "@sand/agents": "workspace:*",
     "@sand/harness": "workspace:*",
-    "@sand/host-runtimes": "workspace:*",
     "@sand/replay": "workspace:*"
   }
 }

@@ -36,8 +36,6 @@ const expiredText = (minutes: number) =>
 
 const cancelled = 'Not run: the question about this call was cancelled.'
 
-const moved = 'Not run: sand reloaded its plugins while this call waited for the user. Make the same call again to ask them.'
-
 const keyOf = (tool: string, input: unknown) => `${tool}:${Bun.hash(JSON.stringify(input ?? null)).toString(36)}`
 
 export const createGate = (deps: GateDeps): Gate => {
@@ -86,8 +84,6 @@ export const createGate = (deps: GateDeps): Gate => {
         return expiredText(minutes)
       case 'cancelled':
         return cancelled
-      case 'moved':
-        return moved
       case 'answered':
         return stores.decisions.get(id)?.outcome === 'allowed' ? undefined : denied
     }

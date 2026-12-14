@@ -2,7 +2,6 @@ import { agents, isTopLevel } from '@sand/agents/contract'
 import { sessions } from '@sand/chats/contract'
 import { notify } from '@sand/devices-notify/contract'
 import { turns } from '@sand/engine/contract'
-import { runtimeDrain } from '@sand/host-runtimes/contract'
 import { ledger } from '@sand/ledger/contract'
 import { orchestrator } from '@sand/orchestrator/contract'
 import { server } from '@sand/server/contract'
@@ -32,7 +31,6 @@ export default definePlugin({
     const scopes = createScopes(stores, { orchestrator: () => ctx.get(orchestrator), agents: () => ctx.get(agents) })
     const questions = createQuestions()
     ctx.effect(() => questions.stop)
-    ctx.on(runtimeDrain, questions.move)
 
     const title = (id: string) => ctx.get(agents)?.get(id)?.name || ctx.get(sessions)?.open(id)?.title || id
     const roleOf = (id: string) => {

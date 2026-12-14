@@ -1,4 +1,5 @@
-import { type FailedPlugin, listFailed, type RuntimeMessage } from './contract'
+import type { Socket } from 'node:net'
+import { type FailedPlugin, listFailed } from './contract'
 import { terminate } from './kill'
 import { spawnRuntime, type Child } from './spawn'
 
@@ -6,13 +7,13 @@ const readyTimeout = 60_000
 
 export type Launched = { child: Child } | { error: string; failed?: FailedPlugin[] }
 
-export const createLauncher = (main: () => string, receive: (child: Child, message: RuntimeMessage) => void) => {
+export const createLauncher = (main: () => string, home: string, detached: boolean) => {
   const pending = new Map<Child, (result: Launched) => void>()
   const children = new Set<Child>()
 
   const launch = (safe: boolean) =>
     new Promise<Launched>(resolve => {
-      const child = spawnRuntime(main(), safe, receive)
+      const child = spawnRuntime(main(), home, safe, detached)
       children.add(child)
       const timer = setTimeout(
         () => settle({ error: `the runtime was not ready after ${readyTimeout / 1000} s; see server.log` }),
@@ -22,11 +23,11 @@ export const createLauncher = (main: () => string, receive: (child: Child, messa
         if (!pending.has(child)) return
         clearTimeout(timer)
         pending.delete(child)
-        if ('error' in result) terminate(child.proc)
+        if ('error' in result) terminate(child)
         resolve(result)
       }
       pending.set(child, settle)
-      void child.proc.exited.then(code => {
+      void child.proc!.exited.then(code => {
         children.delete(child)
         settle({ error: `the runtime exited with code ${code} before it was ready; see server.log` })
       })
@@ -49,9 +50,16 @@ export const createLauncher = (main: () => string, receive: (child: Child, messa
     settle({ child })
   }
 
-  const procs = () => [...children].map(child => child.proc)
-
   const find = (id: string) => [...children].find(child => child.id === id)
 
-  return { launch, ready, failed, procs, find }
+  const attach = (id: string, socket: Socket) => {
+    const child = find(id)
+    if (!child) return undefined
+    child.socket = socket
+    return child
+  }
+
+  const all = () => [...children]
+
+  return { launch, ready, failed, attach, all, find }
 }

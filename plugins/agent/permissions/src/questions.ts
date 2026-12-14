@@ -1,4 +1,4 @@
-export type Ending = 'answered' | 'expired' | 'cancelled' | 'moved'
+export type Ending = 'answered' | 'expired' | 'cancelled'
 
 export const createQuestions = () => {
   const pending = new Map<string, (ending: Ending) => void>()
@@ -22,7 +22,6 @@ export const createQuestions = () => {
     wait,
     answered: (id: string) => pending.get(id)?.('answered'),
     stop: () => [...pending.values()].forEach(end => end('cancelled')),
-    move: () => [...pending.values()].forEach(end => end('moved')),
   }
 }
 

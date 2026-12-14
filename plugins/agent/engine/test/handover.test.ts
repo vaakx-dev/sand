@@ -109,3 +109,24 @@ test('turns handed over while the old runtime still runs a parent waiting on its
   expect(await fresh.turns.wait(parentTurn, 'end')).toMatchObject({ status: 'completed' })
   expect(fresh.sessions.require(parent.id).messages().at(-1)).toEqual({ role: 'assistant', content: [said('Done.')] })
 }, 30_000)
+
+test('a native model turn finishes naturally inside the draining runtime without aborting on reload', async () => {
+  const sand = await startSand([{ id: 'native', models: ['m'], replies: [[{ type: 'call', name: 'gate' }], [said('Finished naturally.')]] }], { home })
+  running.push(sand)
+  const opened = Promise.withResolvers<void>()
+  const answered = Promise.withResolvers<string>()
+  sand.tool('gate', () => {
+    opened.resolve()
+    return answered.promise
+  })
+  const chat = sand.chat('native/m')
+  const turn = startedTurn(await sand.turns.send(chat, { prompt: 'go', clientRequestId: 'native-go' }))
+  await opened.promise
+
+  sand.app.emit(runtimeDrain)
+  answered.resolve('open')
+  const ended = await sand.turns.wait(turn, 'end')
+
+  expect(ended).toMatchObject({ status: 'completed', stopReason: 'end_turn', step: 2 })
+  expect(chat.messages().at(-1)).toEqual({ role: 'assistant', content: [said('Finished naturally.')] })
+})

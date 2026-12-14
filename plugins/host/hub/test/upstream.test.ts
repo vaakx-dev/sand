@@ -270,3 +270,69 @@ test('createUpstream clears queued backlog on close so failed requests do not re
   upstream.close()
   void server.stop(true)
 })
+
+test('hub routes permissions.answer with session to the draining runtime holding that session', async () => {
+  const received: { runtime: string; message: unknown }[] = []
+  const makeServer = (name: string) =>
+    Bun.serve({
+      port: 0,
+      fetch: (request, served) => (served.upgrade(request) ? undefined : new Response('websocket only', { status: 400 })),
+      websocket: {
+        message(link, raw) {
+          const parsed = JSON.parse(String(raw)) as { id: number; type: string; input: unknown }
+          received.push({ runtime: name, message: parsed })
+          link.send(JSON.stringify({ type: 'result', id: parsed.id, result: { from: name } }))
+        },
+      },
+    })
+  const currentServer = makeServer('current')
+  const drainingServer = makeServer('draining')
+  const current: RuntimeView = {
+    id: 'rt-current',
+    pid: 1,
+    url: `http://127.0.0.1:${currentServer.port}`,
+    secret: 'secret',
+    state: 'ready',
+    activity: { sessions: [] },
+    failed: [],
+  }
+  const draining: RuntimeView = {
+    id: 'rt-draining',
+    pid: 2,
+    url: `http://127.0.0.1:${drainingServer.port}`,
+    secret: 'secret',
+    state: 'draining',
+    activity: { sessions: ['sess-1'] },
+    failed: [],
+  }
+  const runtimes: Runtimes = {
+    current: () => current,
+    live: () => [current, draining],
+    wait: async () => current,
+    swap: async () => false,
+    retire: async () => {},
+    swapped: () => undefined,
+    status: () => {
+      throw new Error('not used')
+    },
+    tell: () => false,
+  }
+  const { hub, dispose } = createHub(runtimes, () => {})
+  const frames: string[] = []
+  const page: HubSocket = {
+    send: raw => frames.push(raw),
+    close() {},
+    terminate() {},
+  }
+
+  hub.open(page, { device: 'browser', kind: 'browser' })
+  hub.message(page, JSON.stringify({ id: 42, type: 'permissions.answer', input: { id: 'dec-1', answer: 'once', session: 'sess-1' } }))
+  await until(() => frames.length === 1)
+
+  expect(JSON.parse(frames[0]!)).toEqual({ type: 'result', id: 42, result: { from: 'draining' } })
+  expect(received).toHaveLength(1)
+  expect(received[0]!.runtime).toBe('draining')
+  dispose()
+  void currentServer.stop(true)
+  void drainingServer.stop(true)
+})

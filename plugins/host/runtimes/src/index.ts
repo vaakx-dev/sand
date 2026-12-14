@@ -1,6 +1,6 @@
 import { safeEnv } from '@sand/boot'
 import { cli } from '@sand/config/contract'
-import { hostApp, hostOptions } from '@sand/host-daemon/contract'
+import { hostApp, hostOptions, hostRestart } from '@sand/host-daemon/contract'
 import { hub } from '@sand/host-hub/contract'
 import { hostVersions } from '@sand/host-plugin-versions/contract'
 import { errorMessage, joinDisposers } from '@sand/util'
@@ -31,8 +31,10 @@ export default definePlugin({
         },
       },
       startSafe,
+      !ctx.cli.sandbox,
     )
     ctx.provide(runtimes, supervisor.runtimes)
+    ctx.on(hostRestart, () => supervisor.detach())
     const reload = async () => {
       const swapped = await supervisor.runtimes.swap('reload')
       return supervisor.runtimes.swapped() ?? { swapped, failed: [] }

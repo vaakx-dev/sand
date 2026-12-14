@@ -1,0 +1,195 @@
+import { isRecord } from '@sand/util'
+import { createHash } from 'node:crypto'
+import { readFile, rm, writeFile } from 'node:fs/promises'
+import { connect, createServer, type Socket } from 'node:net'
+import { join } from 'node:path'
+import type { HostMessage, RuntimeActivity, RuntimeMessage } from './contract'
+
+export interface PipePlace {
+  path: string
+  tokenFile: string
+}
+
+export interface ReattachInfo {
+  id: string
+  pid: number
+  url: string
+  secret: string
+  activity: RuntimeActivity
+}
+
+export type HandshakeMessage =
+  | { type: 'hello'; token: string; id: string; pid: number }
+  | ({ type: 'reattach'; token: string } & ReattachInfo)
+
+export type PipeHostMessage = HostMessage | { type: 'welcome' }
+
+export type PipeRuntimeMessage = RuntimeMessage | HandshakeMessage
+
+const homeKey = (home: string) => createHash('sha256').update(home).digest('hex').slice(0, 16)
+
+export const placeOf = (home: string): PipePlace => ({
+  path: process.platform === 'win32' ? `\\\\.\\pipe\\sand-host-${homeKey(home)}` : join(home, 'host.sock'),
+  tokenFile: join(home, 'host.token'),
+})
+
+const parseLine = (line: string): Record<string, unknown> | undefined => {
+  if (!line) return undefined
+  try {
+    const value: unknown = JSON.parse(line)
+    return isRecord(value) && typeof value.type === 'string' ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string')
+
+const parseHandshake = (raw: Record<string, unknown>): HandshakeMessage | undefined => {
+  if (typeof raw.token !== 'string' || typeof raw.id !== 'string' || typeof raw.pid !== 'number') return undefined
+  if (raw.type === 'hello') return { type: 'hello', token: raw.token, id: raw.id, pid: raw.pid }
+  if (
+    raw.type === 'reattach' &&
+    typeof raw.url === 'string' &&
+    typeof raw.secret === 'string' &&
+    isRecord(raw.activity) &&
+    isStringArray(raw.activity.sessions)
+  ) {
+    return {
+      type: 'reattach',
+      token: raw.token,
+      id: raw.id,
+      pid: raw.pid,
+      url: raw.url,
+      secret: raw.secret,
+      activity: { sessions: raw.activity.sessions },
+    }
+  }
+  return undefined
+}
+
+const readLines = (socket: Socket, take: (message: Record<string, unknown> | undefined) => void) => {
+  let partial = ''
+  socket.setEncoding('utf8')
+  socket.on('data', (chunk: string) => {
+    const lines = (partial + chunk).split('\n')
+    partial = lines.pop() ?? ''
+    for (const line of lines) take(parseLine(line))
+  })
+}
+
+export const sendPipe = (socket: Socket | undefined, message: PipeHostMessage | PipeRuntimeMessage) => {
+  if (!socket || socket.destroyed || !socket.writable) return false
+  try {
+    socket.write(`${JSON.stringify(message)}\n`)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export interface PipeServerHandlers {
+  hello(id: string, pid: number, socket: Socket): boolean
+  reattach(info: ReattachInfo, socket: Socket): void
+  message(id: string, message: RuntimeMessage): void
+  close(id: string, socket: Socket): void
+}
+
+export const createPipeServer = (home: string, handlers: PipeServerHandlers) => {
+  const place = placeOf(home)
+  const token = crypto.randomUUID()
+  const sockets = new Set<Socket>()
+  let closed = false
+
+  const server = createServer(socket => {
+    if (closed) return void socket.destroy()
+    sockets.add(socket)
+    let runtimeId: string | undefined
+    socket.on('error', () => {})
+    socket.on('close', () => {
+      sockets.delete(socket)
+      if (runtimeId) handlers.close(runtimeId, socket)
+    })
+    readLines(socket, raw => {
+      if (!raw) return void socket.destroy()
+      if (runtimeId) return handlers.message(runtimeId, raw as unknown as RuntimeMessage)
+      const handshake = parseHandshake(raw)
+      if (!handshake || handshake.token !== token) return void socket.destroy()
+      if (handshake.type === 'hello') {
+        if (!handlers.hello(handshake.id, handshake.pid, socket)) return void socket.destroy()
+      } else {
+        handlers.reattach(handshake, socket)
+      }
+      runtimeId = handshake.id
+      sendPipe(socket, { type: 'welcome' })
+    })
+  })
+
+  const listen = async () => {
+    if (process.platform !== 'win32') await rm(place.path, { force: true })
+    await writeFile(place.tokenFile, token, { mode: 0o600 })
+    const listening = Promise.withResolvers<void>()
+    server.once('error', listening.reject)
+    server.listen(place.path, listening.resolve)
+    await listening.promise
+    server.off('error', listening.reject)
+  }
+
+  const close = async () => {
+    if (closed) return
+    closed = true
+    for (const socket of [...sockets]) socket.destroy()
+    sockets.clear()
+    await new Promise<void>(resolve => {
+      if (!server.listening) return resolve()
+      server.close(() => resolve())
+    })
+    await rm(place.tokenFile, { force: true })
+    if (process.platform !== 'win32') await rm(place.path, { force: true })
+  }
+
+  return { listen, close, place }
+}
+
+export interface PipeClientHandlers {
+  message(message: HostMessage): void
+  close(): void
+}
+
+const tokenOf = (place: PipePlace) => readFile(place.tokenFile, 'utf8').catch(() => undefined)
+
+export const connectPipe = async (
+  home: string,
+  handshake: (token: string) => HandshakeMessage,
+  handlers: PipeClientHandlers,
+): Promise<Socket | undefined> => {
+  const place = placeOf(home)
+  const token = await tokenOf(place)
+  if (!token) return undefined
+  return new Promise<Socket | undefined>(resolve => {
+    let welcomed = false
+    const socket = connect(place.path, () => {
+      sendPipe(socket, handshake(token))
+    })
+    const refused = () => {
+      if (welcomed) return
+      socket.destroy()
+      resolve(undefined)
+    }
+    socket.once('error', refused)
+    socket.once('close', refused)
+    readLines(socket, raw => {
+      if (!raw) return void socket.destroy()
+      if (!welcomed) {
+        if (raw.type !== 'welcome') return refused()
+        welcomed = true
+        socket.off('error', refused)
+        socket.off('close', refused)
+        socket.on('error', () => {})
+        socket.on('close', handlers.close)
+        return resolve(socket)
+      }
+      handlers.message(raw as unknown as HostMessage)
+    })
+  })
+}

@@ -1,8 +1,10 @@
 import { runtimeEnv, withSafe } from '@sand/boot'
 import { randomSecret } from '@sand/util/fs'
 import type { Subprocess } from 'bun'
+import type { Socket } from 'node:net'
 import { constants, homedir, setPriority } from 'node:os'
-import type { FailedPlugin, HostMessage, RuntimeActivity, RuntimeMessage, RuntimeState } from './contract'
+import type { FailedPlugin, HostMessage, RuntimeActivity, RuntimeState } from './contract'
+import { type ReattachInfo, sendPipe } from './pipe'
 
 function setNormalPriority(pid: number) {
   try {
@@ -14,8 +16,9 @@ export interface Child {
   readonly id: string
   readonly pid: number
   readonly secret: string
-  readonly proc: Subprocess
+  readonly proc?: Subprocess
   readonly safe: boolean
+  socket?: Socket
   url: string
   failed: FailedPlugin[]
   state: RuntimeState
@@ -23,21 +26,21 @@ export interface Child {
   drained: boolean
 }
 
-export const spawnRuntime = (main: string, safe: boolean, receive: (child: Child, message: RuntimeMessage) => void): Child => {
+export const spawnRuntime = (main: string, home: string, safe: boolean, detached: boolean): Child => {
   const id = Bun.randomUUIDv7()
   const secret = randomSecret(24)
   const proc = Bun.spawn([process.execPath, main, 'runtime'], {
     cwd: homedir(),
-    env: withSafe({ ...process.env, [runtimeEnv.id]: id, [runtimeEnv.secret]: secret }, safe),
+    env: withSafe({ ...process.env, SAND_HOME: home, [runtimeEnv.id]: id, [runtimeEnv.secret]: secret }, safe),
     stdin: 'ignore',
     stdout: 'inherit',
     stderr: 'inherit',
-    serialization: 'json',
+    detached,
     windowsHide: true,
-    ipc: message => receive(child, message as RuntimeMessage),
   })
+  if (detached) proc.unref()
   setNormalPriority(proc.pid)
-  const child: Child = {
+  return {
     id,
     pid: proc.pid,
     secret,
@@ -49,11 +52,19 @@ export const spawnRuntime = (main: string, safe: boolean, receive: (child: Child
     activity: { sessions: [] },
     drained: false,
   }
-  return child
 }
 
-export const sendTo = (child: Child, message: HostMessage) => {
-  try {
-    child.proc.send(message)
-  } catch {}
-}
+export const adoptedChild = ({ id, pid, url, secret, activity }: ReattachInfo, socket: Socket): Child => ({
+  id,
+  pid,
+  secret,
+  safe: false,
+  socket,
+  url,
+  failed: [],
+  state: 'draining',
+  activity,
+  drained: false,
+})
+
+export const sendTo = (child: Child, message: HostMessage) => sendPipe(child.socket, message)
