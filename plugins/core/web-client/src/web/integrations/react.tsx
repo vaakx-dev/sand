@@ -17,21 +17,11 @@ function connect(host: HTMLElement, tree: ReactElement, options?: ViewOptions) {
   const start = async () => {
     if (started) return
     started = true
-    const { mountReact, DomBridge, SandThemeProvider } = await import('@sand/ui')
+    const { mountView } = await import('./root')
     if (!active) return
-    const mode = document.documentElement.style.colorScheme === 'light' ? 'light' : 'dark'
     const root = options?.connect ? host.appendChild(document.createElement('span')) : host
     root.style.display = 'contents'
-    unmount = mountReact(
-      <SandThemeProvider mode={mode}>
-        <style href="sand-plugin-view" precedence="plugin-view">
-          {'sand-plugin-view [data-sand-theme]{display:contents;color:inherit!important;font-family:inherit!important}'}
-        </style>
-        <bridge.Provider value={DomBridge}>{tree}</bridge.Provider>
-      </SandThemeProvider>,
-      root,
-      { withProvider: false },
-    )
+    unmount = mountView(root, tree, bridge)
   }
   const { scope } = collectScope(() => {
     options?.connect?.(host)
@@ -84,7 +74,7 @@ function DomSlot({ node }: { node: Node }) {
     },
     [node],
   )
-  return <Bridge style={{ display: 'contents' }} mount={mount} />
+  return <Bridge className="sand-dom-slot" style={{ display: 'contents' }} mount={mount} />
 }
 
 export type DomContent = Node | string | number | boolean | null | undefined | DomContent[] | (() => DomContent)
