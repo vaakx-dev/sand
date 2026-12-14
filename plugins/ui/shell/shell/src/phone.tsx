@@ -1,4 +1,4 @@
-import { effect, untrack, useComputed, useSignal } from '@sand/reactive'
+import { collectScope, effect, untrack, useComputed, useSignal } from '@sand/reactive'
 import { useSandTheme } from '@sand/ui'
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -77,11 +77,15 @@ export function PhoneView({ model }: { model: Model }) {
         setFrames(next)
         return
       }
-      try {
-        flushSync(() => setFrames(next))
-      } catch {
-        setFrames(next)
-      }
+      untrack(() => {
+        collectScope(() => {
+          try {
+            flushSync(() => setFrames(next))
+          } catch {
+            setFrames(next)
+          }
+        })
+      })
     })
   }, [model])
 
