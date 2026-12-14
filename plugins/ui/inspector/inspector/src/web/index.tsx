@@ -182,6 +182,7 @@ export default definePlugin({
       }),
     )
 
+    const sync = typeof ResizeObserver === 'undefined' ? flushSync : (fn: () => void) => fn()
     const parts: InspectorParts = {
       shell: ctx.shell,
       themeMode,
@@ -189,8 +190,8 @@ export default definePlugin({
       editorFor,
       isEditing,
       runningTotal,
-      startEdit: session => flushSync(() => editingFor.set(session)),
-      stopEdit: () => flushSync(() => editingFor.set(undefined)),
+      startEdit: session => sync(() => editingFor.set(session)),
+      stopEdit: () => sync(() => editingFor.set(undefined)),
     }
 
     const mounted = new Set<() => void>()
@@ -202,7 +203,7 @@ export default definePlugin({
       mounted.add(stop)
     }
     ctx.effect(() => async () => {
-      for (const stop of [...mounted]) flushSync(stop)
+      for (const stop of [...mounted]) sync(stop)
       mounted.clear()
       await new Promise<void>(resolve => setTimeout(resolve, 0))
     })

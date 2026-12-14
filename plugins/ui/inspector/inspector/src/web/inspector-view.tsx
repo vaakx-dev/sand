@@ -503,13 +503,15 @@ function InspectorBodyInner({ parts, route }: { parts: InspectorParts; route: ()
   )
 }
 
+const sync = typeof ResizeObserver === 'undefined' ? flushSync : (fn: () => void) => fn()
+
 export const mountInspectorHead = (parts: InspectorParts, route: () => Route, track?: (dispose: () => void) => void): HTMLElement => {
   ensureFlexStyle()
   const host = document.createElement('div')
   host.setAttribute('data-sand-inspector-head', '')
   host.style.cssText = 'display:flex;min-width:0;flex:1;align-items:center'
   let unmount: () => void = () => {}
-  flushSync(() => {
+  sync(() => {
     unmount = mountReact(<InspectorHead parts={parts} route={route} />, host, { withProvider: false })
   })
   registerInScope(unmount)
@@ -523,7 +525,7 @@ export const mountInspectorBody = (parts: InspectorParts, route: () => Route, tr
   host.setAttribute('data-sand-inspector-root', '')
   host.style.cssText = 'display:flex;min-height:0;min-width:0;flex:1;flex-direction:column;overflow-y:auto;overscroll-behavior:contain'
   let unmount: () => void = () => {}
-  flushSync(() => {
+  sync(() => {
     unmount = mountReact(<InspectorBody parts={parts} route={route} />, host, { withProvider: false })
   })
   registerInScope(unmount)
