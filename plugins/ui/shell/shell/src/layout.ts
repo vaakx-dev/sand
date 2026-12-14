@@ -10,6 +10,7 @@ interface LayoutParts {
   current: Derive<Route>
   screen: () => Built | undefined
   shownAsides: Derive<AnyAside[]>
+  hasPendingCard?: Derive<boolean>
 }
 
 const DESK_WIDTH = 1000
@@ -18,7 +19,7 @@ const SIDE_WIDTH = 288
 const PANEL_WIDTH = 352
 const CARD_HEIGHT = 360
 
-const shellLayout = ({ width, height, phone, current, screen, shownAsides }: LayoutParts) => {
+const shellLayout = ({ width, height, phone, current, screen, shownAsides, hasPendingCard }: LayoutParts) => {
   const picked: Record<AsideKind, ReturnType<typeof stored<string | null>>> = {
     card: stored<string | null>('sand.shell.card', null),
     panel: stored<string | null>('sand.shell.panel', ''),
@@ -58,7 +59,12 @@ const shellLayout = ({ width, height, phone, current, screen, shownAsides }: Lay
     openPop,
     openPanel,
     openDrawer,
-    roomy: derive(() => Boolean(openCard.get())),
+    roomy: derive(() => {
+      if (openCard.get()) return true
+      if (!floats.get() || cardsOpen.get()[threadKey.get()] === false) return false
+      const id = picked.card.get()
+      return Boolean(hasPendingCard?.get() && (id === null || id === 'inspector'))
+    }),
     shownOnDesk: (spec: Pick<AnyAside, 'id' | 'kind'>) => openFor(spec).get()?.id === spec.id,
     showOnDesk(spec: AnyAside, show: boolean) {
       if (spec.kind === 'card') return setCardOpen(show)

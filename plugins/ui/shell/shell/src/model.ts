@@ -91,7 +91,8 @@ const shellModel = (kit: Kit, { loadDeferred = () => Promise.resolve(), systemBa
   const pendingCovers = derive(() => pendingAsidesOf(history.current.get()).flatMap(spec => deferredCovers.get(spec.id) ?? []))
   const toggleAsides = derive(() => toggleAsidesOf(history.current.get()))
   const loadingCover = sig<string | undefined>(undefined)
-  const layout = shellLayout({ width, height, phone, current: history.current, screen: history.screen, shownAsides })
+  const hasPendingCard = derive(() => pendingAsidesOf(history.current.get()).some(spec => spec.kind === 'card'))
+  const layout = shellLayout({ width, height, phone, current: history.current, screen: history.screen, shownAsides, hasPendingCard })
   const slides = shellSlides({ layers, width, phone, state: layout.state, shownAsides, pendingCovers, loadingCover })
   const phoneCardFor = sig<{ id: string; route: string } | undefined>(undefined)
   const phoneCard = derive(() => {
