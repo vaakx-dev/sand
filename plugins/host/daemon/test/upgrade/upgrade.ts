@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Build, coreBuild, previousBuild, sourceBuild, thisBuild } from './builds'
 import { fakeGithub } from './github'
-import { ask, damagedCopies, health, install, makeSand, remove, type Sand, sand, script, start, update, type UpdateState } from './sand'
+import { ask, damagedCopies, health, install, makeSand, remove, type Sand, sand, script, start, update } from './sand'
 
 const minute = 60_000
 const wantedAddons = ['git', 'file-viewer']
@@ -71,20 +71,6 @@ const useDatabase = async (target: Sand) => {
 }
 
 const gateCommand = (gate: string) => `while [ ! -f '${gate.replaceAll('\\', '/')}' ]; do sleep 0.2; done; echo opened`
-
-const until = async <T>(found: () => Promise<T | undefined>, timeout = 5 * minute) => {
-  for (const end = Date.now() + timeout; Date.now() < end; await Bun.sleep(200)) {
-    const value = await found().catch(() => undefined)
-    if (value) return value
-  }
-  throw new Error('it never happened')
-}
-
-const handingOver = (target: Sand) =>
-  until(async () => {
-    const state = await ask<UpdateState & { running?: number }>(target, 'updates.state')
-    return state.phase === 'waiting' && state.running === 1 ? state : undefined
-  })
 
 const watchSilence = (target: Sand) => {
   let longest = 0
@@ -161,17 +147,15 @@ describe('updating a real install', () => {
       expect(await ask(target, 'thread.wait', { session: sent.thread, until: 'attention', timeoutMs: 1_000 })).toMatchObject({ turn: sent.turn, status: 'running' })
 
       github.point('dev', next.folder)
-      const updated = update(target, next)
-      await handingOver(target)
       await script(target, [[{ type: 'text', text: 'Carried on.' }]])
       const silence = watchSilence(target)
-      await Bun.write(gate, '')
-      const result = await updated
+      const result = await update(target, next)
       const silentMs = await silence()
       console.log(`sand did not answer for ${(silentMs / 1000).toFixed(1)}s during the restart`)
 
       expect(result.current).toStartWith(next.id)
       expectNoRollback(await target.log())
+      await Bun.write(gate, '')
       const ended = await ask<{ turn?: string; status: string; reply?: string }>(target, 'thread.wait', { session: sent.thread, until: 'end', timeoutMs: 25_000 }, minute)
       expect(ended).toMatchObject({ turn: sent.turn, status: 'completed', reply: 'Carried on.' })
     }),
