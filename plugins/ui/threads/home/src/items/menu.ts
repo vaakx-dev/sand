@@ -63,17 +63,6 @@ const promoteActions = (parts: MenuParts, thread: Thread): MenuAction[] => [
         parts.shell.open({ kind: 'bot', id: thread.id })
       }),
   },
-  {
-    id: 'promote-project',
-    group: 'role',
-    label: 'Promote to Project',
-    icon: 'folder',
-    run: () =>
-      attempt(parts.ctx, "Couldn't promote to Project", async () => {
-        await parts.wire.call(agentUpdate, { agentId: thread.id, patch: { role: 'project' } })
-        parts.shell.open({ kind: 'bot', id: thread.id })
-      }),
-  },
 ]
 
 const copyActions = ({ kit, shell }: MenuParts, thread: Thread): MenuAction[] => [

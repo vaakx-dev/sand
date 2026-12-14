@@ -13,7 +13,7 @@ export const pendingActions = ['withdraw', 'hold', 'release'] as const
 
 export type PendingAction = (typeof pendingActions)[number]
 
-const roleOrigins: Partial<Record<ConversationRole, TurnOrigin>> = { bot: 'bot', project: 'project' }
+const roleOrigins: Partial<Record<ConversationRole, TurnOrigin>> = { bot: 'bot' }
 
 export const originOf = (actor: Actor | undefined, outside: TurnOrigin, role?: ConversationRole): TurnOrigin =>
   actor ? (role ? (roleOrigins[role] ?? 'agent') : 'agent') : outside
@@ -111,8 +111,6 @@ export const reportOf = ({ thread, label, status, at, result }: Report) =>
 const ROLE_NAMES: Record<ConversationRole, string> = {
   thread: 'Thread',
   bot: 'Bot',
-  project: 'Project',
-  internal: 'Agent',
   sub: 'Agent',
 }
 
@@ -197,7 +195,6 @@ export interface Orchestrator {
   sign(prompt: Prompt, from: string | undefined): Prompt
   label(id: string): string | undefined
   parentOf(id: string): string | undefined
-  hasChildren(id: string): boolean
   actingOf(id: string): string | undefined
   working(starter: string): Working
 }
@@ -257,7 +254,7 @@ const place = 'thread'
 const callers = 'any'
 const session = schema(z => z.object({ session: z.string() }))
 const prompt = schema(z => promptInput(z).refine(given => given.length > 0, 'Write a message'))
-const origin = schema(z => z.enum(['user', ...outsideOrigins, 'agent', 'bot', 'project']))
+const origin = schema(z => z.enum(['user', ...outsideOrigins, 'agent', 'bot']))
 const clientRequestId = schema(z => z.string().min(1))
 const agentMeta = schema(z =>
   z.object({ name: z.string().optional(), depth: z.number().int().min(0), tools: z.array(z.string()).optional(), role: z.enum(roles).optional() }),
@@ -325,7 +322,7 @@ export const threadWait = request('thread.wait', {
   callers,
   place,
 })
-const conversation = schema(z => z.object({ session: z.string().optional(), bot: z.string().optional(), project: z.string().optional() }))
+const conversation = schema(z => z.object({ session: z.string().optional(), bot: z.string().optional() }))
 
 export const historyRead = request('history.read', { input: z => historyReading(z).extend(conversation(z).shape), output: type<HistoryRead>(), callers, place })
 export const itemRead = request('history.item', {

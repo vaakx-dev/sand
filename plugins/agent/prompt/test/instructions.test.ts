@@ -36,10 +36,8 @@ test('loads AGENTS.md for all roles and only the matching role instruction file'
   writeText(repo, 'AGENTS.md', 'Shared repo rules.')
   writeText(repo, 'BOTS.md', 'Bot-only rules.')
   writeText(repo, '.sand/BOTS.md', 'Sand bot rules.')
-  writeText(repo, 'PROJECTS.md', 'Project-only rules.')
   writeText(repo, 'THREADS.md', 'Thread-only rules.')
   writeText(repo, 'SUBAGENTS.md', 'Subagent-only rules.')
-  writeText(repo, 'INTERNAL.md', 'Internal-only rules.')
 
   const instructions = createInstructions(dummyTools, {
     home,
@@ -50,27 +48,17 @@ test('loads AGENTS.md for all roles and only the matching role instruction file'
     {
       role: 'bot',
       expected: ['Shared repo rules.', 'Bot-only rules.', 'Sand bot rules.'],
-      excluded: ['Project-only rules.', 'Thread-only rules.', 'Subagent-only rules.', 'Internal-only rules.'],
-    },
-    {
-      role: 'project',
-      expected: ['Shared repo rules.', 'Project-only rules.'],
-      excluded: ['Bot-only rules.', 'Sand bot rules.', 'Thread-only rules.', 'Subagent-only rules.', 'Internal-only rules.'],
+      excluded: ['Thread-only rules.', 'Subagent-only rules.'],
     },
     {
       role: 'thread',
       expected: ['Shared repo rules.', 'Thread-only rules.'],
-      excluded: ['Bot-only rules.', 'Project-only rules.', 'Subagent-only rules.', 'Internal-only rules.'],
+      excluded: ['Bot-only rules.', 'Sand bot rules.', 'Subagent-only rules.'],
     },
     {
       role: 'sub',
       expected: ['Shared repo rules.', 'Subagent-only rules.'],
-      excluded: ['Bot-only rules.', 'Project-only rules.', 'Thread-only rules.', 'Internal-only rules.'],
-    },
-    {
-      role: 'internal',
-      expected: ['Shared repo rules.', 'Internal-only rules.'],
-      excluded: ['Bot-only rules.', 'Project-only rules.', 'Thread-only rules.', 'Subagent-only rules.'],
+      excluded: ['Bot-only rules.', 'Sand bot rules.', 'Thread-only rules.'],
     },
   ]
 
@@ -88,37 +76,37 @@ test('loads global, repo root, and nested cwd role files in order without duplic
   mkdirSync(nested, { recursive: true })
 
   writeText(home, 'AGENTS.md', 'Global agents.')
-  writeText(home, 'PROJECTS.md', 'Global projects.')
   writeText(home, 'BOTS.md', 'Global bots.')
+  writeText(home, 'THREADS.md', 'Global threads.')
   writeText(repo, 'AGENTS.md', 'Root agents.')
-  writeText(repo, 'PROJECTS.md', 'Root projects.')
-  writeText(join(repo, 'packages'), 'PROJECTS.md', 'Packages projects.')
+  writeText(repo, 'BOTS.md', 'Root bots.')
+  writeText(join(repo, 'packages'), 'BOTS.md', 'Packages bots.')
   writeText(nested, 'AGENTS.md', 'Nested agents.')
-  writeText(nested, 'PROJECTS.md', 'Nested projects.')
-  writeText(nested, '.sand/PROJECTS.md', '   \n  ')
+  writeText(nested, 'BOTS.md', 'Nested bots.')
+  writeText(nested, '.sand/BOTS.md', '   \n  ')
 
   const instructions = createInstructions(dummyTools, {
     home,
     projectFolder: () => repo,
   })
 
-  const out = await instructions.project(nested, null, 'project')
-  const order = ['Global agents.', 'Global projects.', 'Root agents.', 'Root projects.', 'Packages projects.', 'Nested agents.', 'Nested projects.']
+  const out = await instructions.project(nested, null, 'bot')
+  const order = ['Global agents.', 'Global bots.', 'Root agents.', 'Root bots.', 'Packages bots.', 'Nested agents.', 'Nested bots.']
   let cursor = -1
   for (const marker of order) {
     const idx = out.indexOf(marker)
     expect(idx).toBeGreaterThan(cursor)
     cursor = idx
   }
-  expect(out).not.toContain('Global bots.')
-  expect(out).not.toContain('## .sand/PROJECTS.md')
+  expect(out).not.toContain('Global threads.')
+  expect(out).not.toContain('## .sand/BOTS.md')
 
   const sameDir = createInstructions(dummyTools, {
     home,
     projectFolder: () => home,
   })
-  const deduped = await sameDir.project(home, null, 'project')
-  expect(deduped.split('Global projects.').length - 1).toBe(1)
+  const deduped = await sameDir.project(home, null, 'bot')
+  expect(deduped.split('Global bots.').length - 1).toBe(1)
   expect(deduped.split('Global agents.').length - 1).toBe(1)
 })
 
@@ -126,50 +114,35 @@ test('system prompt injects role-specific instruction files for each registered 
   const workspace = tempDir('sand-prompt-e2e-')
   writeText(workspace, 'AGENTS.md', 'Workspace shared rule.')
   writeText(workspace, 'BOTS.md', 'Workspace bot rule.')
-  writeText(workspace, 'PROJECTS.md', 'Workspace project rule.')
   writeText(workspace, 'THREADS.md', 'Workspace thread rule.')
   writeText(workspace, 'SUBAGENTS.md', 'Workspace subagent rule.')
-  writeText(workspace, 'INTERNAL.md', 'Workspace internal rule.')
 
   const sand = await startSand([{ id: 'fake', models: ['m'], replies: [] }], {
     plugins: ['core/agents'],
   })
   try {
     const promptBuilder = sand.app.get(context)!
-    const project = await sand.ask(agentCreate, { role: 'project', name: 'Atlas', cwd: workspace })
     const bot = await sand.ask(agentCreate, { role: 'bot', name: 'Fleet', cwd: workspace })
     const thread = await sand.ask(agentCreate, { role: 'thread', name: 'Scratch', cwd: workspace })
-    const internal = await sand.ask(agentCreate, { role: 'internal', parent: project.id, name: 'Core', cwd: workspace })
-    const sub = await sand.ask(agentCreate, { role: 'sub', parent: project.id, name: 'Audit', cwd: workspace })
-
-    const projectSystem = await promptBuilder.system(sand.sessions.require(project.id), 'fake/m')
-    expect(projectSystem).toContain('Workspace shared rule.')
-    expect(projectSystem).toContain('Workspace project rule.')
-    expect(projectSystem).not.toContain('Workspace bot rule.')
-    expect(projectSystem).not.toContain('Workspace subagent rule.')
+    const sub = await sand.ask(agentCreate, { role: 'sub', parent: bot.id, name: 'Audit', cwd: workspace })
 
     const botSystem = await promptBuilder.system(sand.sessions.require(bot.id), 'fake/m')
     expect(botSystem).toContain('Workspace shared rule.')
     expect(botSystem).toContain('Workspace bot rule.')
-    expect(botSystem).not.toContain('Workspace project rule.')
+    expect(botSystem).not.toContain('Workspace thread rule.')
+    expect(botSystem).not.toContain('Workspace subagent rule.')
 
     const threadSystem = await promptBuilder.system(sand.sessions.require(thread.id), 'fake/m')
     expect(threadSystem).toContain('Workspace shared rule.')
     expect(threadSystem).toContain('Workspace thread rule.')
     expect(threadSystem).not.toContain('Workspace bot rule.')
+    expect(threadSystem).not.toContain('Workspace subagent rule.')
 
     const subSystem = await promptBuilder.system(sand.sessions.require(sub.id), 'fake/m')
     expect(subSystem).toContain('Workspace shared rule.')
     expect(subSystem).toContain('Workspace subagent rule.')
-    expect(subSystem).not.toContain('Workspace project rule.')
-
-    const internalSystem = await promptBuilder.system(sand.sessions.require(internal.id), 'fake/m')
-    expect(internalSystem).toContain('Workspace shared rule.')
-    expect(internalSystem).toContain('Workspace internal rule.')
-    expect(internalSystem).not.toContain('Workspace project rule.')
-    expect(internalSystem).not.toContain('Workspace bot rule.')
-    expect(internalSystem).not.toContain('Workspace thread rule.')
-    expect(internalSystem).not.toContain('Workspace subagent rule.')
+    expect(subSystem).not.toContain('Workspace bot rule.')
+    expect(subSystem).not.toContain('Workspace thread rule.')
   } finally {
     await sand.stop()
   }

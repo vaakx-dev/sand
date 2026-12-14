@@ -34,7 +34,7 @@ const tell = (ctx: Context, chat: ChatMemory, { freeBytes }: Memory) => {
   const name = (session && nameOf(ctx, session)) || UNKNOWN_CHAT
   const text = `${name} used ${bytes(chat.bytes)} while ${bytes(freeBytes)} was free.`
   const agentRole = session && ctx.get(agents)?.get(session.id)?.role
-  const topRole = agentRole === 'bot' || agentRole === 'project' ? agentRole : ('thread' as const)
+  const topRole: 'bot' | 'thread' = agentRole === 'bot' ? 'bot' : 'thread'
   const source = session && { agentId: session.id, role: topRole }
   ctx.get(notify)?.routeAttention(source, { kind: 'failed', title: `Stopped · ${OUT_OF_MEMORY}`, text }).catch(error => ctx.report(error))
 }

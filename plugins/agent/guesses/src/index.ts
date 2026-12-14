@@ -60,7 +60,7 @@ export default definePlugin({
 
     const userFacing = (conversation: Conversation, turn: TurnInfo) => {
       const role = turn.role ?? conversation.role
-      return role !== 'internal' && role !== 'sub'
+      return role !== 'sub'
     }
 
     ctx.on(turnStart, conversation => forget(conversation.id))

@@ -25,7 +25,7 @@ function initialOf(name: string) {
 
 function placeholderOf(tempId: string, input: AgentCreateInput, prompt: string): AgentSummary {
   const now = Date.now()
-  const name = agentName({ name: input.name, role: input.role })
+  const name = agentName({ name: input.name })
   return {
     id: tempId,
     role: input.role,

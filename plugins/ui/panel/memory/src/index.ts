@@ -12,7 +12,7 @@ import { memoryPanel } from './view'
 
 export default definePlugin({
   name: 'panel-memory',
-  description: 'Private per-agent Note memory UI shown in the right panel for bots, projects, and internal agents',
+  description: 'Private per-agent Note memory UI shown in the right panel for bots',
   inject: { panel, kit, wire },
   apply(ctx) {
     const features = sig<FeatureState | undefined>(undefined)

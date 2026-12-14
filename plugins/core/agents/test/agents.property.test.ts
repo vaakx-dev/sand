@@ -13,7 +13,7 @@ import { createAgents } from '../src/agents'
 import { type AgentRole, type AgentSummary, isChildRole, isTopLevel, RECENT_CHILDREN_LIMIT } from '../src/contract'
 import { schema } from '../src/schema'
 
-const ROLES: readonly AgentRole[] = ['thread', 'bot', 'project', 'internal', 'sub']
+const ROLES: readonly AgentRole[] = ['thread', 'bot', 'sub']
 const TURN_STATUSES: readonly TurnStatus[] = ['running', 'waiting', 'completed', 'interrupted', 'failed', 'lost']
 const SEED = 20260417
 
@@ -139,7 +139,6 @@ function assertHierarchyInvariants(
       const parent = byId.get(agent.parent!)
       expect(parent).toBeDefined()
       expect(parent!.role).not.toBe('sub')
-      if (agent.role === 'internal') expect(parent!.role).not.toBe('thread')
     }
 
     const seen = new Set<string>([agent.id])

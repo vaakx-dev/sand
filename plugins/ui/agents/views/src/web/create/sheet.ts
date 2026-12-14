@@ -1,27 +1,8 @@
 import type { SavedFolder } from '@sand/folders/contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
-import { div, label as labelTag, show, sig, span, type Child } from '@vaakx-dev/vrui'
-import type { CreateOptions, CreateRole, Parts } from '../parts'
+import { div, label as labelTag, sig, span, type Child } from '@vaakx-dev/vrui'
+import type { CreateOptions, Parts } from '../parts'
 import { folderChecklist } from '../profile/folders'
-
-type TopCreateRole = 'bot' | 'project'
-
-const ROLE_CHOICES: { value: TopCreateRole; label: string }[] = [
-  { value: 'bot', label: 'Bot' },
-  { value: 'project', label: 'Project' },
-]
-
-const TITLES: Record<CreateRole, string> = {
-  bot: 'New bot',
-  project: 'New project',
-  internal: 'New internal agent',
-}
-
-const PROMPTS: Record<CreateRole, { label: string; placeholder: string }> = {
-  bot: { label: 'What should it take care of?', placeholder: 'Plan my week and keep my inbox tidy.' },
-  project: { label: 'What should this project work on?', placeholder: 'Ship the mobile onboarding flow and track open PRs.' },
-  internal: { label: 'What should this internal agent handle?', placeholder: 'Review pull requests and summarize test failures.' },
-}
 
 function labelable(control: Child) {
   return control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement
@@ -35,16 +16,8 @@ function sectionField(heading: Child, control: Child) {
   )
 }
 
-function submitLabel(role: CreateRole) {
-  if (role === 'project') return 'Create project'
-  if (role === 'internal') return 'Create internal agent'
-  return 'Create bot'
-}
-
 function newBotSheet(parts: Parts, options?: CreateOptions): SheetSpec {
   const { kit } = parts.ctx
-  const lockedInternal = Boolean(options?.parent) || options?.role === 'internal'
-  const role = sig<CreateRole>(lockedInternal ? 'internal' : (options?.role ?? 'bot'))
   const work = sig('')
   const name = sig('')
   const group = sig(options?.group ?? '')
@@ -59,16 +32,14 @@ function newBotSheet(parts: Parts, options?: CreateOptions): SheetSpec {
     folders.update(current => (current.includes(folder.id) ? current : [...current, folder.id]))
 
   const create = (close: () => void) => {
-    const chosenRole = role.get()
     const trimmedName = name.get().trim()
     const trimmedGroup = group.get().trim()
     const selectedFolders = folders.get()
     const tempId = parts.store.startCreate(
       {
-        role: chosenRole,
-        ...(options?.parent && { parent: options.parent }),
+        role: 'bot',
         ...(trimmedName && { name: trimmedName }),
-        ...(chosenRole !== 'internal' && trimmedGroup && { group: trimmedGroup }),
+        ...(trimmedGroup && { group: trimmedGroup }),
         ...(selectedFolders.length > 0 && { folders: selectedFolders }),
       },
       work.get().trim(),
@@ -78,31 +49,18 @@ function newBotSheet(parts: Parts, options?: CreateOptions): SheetSpec {
   }
 
   return {
-    label: () => TITLES[role.get()],
-    title: () => TITLES[role.get()],
+    label: 'New bot',
+    title: 'New bot',
     body: () =>
       div(
         { class: 'flex flex-col gap-5 pt-2' },
-        show(
-          () => !lockedInternal,
-          () =>
-            sectionField(
-              'Type',
-              kit.segmented<TopCreateRole>(
-                ROLE_CHOICES,
-                () => (role.get() === 'project' ? 'project' : 'bot'),
-                next => role.set(next),
-                { label: 'Type', fill: true },
-              ),
-            ),
-        ),
         sectionField(
-          () => PROMPTS[role.get()].label,
+          'What should it take care of?',
           kit.textArea({
             bindValue: work,
             rows: 3,
             maxLength: 20_000,
-            placeholder: () => PROMPTS[role.get()].placeholder,
+            placeholder: 'Plan my week and keep my inbox tidy.',
             onMount: node => node.focus(),
           }),
         ),
@@ -123,10 +81,7 @@ function newBotSheet(parts: Parts, options?: CreateOptions): SheetSpec {
         ),
         div(
           { class: () => [moreOpen.get() ? 'flex' : 'hidden sm:flex', 'flex-col gap-5'] },
-          show(
-            () => role.get() !== 'internal',
-            () => sectionField('Sidebar folder', kit.textInput({ bindValue: group, maxLength: 60, placeholder: 'Optional' })),
-          ),
+          sectionField('Sidebar folder', kit.textInput({ bindValue: group, maxLength: 60, placeholder: 'Optional' })),
           sectionField(
             'Saved folders',
             folderChecklist(parts, { selected: () => folders.get(), toggle: toggleFolder, onAdded: onAddedFolder }),
@@ -134,8 +89,9 @@ function newBotSheet(parts: Parts, options?: CreateOptions): SheetSpec {
         ),
       ),
     foot: close =>
-      kit.primaryAction({ class: 'ui-control ui-sheet-primary w-full', disabled: () => !ready(), onClick: () => create(close) }, () =>
-        submitLabel(role.get()),
+      kit.primaryAction(
+        { class: 'ui-control ui-sheet-primary w-full', disabled: () => !ready(), onClick: () => create(close) },
+        'Create bot',
       ),
   }
 }

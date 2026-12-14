@@ -1,7 +1,7 @@
 {
   "name": "@sand/agents",
   "version": "0.0.0",
-  "description": "Unified agent model covering threads, bots, projects, internal agents and subagents",
+  "description": "Unified agent model covering threads, bots and subagents",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"
@@ -11,11 +11,11 @@
     "runtime": "./src/runtime.ts",
     "print": "./src/runtime.ts",
     "label": "Agents",
-    "summary": "Unified agent lifecycle, discovery, spend rollup and wire handlers for threads, bots, projects, internal agents and subagents",
+    "summary": "Unified agent lifecycle, discovery, spend rollup and wire handlers for threads, bots and subagents",
     "features": {
       "agents": {
         "label": "Agents",
-        "summary": "Unified agents covering threads, bots, projects, internal agents and subagents",
+        "summary": "Unified agents covering threads, bots and subagents",
         "parent": "threads"
       }
     }

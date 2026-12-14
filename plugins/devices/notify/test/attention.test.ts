@@ -115,52 +115,46 @@ function harness(records: AgentSummary[], sessionList: Session[]) {
   return { attention, pushed, sent }
 }
 
-test('top-level roles (bot, project, thread) and system notices reach the user via notifySend', async () => {
+test('top-level roles (bot, thread) and system notices reach the user via notifySend', async () => {
   const bot = stubAgent('bot-1', 'bot', 'Errands')
-  const project = stubAgent('proj-1', 'project', 'Atlas')
   const thread = stubAgent('thread-1', 'thread', 'Garden plan')
-  const { attention, pushed, sent } = harness([bot, project, thread], [stubSession('bot-1'), stubSession('proj-1'), stubSession('thread-1')])
+  const { attention, pushed, sent } = harness([bot, thread], [stubSession('bot-1'), stubSession('thread-1')])
 
   await attention.routeAttention({ agentId: bot.id, role: 'bot' }, { kind: 'routine', title: 'Call Ana', text: 'Time to call Ana.' })
-  await attention.routeAttention({ agentId: project.id, role: 'project' }, { kind: 'paused', title: 'Atlas', text: 'Reached monthly budget' })
   await attention.routeAttention({ agentId: thread.id, role: 'thread' }, { kind: 'finished', title: 'Garden plan', text: 'Done.' })
   await attention.routeAttention(undefined, { kind: 'needs', title: 'Shed PC', text: 'Needs password' })
 
   expect(pushed).toEqual([
     { kind: 'routine', title: 'Call Ana', text: 'Time to call Ana.', agentId: 'bot-1', role: 'bot' },
-    { kind: 'paused', title: 'Atlas', text: 'Reached monthly budget', agentId: 'proj-1', role: 'project' },
     { kind: 'finished', title: 'Garden plan', text: 'Done.', agentId: 'thread-1', role: 'thread' },
     { kind: 'needs', title: 'Shed PC', text: 'Needs password' },
   ])
   expect(sent).toEqual([])
 })
 
-test('child roles (internal and sub) never notify the user and never auto-notify their parent', async () => {
-  const lead = stubAgent('proj-1', 'project', 'Atlas')
-  const internal = stubAgent('int-1', 'internal', 'Docs', lead.id)
+test('child role (sub) never notifies the user and never auto-notifies its parent', async () => {
+  const lead = stubAgent('bot-1', 'bot', 'Atlas')
   const sub = stubAgent('sub-1', 'sub', 'Link checker', lead.id)
   const orphan = stubAgent('sub-orphan', 'sub', 'Orphan worker')
 
   const { attention, pushed, sent } = harness(
-    [lead, internal, sub, orphan],
+    [lead, sub, orphan],
     [
       stubSession(lead.id, { title: 'Atlas' }),
-      stubSession(internal.id, { parent: lead.id, title: 'Docs' }),
       stubSession(sub.id, { kind: 'agent', parent: lead.id, title: 'Link checker' }),
       stubSession(orphan.id, { kind: 'agent', parent: null }),
     ],
   )
 
-  await attention.routeAgent({ agentId: internal.id, role: 'internal' }, { kind: 'needs', title: 'Harbor login', text: 'Needs credentials', leadNote: 'Use the team vault.' })
   await attention.routeAgent({ agentId: sub.id, role: 'sub' }, { kind: 'failed', title: 'Out of memory', text: 'Worker exceeded limit' })
-  await attention.routeAttention({ agentId: internal.id, role: 'thread' }, { kind: 'needs', title: 'Spoofed', text: 'Tried to claim thread role' })
+  await attention.routeAttention({ agentId: sub.id, role: 'thread' }, { kind: 'needs', title: 'Spoofed', text: 'Tried to claim thread role' })
   await attention.routeAgent({ agentId: orphan.id, role: 'sub' }, { kind: 'needs', title: 'Help', text: 'Blocked' })
 
   expect(pushed).toEqual([])
   expect(sent).toEqual([])
 })
 
-test('child turns (internal and sub) never push to the user or wake their parent on turnEnd or wait', async () => {
+test('child turns (sub) never push to the user or wake their parent on turnEnd or wait', async () => {
   const pushed: Push[] = []
   home = mkdtempSync(join(tmpdir(), 'sand-notify-turns-'))
   host = await startHost(home, [], app => void app.get(hub)!.handle(notifySend, async push => void pushed.push(push)))
@@ -173,8 +167,6 @@ test('child turns (internal and sub) never push to the user or wake their parent
         replies: [
           [{ type: 'call', name: 'ask', input: {} }],
           [{ type: 'text', text: 'Sub done.' }],
-          [{ type: 'call', name: 'ask', input: {} }],
-          [{ type: 'text', text: 'Internal done.' }],
           [{ type: 'text', text: 'Top-level done.' }],
         ],
       },
@@ -190,13 +182,11 @@ test('child turns (internal and sub) never push to the user or wake their parent
     return 'approved'
   })
 
-  const lead = sand.sessions.require(sand.agent({ role: 'project', name: 'Lead', model: 'fake/m' }).id)
+  const lead = sand.sessions.require(sand.agent({ role: 'bot', name: 'Lead', model: 'fake/m' }).id)
   const sub = sand.sessions.require(sand.agent({ role: 'sub', parent: lead.id, name: 'Sub', model: 'fake/m' }).id)
-  const internal = sand.sessions.require(sand.agent({ role: 'internal', parent: lead.id, name: 'Internal', model: 'fake/m' }).id)
   const parent = sand.chat('fake/m')
 
   await sand.turns.run(sub, 'Run sub task', { origin: 'agent' })
-  await sand.turns.run(internal, 'Run internal task', { origin: 'job' })
 
   expect(pushed).toEqual([])
   expect(lead.path().filter(entry => entry.type === 'message')).toEqual([])

@@ -25,9 +25,8 @@ function isActiveStatus(status: AgentStatus): boolean {
 
 type RoleNode = Pick<Agent, 'id' | 'role' | 'parent'>
 
-function validateParentAllowsChild(parent: RoleNode, childRole: AgentRole): void {
+function validateParentAllowsChild(parent: RoleNode): void {
   if (parent.role === 'sub') throw new Error(`Subagent ${parent.id} cannot own children`)
-  if (childRole === 'internal' && parent.role === 'thread') throw new Error(`Thread ${parent.id} cannot own internal agents`)
 }
 
 function validateCreateRole(role: AgentRole, parentId: string | undefined, roster: ReadonlyMap<string, RoleNode>): void {
@@ -38,20 +37,17 @@ function validateCreateRole(role: AgentRole, parentId: string | undefined, roste
   if (!parentId) throw new Error(`Child role "${role}" requires a parent`)
   const parent = roster.get(parentId)
   if (!parent) throw new Error(`Parent agent ${parentId} does not exist`)
-  validateParentAllowsChild(parent, role)
+  validateParentAllowsChild(parent)
 }
 
 function validateRoleTransition(current: RoleNode, nextRole: AgentRole, roster: ReadonlyMap<string, RoleNode>): RoleTransition {
   const directChildren = [...roster.values()].filter(other => other.parent === current.id)
   if (nextRole === 'sub' && directChildren.length > 0) throw new Error(`Agent ${current.id} cannot become a subagent while owning children`)
-  if (nextRole === 'thread' && directChildren.some(child => child.role === 'internal')) {
-    throw new Error(`Agent ${current.id} cannot become a thread while owning internal agents`)
-  }
   if (isTopLevel(nextRole)) return { role: nextRole, parent: undefined }
   if (!current.parent) throw new Error(`Child role "${nextRole}" requires a parent`)
   const parent = roster.get(current.parent)
   if (!parent) throw new Error(`Parent agent ${current.parent} does not exist`)
-  validateParentAllowsChild(parent, nextRole)
+  validateParentAllowsChild(parent)
   return { role: nextRole, parent: current.parent }
 }
 
@@ -95,13 +91,8 @@ function discoverTargets(agent: AgentSummary, all: AgentSummary[]): AgentSummary
   const ownChildren = all.filter(other => other.parent === agent.id)
   const parent = agent.parent ? all.find(other => other.id === agent.parent) : undefined
 
-  if (agent.role === 'internal') {
-    const siblings = agent.parent ? all.filter(other => other.parent === agent.parent && other.role === 'internal') : []
-    return uniqueById([...(parent ? [parent] : []), ...siblings, ...ownChildren], agent.id)
-  }
-
-  if (agent.role === 'project' || agent.role === 'bot') {
-    const peers = all.filter(other => (other.role === 'bot' || other.role === 'project') && !other.parent)
+  if (agent.role === 'bot') {
+    const peers = all.filter(other => other.role === 'bot' && !other.parent)
     return uniqueById([...peers, ...ownChildren], agent.id)
   }
 

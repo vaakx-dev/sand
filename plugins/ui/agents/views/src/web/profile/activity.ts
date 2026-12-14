@@ -1,7 +1,6 @@
-import type { AgentRole, AgentStatus, AgentSummary, BotColor } from '@sand/agents/contract'
+import type { AgentRole, AgentStatus, AgentSummary } from '@sand/agents/contract'
 import type { ClientDevServer, DevServers } from '@sand/dev-servers/contract'
 import type { Jobs, WireJob } from '@sand/jobs/contract'
-import type { FaceState } from '@sand/ui-kit/contract'
 import type { Subject } from '@sand/ui-shell/contract'
 import { plural } from '@sand/util'
 import { threadRouteKind } from '@sand/web-client/contract'
@@ -26,8 +25,6 @@ interface ActiveAgentItem {
   id: string
   name: string
   role: AgentRole
-  color?: BotColor
-  faceState?: FaceState
   statusText: string
 }
 
@@ -50,7 +47,6 @@ interface AgentNode {
   name: string
   role: AgentRole
   status: AgentStatus
-  color?: BotColor
   waiting?: string
   activeDescendants?: number
 }
@@ -78,7 +74,6 @@ function collectNodes(agents: readonly AgentSummary[], rootId: string) {
         name: agentName(agent),
         role: agent.role,
         status: agent.status,
-        color: agent.color,
         waiting: agent.waiting,
         activeDescendants: agent.activeDescendants,
       })
@@ -102,7 +97,6 @@ function collectNodes(agents: readonly AgentSummary[], rootId: string) {
         name: agentName(child),
         role: child.role,
         status: child.status,
-        color: child.color,
         waiting: child.waiting,
         activeDescendants: child.activeDescendants,
       })
@@ -116,7 +110,6 @@ function collectNodes(agents: readonly AgentSummary[], rootId: string) {
           name: agentName(child),
           role: child.role,
           status: child.status,
-          color: child.color,
           waiting: child.waiting,
           activeDescendants: child.activeDescendants,
         })
@@ -187,13 +180,10 @@ function collectActivity({ rootId, agents, servers, jobs }: ActivityInput): Acti
     const ownedJobs = jobCounts.get(id) ?? 0
     const working = node.status === 'working' || node.status === 'waiting' || (node.activeDescendants ?? 0) > 0
     if (!working && ownedServers === 0 && ownedJobs === 0) continue
-    const faceState: FaceState | undefined = node.status === 'waiting' ? 'waiting' : node.status === 'working' ? 'running' : undefined
     activeAgents.push({
       id,
       name: node.name,
       role: node.role,
-      color: node.color,
-      faceState,
       statusText: agentStatusText(node, ownedServers, ownedJobs),
     })
   }
@@ -293,18 +283,9 @@ function runningActivityView(deps: ActivityDeps, subject: () => Subject) {
 
 function activeAgentRow(parts: Parts, item: Sig<ActiveAgentItem>) {
   const { kit, shell } = parts.ctx
-  const open = () => {
-    const agent = item.get()
-    if (agent.role === 'sub' || agent.role === 'thread') shell.open({ kind: threadRouteKind, id: agent.id })
-    else parts.open(agent.id)
-  }
-  const lead = () => {
-    const agent = item.get()
-    if (agent.role === 'sub') return span({ class: 'inline-flex shrink-0 text-neutral-400' }, kit.icon('sparkles', 'sm'))
-    return kit.botFace(agent.id, agent.color ?? 'amber', 16, agent.faceState ? { state: agent.faceState } : undefined)
-  }
+  const open = () => shell.open({ kind: threadRouteKind, id: item.get().id })
   return activityRow({
-    lead: lead(),
+    lead: span({ class: 'inline-flex shrink-0 text-neutral-400' }, kit.icon('sparkles', 'sm')),
     title: () => item.get().name,
     meta: () => item.get().statusText,
     trailing: kit.secondaryAction({ size: 'sm', 'aria-label': () => `Open ${item.get().name}`, onClick: open }, 'Open'),

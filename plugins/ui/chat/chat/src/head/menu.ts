@@ -30,18 +30,19 @@ function promoteActions(ctx: ChatContext, shell: Shell, id: string): MenuAction[
   const link = ctx.get(wire)
   if (!link) return []
   const toasts = toastsOf(ctx)
-  const promote = (role: 'bot' | 'project', label: string, icon: string): MenuAction => ({
-    id: `promote-${role}`,
-    group: 'role',
-    label,
-    icon,
-    run: () =>
-      toasts.attempt(`Couldn't ${label.toLowerCase()}`, async () => {
-        await link.call(agentUpdate, { agentId: id, patch: { role } })
-        shell.open({ kind: 'bot', id })
-      }),
-  })
-  return [promote('bot', 'Promote to Bot', 'bot'), promote('project', 'Promote to Project', 'folder')]
+  return [
+    {
+      id: 'promote-bot',
+      group: 'role',
+      label: 'Promote to Bot',
+      icon: 'bot',
+      run: () =>
+        toasts.attempt("Couldn't promote to bot", async () => {
+          await link.call(agentUpdate, { agentId: id, patch: { role: 'bot' } })
+          shell.open({ kind: 'bot', id })
+        }),
+    },
+  ]
 }
 
 export const threadActions = (ctx: ChatContext, { shell, view }: MenuParts, id: string): MenuAction[] => {

@@ -49,7 +49,7 @@ export const showNotice = async (notice: Notice) => {
 }
 
 function parseTopLevelRole(value: unknown): TopLevelAgentRole | undefined {
-  if (value === 'bot' || value === 'project' || value === 'thread') return value
+  if (value === 'bot' || value === 'thread') return value
   return undefined
 }
 

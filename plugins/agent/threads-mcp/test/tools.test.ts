@@ -61,7 +61,7 @@ test('unified agent tool creates, sends, waits, lists, updates role, stops, dele
 
   const listed = String(await run('agent', { action: 'list', role: 'thread' }))
   expect(listed).toContain(`- ${agentId} [thread] "Ping": idle`)
-  expect(await run('agent', { action: 'list', role: 'project' })).toBe('No agents.')
+  expect(await run('agent', { action: 'list', role: 'bot' })).toBe('No agents.')
 
   const promoted = String(
     await run('agent', {

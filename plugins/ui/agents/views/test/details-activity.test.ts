@@ -90,26 +90,26 @@ function makeAgent(overrides: Partial<AgentSummary> & Pick<AgentSummary, 'id' | 
   } as AgentSummary
 }
 
-test('collectActivity rolls up descendant servers and jobs and filters out idle internal bots', () => {
-  const root = makeAgent({ id: 'proj-1', role: 'project', name: 'Acme App', status: 'idle' })
-  const idleInternal = makeAgent({ id: 'int-idle', role: 'internal', parent: 'proj-1', name: 'Idle Reviewer', status: 'idle' })
-  const workingInternal = makeAgent({ id: 'int-work', role: 'internal', parent: 'proj-1', name: 'Web UI', status: 'working' })
-  const watcherSub = makeAgent({ id: 'sub-watch', role: 'sub', parent: 'int-work', name: 'Build Watcher', status: 'idle' })
+test('collectActivity rolls up descendant servers and jobs and filters out idle subagents', () => {
+  const root = makeAgent({ id: 'bot-1', role: 'bot', name: 'Acme App', status: 'idle' })
+  const idleSub = makeAgent({ id: 'sub-idle', role: 'sub', parent: 'bot-1', name: 'Idle Reviewer', status: 'idle' })
+  const workingSub = makeAgent({ id: 'sub-work', role: 'sub', parent: 'bot-1', name: 'Web UI', status: 'working' })
+  const watcherSub = makeAgent({ id: 'sub-watch', role: 'sub', parent: 'sub-work', name: 'Build Watcher', status: 'idle' })
   const unrelated = makeAgent({ id: 'other-bot', role: 'bot', name: 'Other Bot', status: 'working' })
 
   const servers: ClientDevServer[] = [
-    { port: 3000, url: 'http://localhost:3000', address: '127.0.0.1:3000', pid: 101, name: 'vite', command: 'bun run dev', session: 'int-work', device: 'pc-1' },
+    { port: 3000, url: 'http://localhost:3000', address: '127.0.0.1:3000', pid: 101, name: 'vite', command: 'bun run dev', session: 'sub-work', device: 'pc-1' },
     { port: 4000, url: 'http://localhost:4000', address: '127.0.0.1:4000', pid: 102, name: 'other', command: 'bun run dev', session: 'other-bot', device: 'pc-1' },
   ]
   const jobs: WireJob[] = [
     { id: 'job-1', label: 'bun run test:watch', command: 'bun run test:watch', cwd: '/repo', parent: 'sub-watch', status: 'running', started: 1000 },
-    { id: 'job-2', label: 'finished build', command: 'bun run build', cwd: '/repo', parent: 'int-work', status: 'done', started: 500, ended: 900 },
+    { id: 'job-2', label: 'finished build', command: 'bun run build', cwd: '/repo', parent: 'sub-work', status: 'done', started: 500, ended: 900 },
     { id: 'job-3', label: 'unrelated job', command: 'sleep 10', cwd: '/repo', parent: 'other-bot', status: 'running', started: 1000 },
   ]
 
   const snapshot = collectActivity({
-    rootId: 'proj-1',
-    agents: [root, idleInternal, workingInternal, watcherSub, unrelated],
+    rootId: 'bot-1',
+    agents: [root, idleSub, workingSub, watcherSub, unrelated],
     servers,
     jobs,
   })
@@ -121,8 +121,8 @@ test('collectActivity rolls up descendant servers and jobs and filters out idle 
   expect(snapshot.jobs).toHaveLength(1)
   expect(snapshot.jobs[0]?.ownerName).toBe('Build Watcher')
 
-  expect(snapshot.activeAgents.map(agent => agent.id)).toEqual(['int-work', 'sub-watch'])
-  expect(snapshot.activeAgents.find(agent => agent.id === 'int-idle')).toBeUndefined()
+  expect(snapshot.activeAgents.map(agent => agent.id)).toEqual(['sub-work', 'sub-watch'])
+  expect(snapshot.activeAgents.find(agent => agent.id === 'sub-idle')).toBeUndefined()
   expect(snapshot.activeAgents[0]?.statusText).toBe('Working · 1 server')
   expect(snapshot.activeAgents[1]?.statusText).toBe('1 job')
 })
@@ -139,7 +139,7 @@ test('runningActivityView Stop and Open buttons trigger server and job actions',
     pid: 202,
     name: 'dev-app',
     command: 'bun run dev',
-    session: 'int-work',
+    session: 'sub-work',
     device: 'pc-1',
   }
   const job: WireJob = {
@@ -168,7 +168,7 @@ test('runningActivityView Stop and Open buttons trigger server and job actions',
     toasts: { attempt: async (_label: string, fn: () => Promise<unknown>) => fn() },
   } as unknown as Parts
 
-  const subject: Subject = { session: 'proj-1', device: 'pc-1' }
+  const subject: Subject = { session: 'bot-1', device: 'pc-1' }
   const host = document.createElement('div')
   mount(
     host,
@@ -210,7 +210,7 @@ test('runningActivityView Stop and Open buttons trigger server and job actions',
 })
 
 test('agentEditor saves edited fields and invokes done callback', async () => {
-  const agent = makeAgent({ id: 'proj-1', role: 'project', name: 'Acme App', group: 'Work' })
+  const agent = makeAgent({ id: 'bot-1', role: 'bot', name: 'Acme App', group: 'Work' })
   const patches: unknown[] = []
   let doneCalled = 0
 
@@ -220,7 +220,7 @@ test('agentEditor saves edited fields and invokes done callback', async () => {
       get: () => undefined,
     },
     store: {
-      find: (id: string) => (id === 'proj-1' ? agent : undefined),
+      find: (id: string) => (id === 'bot-1' ? agent : undefined),
       savedFolders: { list: sig(undefined), add: async () => undefined },
       update: async (_id: string, patch: unknown) => {
         patches.push(patch)
@@ -231,7 +231,7 @@ test('agentEditor saves edited fields and invokes done callback', async () => {
     toasts: { attempt: async (_label: string, fn: () => Promise<unknown>) => fn() },
   } as unknown as Parts
 
-  const subject: Subject = { session: 'proj-1', device: 'pc-1' }
+  const subject: Subject = { session: 'bot-1', device: 'pc-1' }
   const host = document.createElement('div')
   mount(host, {}, agentEditor(parts, () => subject, () => {
     doneCalled += 1
@@ -256,8 +256,8 @@ test('agentEditor saves edited fields and invokes done callback', async () => {
 test('inspector toggles between default Details view and Edit view with live running count', async () => {
   const app = createApp()
   let registeredAside: Aside | undefined
-  const subject: Subject = { session: 'proj-1', device: 'pc-1' }
-  const route: Route = { kind: 'bot', id: 'proj-1' }
+  const subject: Subject = { session: 'bot-1', device: 'pc-1' }
+  const route: Route = { kind: 'bot', id: 'bot-1' }
 
   app.provide(kitService, kit)
   app.provide(shell, {

@@ -1,4 +1,4 @@
-import type { AgentRole, AgentSummary } from '@sand/agents/contract'
+import type { AgentSummary } from '@sand/agents/contract'
 import type { FaceState, IconName, Kit } from '@sand/ui-kit/contract'
 import type { Status } from '@sand/ui-shell/contract'
 import { plural } from '@sand/util'
@@ -8,7 +8,7 @@ import { span } from '@vaakx-dev/vrui'
 const agentRoute = 'bot'
 
 type AgentChat = Pick<Thread, 'waiting' | 'childWaiting'>
-type ActivityKind = 'internal' | 'subagent' | 'job'
+type ActivityKind = 'subagent' | 'job'
 
 interface ActivityChip {
   kind: ActivityKind
@@ -16,12 +16,8 @@ interface ActivityChip {
   label: string
 }
 
-function agentName(agent: { name?: string; role?: AgentRole }) {
-  const trimmed = agent.name?.trim()
-  if (trimmed) return trimmed
-  if (agent.role === 'project') return 'Project'
-  if (agent.role === 'internal') return 'Internal agent'
-  return 'Bot'
+function agentName(agent: { name?: string }) {
+  return agent.name?.trim() || 'Bot'
 }
 
 function workingChildren(agent: AgentSummary) {
@@ -54,7 +50,6 @@ function childStarts(agent: AgentSummary) {
 function working(agent: AgentSummary) {
   return (
     agent.status === 'working' ||
-    (agent.activeInternal ?? 0) > 0 ||
     (agent.activeSubagents ?? 0) > 0 ||
     (agent.activeJobs ?? 0) > 0 ||
     (agent.activeDescendants ?? 0) > 0 ||
@@ -101,8 +96,6 @@ function waitingLine(agent: AgentSummary) {
 
 function activityChips(agent: AgentSummary): ActivityChip[] {
   const chips: ActivityChip[] = []
-  const internalCount = agent.activeInternal ?? 0
-  if (internalCount > 0) chips.push({ kind: 'internal', icon: 'bot', label: plural(internalCount, 'bot') })
   const subagentCount = agent.activeSubagents ?? 0
   if (subagentCount > 0) chips.push({ kind: 'subagent', icon: 'sparkles', label: plural(subagentCount, 'sub') })
   const jobCount = agent.activeJobs ?? 0

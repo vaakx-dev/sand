@@ -100,7 +100,7 @@ test('a top-level agent reflects active and waiting descendants at any depth and
     activeChildren: [
       child({
         id: 'js-engine',
-        role: 'internal',
+        role: 'sub',
         name: 'JS Engine',
         status: 'idle',
         updated: 400,
@@ -127,7 +127,7 @@ test('a top-level agent reflects active and waiting descendants at any depth and
     activeChildren: [
       child({
         id: 'js-engine',
-        role: 'internal',
+        role: 'sub',
         name: 'JS Engine',
         status: 'idle',
         activeDescendants: 2,
@@ -150,7 +150,7 @@ test('a top-level agent reflects active and waiting descendants at any depth and
   expect(statusLine(summaryOnly)).toBe('1 agent needs you')
 })
 
-test('activityChips lists only active bots, subagents, and background jobs without status dots', async () => {
+test('activityChips lists only active subagents and background jobs without status dots', async () => {
   const jobOnly = agent({ status: 'idle', activeJobs: 1, busySince: 900 })
   expect(working(jobOnly)).toBe(true)
   expect(botStatus(jobOnly)).toBe('running')
@@ -160,18 +160,16 @@ test('activityChips lists only active bots, subagents, and background jobs witho
 
   const mixed = agent({
     status: 'working',
-    activeInternal: 1,
     activeSubagents: 3,
     activeJobs: 2,
-    activeDescendants: 4,
+    activeDescendants: 3,
     busySince: 400,
   })
   expect(activityChips(mixed)).toEqual([
-    { kind: 'internal', icon: 'bot', label: '1 bot' },
     { kind: 'subagent', icon: 'sparkles', label: '3 subs' },
     { kind: 'job', icon: 'term', label: '2 jobs' },
   ])
-  expect(statusLine(mixed)).toBe('1 bot · 3 subs · 2 jobs')
+  expect(statusLine(mixed)).toBe('3 subs · 2 jobs')
 
   expect(activityChips(agent({ status: 'working' }))).toEqual([])
   expect(activityChips(agent())).toEqual([])
@@ -190,9 +188,9 @@ test('activityChips lists only active bots, subagents, and background jobs witho
   })
   const { kit } = await import('../../../look/kit/src/kit')
   const view = activityChipsView(kit, activityChips(mixed))
-  expect(view.children.length).toBe(3)
-  expect(view.textContent).toBe('1 bot3 subs2 jobs')
+  expect(view.children.length).toBe(2)
+  expect(view.textContent).toBe('3 subs2 jobs')
   expect(view.querySelectorAll('.ui-status-dot').length).toBe(0)
-  expect(view.querySelectorAll('svg').length).toBe(3)
+  expect(view.querySelectorAll('svg').length).toBe(2)
 })
 

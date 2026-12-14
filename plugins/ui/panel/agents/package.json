@@ -1,14 +1,14 @@
 {
   "name": "@sand/panel-agents",
   "version": "0.0.0",
-  "description": "The side panel's Agents tab: lists internal and sub-agents for a bot or project",
+  "description": "The side panel's Agents tab: lists subagents for a thread or bot",
   "type": "module",
   "sand": {
     "feature": "agents-tab",
     "web": "./src/index.ts",
     "webTier": "defer:panel",
     "label": "Agents tab",
-    "summary": "Lists internal and sub-agents for a bot or project"
+    "summary": "Lists subagents for a thread or bot"
   },
   "dependencies": {
     "@sand/agents": "workspace:*",

@@ -187,18 +187,16 @@ async function start(): Promise<Harness> {
   }
 }
 
-test('role gating gives private memory to bot, project, and internal agents and denies thread and sub agents', async () => {
+test('role gating gives private memory to bot agents and denies thread and sub agents', async () => {
   harness = await start()
   const bot = harness.conversation('bot')
-  const project = harness.conversation('project')
-  const internal = harness.conversation('internal')
+  const otherBot = harness.conversation('bot')
   const thread = harness.conversation('thread')
   const sub = harness.conversation('sub')
   const memory = harness.app.get(memoryService)!
 
   await harness.ask(memorySave, { agentId: bot.id, kind: 'rule', topic: 'style', text: 'Bot private rule.' })
-  await harness.ask(memorySave, { agentId: project.id, kind: 'rule', topic: 'style', text: 'Project private rule.' })
-  await harness.ask(memorySave, { agentId: internal.id, kind: 'rule', topic: 'style', text: 'Internal private rule.' })
+  await harness.ask(memorySave, { agentId: otherBot.id, kind: 'rule', topic: 'style', text: 'Other bot private rule.' })
 
   for (const denied of [thread, sub]) {
     await expect(harness.ask(memoryList, { agentId: denied.id })).rejects.toThrow('does not have private memory')
@@ -214,9 +212,8 @@ test('role gating gives private memory to bot, project, and internal agents and 
   await expect(harness.ask(memoryList, { agentId: 'missing-agent' })).rejects.toThrow('No agent missing-agent')
 
   for (const [conversation, expected, forbidden] of [
-    [bot, 'Bot private rule.', 'Project private rule.'],
-    [project, 'Project private rule.', 'Bot private rule.'],
-    [internal, 'Internal private rule.', 'Bot private rule.'],
+    [bot, 'Bot private rule.', 'Other bot private rule.'],
+    [otherBot, 'Other bot private rule.', 'Bot private rule.'],
   ] as const) {
     expect(harness.tool.active?.(conversation)).toBe(true)
     const sections = await harness.brief(conversation)
@@ -258,14 +255,14 @@ test('memory tool supports save, search, keep, and drop actions on private entri
 
 test('superseding decisions retires old ones, flags conflicting rules, and feeds compactionFocus', async () => {
   harness = await start()
-  const project = harness.conversation('project')
+  const bot = harness.conversation('bot')
 
-  await harness.runTool(project, { action: 'save', kind: 'decision', topic: 'database', text: 'Use PostgreSQL for storage.' })
-  await harness.runTool(project, { action: 'save', kind: 'decision', topic: 'database', text: 'Use SQLite for local storage.' })
-  await harness.runTool(project, { action: 'save', kind: 'rule', topic: 'deploys', text: 'Always deploy to staging first.' })
-  await harness.runTool(project, { action: 'save', kind: 'rule', topic: 'deploys', text: 'Never deploy to staging first.' })
+  await harness.runTool(bot, { action: 'save', kind: 'decision', topic: 'database', text: 'Use PostgreSQL for storage.' })
+  await harness.runTool(bot, { action: 'save', kind: 'decision', topic: 'database', text: 'Use SQLite for local storage.' })
+  await harness.runTool(bot, { action: 'save', kind: 'rule', topic: 'deploys', text: 'Always deploy to staging first.' })
+  await harness.runTool(bot, { action: 'save', kind: 'rule', topic: 'deploys', text: 'Never deploy to staging first.' })
 
-  const { entries, health } = await harness.ask(memoryList, { agentId: project.id })
+  const { entries, health } = await harness.ask(memoryList, { agentId: bot.id })
   const decisions = entries.filter(entry => entry.kind === 'decision')
   expect(decisions).toHaveLength(1)
   expect(decisions[0]!.text).toBe('Use SQLite for local storage.')
@@ -277,7 +274,7 @@ test('superseding decisions retires old ones, flags conflicting rules, and feeds
   expect(conflicting).toMatchObject({ status: 'candidate', text: 'Never deploy to staging first.' })
   expect(health.conflicts).toBe(1)
 
-  const focus = await harness.app.waterfall(compactionFocus, [], project)
+  const focus = await harness.app.waterfall(compactionFocus, [], bot)
   expect(focus.join('\n')).toContain('Use PostgreSQL for storage.')
   expect(focus.join('\n')).toContain('Use SQLite for local storage.')
 })

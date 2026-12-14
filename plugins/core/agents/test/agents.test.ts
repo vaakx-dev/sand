@@ -75,26 +75,24 @@ function usageRecord(id: string, dollars: number): UsageRecord {
   }
 }
 
-test('creates, lists, updates, persists and cascade-deletes agents across all five roles', async () => {
+test('creates, lists, updates, persists and cascade-deletes agents across all three roles', async () => {
   sharedHome = mkdtempSync(join(tmpdir(), 'sand-agents-'))
   const first = await start(sharedHome)
 
   const thread = await first.ask(agentCreate, { role: 'thread', name: 'Quick chat' })
-  const bot = await first.ask(agentCreate, { role: 'bot', name: 'Planner', group: 'ops' })
-  const project = await first.ask(agentCreate, { role: 'project', name: 'Apollo', folders: ['folder-1'] })
-  const internal = await first.ask(agentCreate, { role: 'internal', parent: project.id, name: 'QA' })
-  const sub = await first.ask(agentCreate, { role: 'sub', parent: thread.id, name: 'Lookup' })
+  const bot = await first.ask(agentCreate, { role: 'bot', name: 'Apollo', group: 'ops', folders: ['folder-1'] })
+  const botSub = await first.ask(agentCreate, { role: 'sub', parent: bot.id, name: 'QA' })
+  const threadSub = await first.ask(agentCreate, { role: 'sub', parent: thread.id, name: 'Lookup' })
 
   expect(thread).toMatchObject({ role: 'thread', name: 'Quick chat', initial: 'Q', status: 'idle' })
-  expect(bot).toMatchObject({ role: 'bot', name: 'Planner', group: 'ops' })
-  expect(await first.ask(agentGet, { agentId: project.id })).toMatchObject({ role: 'project', folders: ['folder-1'], childCount: 1 })
-  expect(internal).toMatchObject({ role: 'internal', parent: project.id })
-  expect(sub).toMatchObject({ role: 'sub', parent: thread.id })
+  expect(await first.ask(agentGet, { agentId: bot.id })).toMatchObject({ role: 'bot', name: 'Apollo', group: 'ops', folders: ['folder-1'], childCount: 1 })
+  expect(botSub).toMatchObject({ role: 'sub', parent: bot.id })
+  expect(threadSub).toMatchObject({ role: 'sub', parent: thread.id })
 
-  expect((await first.ask(agentList, { role: 'project' })).map(agent => agent.id)).toEqual([project.id])
-  expect((await first.ask(agentList, { parent: project.id })).map(agent => agent.id)).toEqual([internal.id])
-  expect((await first.ask(agentChildren, { agentId: project.id, role: 'internal' })).map(child => child.id)).toEqual([internal.id])
-  expect(first.hello(helloAgents)?.length).toBe(5)
+  expect((await first.ask(agentList, { role: 'bot' })).map(agent => agent.id)).toEqual([bot.id])
+  expect((await first.ask(agentList, { parent: bot.id })).map(agent => agent.id)).toEqual([botSub.id])
+  expect((await first.ask(agentChildren, { agentId: bot.id, role: 'sub' })).map(child => child.id)).toEqual([botSub.id])
+  expect(first.hello(helloAgents)?.length).toBe(4)
 
   const updated = await first.ask(agentUpdate, { agentId: bot.id, patch: { name: 'Lead Planner', group: null, paused: true } })
   expect(updated).toMatchObject({ name: 'Lead Planner', paused: true, hold: 'paused' })
@@ -105,57 +103,55 @@ test('creates, lists, updates, persists and cascade-deletes agents across all fi
 
   const second = await start(sharedHome)
   expect((await second.ask(agentGet, { agentId: bot.id }))?.name).toBe('Lead Planner')
-  expect((await second.ask(agentGet, { agentId: project.id }))?.childCount).toBe(1)
+  expect((await second.ask(agentGet, { agentId: bot.id }))?.childCount).toBe(1)
 
-  const projectDir = join(sharedHome, 'agents', project.id)
-  expect(existsSync(projectDir)).toBe(true)
-  expect(await second.ask(agentDelete, { agentId: project.id })).toBe(true)
-  expect(existsSync(projectDir)).toBe(false)
-  expect(await second.ask(agentGet, { agentId: project.id })).toBeUndefined()
-  expect(await second.ask(agentGet, { agentId: internal.id })).toBeUndefined()
-  expect(await second.ask(agentDelete, { agentId: project.id })).toBe(false)
+  const botDir = join(sharedHome, 'agents', bot.id)
+  expect(existsSync(botDir)).toBe(true)
+  expect(await second.ask(agentDelete, { agentId: bot.id })).toBe(true)
+  expect(existsSync(botDir)).toBe(false)
+  expect(await second.ask(agentGet, { agentId: bot.id })).toBeUndefined()
+  expect(await second.ask(agentGet, { agentId: botSub.id })).toBeUndefined()
+  expect(await second.ask(agentDelete, { agentId: bot.id })).toBe(false)
 })
 
 test('promotes roles via agentUpdate and enforces role and parent invariants', async () => {
   const { ask, sessions } = await start()
 
   const thread = await ask(agentCreate, { role: 'thread', name: 'Draft' })
-  const promoted = await ask(agentUpdate, { agentId: thread.id, patch: { role: 'project', group: 'work' } })
-  expect(promoted).toMatchObject({ role: 'project', group: 'work' })
+  const promoted = await ask(agentUpdate, { agentId: thread.id, patch: { role: 'bot', group: 'work' } })
+  expect(promoted).toMatchObject({ role: 'bot', group: 'work' })
   expect(sessions.open(thread.id)?.kind).toBe('agent')
 
-  const internal = await ask(agentCreate, { role: 'internal', parent: promoted.id, name: 'Builder' })
   const sub = await ask(agentCreate, { role: 'sub', parent: promoted.id, name: 'Helper' })
+  const secondSub = await ask(agentCreate, { role: 'sub', parent: promoted.id, name: 'Builder' })
 
-  await expect(ask(agentCreate, { role: 'internal', name: 'Orphan' })).rejects.toThrow('requires a parent')
+  await expect(ask(agentCreate, { role: 'sub', name: 'Orphan' })).rejects.toThrow('requires a parent')
   await expect(ask(agentCreate, { role: 'sub', parent: 'missing-id', name: 'Lost' })).rejects.toThrow('does not exist')
   await expect(ask(agentCreate, { role: 'bot', parent: promoted.id, name: 'Nested Bot' })).rejects.toThrow('cannot have a parent')
   await expect(ask(agentCreate, { role: 'sub', parent: sub.id, name: 'Grandchild' })).rejects.toThrow('cannot own children')
 
   const plainThread = await ask(agentCreate, { role: 'thread', name: 'Plain' })
-  await expect(ask(agentCreate, { role: 'internal', parent: plainThread.id, name: 'NoInternal' })).rejects.toThrow('cannot own internal agents')
 
-  await expect(ask(agentUpdate, { agentId: promoted.id, patch: { role: 'thread' } })).rejects.toThrow('cannot become a thread')
   await expect(ask(agentUpdate, { agentId: promoted.id, patch: { role: 'sub' } })).rejects.toThrow('cannot become a subagent')
-  await expect(ask(agentUpdate, { agentId: plainThread.id, patch: { role: 'internal' } })).rejects.toThrow('requires a parent')
+  await expect(ask(agentUpdate, { agentId: plainThread.id, patch: { role: 'sub' } })).rejects.toThrow('requires a parent')
 
-  const promotedInternal = await ask(agentUpdate, { agentId: internal.id, patch: { role: 'bot' } })
-  expect(promotedInternal.role).toBe('bot')
-  expect(promotedInternal.parent).toBeUndefined()
+  const promotedSub = await ask(agentUpdate, { agentId: secondSub.id, patch: { role: 'bot' } })
+  expect(promotedSub.role).toBe('bot')
+  expect(promotedSub.parent).toBeUndefined()
   expect((await ask(agentGet, { agentId: promoted.id }))?.childCount).toBe(1)
 })
 
-test('partitions activeChildren and caps recentChildren at RECENT_CHILDREN_LIMIT across sub and internal children', async () => {
+test('partitions activeChildren and caps recentChildren at RECENT_CHILDREN_LIMIT', async () => {
   const { ask, app } = await start()
 
-  const project = await ask(agentCreate, { role: 'project', name: 'Hub' })
-  const c1 = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Int 1' })
-  const c2 = await ask(agentCreate, { role: 'sub', parent: project.id, name: 'Sub 1' })
-  const c3 = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Int 2' })
-  const c4 = await ask(agentCreate, { role: 'sub', parent: project.id, name: 'Sub 2' })
-  const c5 = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Int 3' })
-  const c6 = await ask(agentCreate, { role: 'sub', parent: project.id, name: 'Sub 3' })
-  const c7 = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Int 4' })
+  const bot = await ask(agentCreate, { role: 'bot', name: 'Hub' })
+  const c1 = await ask(agentCreate, { role: 'sub', parent: bot.id, name: 'Sub 1' })
+  const c2 = await ask(agentCreate, { role: 'sub', parent: bot.id, name: 'Sub 2' })
+  const c3 = await ask(agentCreate, { role: 'sub', parent: bot.id, name: 'Sub 3' })
+  const c4 = await ask(agentCreate, { role: 'sub', parent: bot.id, name: 'Sub 4' })
+  const c5 = await ask(agentCreate, { role: 'sub', parent: bot.id, name: 'Sub 5' })
+  const c6 = await ask(agentCreate, { role: 'sub', parent: bot.id, name: 'Sub 6' })
+  const c7 = await ask(agentCreate, { role: 'sub', parent: bot.id, name: 'Sub 7' })
 
   const base = Date.now() + 1_000
   app.emit(turnChange, fakeTurn(c1.id, { status: 'running', started: base + 10 }))
@@ -166,7 +162,7 @@ test('partitions activeChildren and caps recentChildren at RECENT_CHILDREN_LIMIT
   app.emit(turnChange, fakeTurn(c6.id, { status: 'completed', ended: base + 400 }))
   app.emit(turnChange, fakeTurn(c7.id, { status: 'completed', ended: base + 500 }))
 
-  const details = await ask(agentDetails, { agentId: project.id })
+  const details = await ask(agentDetails, { agentId: bot.id })
   expect(details).toBeDefined()
   expect(details!.childCount).toBe(7)
   expect(details!.activeChildren.map(child => child.id).sort()).toEqual([c1.id, c2.id].sort())
@@ -178,71 +174,63 @@ test('enforces workplace comms discovery rules per role', async () => {
   const { ask, app } = await start()
   const service = app.get(agents)!
 
-  const projectA = await ask(agentCreate, { role: 'project', name: 'Project A' })
-  const projectB = await ask(agentCreate, { role: 'project', name: 'Project B' })
   const botA = await ask(agentCreate, { role: 'bot', name: 'Bot A' })
   const botB = await ask(agentCreate, { role: 'bot', name: 'Bot B' })
   const thread = await ask(agentCreate, { role: 'thread', name: 'Thread' })
 
-  const intA1 = await ask(agentCreate, { role: 'internal', parent: projectA.id, name: 'A1' })
-  const intA2 = await ask(agentCreate, { role: 'internal', parent: projectA.id, name: 'A2' })
-  const intB1 = await ask(agentCreate, { role: 'internal', parent: projectB.id, name: 'B1' })
-  const subA = await ask(agentCreate, { role: 'sub', parent: projectA.id, name: 'SubA' })
+  const subA = await ask(agentCreate, { role: 'sub', parent: botA.id, name: 'SubA' })
+  const subB = await ask(agentCreate, { role: 'sub', parent: botB.id, name: 'SubB' })
   const subT = await ask(agentCreate, { role: 'sub', parent: thread.id, name: 'SubT' })
 
   const idsOf = (id: string) => service.discover(id).map(agent => agent.id).sort()
 
-  expect(idsOf(intA1.id)).toEqual([projectA.id, intA2.id].sort())
-  expect(idsOf(projectA.id)).toEqual([projectB.id, botA.id, botB.id, intA1.id, intA2.id, subA.id].sort())
-  expect(idsOf(botA.id)).toEqual([botB.id, projectA.id, projectB.id].sort())
+  expect(idsOf(botA.id)).toEqual([botB.id, subA.id].sort())
+  expect(idsOf(botB.id)).toEqual([botA.id, subB.id].sort())
   expect(idsOf(thread.id)).toEqual([subT.id])
+  expect(idsOf(subA.id)).toEqual([botA.id])
   expect(idsOf(subT.id)).toEqual([thread.id])
 
-  expect(service.canMessage(projectA.id, botA.id)).toBe(true)
-  expect(service.canMessage(botA.id, projectA.id)).toBe(true)
-  expect(service.canMessage(projectA.id, thread.id)).toBe(false)
-  expect(service.canMessage(projectA.id, intB1.id)).toBe(false)
-  expect(service.canMessage(intA1.id, botA.id)).toBe(false)
-  expect(service.canMessage(subA.id, botA.id)).toBe(false)
+  expect(service.canMessage(botA.id, botB.id)).toBe(true)
+  expect(service.canMessage(botB.id, botA.id)).toBe(true)
+  expect(service.canMessage(botA.id, thread.id)).toBe(false)
+  expect(service.canMessage(botA.id, subB.id)).toBe(false)
+  expect(service.canMessage(subA.id, botA.id)).toBe(true)
+  expect(service.canMessage(subA.id, botB.id)).toBe(false)
   expect(service.canMessage(thread.id, botA.id)).toBe(false)
-  expect(service.canMessage(intA1.id, intB1.id)).toBe(false)
+  expect(service.canMessage(subA.id, subB.id)).toBe(false)
 
-  const sent = await service.send(botA.id, 'ping from project', { from: projectA.id })
+  const sent = await service.send(botB.id, 'ping from bot', { from: botA.id })
   expect(sent.disposition).toBe('started')
-  await expect(service.send(intB1.id, 'hello', { from: intA1.id })).rejects.toThrow('cannot message')
-  await expect(service.send(botA.id, 'hello', { from: intA1.id })).rejects.toThrow('cannot message')
+  await expect(service.send(subB.id, 'hello', { from: subA.id })).rejects.toThrow('cannot message')
+  await expect(service.send(botB.id, 'hello', { from: subA.id })).rejects.toThrow('cannot message')
 })
 
-test('internal agents can list and message same-parent siblings and their parent', async () => {
+test('bots and subagents can list and message allowed targets while blocking disallowed ones', async () => {
   const { ask, askAs, sessions } = await start(undefined, [
-    [{ type: 'text', text: 'Ack from sibling.' }],
+    [{ type: 'text', text: 'Ack from peer.' }],
     [{ type: 'text', text: 'Ack from parent.' }],
-    [{ type: 'text', text: 'Ack follow-up.' }],
   ])
 
-  const projectA = await ask(agentCreate, { role: 'project', name: 'Project A' })
-  const projectB = await ask(agentCreate, { role: 'project', name: 'Project B' })
-  const intA1 = await ask(agentCreate, { role: 'internal', parent: projectA.id, name: 'A1' })
-  const intA2 = await ask(agentCreate, { role: 'internal', parent: projectA.id, name: 'A2' })
-  const intB1 = await ask(agentCreate, { role: 'internal', parent: projectB.id, name: 'B1' })
+  const botA = await ask(agentCreate, { role: 'bot', name: 'Bot A' })
+  const botB = await ask(agentCreate, { role: 'bot', name: 'Bot B' })
+  const subA = await ask(agentCreate, { role: 'sub', parent: botA.id, name: 'Sub A' })
+  const subB = await ask(agentCreate, { role: 'sub', parent: botB.id, name: 'Sub B' })
 
-  const asIntA1 = askAs({ device: 'sand', kind: 'agent', actor: { id: intA1.id } })
+  const asBotA = askAs({ device: 'sand', kind: 'agent', actor: { id: botA.id } })
+  const asSubA = askAs({ device: 'sand', kind: 'agent', actor: { id: subA.id } })
 
-  const allListed = await asIntA1(agentList, {})
-  expect(allListed.map(agent => agent.id)).toContain(intA2.id)
-  expect(allListed.map(agent => agent.id)).toContain(projectA.id)
+  const botListed = await asBotA(agentList, {})
+  expect(botListed.map(agent => agent.id)).toContain(botB.id)
+  expect(botListed.map(agent => agent.id)).toContain(subA.id)
 
-  const siblingListed = await asIntA1(agentList, { parent: projectA.id })
-  expect(siblingListed.map(agent => agent.id).sort()).toEqual([intA1.id, intA2.id].sort())
+  const toPeer = await asBotA(agentSend, { agentId: botB.id, prompt: 'Coordinate on schema' })
+  const peerResult = await ask(agentWait, { agentId: botB.id, turn: toPeer.turn })
+  expect(peerResult.reply).toBe('Ack from peer.')
 
-  const toSibling = await asIntA1(agentSend, { agentId: intA2.id, prompt: 'Coordinate on schema' })
-  const siblingResult = await ask(agentWait, { agentId: intA2.id, turn: toSibling.turn })
-  expect(siblingResult.reply).toBe('Ack from sibling.')
-
-  const toParent = await asIntA1(agentSend, { agentId: projectA.id, prompt: 'Status update' })
-  await ask(agentWait, { agentId: projectA.id, turn: toParent.turn })
+  const toParent = await asSubA(agentSend, { agentId: botA.id, prompt: 'Status update' })
+  await ask(agentWait, { agentId: botA.id, turn: toParent.turn })
   const parentUserTexts = sessions
-    .require(projectA.id)
+    .require(botA.id)
     .entries()
     .filter(entry => entry.type === 'message')
     .map(entry => entry.data as Message)
@@ -251,7 +239,7 @@ test('internal agents can list and message same-parent siblings and their parent
     .flatMap(block => (block.type === 'text' ? [block.text] : []))
   expect(parentUserTexts.some(text => text.includes('Status update'))).toBe(true)
 
-  await expect(asIntA1(agentSend, { agentId: intB1.id, prompt: 'Cross-project' })).rejects.toThrow('cannot message')
+  await expect(asSubA(agentSend, { agentId: subB.id, prompt: 'Cross-bot' })).rejects.toThrow('cannot message')
 })
 
 test('HopGuard detects cycles, enforces hop limit and clears after completion', () => {
@@ -272,21 +260,21 @@ test('HopGuard detects cycles, enforces hop limit and clears after completion', 
 test('rolls child spend into parent while preserving spentOwn and enforces budget limits', async () => {
   const { ask, sessions } = await start()
 
-  const project = await ask(agentCreate, { role: 'project', name: 'Budgeted', budget: 10 })
-  const worker = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Worker' })
-  const sibling = await ask(agentCreate, { role: 'sub', parent: project.id, name: 'Sibling' })
+  const bot = await ask(agentCreate, { role: 'bot', name: 'Budgeted', budget: 10 })
+  const worker = await ask(agentCreate, { role: 'sub', parent: bot.id, name: 'Worker' })
+  const sibling = await ask(agentCreate, { role: 'sub', parent: bot.id, name: 'Sibling' })
 
-  sessions.require(project.id).append('usage', usageRecord('u-parent', 3))
+  sessions.require(bot.id).append('usage', usageRecord('u-parent', 3))
   sessions.require(worker.id).append('usage', usageRecord('u-worker', 4))
 
-  const afterPartial = await ask(agentGet, { agentId: project.id })
+  const afterPartial = await ask(agentGet, { agentId: bot.id })
   expect(afterPartial?.spentOwn).toBeCloseTo(3, 5)
   expect(afterPartial?.spent).toBeCloseTo(7, 5)
   expect(afterPartial?.hold).toBeUndefined()
 
   sessions.require(sibling.id).append('usage', usageRecord('u-sibling', 5))
 
-  const overBudget = await ask(agentGet, { agentId: project.id })
+  const overBudget = await ask(agentGet, { agentId: bot.id })
   const workerAfter = await ask(agentGet, { agentId: worker.id })
   expect(overBudget?.spentOwn).toBeCloseTo(3, 5)
   expect(overBudget?.spent).toBeCloseTo(12, 5)
@@ -294,15 +282,15 @@ test('rolls child spend into parent while preserving spentOwn and enforces budge
   expect(overBudget?.limit).toBeDefined()
   expect(workerAfter?.hold).toBe('limit')
 
-  await expect(ask(agentSend, { agentId: project.id, prompt: 'continue' })).rejects.toThrow()
+  await expect(ask(agentSend, { agentId: bot.id, prompt: 'continue' })).rejects.toThrow()
   await expect(ask(agentSend, { agentId: worker.id, prompt: 'continue' })).rejects.toThrow()
 })
 
 test('signs settled agent-to-agent messages with sender context while leaving user messages plain', async () => {
   const { ask, askAs, sessions } = await start(undefined, [[{ type: 'text', text: 'On it.' }], [{ type: 'text', text: 'Done.' }]])
 
-  const lead = await ask(agentCreate, { role: 'project', name: 'Apollo' })
-  const worker = await ask(agentCreate, { role: 'internal', parent: lead.id, name: 'QA' })
+  const lead = await ask(agentCreate, { role: 'bot', name: 'Apollo' })
+  const worker = await ask(agentCreate, { role: 'sub', parent: lead.id, name: 'QA' })
 
   const asLead = askAs({ device: 'sand', kind: 'agent', actor: { id: lead.id } })
   const relayed = await asLead(agentSend, { agentId: worker.id, prompt: 'Check the build' })
@@ -332,13 +320,12 @@ test('signs settled agent-to-agent messages with sender context while leaving us
   expect(fromUser!.content).toEqual([{ type: 'text', text: 'Status?' }])
 })
 
-test('rolls active and waiting descendants into parent child summaries and emits agentChangeWire up the ancestor chain', async () => {
+test('rolls active and waiting descendants into parent summaries and emits agentChangeWire up the ancestor chain', async () => {
   const { ask, app, hear } = await start()
 
-  const project = await ask(agentCreate, { role: 'project', name: 'App' })
-  const jsEngine = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'JS Engine' })
-  const jsVm = await ask(agentCreate, { role: 'sub', parent: jsEngine.id, name: 'js-vm' })
-  const jsUnicode = await ask(agentCreate, { role: 'sub', parent: jsEngine.id, name: 'js-unicode' })
+  const bot = await ask(agentCreate, { role: 'bot', name: 'App' })
+  const jsVm = await ask(agentCreate, { role: 'sub', parent: bot.id, name: 'js-vm' })
+  const jsUnicode = await ask(agentCreate, { role: 'sub', parent: bot.id, name: 'js-unicode' })
 
   const broadcasts: AgentSummary[] = []
   hear(agentChangeWire, summary => broadcasts.push(summary))
@@ -354,72 +341,48 @@ test('rolls active and waiting descendants into parent child summaries and emits
     }),
   )
 
-  const projectActive = await ask(agentGet, { agentId: project.id })
-  expect(projectActive?.activeDescendants).toBe(2)
-  expect(projectActive?.waitingDescendants).toBe(1)
-  expect(projectActive?.busySince).toBe(10_000)
-  expect(projectActive?.activeChildren.map(child => child.id)).toEqual([jsEngine.id])
-  const engineChild = projectActive?.activeChildren[0]
-  expect(engineChild?.status).toBe('idle')
-  expect(engineChild?.activeDescendants).toBe(2)
-  expect(engineChild?.waitingDescendants).toBe(1)
-  expect(engineChild?.activeDescendantList).toHaveLength(2)
-  expect(engineChild?.activeDescendantList).toContainEqual({
-    id: jsVm.id,
-    name: 'js-vm',
-    role: 'sub',
-    parent: jsEngine.id,
-    status: 'working',
-  })
-  expect(engineChild?.activeDescendantList).toContainEqual({
-    id: jsUnicode.id,
-    name: 'js-unicode',
-    role: 'sub',
-    parent: jsEngine.id,
-    status: 'waiting',
-    waiting: 'permission',
-  })
+  const botActive = await ask(agentGet, { agentId: bot.id })
+  expect(botActive?.activeDescendants).toBe(2)
+  expect(botActive?.waitingDescendants).toBe(1)
+  expect(botActive?.busySince).toBe(10_000)
+  expect(botActive?.activeChildren.map(child => child.id).sort()).toEqual([jsVm.id, jsUnicode.id].sort())
 
-  const listedChildren = await ask(agentChildren, { agentId: project.id })
-  expect(listedChildren.find(child => child.id === jsEngine.id)?.activeDescendants).toBe(2)
+  const listedChildren = await ask(agentChildren, { agentId: bot.id })
+  expect(listedChildren.find(child => child.id === jsVm.id)?.status).toBe('working')
+  expect(listedChildren.find(child => child.id === jsUnicode.id)?.waiting).toBe('permission')
 
-  expect(broadcasts.some(item => item.id === jsEngine.id && item.busySince === 10_000)).toBe(true)
   expect(
     broadcasts.some(
       item =>
-        item.id === project.id &&
+        item.id === bot.id &&
         item.activeDescendants === 2 &&
         item.waitingDescendants === 1 &&
         item.busySince === 10_000 &&
-        item.activeChildren[0]?.activeDescendants === 2,
+        item.activeChildren.length === 2,
     ),
   ).toBe(true)
 
   broadcasts.length = 0
   app.emit(turnChange, fakeTurn(jsVm.id, { status: 'completed', ended: Date.now() }))
 
-  const projectOneLeft = await ask(agentGet, { agentId: project.id })
-  expect(projectOneLeft?.activeDescendants).toBe(1)
-  expect(projectOneLeft?.waitingDescendants).toBe(1)
-  expect(projectOneLeft?.busySince).toBe(12_000)
-  expect(broadcasts.some(item => item.id === project.id && item.activeDescendants === 1 && item.busySince === 12_000)).toBe(true)
+  const botOneLeft = await ask(agentGet, { agentId: bot.id })
+  expect(botOneLeft?.activeDescendants).toBe(1)
+  expect(botOneLeft?.waitingDescendants).toBe(1)
+  expect(botOneLeft?.busySince).toBe(12_000)
+  expect(broadcasts.some(item => item.id === bot.id && item.activeDescendants === 1 && item.busySince === 12_000)).toBe(true)
 
   broadcasts.length = 0
   app.emit(turnChange, fakeTurn(jsUnicode.id, { status: 'completed', ended: Date.now() }))
 
-  const projectIdle = await ask(agentGet, { agentId: project.id })
-  expect(projectIdle?.activeChildren).toEqual([])
-  expect(projectIdle?.activeDescendants).toBeUndefined()
-  expect(projectIdle?.waitingDescendants).toBeUndefined()
-  expect(projectIdle?.busySince).toBeUndefined()
-  const recentEngine = projectIdle?.recentChildren.find(child => child.id === jsEngine.id)
-  expect(recentEngine?.activeDescendants).toBeUndefined()
-  expect(recentEngine?.waitingDescendants).toBeUndefined()
-  expect(recentEngine?.activeDescendantList).toBeUndefined()
+  const botIdle = await ask(agentGet, { agentId: bot.id })
+  expect(botIdle?.activeChildren).toEqual([])
+  expect(botIdle?.activeDescendants).toBeUndefined()
+  expect(botIdle?.waitingDescendants).toBeUndefined()
+  expect(botIdle?.busySince).toBeUndefined()
   expect(
     broadcasts.some(
       item =>
-        item.id === project.id &&
+        item.id === bot.id &&
         item.activeChildren.length === 0 &&
         item.activeDescendants === undefined &&
         item.busySince === undefined,
@@ -427,7 +390,7 @@ test('rolls active and waiting descendants into parent child summaries and emits
   ).toBe(true)
 })
 
-test('promotes unadopted quick and plain thread sessions to bot and project via agentUpdate', async () => {
+test('promotes unadopted quick and plain thread sessions to bot via agentUpdate', async () => {
   const { ask, sessions } = await start()
 
   const quickBot = sessions.quick()
@@ -437,26 +400,14 @@ test('promotes unadopted quick and plain thread sessions to bot and project via 
   expect(sessions.open(quickBot.id)?.kind).toBe('agent')
   expect((await ask(agentGet, { agentId: quickBot.id }))?.role).toBe('bot')
 
-  const quickProject = sessions.quick()
-  sessions.rename(quickProject.id, 'Quick workspace')
-  const promotedQuickProject = await ask(agentUpdate, { agentId: quickProject.id, patch: { role: 'project' } })
-  expect(promotedQuickProject).toMatchObject({ id: quickProject.id, role: 'project', name: 'Quick workspace', cwd: quickProject.cwd })
-  expect(sessions.open(quickProject.id)?.kind).toBe('agent')
-
   const plainBot = sessions.thread(tmpdir())
   sessions.rename(plainBot.id, 'Plain bot')
   const promotedPlainBot = await ask(agentUpdate, { agentId: plainBot.id, patch: { role: 'bot' } })
   expect(promotedPlainBot).toMatchObject({ id: plainBot.id, role: 'bot', name: 'Plain bot', cwd: plainBot.cwd })
   expect(sessions.open(plainBot.id)?.kind).toBe('agent')
 
-  const plainProject = sessions.thread(tmpdir())
-  sessions.rename(plainProject.id, 'Plain project')
-  const promotedPlainProject = await ask(agentUpdate, { agentId: plainProject.id, patch: { role: 'project' } })
-  expect(promotedPlainProject).toMatchObject({ id: plainProject.id, role: 'project', name: 'Plain project', cwd: plainProject.cwd })
-  expect(sessions.open(plainProject.id)?.kind).toBe('agent')
-
   const rejected = sessions.quick()
-  await expect(ask(agentUpdate, { agentId: rejected.id, patch: { role: 'internal' } })).rejects.toThrow('requires a parent')
+  await expect(ask(agentUpdate, { agentId: rejected.id, patch: { role: 'sub' } })).rejects.toThrow('requires a parent')
   expect(await ask(agentGet, { agentId: rejected.id })).toBeUndefined()
   expect(sessions.open(rejected.id)?.kind).toBe('quick')
 })
@@ -475,7 +426,6 @@ test('rolls up thread-backed subagent turns into parent activeSubagents and emit
   const active = await ask(agentGet, { agentId: bot.id })
   expect(active?.activeSubagents).toBe(1)
   expect(active?.activeDescendants).toBe(1)
-  expect(active?.activeInternal).toBeUndefined()
   expect(active?.busySince).toBe(15_000)
   expect(
     broadcasts.some(item => item.id === bot.id && item.activeSubagents === 1 && item.activeDescendants === 1 && item.busySince === 15_000),
@@ -493,14 +443,13 @@ test('rolls up thread-backed subagent turns into parent activeSubagents and emit
   ).toBe(true)
 })
 
-test('rolls up mixed hierarchy of internal bots, subagents, thread-backed subagents, and background jobs with earliest busySince', async () => {
+test('rolls up mixed hierarchy of subagents, thread-backed subagents, and background jobs with earliest busySince', async () => {
   const { ask, app, sessions } = await start(undefined, [], ['agent/jobs'])
   const jobs = app.get(backgroundJobs)!
 
-  const project = await ask(agentCreate, { role: 'project', name: 'Shipyard' })
-  const internal = await ask(agentCreate, { role: 'internal', parent: project.id, name: 'Hull' })
-  const subAgent = await ask(agentCreate, { role: 'sub', parent: internal.id, name: 'Rivet check' })
-  const threadSub = sessions.agent({ parent: internal.id, cwd: tmpdir(), project: null, title: 'Paint check' })
+  const bot = await ask(agentCreate, { role: 'bot', name: 'Shipyard' })
+  const subAgent = await ask(agentCreate, { role: 'sub', parent: bot.id, name: 'Rivet check' })
+  const threadSub = sessions.agent({ parent: bot.id, cwd: tmpdir(), project: null, title: 'Paint check' })
 
   const startHeldJob = (parentId: string, started: number, label: string) =>
     jobs.start({
@@ -515,34 +464,24 @@ test('rolls up mixed hierarchy of internal bots, subagents, thread-backed subage
       output: () => '',
     })
 
-  app.emit(turnChange, fakeTurn(internal.id, { status: 'running', started: 20_000, ended: undefined }))
   app.emit(turnChange, fakeTurn(subAgent.id, { status: 'running', started: 22_000, ended: undefined }))
   app.emit(turnChange, fakeTurn(threadSub.id, { status: 'running', started: 18_000, ended: undefined }))
 
-  startHeldJob(project.id, 25_000, 'Build')
+  startHeldJob(bot.id, 25_000, 'Build')
   startHeldJob(threadSub.id, 12_000, 'Lint')
 
-  const projectSummary = await ask(agentGet, { agentId: project.id })
-  expect(projectSummary?.activeInternal).toBe(1)
-  expect(projectSummary?.activeSubagents).toBe(2)
-  expect(projectSummary?.activeDescendants).toBe(3)
-  expect(projectSummary?.activeJobs).toBe(2)
-  expect(projectSummary?.busySince).toBe(12_000)
+  const botSummary = await ask(agentGet, { agentId: bot.id })
+  expect(botSummary?.activeSubagents).toBe(2)
+  expect(botSummary?.activeDescendants).toBe(2)
+  expect(botSummary?.activeJobs).toBe(2)
+  expect(botSummary?.busySince).toBe(12_000)
 
-  const internalSummary = await ask(agentGet, { agentId: internal.id })
-  expect(internalSummary?.activeInternal).toBeUndefined()
-  expect(internalSummary?.activeSubagents).toBe(2)
-  expect(internalSummary?.activeDescendants).toBe(2)
-  expect(internalSummary?.activeJobs).toBe(1)
-  expect(internalSummary?.busySince).toBe(12_000)
-
-  jobs.stopAll(project.id)
+  jobs.stopAll(bot.id)
   jobs.stopAll(threadSub.id)
   await Bun.sleep(10)
 
-  const afterJobs = await ask(agentGet, { agentId: project.id })
+  const afterJobs = await ask(agentGet, { agentId: bot.id })
   expect(afterJobs?.activeJobs).toBeUndefined()
-  expect(afterJobs?.activeInternal).toBe(1)
   expect(afterJobs?.activeSubagents).toBe(2)
   expect(afterJobs?.busySince).toBe(18_000)
 })
@@ -774,9 +713,9 @@ test('agents have no default turn or token caps, exclude cacheRead from opt-in c
 
 test('usage in one child cascades inherited root cap and budget limits to sibling descendants', async () => {
   const { ask, sessions } = await start()
-  const root = await ask(agentCreate, { role: 'project', name: 'Root', tokensPerHour: 1_000 })
-  const workerA = await ask(agentCreate, { role: 'internal', parent: root.id, name: 'Worker A' })
-  const workerB = await ask(agentCreate, { role: 'internal', parent: root.id, name: 'Worker B' })
+  const root = await ask(agentCreate, { role: 'bot', name: 'Root', tokensPerHour: 1_000 })
+  const workerA = await ask(agentCreate, { role: 'sub', parent: root.id, name: 'Worker A' })
+  const workerB = await ask(agentCreate, { role: 'sub', parent: root.id, name: 'Worker B' })
 
   sessions.require(workerA.id).append('usage', {
     id: 'u-under',

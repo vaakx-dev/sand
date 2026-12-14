@@ -16,7 +16,7 @@ import type {
 import { helloField, wireEvent } from '@sand/host-hub/contract'
 import { type Dispose, event, service } from 'drydock'
 
-type ConversationRole = 'thread' | 'bot' | 'project' | 'internal' | 'sub'
+type ConversationRole = 'thread' | 'bot' | 'sub'
 
 interface AgentContext {
   role: ConversationRole
@@ -48,7 +48,7 @@ class Interruption extends Error {
 
 type TurnStatus = 'running' | 'waiting' | 'completed' | 'interrupted' | 'failed' | 'lost'
 
-const turnOrigins = ['user', 'job', 'wake', 'review', 'agent', 'routine', 'print', 'cli', 'mcp', 'bot', 'project', 'resume'] as const
+const turnOrigins = ['user', 'job', 'wake', 'review', 'agent', 'routine', 'print', 'cli', 'mcp', 'bot', 'resume'] as const
 
 type TurnOrigin = (typeof turnOrigins)[number]
 
@@ -126,7 +126,7 @@ interface PendingItem {
   at: number
 }
 
-const SENDER_ORIGINS = new Set<TurnOrigin>(['user', 'cli', 'mcp', 'agent', 'bot', 'project'])
+const SENDER_ORIGINS = new Set<TurnOrigin>(['user', 'cli', 'mcp', 'agent', 'bot'])
 
 const stopsWaits = ({ kind, origin }: PendingItem) => kind === 'steer' && SENDER_ORIGINS.has(origin)
 

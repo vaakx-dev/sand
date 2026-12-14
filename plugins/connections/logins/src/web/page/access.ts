@@ -7,7 +7,7 @@ import { rowProblem } from './parts'
 
 const toggled = (list: string[], id: string) => (list.includes(id) ? list.filter(other => other !== id) : [...list, id])
 
-const isShareable = (agent: AgentSummary) => agent.role === 'bot' || agent.role === 'project'
+const isShareable = (agent: AgentSummary) => agent.role === 'bot'
 
 const botRows = ({ kit, agents }: PageParts, login: Derive<Login>, change: (patch: LoginPatch) => void) => {
   const listed = derive(() =>

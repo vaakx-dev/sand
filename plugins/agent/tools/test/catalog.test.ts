@@ -101,19 +101,14 @@ test('a tool can stay loaded for some roles while others find it in its group', 
   expect(catalog.specs([], conversation)).toEqual([])
 })
 
-test('a tool with always: [bot, project] auto-loads for bot and project roles and stays on-demand for threads', () => {
-  const roles = new Map<string, 'thread' | 'bot' | 'project'>([
-    ['b', 'bot'],
-    ['p', 'project'],
-  ])
+test('a tool with always: [bot] auto-loads for bot role and stays on-demand for threads', () => {
+  const roles = new Map<string, 'thread' | 'bot'>([['b', 'bot']])
   const catalog = createCatalog(memoryChoices(), () => {}, chat => roles.get(chat.id) ?? chat.role ?? 'thread')
   catalog.group({ name: 'schedules', label: 'Schedules', summary: 'routines and watches', load: 'on-demand' })
-  catalog.register({ ...named('schedule'), group: 'schedules', always: ['bot', 'project'] })
+  catalog.register({ ...named('schedule'), group: 'schedules', always: ['bot'] })
 
   const bot = { ...conversation, id: 'b', role: undefined }
-  const project = { ...conversation, id: 'p', role: undefined }
   expect(catalog.specs([], bot).map(spec => ({ name: spec.name, deferred: spec.deferred !== undefined }))).toEqual([{ name: 'schedule', deferred: false }])
-  expect(catalog.specs([], project).map(spec => ({ name: spec.name, deferred: spec.deferred !== undefined }))).toEqual([{ name: 'schedule', deferred: false }])
   expect(catalog.specs([], conversation).map(spec => ({ name: spec.name, deferred: spec.deferred !== undefined }))).toEqual([
     { name: findName, deferred: false },
     { name: 'schedule', deferred: true },

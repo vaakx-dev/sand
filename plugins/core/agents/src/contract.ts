@@ -95,7 +95,6 @@ interface AgentSummary extends Agent {
   recentChildren: AgentChildSummary[]
   childCount: number
   activeDescendants?: number
-  activeInternal?: number
   activeSubagents?: number
   activeJobs?: number
   waitingDescendants?: number
@@ -151,11 +150,11 @@ interface Agents {
   canMessage(fromId: string, toId: string): boolean
 }
 
-const agentRoles = ['thread', 'bot', 'project', 'internal', 'sub'] as const
-const topLevelRoles = ['bot', 'project', 'thread'] as const
-const memoryRoles = ['bot', 'project', 'internal'] as const
-const persistentRoles = ['bot', 'project', 'internal'] as const
-const childRoles = ['internal', 'sub'] as const
+const agentRoles = ['thread', 'bot', 'sub'] as const
+const topLevelRoles = ['bot', 'thread'] as const
+const memoryRoles = ['bot'] as const
+const persistentRoles = ['bot'] as const
+const childRoles = ['sub'] as const
 const botColors = ['gold', 'sky', 'orange', 'green', 'red', 'grey'] as const
 const agentStatuses = ['idle', 'working', 'waiting', 'failed'] as const
 const agentCaps = capKeys
@@ -315,19 +314,19 @@ const agentNotify = event<(registration: AgentNotify) => void>('agent.notify')
 const agentRemove = event<(id: string) => void>('agent.remove')
 
 function isTopLevel(role: AgentRole): role is TopLevelAgentRole {
-  return role === 'bot' || role === 'project' || role === 'thread'
+  return role === 'bot' || role === 'thread'
 }
 
 function hasMemory(role: AgentRole): role is MemoryAgentRole {
-  return role === 'bot' || role === 'project' || role === 'internal'
+  return role === 'bot'
 }
 
 function isPersistent(role: AgentRole): role is PersistentAgentRole {
-  return role === 'bot' || role === 'project' || role === 'internal'
+  return role === 'bot'
 }
 
 function isChildRole(role: AgentRole): role is ChildAgentRole {
-  return role === 'internal' || role === 'sub'
+  return role === 'sub'
 }
 
 function freshColor(taken: Pick<Agent, 'color'>[]): BotColor {

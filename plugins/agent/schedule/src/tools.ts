@@ -128,7 +128,7 @@ const scheduleTool: McpTool<typeof scheduleInput> = {
   access: 'operate',
   act: ({ action }) => ({ effect: READ_ACTIONS.has(action) ? 'read' : 'run' }),
   group: group.name,
-  always: ['bot', 'project'],
+  always: ['bot'],
   run: runSchedule,
 }
 

@@ -1,10 +1,8 @@
 import {
   agentChildren,
-  agentCreate,
   agentDelete,
   agentStop,
   type AgentChildSummary,
-  type AgentCreateInput,
 } from '@sand/agents/contract'
 import { wireHello, type Wire } from '@sand/devices-contract'
 import { agentsChange, type ClientAgents } from '@sand/web-client/contract'
@@ -48,10 +46,6 @@ const agentsStore = (ctx: StoreContext) => {
   })
 
   return {
-    role(agentId: string) {
-      rosterVersion.get()
-      return ctx.agents.get(agentId)?.role
-    },
     childCount(parentId: string) {
       rosterVersion.get()
       const rosterCount = ctx.agents.get(parentId)?.childCount ?? 0
@@ -60,11 +54,6 @@ const agentsStore = (ctx: StoreContext) => {
     },
     children(parentId: string) {
       return childrenSlot(parentId).get()
-    },
-    async create(parentId: string, input: Omit<AgentCreateInput, 'role' | 'parent'>) {
-      const created = await ctx.wire.call(agentCreate, { ...input, role: 'internal', parent: parentId })
-      loadChildren(parentId)
-      return created
     },
     async remove(parentId: string, agentId: string) {
       const removed = await ctx.wire.call(agentDelete, { agentId })

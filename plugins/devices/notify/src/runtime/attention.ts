@@ -79,7 +79,7 @@ function createAttention({ host, agents, orchestrator, sessions, turns }: Attent
       fromChildId: agentId,
       childName: nameOf(member),
       fromRole: memberRole,
-      ...(role !== 'bot' && role !== 'project' && { childLink: threadLinkNote(agentId, title) }),
+      ...(role !== 'bot' && { childLink: threadLinkNote(agentId, title) }),
     }
   }
 

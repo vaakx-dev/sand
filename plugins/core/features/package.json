@@ -46,7 +46,7 @@
       },
       "threads-mcp": {
         "label": "Thread tools",
-        "summary": "Threads and bots start, message and read threads, manage projects, list models, and see plugins and turn add-ons on",
+        "summary": "Threads and bots start, message and read threads, list models, and see plugins and turn add-ons on",
         "parent": "threads",
         "needs": [
           "mcp-server"
@@ -66,12 +66,12 @@
       },
       "memory-tab": {
         "label": "Memory tab",
-        "summary": "Private memory for a bot, project, or internal agent, live and editable",
+        "summary": "Private memory for a bot, live and editable",
         "parent": "side-panel"
       },
       "agents-tab": {
         "label": "Agents tab",
-        "summary": "Lists internal and sub-agents for a bot or project, with inline details and private memory",
+        "summary": "Lists subagents for a bot or thread, with inline details",
         "parent": "side-panel"
       },
       "phone": {
@@ -131,8 +131,8 @@
       "memory": {
         "kind": "capability",
         "label": "Memory",
-        "summary": "Private memory that lasts across conversations, for bots, projects, and internal agents",
-        "stops": "Bots, projects, and internal agents don't remember anything from one conversation to the next.",
+        "summary": "Private memory that lasts across conversations, for bots",
+        "stops": "Bots don't remember anything from one conversation to the next.",
         "needs": [
           "engine"
         ]
