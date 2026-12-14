@@ -21,7 +21,9 @@
         ],
         "addon": true
       }
-    }
+    },
+    "host": "./src/mcp/index.ts",
+    "cli": "./src/mcp/index.ts"
   },
   "dependencies": {
     "@sand/agents": "workspace:*",
@@ -32,6 +34,7 @@
     "@sand/devices-notify": "workspace:*",
     "@sand/engine": "workspace:*",
     "@sand/host-hub": "workspace:*",
+    "@sand/mcp-server": "workspace:*",
     "@sand/orchestrator": "workspace:*",
     "@sand/paths": "workspace:*",
     "@sand/process-tree": "workspace:*",
@@ -41,7 +44,6 @@
     "@sand/transcript": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/util": "workspace:*",
-    "@sand/vault": "workspace:*",
     "@sand/web-client": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",

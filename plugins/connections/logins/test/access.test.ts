@@ -11,7 +11,7 @@ let home: string
 
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
-const testPlugins = [...plugins, 'agent/mcp-server', 'agent/threads-mcp']
+const testPlugins = [...plugins, 'agent/mcp-server', 'agent/builtin-tools']
 
 const delegateSub = (prompt: string) => call('agent_create', { role: 'sub', name: 'Do it', model: 'aide/m', prompt, notify: true })
 

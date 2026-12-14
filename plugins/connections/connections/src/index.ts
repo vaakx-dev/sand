@@ -1,9 +1,11 @@
+import { mcpTools } from '@sand/mcp-server/contract'
 import { paths } from '@sand/paths/contract'
 import { server } from '@sand/server/contract'
-import { openVault } from '@sand/vault'
+import { openVault } from '@sand/util/vault'
 import { definePlugin } from 'drydock'
 import { z } from 'zod'
 import { connectionFlowWire, connectionRemoved, connections, connectionsChange } from './contract'
+import { offerConnectionTools } from './mcp/tools'
 import { serveConnections } from './serve'
 import { createConnections } from './service'
 import type { Data } from './vault'
@@ -23,5 +25,6 @@ export default definePlugin({
     ctx.effect(() => runtime.close)
     ctx.provide(connections, runtime.service)
     serveConnections(ctx, runtime)
+    ctx.watch(mcpTools, found => found && offerConnectionTools(found))
   },
 })

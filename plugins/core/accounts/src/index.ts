@@ -1,4 +1,5 @@
 import { cli, sandConfig } from '@sand/config/contract'
+import { mcpTools } from '@sand/mcp-server/contract'
 import { media } from '@sand/media/contract'
 import { processes } from '@sand/processes/contract'
 import { server as serverService, type Server } from '@sand/server/contract'
@@ -23,6 +24,7 @@ import { createCompat } from './compat/client'
 import { createLimits } from './limits'
 import { mergeLLM } from './llm'
 import { createLocal } from './local'
+import { offerAccountTools } from './mcp/tools'
 import { createOpenAI } from './openai/client'
 import { createPeers } from './peers/peers'
 import { serveLogin } from './serve/login'
@@ -169,5 +171,6 @@ export default definePlugin({
         serveShare(found, { local, accounts, prices, users, media: ctx.media }),
       )
     })
+    ctx.watch(mcpTools, found => found && offerAccountTools(found))
   },
 })

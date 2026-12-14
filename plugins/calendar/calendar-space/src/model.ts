@@ -2,6 +2,9 @@ import {
   calendarAgenda,
   calendarChangeWire,
   calendarCreate,
+  calendarExport,
+  calendarFeed,
+  calendarImport,
   calendarList,
   calendarRemove,
   calendarRespond,
@@ -15,7 +18,6 @@ import {
   type Scope,
   type Target,
 } from '@sand/calendar/contract'
-import { calendarExport, calendarFeed, calendarImport } from '@sand/calendar-local/contract'
 import { androidApp, saveFile, wireHello } from '@sand/devices-contract'
 import { owned } from '@sand/reactive'
 import { errorMessage, joinDisposers } from '@sand/util'

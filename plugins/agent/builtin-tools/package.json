@@ -1,0 +1,37 @@
+{
+  "name": "@sand/builtin-tools",
+  "version": "0.0.0",
+  "description": "sand's built-in thread, folder, model and plugin tools for internal agents and outside MCP clients",
+  "type": "module",
+  "sand": {
+    "feature": "threads-mcp",
+    "runtime": "./src/index.ts",
+    "host": "./src/index.ts",
+    "cli": "./src/index.ts",
+    "label": "Built-in tools",
+    "summary": "Lets your threads, your bots and outside agents manage threads, saved folders, models, plugins and add-ons"
+  },
+  "dependencies": {
+    "@sand/accounts": "workspace:*",
+    "@sand/agents": "workspace:*",
+    "@sand/attachments": "workspace:*",
+    "@sand/chats": "workspace:*",
+    "@sand/compaction": "workspace:*",
+    "@sand/engine": "workspace:*",
+    "@sand/features": "workspace:*",
+    "@sand/folders": "workspace:*",
+    "@sand/host-runtimes": "workspace:*",
+    "@sand/mcp-server": "workspace:*",
+    "@sand/model": "workspace:*",
+    "@sand/orchestrator": "workspace:*",
+    "@sand/plugins": "workspace:*",
+    "@sand/reload": "workspace:*",
+    "@sand/tools": "workspace:*",
+    "@sand/util": "workspace:*",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@sand/harness": "workspace:*"
+  }
+}

@@ -1,4 +1,4 @@
-import type { Vault } from '@sand/vault'
+import type { Vault } from '@sand/util/vault'
 import type { Dispose } from 'drydock'
 import type { Account, Client, Connections, ConnectionState, FlowEnd, Kind, KindInfo, OAuth } from './contract'
 import { createFlows } from './flows'

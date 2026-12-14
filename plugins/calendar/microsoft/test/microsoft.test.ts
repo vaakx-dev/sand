@@ -85,7 +85,7 @@ test('a full sync pages through instances, builds series from their masters and 
   emptyTeam()
   const { kinds } = await start()
 
-  expect(await sand.ask(calendarList, {})).toEqual([
+  expect((await sand.ask(calendarList, {})).filter(calendar => calendar.provider === 'ms')).toEqual([
     { id: main, provider: 'ms', name: 'Calendar', color: '#3a96dd', email: 'me@contoso.com', zone: expect.any(String), capabilities: ['read', 'write', 'invite', 'freebusy'], primary: true },
     { id: 'ms/cal-team', provider: 'ms', name: 'Team', email: 'team@contoso.com', zone: expect.any(String), capabilities: ['read', 'freebusy'], primary: false },
   ])
@@ -227,7 +227,11 @@ test('a read-only connection only reads, even calendars it could change', async 
   graph.deltas.set('cal-main:start', { value: [], delta: 'd1' })
   emptyTeam()
   await start(true)
-  expect((await sand.ask(calendarList, {})).map(calendar => calendar.capabilities)).toEqual([
+  expect(
+    (await sand.ask(calendarList, {}))
+      .filter(calendar => calendar.provider === 'ms')
+      .map(calendar => calendar.capabilities),
+  ).toEqual([
     ['read', 'freebusy'],
     ['read', 'freebusy'],
   ])

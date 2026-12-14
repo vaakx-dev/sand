@@ -12,9 +12,12 @@ afterEach(() => sand.stop())
 
 const said = (text: string) => ({ type: 'text', text }) as const
 
+const noBuiltins = { skills: { builtins: false } }
+
 const start = async () => {
   sand = await startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies: [[said('ok')], [said('ok')]] }], {
     plugins: ['core/watch', 'core/agents', 'agent/skills'],
+    options: noBuiltins,
   })
   const dir = join(sand.home, 'contributed', 'verify')
   await Bun.write(join(dir, 'SKILL.md'), '---\nname: verify\ndescription: Check that a change works\n---\nRun it.')
@@ -56,6 +59,7 @@ test('threads and bots both list the skills a plugin registers after start in th
 test('omits the Skills section and skill tool when no skills are available', async () => {
   sand = await startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies: [[said('ok')]] }], {
     plugins: ['core/watch', 'agent/skills'],
+    options: noBuiltins,
   })
   await sand.turns.run(sand.chat('fake/m'), 'Hi')
   const [request] = sand.requests('fake').map(body => JSON.parse(body))

@@ -1,6 +1,6 @@
 import type { Fill } from '@sand/computers/contract'
 import { tools } from '@sand/tools/contract'
-import { openVault } from '@sand/vault'
+import { openVault } from '@sand/util/vault'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

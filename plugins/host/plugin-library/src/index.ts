@@ -2,6 +2,7 @@ import { hostApp, hostOptions } from '@sand/host-daemon/contract'
 import { hostBuild } from '@sand/host-dist/contract'
 import { hub } from '@sand/host-hub/contract'
 import { hostVersions } from '@sand/host-plugin-versions/contract'
+import { runtimes } from '@sand/host-runtimes/contract'
 import { debouncedWatch } from '@sand/util/fs'
 import { definePlugin } from 'drydock'
 import { mkdir } from 'node:fs/promises'
@@ -10,6 +11,7 @@ import { pluginsCustomise, pluginsKeep, pluginsLibrary, pluginsLibraryEvent, plu
 import { keptStore } from './store'
 import { versioned } from './versioned'
 import { type LibraryPaths, pluginsRoot, readLibrary } from './view'
+import { watchPluginFiles } from './watch'
 
 const settle = 1000
 
@@ -41,6 +43,7 @@ export default definePlugin({
     ctx.effect(() => ctx.hub.handle(pluginsKeep, ({ plugin }) => after(() => actions.keep(plugin))))
     ctx.effect(() => ctx.hub.handle(pluginsRestore, ({ plugin }) => after(restore(plugin))))
     ctx.effect(() => debouncedWatch(pluginsRoot(home), { recursive: false }, () => void actions.relink(), settle))
+    ctx.watch(runtimes, found => found && watchPluginFiles(ctx.hostOptions, found))
     void actions.relink()
   },
 })

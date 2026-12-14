@@ -12,7 +12,9 @@
     "print": "./src/index.ts",
     "label": "Accounts",
     "summary": "API keys, local servers and sign-in plans from other plugins",
-    "web": "./src/web/index.ts"
+    "web": "./src/web/index.ts",
+    "host": "./src/mcp/index.ts",
+    "cli": "./src/mcp/index.ts"
   },
   "dependencies": {
     "@sand/chats": "workspace:*",
@@ -21,6 +23,7 @@
     "@sand/host-gateway": "workspace:*",
     "@sand/host-hub": "workspace:*",
     "@sand/host-runtimes": "workspace:*",
+    "@sand/mcp-server": "workspace:*",
     "@sand/media": "workspace:*",
     "@sand/picker": "workspace:*",
     "@sand/processes": "workspace:*",

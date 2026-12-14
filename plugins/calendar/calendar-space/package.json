@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@sand/calendar": "workspace:*",
-    "@sand/calendar-local": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/reactive": "workspace:*",
     "@sand/ui-kit": "workspace:*",

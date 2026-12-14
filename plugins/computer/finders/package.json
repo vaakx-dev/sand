@@ -23,6 +23,6 @@
   "devDependencies": {
     "@sand/cdp": "workspace:*",
     "@sand/harness": "workspace:*",
-    "@sand/report": "workspace:*"
+    "@sand/util": "workspace:*"
   }
 }

@@ -16,6 +16,7 @@
     "@sand/host-dist": "workspace:*",
     "@sand/host-hub": "workspace:*",
     "@sand/host-plugin-versions": "workspace:*",
+    "@sand/host-runtimes": "workspace:*",
     "@sand/plugin-files": "workspace:*",
     "@sand/util": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",

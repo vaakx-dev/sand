@@ -23,7 +23,6 @@
     "@sand/accounts": "workspace:*",
     "@sand/cdp": "workspace:*",
     "@sand/harness": "workspace:*",
-    "@sand/report": "workspace:*",
     "@sand/usage": "workspace:*",
     "@sand/util": "workspace:*"
   }

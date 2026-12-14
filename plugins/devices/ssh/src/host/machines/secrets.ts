@@ -1,4 +1,4 @@
-import { openVault } from '@sand/vault'
+import { openVault } from '@sand/util/vault'
 
 type Saved = Record<string, Record<string, string>>
 
