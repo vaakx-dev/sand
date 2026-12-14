@@ -1,6 +1,6 @@
 import type { Runtimes, RuntimeView } from '@sand/host-runtimes/contract'
 import type { ServerWebSocket } from 'bun'
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { type HubSocket, hubResync } from '../src/contract'
 import { createHub } from '../src/hub'
 
@@ -46,9 +46,15 @@ test('a runtime link that drops and comes back tells the page to resync, and onl
 
   hub.open(page, { device: 'phone', kind: 'phone' })
   await until(() => links.length === 1)
-  links[0]!.close()
+  using logs = spyOn(console, 'error').mockImplementation(() => {})
+  links[0]!.close(4002, 'private-reason')
   await until(() => frames.length > 0)
 
+  const records = logs.mock.calls.map(([line]) => String(line))
+  expect(records.join('')).not.toMatch(/private-reason|secret/)
+  expect(JSON.parse(records.find(line => line.includes('hub.upstream.closed'))!)).toMatchObject({
+    runtime: runtime.id, code: 4002, reason: 'redacted', ageMs: expect.any(Number), idleMs: expect.any(Number),
+  })
   expect(links).toHaveLength(2)
   expect(frames.map(raw => JSON.parse(raw).name)).toEqual([hubResync.id])
   dispose()

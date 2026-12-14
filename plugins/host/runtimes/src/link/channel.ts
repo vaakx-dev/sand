@@ -1,4 +1,4 @@
-import type { Caller, Request, WireEvent } from '@sand/host-hub/contract'
+import { connectionLog, type Caller, type Request, type WireEvent } from '@sand/host-hub/contract'
 import type { HostChannel, HostMessage, RuntimeMessage } from '../contract'
 
 interface Waiter {
@@ -31,7 +31,10 @@ export const createHostChannel = (send: (message: RuntimeMessage) => void) => {
   const callHost = <I, O>(request: Request<I, O>, input: I, { timeout = request.waitMs ?? defaultTimeout, caller }: CallOptions) =>
     new Promise<O>((resolve, reject) => {
       const id = ++next
-      const timer = setTimeout(() => take(id)?.reject(new Error(`the host didn't answer ${request.id} in time`)), timeout)
+      const timer = setTimeout(() => {
+        connectionLog('pipe.rpc.timeout', { pid: process.pid, id, timeoutMs: timeout })
+        take(id)?.reject(new Error(`the host didn't answer ${request.id} in time`))
+      }, timeout)
       pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer })
       send({ type: 'call', id, request: request.id, input, ...(caller && { caller }) })
     })

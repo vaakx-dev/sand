@@ -1,7 +1,7 @@
 import type { Runtimes, RuntimeView } from '@sand/host-runtimes/contract'
 import { errorMessage, isRecord } from '@sand/util'
 import { answer, type Client, type HelloKnown } from './client'
-import { type ClientMessage, type Handlers, type HelloTags, hello } from './contract'
+import { connectionLog, deviceHint, type ClientMessage, type Handlers, type HelloTags, hello } from './contract'
 import { route } from './route'
 import type { Upstream } from './upstream'
 
@@ -61,7 +61,10 @@ export const createReceiver = ({ runtimes, handlers, upstream }: ReceiveOptions)
       runtime = target(request)
     }
     if (!client.open) return
-    if (!runtime) return answer(client, request.id, { error: 'sand is not running a runtime right now' })
+    if (!runtime) {
+      connectionLog('hub.runtime.timeout', { device: deviceHint(client.caller.device), timeoutMs: request.type === hello.id ? helloWaitTimeout : waitTimeout })
+      return answer(client, request.id, { error: 'sand is not running a runtime right now' })
+    }
     client.waiting.set(request.id, runtime.id)
     if (request.type === hello.id) client.hellos.set(request.id, helloKnownOf(request.input))
     upstream(client, runtime).send(raw)
@@ -72,15 +75,15 @@ export const createReceiver = ({ runtimes, handlers, upstream }: ReceiveOptions)
     let request: ClientMessage
     try {
       request = parse(raw)
-    } catch (error) {
-      return console.error(`hub dropped a malformed frame: ${errorMessage(error)}`)
+    } catch {
+      return connectionLog('hub.frame.invalid', { device: deviceHint(client.caller.device) })
     }
     if (handlers.has(request.type)) return void local(client, request, handlers)
     client.queue = client.queue
       .then(() => forward(client, request, raw))
       .catch(error => {
         const message = errorMessage(error)
-        console.error(`hub could not forward ${request.type}: ${message}`)
+        connectionLog('hub.forward.failed', { device: deviceHint(client.caller.device) })
         client.waiting.delete(request.id)
         client.hellos.delete(request.id)
         answer(client, request.id, { error: message })

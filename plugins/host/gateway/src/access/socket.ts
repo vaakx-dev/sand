@@ -1,4 +1,5 @@
 import { deviceParams, type IdentityReply, type ThisPc } from '@sand/devices-contract'
+import { connectionLog } from '@sand/host-hub/contract'
 import { textReply } from '@sand/util/host'
 import type { RouteCaller } from '../contract'
 import type { Peer, Visitor } from '../http/peer'
@@ -38,6 +39,8 @@ export const createSocketRoute = ({ thisPc, admit, tickets, sessions }: SocketRo
     const ticketed = ticket ? tickets.take(ticket) : undefined
     if (ticketed) return open(peer, ticketed)
     const claim = claimOf(params)
-    return claim ? signed(claim, params.get(deviceParams.challenge), peer) : unauthorized()
+    if (claim) return signed(claim, params.get(deviceParams.challenge), peer)
+    connectionLog('gateway.auth.rejected', { reason: ticket ? 'ticket' : 'missing-or-invalid-claim' })
+    return unauthorized()
   }
 }

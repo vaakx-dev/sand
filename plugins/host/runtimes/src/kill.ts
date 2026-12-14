@@ -21,7 +21,7 @@ const killPid = (pid: number, signal: NodeJS.Signals) => {
 
 export const running = (child: Child) => (child.proc ? child.proc.exitCode === null && child.proc.signalCode === null : pidAlive(child.pid))
 
-const forceKill = (child: Child) => {
+export const forceKill = (child: Child) => {
   if (!running(child)) return
   if (child.proc) child.proc.kill('SIGKILL')
   else killPid(child.pid, 'SIGKILL')

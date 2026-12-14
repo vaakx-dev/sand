@@ -1,3 +1,4 @@
+import { connectionLog } from '@sand/host-hub/contract'
 import { isRecord } from '@sand/util'
 import { createHash } from 'node:crypto'
 import { readFile, rm, writeFile } from 'node:fs/promises'
@@ -78,12 +79,29 @@ const readLines = (socket: Socket, take: (message: Record<string, unknown> | und
   })
 }
 
+const peers = new WeakMap<Socket, string>()
+
+function pipeError(event: string, socket: Socket | undefined, error?: unknown) {
+  const code = isRecord(error) && typeof error.code === 'string' && /^E[A-Z_]{2,30}$/.test(error.code) ? error.code : undefined
+  connectionLog(event, { runtime: socket && peers.get(socket), pid: process.pid, code })
+}
+
+function observe(socket: Socket) {
+  socket.on('error', error => pipeError('pipe.socket.error', socket, error))
+}
+
 export const sendPipe = (socket: Socket | undefined, message: PipeHostMessage | PipeRuntimeMessage) => {
-  if (!socket || socket.destroyed || !socket.writable) return false
+  if (!socket || socket.destroyed || !socket.writable) {
+    pipeError('pipe.write.unavailable', socket)
+    return false
+  }
   try {
-    socket.write(`${JSON.stringify(message)}\n`)
+    socket.write(`${JSON.stringify(message)}\n`, error => {
+      if (error) pipeError('pipe.write.error', socket, error)
+    })
     return true
-  } catch {
+  } catch (error) {
+    pipeError('pipe.write.error', socket, error)
     return false
   }
 }
@@ -105,22 +123,27 @@ export const createPipeServer = (home: string, handlers: PipeServerHandlers) => 
     if (closed) return void socket.destroy()
     sockets.add(socket)
     let runtimeId: string | undefined
-    socket.on('error', () => {})
+    observe(socket)
     socket.on('close', () => {
       sockets.delete(socket)
+      if (!closed && !runtimeId) pipeError('pipe.closed.beforeHandshake', socket)
       if (runtimeId) handlers.close(runtimeId, socket)
     })
     readLines(socket, raw => {
       if (!raw) return void socket.destroy()
       if (runtimeId) return handlers.message(runtimeId, raw as unknown as RuntimeMessage)
       const handshake = parseHandshake(raw)
-      if (!handshake || handshake.token !== token) return void socket.destroy()
+      if (!handshake || handshake.token !== token) {
+        pipeError('pipe.auth.rejected', socket)
+        return void socket.destroy()
+      }
       if (handshake.type === 'hello') {
         if (!handlers.hello(handshake.id, handshake.pid, socket)) return void socket.destroy()
       } else {
         handlers.reattach(handshake, socket)
       }
       runtimeId = handshake.id
+      peers.set(socket, runtimeId)
       sendPipe(socket, { type: 'welcome' })
     })
   })
@@ -133,6 +156,7 @@ export const createPipeServer = (home: string, handlers: PipeServerHandlers) => 
     server.listen(place.path, listening.resolve)
     await listening.promise
     server.off('error', listening.reject)
+    server.on('error', error => pipeError('pipe.listen.error', undefined, error))
   }
 
   const close = async () => {
@@ -169,13 +193,16 @@ export const connectPipe = async (
   return new Promise<Socket | undefined>(resolve => {
     let welcomed = false
     const socket = connect(place.path, () => {
-      sendPipe(socket, handshake(token))
+      const hello = handshake(token)
+      peers.set(socket, hello.id)
+      if (!sendPipe(socket, hello)) socket.destroy()
     })
     const refused = () => {
       if (welcomed) return
       socket.destroy()
       resolve(undefined)
     }
+    observe(socket)
     socket.once('error', refused)
     socket.once('close', refused)
     readLines(socket, raw => {
@@ -185,7 +212,6 @@ export const connectPipe = async (
         welcomed = true
         socket.off('error', refused)
         socket.off('close', refused)
-        socket.on('error', () => {})
         socket.on('close', handlers.close)
         return resolve(socket)
       }

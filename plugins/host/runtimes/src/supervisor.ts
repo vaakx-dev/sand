@@ -1,14 +1,16 @@
 import type { HostOptions } from '@sand/host-daemon/contract'
+import { connectionLog } from '@sand/host-hub/contract'
 import { errorMessage } from '@sand/util'
 import { createBackoff } from './backoff'
 import { type FailedPlugin, type HostAnswer, type HostCall, listFailed, type RuntimeChange, type RuntimeMessage, type RuntimeReason, type Runtimes, type SwapResult } from './contract'
-import { running, stopAll, terminate } from './kill'
+import { forceKill, running, stopAll, terminate } from './kill'
 import { createLauncher, type Launched } from './launch'
 import { restoredText } from './notices'
 import { createPipeServer, type ReattachInfo } from './pipe'
 import { createSafeMode } from './safe'
 import { adoptedChild, sendTo, type Child } from './spawn'
 import { createWaiters } from './waiters'
+import { watchRuntime } from './watchdog'
 import type { Socket } from 'node:net'
 
 interface SupervisorEvents {
@@ -20,9 +22,11 @@ interface SupervisorEvents {
   asked(runtime: string, call: HostCall): Promise<HostAnswer>
 }
 
-export const createSupervisor = (options: HostOptions, main: () => string, events: SupervisorEvents, startSafe: boolean, detached = true) => {
+export const createSupervisor = (options: HostOptions & { heartbeatMs?: number }, main: () => string, events: SupervisorEvents, startSafe: boolean, detached = true) => {
   const safeMode = createSafeMode(startSafe)
   let current: Child | undefined
+  let fenced: Child | undefined
+  let watchdog: ReturnType<typeof watchRuntime> | undefined
   let lastError: string | undefined
   let lastFailed: FailedPlugin[] = []
   let lastSwap: SwapResult | undefined
@@ -58,12 +62,22 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
   }
 
   const receive = (child: Child, message: RuntimeMessage) => {
+    if (child === fenced) return
+    const monitor = child === current ? watchdog : undefined
+    if (message.type === 'pong') return monitor?.pong(message.sequence)
+    monitor?.activity()
     if (message.type === 'ready') {
       child.failed = message.failed
       return launcher.ready(child, message.url)
     }
     if (message.type === 'failed') return launcher.failed(child, message.failed)
-    if (message.type === 'call') return void events.asked(child.id, message).then(answer => sendTo(child, { type: 'answer', id: message.id, ...answer }))
+    if (message.type === 'call') {
+      return void events.asked(child.id, message).then(answer => {
+        if (child === fenced) return
+        const sent = sendTo(child, { type: 'answer', id: message.id, ...answer })
+        if (sent && answer.error === undefined) monitor?.rpc()
+      })
+    }
     if (message.type === 'handed') return release(message.sessions)
     if (message.type === 'drained') {
       child.drained = true
@@ -108,6 +122,9 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
     close: (id, socket) => {
       const child = findChild(id)
       if (!child || child.socket !== socket) return
+      if (!stopping && !detaching && !child.drained && child !== fenced) {
+        connectionLog('pipe.closed', { runtime: id, pid: child.pid, state: child.state, sessions: child.activity.sessions.length })
+      }
       child.socket = undefined
       if (!child.proc) {
         adopted.delete(id)
@@ -128,6 +145,7 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
     if (retired) return retired.promise
     retired = Promise.withResolvers<void>()
     stopping = true
+    watchdog?.stop()
     backoff.clear()
     if (current) sendTo(current, { type: 'drain' })
     settleRetired()
@@ -137,6 +155,7 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
   const detach = () => {
     if (detaching || stopping) return
     detaching = true
+    watchdog?.stop()
     backoff.clear()
     for (const child of live()) sendTo(child, { type: 'drain', detach: true })
   }
@@ -164,12 +183,26 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
     settleRetired()
     if (stopping || detaching) return
     if (draining.delete(child)) return drainerExited(child, code)
-    if (child !== current) return
+    if (child !== current && child !== fenced) return
+    if (child === fenced) {
+      fenced = undefined
+      release(child.activity.sessions)
+    }
+    watchdog?.stop()
     current = undefined
     backoff.unhealthy()
     events.runtimes()
     console.error(`sand runtime stopped (code ${code}); restarting`)
     backoff.schedule()
+  }
+
+  const fence = (child: Child) => {
+    watchdog?.stop()
+    fenced = child
+    current = undefined
+    child.socket?.destroy()
+    forceKill(child)
+    events.runtimes()
   }
 
   const promote = (child: Child, reason: RuntimeReason) => {
@@ -182,6 +215,8 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
     void child.proc!.exited.then(code => exited(child, code))
     if (old) drain(old)
     sendTo(child, { type: 'promote', held: [...held()] })
+    watchdog?.stop()
+    watchdog = watchRuntime(child, () => fence(child), options.heartbeatMs)
     release([...handover])
     handover.clear()
     events.runtimes()
@@ -239,6 +274,7 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
     if (pipeListening) await pipeListening
     if (stopping || detaching) return false
     const launched = await launcher.launch(safeMode.on()).catch((error: unknown): Launched => ({ error: errorMessage(error) }))
+    if (fenced) await fenced.proc!.exited
     if (stopping || detaching) return false
     if ('error' in launched) {
       lastSwap = { swapped: false, failed: launched.failed ?? [], error: launched.error }
@@ -284,7 +320,7 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
     }),
     tell(runtime, event, payload) {
       const child = findChild(runtime)
-      if (!child) return false
+      if (!child || child === fenced) return false
       return sendTo(child, { type: 'event', name: event.id, payload })
     },
   }
@@ -307,6 +343,7 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
 
   const stop = async () => {
     stopping = true
+    watchdog?.stop()
     backoff.clear()
     for (const timer of drainTimers.values()) clearTimeout(timer)
     drainTimers.clear()

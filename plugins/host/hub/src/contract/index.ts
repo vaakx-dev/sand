@@ -1,6 +1,7 @@
 import { type Dispose, event, service, type StandardSchemaV1 } from 'drydock'
 import { schema, type Zod } from './zod'
 
+export { connectionLog, deviceHint, socketDiagnostics } from './diagnostics'
 export { callerAllowed } from './callers'
 export { createHandlers, type Handlers } from './handlers'
 export { hashHelloTags, hashHelloValue, type HelloTags } from './hello'

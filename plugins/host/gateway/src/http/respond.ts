@@ -1,4 +1,4 @@
-import { errorMessage } from '@sand/util'
+import { connectionLog } from '@sand/host-hub/contract'
 import { textReply } from '@sand/util/host'
 import type { RouteCaller } from '../contract'
 import { sourceOf } from '../listener/reach'
@@ -21,10 +21,13 @@ const allows = (route: Allowed, method: string) => method === route.method || (r
 
 const notAllowed = (routes: Allowed[]) => textReply('method not allowed', 405, { allow: [...routes.map(route => route.method), 'OPTIONS'].join(', ') })
 
-const refused = () => textReply('sand only answers devices on your own networks', 403)
+const refused = () => {
+  connectionLog('gateway.auth.rejected', { reason: 'public-network' })
+  return textReply('sand only answers devices on your own networks', 403)
+}
 
-const failed = (error: unknown) => {
-  console.error(`gateway request failed: ${errorMessage(error)}`)
+const failed = () => {
+  connectionLog('gateway.request.failed')
   return textReply('sand could not answer this request', 500)
 }
 
@@ -48,8 +51,8 @@ export const createResponder = ({ routes, registry, caller, proxy }: ResponderOp
       const reply = respond(request, peer)
       if (reply instanceof Promise) return reply.catch(failed).then(found => found && withCors(found))
       return reply && withCors(reply)
-    } catch (error) {
-      return withCors(failed(error))
+    } catch {
+      return withCors(failed())
     }
   }
 }
