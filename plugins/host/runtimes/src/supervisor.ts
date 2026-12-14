@@ -5,9 +5,11 @@ import { type FailedPlugin, type HostAnswer, type HostCall, listFailed, type Run
 import { running, stopAll, terminate } from './kill'
 import { createLauncher, type Launched } from './launch'
 import { restoredText } from './notices'
+import { createPipeServer, type ReattachInfo } from './pipe'
 import { createSafeMode } from './safe'
-import { sendTo, type Child } from './spawn'
+import { adoptedChild, sendTo, type Child } from './spawn'
 import { createWaiters } from './waiters'
+import type { Socket } from 'node:net'
 
 interface SupervisorEvents {
   runtimes(): void
@@ -18,7 +20,7 @@ interface SupervisorEvents {
   asked(runtime: string, call: HostCall): Promise<HostAnswer>
 }
 
-export const createSupervisor = (options: HostOptions, main: () => string, events: SupervisorEvents, startSafe: boolean) => {
+export const createSupervisor = (options: HostOptions, main: () => string, events: SupervisorEvents, startSafe: boolean, detached = true) => {
   const safeMode = createSafeMode(startSafe)
   let current: Child | undefined
   let lastError: string | undefined
@@ -28,9 +30,12 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
   let restoreTried = false
   let started = false
   let stopping = false
+  let detaching = false
+  let pipeListening: Promise<void> | undefined
   let swapping: Promise<boolean> | undefined
   let queued: { reason: RuntimeReason; result: PromiseWithResolvers<boolean> } | undefined
   const draining = new Set<Child>()
+  const adopted = new Map<string, Child>()
   const drainTimers = new Map<Child, Timer>()
   const waiters = createWaiters()
   const backoff = createBackoff(() => {
@@ -70,11 +75,50 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
     settleRetired()
   }
 
-  const launcher = createLauncher(main, receive)
+  const launcher = createLauncher(main, options.home, detached)
+
+  const findChild = (id: string) => launcher.find(id) ?? adopted.get(id)
+
+  const adopt = (info: ReattachInfo, socket: Socket) => {
+    if (stopping || detaching) return void socket.destroy()
+    const existing = adopted.get(info.id)
+    if (existing) {
+      existing.socket = socket
+      existing.activity = info.activity
+      return
+    }
+    const child = adoptedChild(info, socket)
+    adopted.set(child.id, child)
+    draining.add(child)
+    drainTimers.set(
+      child,
+      setTimeout(() => terminate(child), options.drainTimeout),
+    )
+    if (current && child.activity.sessions.length) sendTo(current, { type: 'hold', sessions: child.activity.sessions })
+    events.runtimes()
+  }
+
+  const pipe = createPipeServer(options.home, {
+    hello: (id, _pid, socket) => Boolean(launcher.attach(id, socket)),
+    reattach: adopt,
+    message: (id, message) => {
+      const child = findChild(id)
+      if (child) receive(child, message)
+    },
+    close: (id, socket) => {
+      const child = findChild(id)
+      if (!child || child.socket !== socket) return
+      child.socket = undefined
+      if (!child.proc) {
+        adopted.delete(id)
+        exited(child, child.drained ? 0 : 1)
+      }
+    },
+  })
 
   const live = () => (current ? [current, ...draining] : [...draining])
 
-  const working = () => live().some(child => running(child.proc) && child.activity.sessions.length > 0)
+  const working = () => live().some(child => running(child) && child.activity.sessions.length > 0)
 
   const settleRetired = () => {
     if (retired && !working()) retired.resolve()
@@ -90,13 +134,20 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
     return retired.promise
   }
 
+  const detach = () => {
+    if (detaching || stopping) return
+    detaching = true
+    backoff.clear()
+    for (const child of live()) sendTo(child, { type: 'drain', detach: true })
+  }
+
   const drain = (old: Child) => {
     old.state = 'draining'
     draining.add(old)
     sendTo(old, { type: 'drain' })
     drainTimers.set(
       old,
-      setTimeout(() => terminate(old.proc), options.drainTimeout),
+      setTimeout(() => terminate(old), options.drainTimeout),
     )
   }
 
@@ -111,7 +162,7 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
     clearTimeout(drainTimers.get(child))
     drainTimers.delete(child)
     settleRetired()
-    if (stopping) return
+    if (stopping || detaching) return
     if (draining.delete(child)) return drainerExited(child, code)
     if (child !== current) return
     current = undefined
@@ -128,7 +179,7 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
     lastError = undefined
     backoff.cancel()
     backoff.healthy()
-    void child.proc.exited.then(code => exited(child, code))
+    void child.proc!.exited.then(code => exited(child, code))
     if (old) drain(old)
     sendTo(child, { type: 'promote', held: [...held()] })
     release([...handover])
@@ -170,7 +221,7 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
       console.error(`could not bring back the last working plugins: ${errorMessage(problem)}`)
       return []
     })
-    if (stopping || current) return
+    if (stopping || detaching || current) return
     if (!names.length) return void retryLater(error)
     console.error(restoredText(names))
     events.failed(error)
@@ -185,8 +236,10 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
 
   const run = async (reason: RuntimeReason) => {
     backoff.cancel()
+    if (pipeListening) await pipeListening
+    if (stopping || detaching) return false
     const launched = await launcher.launch(safeMode.on()).catch((error: unknown): Launched => ({ error: errorMessage(error) }))
-    if (stopping) return false
+    if (stopping || detaching) return false
     if ('error' in launched) {
       lastSwap = { swapped: false, failed: launched.failed ?? [], error: launched.error }
       return fail(launched.error, launched.failed)
@@ -197,7 +250,7 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
   }
 
   const swap = (reason: RuntimeReason): Promise<boolean> => {
-    if (stopping) return Promise.resolve(false)
+    if (stopping || detaching) return Promise.resolve(false)
     if (swapping) {
       if (reason === 'crash') return swapping
       queued ??= { reason, result: Promise.withResolvers<boolean>() }
@@ -208,7 +261,7 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
       const again = queued
       queued = undefined
       if (!again) return
-      if (stopping) return again.result.resolve(false)
+      if (stopping || detaching) return again.result.resolve(false)
       swap(again.reason).then(again.result.resolve, () => again.result.resolve(false))
     })
     swapping = next
@@ -230,14 +283,19 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
       draining: draining.size,
     }),
     tell(runtime, event, payload) {
-      const child = launcher.find(runtime)
+      const child = findChild(runtime)
       if (!child) return false
-      sendTo(child, { type: 'event', name: event.id, payload })
-      return true
+      return sendTo(child, { type: 'event', name: event.id, payload })
     },
   }
 
-  const start = () => void swap('start')
+  const start = () => {
+    pipeListening = pipe.listen()
+    void pipeListening.then(
+      () => void swap('start'),
+      error => void fail(errorMessage(error)),
+    )
+  }
 
   const safe = async (on: boolean) => {
     safeMode.set(on)
@@ -253,8 +311,12 @@ export const createSupervisor = (options: HostOptions, main: () => string, event
     for (const timer of drainTimers.values()) clearTimeout(timer)
     drainTimers.clear()
     waiters.resolve(undefined)
-    await stopAll(launcher.procs())
+    await pipeListening?.catch(() => {})
+    const all = [...launcher.all(), ...adopted.values()]
+    const toStop = detaching ? all.filter(child => child.activity.sessions.length === 0) : all
+    await stopAll(toStop)
+    await pipe.close()
   }
 
-  return { runtimes, start, stop, safe }
+  return { runtimes, start, stop, safe, detach }
 }

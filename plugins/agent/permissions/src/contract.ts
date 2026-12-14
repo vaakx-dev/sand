@@ -120,7 +120,7 @@ export const modeWire = wireEvent<string>('permissions.mode')
 export const settingsWire = wireEvent<PermissionSettings>('permissions.settings')
 
 export const permissionAnswer = request('permissions.answer', {
-  input: z => z.object({ id: z.string().min(1), answer: z.enum(answers) }),
+  input: z => z.object({ id: z.string().min(1), answer: z.enum(answers), session: z.string().min(1).optional() }),
   output: type<Decision>(),
 })
 

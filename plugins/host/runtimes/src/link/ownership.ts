@@ -11,6 +11,9 @@ export const createOwnership = (ctx: Context) => {
       current = true
       for (const id of sessions) held.add(id)
     },
+    hold(sessions: string[]) {
+      for (const id of sessions) held.add(id)
+    },
     drain() {
       current = false
     },

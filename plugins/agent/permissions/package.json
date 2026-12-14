@@ -35,7 +35,6 @@
     "@sand/engine": "workspace:*",
     "@sand/host-daemon": "workspace:*",
     "@sand/host-hub": "workspace:*",
-    "@sand/host-runtimes": "workspace:*",
     "@sand/inspector": "workspace:*",
     "@sand/ledger": "workspace:*",
     "@sand/orchestrator": "workspace:*",

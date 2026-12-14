@@ -63,8 +63,10 @@ export type RuntimeMessage =
 
 export type HostMessage =
   | { type: 'promote'; held: string[] }
-  | { type: 'drain' }
+  | { type: 'hold'; sessions: string[] }
+  | { type: 'drain'; detach?: boolean }
   | { type: 'release'; sessions: string[] }
+  | { type: 'stop' }
   | ({ type: 'answer'; id: number } & HostAnswer)
   | { type: 'event'; name: string; payload: unknown }
 

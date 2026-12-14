@@ -150,7 +150,6 @@ function createDriver(ctx: EngineContext, owned: Owned, { ended }: DriverOptions
 
   const handOff = (opened: Opened) => {
     const { session, info } = opened.run
-    if (!resumesMidTurn(info)) return void finish(opened, { stopReason: 'reloaded' })
     if (!stores.turns.handOver(info.id, leases.holder)) return void finish(opened, { stopReason: 'interrupted' })
     opened.release()
     announce.turn(info.id)
@@ -161,7 +160,7 @@ function createDriver(ctx: EngineContext, owned: Owned, { ended }: DriverOptions
 
   const detached = async (begun: Begun) => {
     const opened = open(begun)
-    const outcome = await react(opened, begun, leases.leaving)
+    const outcome = await react(opened, begun, resumesMidTurn(opened.run.info) ? leases.leaving : keep)
     if (outcome.handed) handOff(opened)
     else finish(opened, outcome)
   }

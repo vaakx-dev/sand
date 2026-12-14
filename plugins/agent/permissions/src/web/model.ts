@@ -28,7 +28,8 @@ export const createModel = (ctx: Context, { wire, pcs }: ModelParts) => {
 
   return {
     all,
-    answer: ({ pc, decision }: Question, answer: Answer) => wire.call(permissionAnswer, { id: decision.id, answer }, pc),
+    answer: ({ pc, decision }: Question, answer: Answer) =>
+      wire.call(permissionAnswer, { id: decision.id, answer, session: decision.conversation }, pc),
   }
 }
 

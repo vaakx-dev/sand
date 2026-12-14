@@ -39,5 +39,5 @@ export const createDrain = (ctx: Context<{ cli: typeof cli }>, { idle, pending, 
     check()
   }
 
-  return { start, check }
+  return { start, check, done: () => done }
 }

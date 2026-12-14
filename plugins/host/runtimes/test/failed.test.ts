@@ -1,9 +1,11 @@
 import { runtimeEnv } from '@sand/boot'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
+import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { FailedPlugin, HostMessage, RuntimeMessage } from '../src/contract'
+import type { FailedPlugin } from '../src/contract'
+import { createPipeServer, sendPipe } from '../src/pipe'
 
 const MAIN = resolve(import.meta.dir, '..', '..', '..', '..', 'apps', 'sand', 'src', 'main.ts')
 const SETTINGS = '[host]\nport = 0\n\n[plugins.devices-network]\nenabled = false\n'
@@ -19,24 +21,37 @@ const writePlugin = async (name: string, apply: string) => {
 
 const startupReport = async () => {
   const { promise, resolve: settle, reject } = Promise.withResolvers<FailedPlugin[]>()
+  const id = Bun.randomUUIDv7()
+  let socket: Socket | undefined
+  const pipe = createPipeServer(home, {
+    hello(incomingId, _pid, incomingSocket) {
+      if (incomingId !== id) return false
+      socket = incomingSocket
+      return true
+    },
+    reattach() {},
+    message(_id, message) {
+      if (message.type === 'call') sendPipe(socket, { type: 'answer', id: message.id, error: `Nothing answers ${message.request}` })
+      if (message.type === 'ready' || message.type === 'failed') settle(message.failed)
+    },
+    close() {},
+  })
+  await pipe.listen()
   const proc = Bun.spawn([process.execPath, MAIN, 'runtime'], {
     cwd: home,
-    env: { ...process.env, SAND_HOME: home, [runtimeEnv.id]: Bun.randomUUIDv7(), [runtimeEnv.secret]: 'secret' },
+    env: { ...process.env, SAND_HOME: home, [runtimeEnv.id]: id, [runtimeEnv.secret]: 'secret' },
     stdin: 'ignore',
     stdout: 'ignore',
     stderr: 'ignore',
-    serialization: 'json',
-    ipc(message: RuntimeMessage) {
-      if (message.type === 'call') proc.send({ type: 'answer', id: message.id, error: `Nothing answers ${message.request}` } satisfies HostMessage)
-      if (message.type === 'ready' || message.type === 'failed') settle(message.failed)
-    },
   })
   void proc.exited.then(code => reject(new Error(`the runtime exited with code ${code} before it reported`)))
   try {
     return await promise
   } finally {
+    sendPipe(socket, { type: 'stop' })
     proc.kill()
     await proc.exited
+    await pipe.close()
   }
 }
 
