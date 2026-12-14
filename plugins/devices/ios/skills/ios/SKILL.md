@@ -26,5 +26,6 @@ Use the `ios_*` tools for all iOS Simulator, xcodebuild, UI, app, and log work.
 ## Build, launch, and check crashes
 
 - Use `ios_build(action="install_run")` to build, install, launch the app, and collect startup crashes in one step.
+- Use `ios_app` for app lifecycle (`install`, `uninstall`, `launch`, `terminate`, `open_url`, `container`) and `ios_sim_settings` for simulator environment & permissions (`privacy`, `push`, `appearance`, `status_bar`, `location`, `clipboard`).
 - Call `ios_logs(action="crashes")` after UI actions or app launches to catch `.ips` and `.crash` reports.
 - Use `ios_logs(action="tail")` with `process`, `subsystem`, `level`, or `sinceLastAction: true` when investigating failures.
