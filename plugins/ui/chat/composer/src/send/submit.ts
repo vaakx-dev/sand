@@ -3,7 +3,7 @@ import { labelOf } from '@sand/attachments/web/contract'
 import { feedbackOnly, hasToolResult, promptText, userParts, type Entry, type Message, type UserContent } from '@sand/chats/contract'
 import type { SessionSettings } from '@sand/model/contract'
 import { models, threadsChange, type Thread } from '@sand/web-client/contract'
-import { onTimeout } from '@vaakx-dev/vrui'
+import { onTimeout } from '@sand/reactive'
 import type { ComposerContext } from '../context'
 import type { Destination } from '../contract'
 import type { Outbound } from '../target'
@@ -87,5 +87,11 @@ export const retry = async (ctx: ComposerContext) => {
   const content = typedContent((entry.data as Message).content as UserContent[])
   if (!content.length) return
   await ctx.threads.checkout(thread.id, entry.parent)
-  await ctx.turns.send(thread.id, content, { label: labelOf('', content.filter(block => block.type !== 'text' && block.type !== 'context')) || 'Retry' })
+  await ctx.turns.send(thread.id, content, {
+    label:
+      labelOf(
+        '',
+        content.filter(block => block.type !== 'text' && block.type !== 'context'),
+      ) || 'Retry',
+  })
 }

@@ -1,5 +1,5 @@
 import { sand, type Theme } from '@sand/ui-theme/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import { drawDiagram, type Drawn } from './integrations/mermaid'
 import { readHeights, saveHeights } from './integrations/heights'
 

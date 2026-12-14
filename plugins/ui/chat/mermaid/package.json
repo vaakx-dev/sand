@@ -5,7 +5,7 @@
   "type": "module",
   "sand": {
     "feature": "mermaid",
-    "web": "./src/web/index.ts",
+    "web": "./src/web/index.tsx",
     "webTier": "defer:chat",
     "label": "Mermaid diagrams",
     "summary": "Draws the flowcharts, sequence diagrams and charts agents write in Mermaid",
@@ -28,8 +28,9 @@
     "@sand/ui-shell": "workspace:*",
     "@sand/ui-theme": "workspace:*",
     "@sand/util": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
+    "@sand/web-client": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-    "mermaid": "^12.3.0"
+    "mermaid": "^12.3.0",
+    "react": "^19.3.1"
   }
 }

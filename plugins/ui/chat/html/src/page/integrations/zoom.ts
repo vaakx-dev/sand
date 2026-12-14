@@ -1,5 +1,5 @@
 import { zoomGesture } from '@sand/ui-kit/contract'
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
 import { zoomable, zoomAnchor, zoomBy, zoomToggle } from '../protocol'
 import { post } from './post'
 

@@ -1,7 +1,7 @@
 import type { WaitReason } from '@sand/engine/contract'
 import type { Route } from '@sand/ui-shell/contract'
 import { draftRouteKind } from '@sand/web-client/contract'
-import type { Child } from '@vaakx-dev/vrui'
+import type { HybridContent as Child } from '@sand/ui'
 import { type Dispose, service } from 'drydock'
 
 export const draftRoute = draftRouteKind
@@ -18,7 +18,7 @@ export interface PlacedThread {
 export type ThreadPlace = (thread: string) => PlacedThread | undefined
 
 export interface ThreadView {
-  render(thread: string, look?: ChatLook): HTMLElement
+  render(thread: string, look?: ChatLook): Child
   route(thread: string): Route
   title(thread: string): string
   open(thread: string): void

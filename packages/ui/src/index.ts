@@ -1,3 +1,4 @@
+export { retainedViews } from './components/RetainedViews'
 export {
   DomBridge,
   DomNode,

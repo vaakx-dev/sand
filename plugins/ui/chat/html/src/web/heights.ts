@@ -1,6 +1,6 @@
 import type { HtmlRenderEntry } from '../contract'
 import { maxHeight, minHeight, startHeight } from '../page/limits'
-import { stored, untrack } from '@vaakx-dev/vrui'
+import { stored, untrack } from '@sand/reactive'
 
 const kept = 300
 

@@ -1,13 +1,11 @@
 import type { SourceInfo } from '@sand/accounts/contract'
 import { sourceName } from '@sand/model-picker/contract'
-import type { Pulse } from '@sand/reactive'
+import { type Pulse, collectScope, disposeAll, effect, untrack } from '@sand/reactive'
 import type { Settings } from '@sand/settings/contract'
-import { collectScope, disposeAll, effect, untrack } from '@vaakx-dev/vrui'
 import type { Dispose } from 'drydock'
 import type { PanelContext } from '../context'
 import { modelItems } from './items'
 import { createPage, FAVOURITES, LIST, sourcePageId, type Page } from './page'
-
 const views = () => import('./views')
 
 const sourcePages = (settings: Settings, page: Page) => {

@@ -1,5 +1,5 @@
 import type { Markdown, NodeOptions, StreamingCode } from '@sand/markdown/contract'
-import { collectScope, disposeAll, scoped, type Disposer } from '@vaakx-dev/vrui'
+import { collectScope, disposeAll, scoped, type Disposer } from '@sand/reactive'
 import { morph } from './morph'
 
 interface Build {

@@ -1,5 +1,5 @@
 import { changesLive, type ChangesLive } from '@sand/changes/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { ChatContext } from '../context'
 
 export const threadChanges = (ctx: ChatContext) => {

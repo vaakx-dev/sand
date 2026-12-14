@@ -1,5 +1,5 @@
 import type { ContextTone, ContextUsage } from '@sand/compaction/contract'
-import { collectScope, derive, disposeAll, registerInScope, type ReadableSignal, useComputed, useSignal } from '@sand/reactive'
+import { collectScope, derive, disposeAll, registerInScope, type ReadableSignal, useSignal } from '@sand/reactive'
 import { Button, DomBridge, Icon, IconButton, mountReact, Popover, SandThemeProvider, type SandThemeMode, useSandTheme } from '@sand/ui'
 import type { Route, Shell, Subject } from '@sand/ui-shell/contract'
 import { type ThreadModel, type ThreadUsage, tokensOf, usageCost } from '@sand/usage/contract'
@@ -109,8 +109,10 @@ function CardFold({
 
 export function PcRow({ nameOf, subject }: { nameOf(device: string): string; subject: () => Subject }) {
   const { tokens: theme } = useSandTheme()
-  const current = useDerived(subject)
-  const name = useComputed(() => nameOf(current.device))
+  const { current, name } = useDerived(() => {
+    const current = subject()
+    return { current, name: nameOf(current.device) }
+  })
   const folder = tildeHome(current.cwd ?? '')
 
   return (
@@ -389,10 +391,10 @@ export function InspectorHead({ parts, route }: { parts: InspectorParts; route: 
 
 function InspectorHeadInner({ parts, route }: { parts: InspectorParts; route: () => Route }) {
   const { tokens: theme } = useSandTheme()
-  const subject = useDerived(() => parts.shell.subjectOf(route()))
-  const editing = useComputed(() => parts.isEditing(subject))
-  const running = useComputed(() => parts.runningTotal(subject))
-  const canEdit = useComputed(() => Boolean(parts.editorFor(subject)))
+  const { subject, editing, running, canEdit } = useDerived(() => {
+    const subject = parts.shell.subjectOf(route())
+    return { subject, editing: parts.isEditing(subject), running: parts.runningTotal(subject), canEdit: Boolean(parts.editorFor(subject)) }
+  })
 
   if (editing) {
     return (
@@ -465,11 +467,13 @@ function InspectorRowSlot({ row, subject }: { row: InspectorRow; subject: () => 
 
 function InspectorBodyInner({ parts, route }: { parts: InspectorParts; route: () => Route }) {
   const { tokens: theme } = useSandTheme()
-  const subject = useDerived(() => parts.shell.subjectOf(route()))
-  const editing = useComputed(() => parts.isEditing(subject))
+  const { subject, editing } = useDerived(() => {
+    const subject = parts.shell.subjectOf(route())
+    return { subject, editing: parts.isEditing(subject) }
+  })
   const shown = useDerived(() => {
-    const s = parts.shell.subjectOf(route())
-    return s ? parts.shownRows(s) : []
+    const current = parts.shell.subjectOf(route())
+    return current ? parts.shownRows(current) : []
   })
 
   if (!subject) return null

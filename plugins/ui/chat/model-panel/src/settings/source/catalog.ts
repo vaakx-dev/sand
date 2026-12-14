@@ -1,6 +1,6 @@
 import type { ModelInfo } from '@sand/accounts/contract'
 import { errorMessage } from '@sand/util'
-import { effect, sig, untrack } from '@vaakx-dev/vrui'
+import { effect, sig, untrack } from '@sand/reactive'
 import type { Page } from '../page'
 
 const starred = Number.MAX_SAFE_INTEGER

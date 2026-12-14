@@ -1,7 +1,7 @@
 import type { EditorView } from '@codemirror/view'
 import { contextLink } from '@sand/chats/contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import { derive, sig, type KeyMap } from '@vaakx-dev/vrui'
+import { derive, sig, type KeyMap } from '@sand/reactive'
 import type { TriggerItem } from '../contract'
 import { placeLink } from '../editor/chips/place'
 import type { Records } from '../records'

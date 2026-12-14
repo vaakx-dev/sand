@@ -1,9 +1,9 @@
 import { EditorView } from '@codemirror/view'
-import { colorVar, SPACE } from '@vaakx-dev/vrui'
+import { colorVar } from '@sand/ui/theme'
 
 export const theme = EditorView.theme(
   {
-    '&': { maxHeight: `min(${SPACE['64']}, 40dvh)` },
+    '&': { maxHeight: 'min(16rem, 40dvh)' },
     '&.cm-focused': { outline: 'none' },
     '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit', overflowY: 'auto' },
     '.cm-content': { padding: '0', caretColor: 'currentColor' },

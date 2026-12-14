@@ -1,4 +1,4 @@
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
 import { hostContext, themeStyle } from '../protocol'
 
 export const followTheme = () => {

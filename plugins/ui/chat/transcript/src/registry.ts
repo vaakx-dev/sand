@@ -1,6 +1,6 @@
 import type { NoticeKind, RenderEntry, RendererRegistry, RenderTool, ToolRenderer } from './contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { Dispose } from 'drydock'
 import { endingType } from './items/settled'
 import { resolveRenderer } from './tools/resolve'
@@ -17,7 +17,7 @@ export const rendererRegistry = (kit: Kit): RendererRegistry => {
     version.update(value => value + 1)
   }
 
-  const add = <T>(map: Map<string, T>, key: string, value: T): Dispose => {
+  const add = <T,>(map: Map<string, T>, key: string, value: T): Dispose => {
     map.set(key, value)
     bump()
     return () => {

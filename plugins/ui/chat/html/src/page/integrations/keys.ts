@@ -1,10 +1,9 @@
 import { keyName } from '@sand/keys/contract'
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
 import { pressKey, shortcutKeys } from '../protocol'
 import { post } from './post'
 
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
 
 export const forwardKeys = () => {
   let shortcuts = new Set<string>()

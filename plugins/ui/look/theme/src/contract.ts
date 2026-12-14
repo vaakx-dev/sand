@@ -1,4 +1,4 @@
-import type { ColorMode, ColorThemeInput } from '@vaakx-dev/vrui'
+import { theme as resolvePalette, type ColorMode, type ColorThemeInput } from '@vaakx-dev/vrui'
 import { service } from 'drydock'
 
 export { sandDarkPalette as sandPalette, sandLightPalette } from '@sand/ui/theme'
@@ -12,6 +12,8 @@ export interface Theme {
   mode: ColorMode
   page: string
 }
+
+export const themeColors = (palette: ThemePalette) => resolvePalette(palette).colors
 
 export const theme = service<Theme>('theme')
 

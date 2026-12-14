@@ -1,5 +1,5 @@
 import { joinDisposers } from '@sand/util'
-import { derive, read, sig, type Derive, type KeyMap, type MaybeReactive } from '@vaakx-dev/vrui'
+import { derive, read, sig, type Derive, type MaybeReactive } from '@vaakx-dev/vrui'
 import { zoomGesture, type Point, type WheelUse, type ZoomChange } from '../gesture/zoom'
 
 interface ZoomRange {
@@ -54,7 +54,7 @@ class ZoomControl {
   readonly zoomed: Derive<boolean>
   readonly canZoomOut: Derive<boolean>
   readonly label: Derive<string>
-  readonly shortcuts: KeyMap
+  readonly shortcuts: Record<string, () => void>
   readonly #range: ZoomRange
   readonly #fitted: Derive<number>
   readonly #chosen = sig<Chosen>('start')

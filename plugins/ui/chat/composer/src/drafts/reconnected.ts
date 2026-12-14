@@ -1,5 +1,5 @@
 import { wireHello } from '@sand/devices-contract'
-import { onTimeout } from '@vaakx-dev/vrui'
+import { onTimeout } from '@sand/reactive'
 import type { Context } from 'drydock'
 
 const RETRY_MS = 5_000

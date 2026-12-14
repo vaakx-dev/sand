@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
 import { chromium, type Browser, type BrowserContext, type Page, type Route, type WebSocketRoute } from 'playwright'
 import { startSandbox } from './sandbox'
 
@@ -123,9 +123,7 @@ test('in the Android app, theme changes sync theme-color meta, root background, 
       metas: [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map(meta => meta.content),
       htmlBg: getComputedStyle(document.documentElement).backgroundColor,
       bodyBg: getComputedStyle(document.body).backgroundColor,
-      lastTheme: [
-        ...((window as unknown as { sandApp?: { posted?: string[] } }).sandApp?.posted ?? []),
-      ]
+      lastTheme: [...((window as unknown as { sandApp?: { posted?: string[] } }).sandApp?.posted ?? [])]
         .map(raw => JSON.parse(raw) as { kind?: string; background?: string; mode?: string })
         .filter(msg => msg.kind === 'theme')
         .at(-1),
@@ -148,7 +146,7 @@ test('in the Android app, theme changes sync theme-color meta, root background, 
   await page.close()
 }, 60_000)
 
-test('opening the page from a notification\'s Reply puts the cursor in the composer and drops the flag from the address', async () => {
+test("opening the page from a notification's Reply puts the cursor in the composer and drops the flag from the address", async () => {
   const page = await app.newPage()
   await page.goto(`${APP_ORIGIN}/?reply`)
   await page.getByRole('textbox').first().waitFor()
@@ -162,7 +160,10 @@ test('in the Android app, a chat picture loads through the page the app serves, 
   await page.goto(`${APP_ORIGIN}/`)
   const box = page.getByRole('textbox').first()
   await box.waitFor()
-  await page.locator('input[type=file]').first().setInputFiles({ name: 'tide.png', mimeType: 'image/png', buffer: await page.screenshot() })
+  await page
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({ name: 'tide.png', mimeType: 'image/png', buffer: await page.screenshot() })
   await box.fill('look at this')
   await page.getByRole('button', { name: 'Send' }).click()
   await page.waitForURL(/view=thread/)

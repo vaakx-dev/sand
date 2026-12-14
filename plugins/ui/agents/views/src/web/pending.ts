@@ -1,6 +1,6 @@
 import type { AgentCreateInput, AgentSummary } from '@sand/agents/contract'
 import { errorMessage } from '@sand/util'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { BotsContext } from './context'
 import { agentName, agentRoute } from './work'
 

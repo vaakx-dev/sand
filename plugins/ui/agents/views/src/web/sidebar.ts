@@ -2,7 +2,7 @@ import type { AgentSummary } from '@sand/agents/contract'
 import { snoozeAction, snoozedUntil } from '@sand/threads-home/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { MenuAction, MenuAsk, MenuChoice, ShellGroup, ShellRow } from '@sand/ui-shell/contract'
-import type { Child } from '@vaakx-dev/vrui'
+import { reactView } from '@sand/web-client/web/contract'
 import { deleteAction, pauseAction, profileAction } from './actions'
 import type { Parts } from './parts'
 import { activityChips, activityChipsView, agentName, agentRoute, botStatus, faceStateOf, statusLine, waitingLine, workingSince } from './work'
@@ -34,9 +34,7 @@ function newGroupAsk(parts: Parts, agent: AgentSummary): MenuAsk {
 function moveChoices(parts: Parts, agent: AgentSummary): MenuChoice[] {
   const groups = parts.store.groups()
   return [
-    ...groups
-      .filter(group => group !== agent.group)
-      .map(group => ({ id: group, label: group, run: () => moveTo(parts, agent, group) })),
+    ...groups.filter(group => group !== agent.group).map(group => ({ id: group, label: group, run: () => moveTo(parts, agent, group) })),
     ...(agent.group ? [{ id: 'none', label: 'No folder', run: () => moveTo(parts, agent, null) }] : []),
   ]
 }
@@ -70,11 +68,11 @@ function agentMenu(parts: Parts, agent: AgentSummary): MenuAction[] {
   ]
 }
 
-function rowDetail(kit: Kit, agent: AgentSummary): (() => Child) | undefined {
+function rowDetail(kit: Kit, agent: AgentSummary): (() => string | HTMLElement) | undefined {
   const asking = waitingLine(agent)
   if (asking) return () => asking
   const chips = activityChips(agent)
-  if (chips.length) return () => activityChipsView(kit, chips)
+  if (chips.length) return () => reactView(activityChipsView(kit, chips))
   const fallback = statusLine(agent)
   return fallback ? () => fallback : undefined
 }

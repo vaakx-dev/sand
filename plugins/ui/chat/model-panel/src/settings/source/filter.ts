@@ -1,5 +1,5 @@
 import type { ModelInfo, SourceInfo } from '@sand/accounts/contract'
-import { derive, effect, sig, untrack } from '@vaakx-dev/vrui'
+import { derive, effect, sig, untrack } from '@sand/reactive'
 import type { Catalog } from './catalog'
 
 export type Mode = 'shown' | 'all'

@@ -1,5 +1,5 @@
 import { errorMessage } from '@sand/util'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { AsideRun } from '../contract'
 import type { Model } from '../model'
 

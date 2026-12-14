@@ -1,4 +1,4 @@
-import { colorVar } from '@vaakx-dev/vrui'
+import { colorVar } from '@sand/ui/theme'
 
 const flash = `::highlight(chat-flash) { background-color: color-mix(in srgb, ${colorVar('accent', 500)} 25%, transparent); color: inherit; }`
 

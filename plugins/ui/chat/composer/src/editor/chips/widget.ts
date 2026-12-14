@@ -2,7 +2,7 @@ import { StateEffect, type Text } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { contextLinks, type ContextRecord } from '@sand/chats/contract'
 import type { ChipLink } from '@sand/context/contract'
-import { collectScope, disposeAll, effect, type Disposer } from '@vaakx-dev/vrui'
+import { collectScope, disposeAll, effect, type Disposer } from '@sand/reactive'
 import type { Records } from '../../records'
 
 export type DrawChip = (link: ChipLink, record?: ContextRecord) => HTMLElement

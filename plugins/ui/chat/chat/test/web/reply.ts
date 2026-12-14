@@ -30,7 +30,7 @@ test('a reloaded thread invites a reply and keeps its typography without runtime
   await composer.getByText('Reply', { exact: true }).waitFor({ timeout: 10_000 })
   expect(await composer.innerText()).not.toContain('Ask anything')
   const prose = await page.getByRole('heading', { name: 'Hello from the thread' }).evaluate(heading => {
-    for (const sheet of document.querySelectorAll<HTMLStyleElement>('style[data-vrui-utilities]')) sheet.disabled = true
+    for (const sheet of document.querySelectorAll<HTMLStyleElement>('style')) sheet.disabled = true
     const style = (tag: string) => getComputedStyle(heading.parentElement!.querySelector(tag)!)
     return {
       heading: getComputedStyle(heading).fontSize,
