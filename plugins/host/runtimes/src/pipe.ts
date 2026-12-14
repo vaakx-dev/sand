@@ -80,10 +80,12 @@ const readLines = (socket: Socket, take: (message: Record<string, unknown> | und
 }
 
 const peers = new WeakMap<Socket, string>()
+const closing = new WeakSet<Socket>()
 
 function pipeError(event: string, socket: Socket | undefined, error?: unknown) {
   const code = isRecord(error) && typeof error.code === 'string' && /^E[A-Z_]{2,30}$/.test(error.code) ? error.code : undefined
-  connectionLog(event, { runtime: socket && peers.get(socket), pid: process.pid, code })
+  const expectedReset = socket && closing.has(socket) && (code === 'ECONNRESET' || code === 'EPIPE')
+  connectionLog(expectedReset ? 'pipe.shutdown.reset' : event, { runtime: socket && peers.get(socket), pid: process.pid, code })
 }
 
 function observe(socket: Socket) {
@@ -95,6 +97,7 @@ export const sendPipe = (socket: Socket | undefined, message: PipeHostMessage | 
     pipeError('pipe.write.unavailable', socket)
     return false
   }
+  if (message.type === 'stop' || message.type === 'drained') closing.add(socket)
   try {
     socket.write(`${JSON.stringify(message)}\n`, error => {
       if (error) pipeError('pipe.write.error', socket, error)
@@ -131,6 +134,7 @@ export const createPipeServer = (home: string, handlers: PipeServerHandlers) => 
     })
     readLines(socket, raw => {
       if (!raw) return void socket.destroy()
+      if (runtimeId && raw.type === 'drained') closing.add(socket)
       if (runtimeId) return handlers.message(runtimeId, raw as unknown as RuntimeMessage)
       const handshake = parseHandshake(raw)
       if (!handshake || handshake.token !== token) {
@@ -215,6 +219,7 @@ export const connectPipe = async (
         socket.on('close', handlers.close)
         return resolve(socket)
       }
+      if (raw.type === 'stop') closing.add(socket)
       handlers.message(raw as unknown as HostMessage)
     })
   })

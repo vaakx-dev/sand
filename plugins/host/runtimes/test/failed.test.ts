@@ -1,6 +1,7 @@
 import { runtimeEnv } from '@sand/boot'
+import { removeFolder } from '@sand/util/fs'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -62,7 +63,7 @@ beforeAll(async () => {
   failed = await startupReport()
 })
 
-afterAll(() => rmSync(home, { recursive: true, force: true }))
+afterAll(() => removeFolder(home))
 
 test('the runtime reports a plugin whose apply throws as failed to load', () => {
   expect(failed).toContainEqual({ id: 'broken', error: 'broken on purpose' })
