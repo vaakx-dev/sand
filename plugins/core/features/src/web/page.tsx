@@ -91,18 +91,16 @@ const everything = (shown: Shown) => {
 }
 
 const featuresPage = (kit: Kit, store: FeatureStore, links: AddonLinks) => {
-  const state = derive(() => JSON.stringify([store.choice.get() ?? null, store.query.get().trim()]))
+  const state = derive(() => ({ choice: store.choice.get(), query: store.query.get().trim() }))
   return reactView(
     <div className="flex flex-col gap-6">
       <div className="flex">{slot(kit.searchField({ placeholder: 'Search add-ons', 'aria-label': 'Search add-ons', bindValue: store.query }))}</div>
       <When source={() => Boolean(store.error.get())}>{() => kit.errorText(() => store.error.get())}</When>
       <Watch source={state}>
-        {() => {
-          const choice = store.choice.get()
+        {({ choice, query }) => {
           if (!choice) return kit.loadingState()
           const shown = { kit, store, links, choice }
-          const query = store.query.get()
-          return reactView(<div className="contents">{slot(query.trim() ? searchResults(shown, query) : everything(shown))}</div>)
+          return <div className="contents">{slot(query ? searchResults(shown, query) : everything(shown))}</div>
         }}
       </Watch>
     </div>,
