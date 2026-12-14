@@ -5,6 +5,7 @@
     "module": "Preserve",
     "moduleDetection": "force",
     "moduleResolution": "bundler",
+    "jsx": "react-jsx",
     "verbatimModuleSyntax": true,
     "noEmit": true,
     "strict": true,

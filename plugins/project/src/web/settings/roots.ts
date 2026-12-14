@@ -61,7 +61,7 @@ function rootsSection(ctx: ProjectsContext, changes: Pulse) {
   const several = () => pcs.get().length > 1
   return settingsSection(
     { ...settingMark(rootItem.id), title: rootItem.label },
-    rowList(pcs, pc => pc.id, pc => rootRow(ctx, pc, several)),
+    rowList(derive(() => pcs.get()), pc => pc.id, pc => rootRow(ctx, pc, several)),
   )
 }
 

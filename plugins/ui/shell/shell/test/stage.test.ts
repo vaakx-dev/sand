@@ -1,14 +1,34 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { pageBuild } from '@sand/devices-contract'
-import { lazyValues } from '@sand/reactive'
-import { derive, sig } from '@vaakx-dev/vrui'
+import { lazyValues, registerReactiveBridge } from '@sand/reactive'
+import { derive, sig, type Sig } from '@vaakx-dev/vrui'
 import { createApp, scopeError } from 'drydock'
 import type { Place } from '../src/address'
 import { HOLD_MS, stagedRoute } from '../src/stage'
 
 const settle = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms))
 
+let stopBridge: (() => void) | undefined
+
 beforeAll(() => {
+  const mirrors = new WeakMap<object, Sig<number>>()
+  stopBridge = registerReactiveBridge({
+    track(signal) {
+      let mirror = mirrors.get(signal)
+      if (!mirror) {
+        mirror = sig(0)
+        mirrors.set(signal, mirror)
+      }
+      mirror.get()
+    },
+    notify(signal) {
+      mirrors.get(signal)?.update(value => value + 1)
+    },
+    dispose(signal) {
+      mirrors.get(signal)?.dispose()
+      mirrors.delete(signal)
+    },
+  })
   Object.assign(globalThis, {
     window: {
       setTimeout: globalThis.setTimeout.bind(globalThis),
@@ -18,6 +38,7 @@ beforeAll(() => {
 })
 
 afterAll(async () => {
+  stopBridge?.()
   await settle(HOLD_MS)
   Reflect.deleteProperty(globalThis, 'window')
 })

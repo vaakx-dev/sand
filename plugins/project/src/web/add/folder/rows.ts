@@ -1,5 +1,5 @@
 import type { Pulse } from '@sand/reactive'
-import { div, show, type Sig } from '@vaakx-dev/vrui'
+import { derive, div, show, type Sig } from '@vaakx-dev/vrui'
 import type { ProjectsContext } from '../../context'
 import { absolute, join, split } from '../paths'
 import type { FolderForm } from './form'
@@ -46,6 +46,6 @@ export const folderList = (ctx: ProjectsContext, changes: Pulse, form: FolderFor
     })
   return show(
     () => rows.get().length > 0,
-    () => div({ class: 'flex flex-col gap-1' }, show(titled, () => sectionHeading('Folders')), div({ class: 'flex flex-col' }, rowList(rows, item => item.fill, row))),
+    () => div({ class: 'flex flex-col gap-1' }, show(titled, () => sectionHeading('Folders')), div({ class: 'flex flex-col' }, rowList(derive(() => rows.get()), item => item.fill, row))),
   )
 }

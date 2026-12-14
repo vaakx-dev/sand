@@ -3,6 +3,7 @@ import { wire, wireHello } from '@sand/devices-contract'
 import { mediaView } from '@sand/media/web/contract'
 import { owned, pulse } from '@sand/reactive'
 import { uuid } from '@sand/util'
+import { derive } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { helloAttachments } from '../contract'
 import { inject, type ShelfContext } from './context'
@@ -62,7 +63,7 @@ export default definePlugin({
     const uploads = owned(ctx, () => createUploads(ctx))
     const preview = previews(ctx)
     const service: Shelves = {
-      create: (items, place) => createShelf(ctx, attachable, uploads, items, place),
+      create: (items, place) => createShelf(ctx, derive(() => attachable.get()), uploads, items, place),
       content: uploads.content,
       uploaded: (items, device) =>
         items.flatMap(item => {

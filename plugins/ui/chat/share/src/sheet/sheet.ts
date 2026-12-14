@@ -3,7 +3,7 @@ import type { Pulse } from '@sand/reactive'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
 import type { Shared } from '@sand/web/contract'
-import { div, show, sig, span, untrack, type Child } from '@vaakx-dev/vrui'
+import { derive, div, show, sig, span, untrack, type Child } from '@vaakx-dev/vrui'
 import type { ShareContext } from '../context'
 import { newThreadPlace, recentPlaces, type Place, type Recent } from '../places'
 import { previews } from './preview'
@@ -52,7 +52,7 @@ const shareSheet = ({ ctx, changes, shared }: SheetParts): SheetSpec => {
         { class: '-mx-2 flex flex-col' },
         placeRow(kit, newThreadPlace(ctx), null, choose),
         kit.groupHeading('Recent'),
-        kit.rowList(shown, rowKey, place => {
+        kit.rowList(derive(() => shown.get()), rowKey, place => {
           const found = untrack(() => place.get())
           return placeRow(kit, found, kit.age(found.at), choose)
         }),

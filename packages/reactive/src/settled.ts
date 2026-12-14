@@ -1,4 +1,4 @@
-import { onIdle, onTimeout } from '@vaakx-dev/vrui'
+import { onIdle, onTimeout } from './browser'
 
 const firstScreenMs = 3000
 

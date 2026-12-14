@@ -132,7 +132,7 @@ export const bringStep = (ctx: ProjectsContext, changes: Pulse, pc: PcView, grou
   return {
     body: div(
       { class: 'flex flex-col gap-4' },
-      sourceLine(ctx, form.source),
+      sourceLine(ctx, derive(() => form.source.get())),
       howChoice(ctx, form.how, group.remote),
       div(
         { class: 'flex flex-col gap-2' },

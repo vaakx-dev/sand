@@ -1,6 +1,6 @@
 import { composer } from '@sand/composer/contract'
 import { outbox } from '@sand/web-client/contract'
-import { effect } from '@vaakx-dev/vrui'
+import { derive, effect } from '@vaakx-dev/vrui'
 import type { Ui } from '../ui'
 import { connectionBanner } from './banner'
 import { pcEntry } from './pc-entry'
@@ -9,7 +9,7 @@ import { threadPlace } from './thread-pc'
 
 export const composerParts = (ui: Ui) => {
   const place = threadPlace(ui)
-  const state = connectionState(ui, place.pc)
+  const state = connectionState(ui, derive(() => place.pc.get()))
   const pcs = pcEntry(ui, place)
   const waitsInOutbox = () => !place.draft.get() && Boolean(ui.ctx.get(outbox))
   ui.ctx.watch(composer, found => {

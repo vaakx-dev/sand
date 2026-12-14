@@ -1,6 +1,6 @@
 import type { Pulse } from '@sand/reactive'
 import type { Shell } from '@sand/ui-shell/contract'
-import { div, show, span, type Sig } from '@vaakx-dev/vrui'
+import { derive, div, show, span, type Sig } from '@vaakx-dev/vrui'
 import type { ChatContext } from '../context'
 import type { ThreadView } from '../contract'
 import { threadActions } from './menu'
@@ -52,7 +52,7 @@ export const breadcrumb = (ctx: ChatContext, parts: HeadParts, id: string) => {
   const title = changes.read(() => (ctx.threads.get(id) ? view.title(id) : ''))
   return div(
     { class: 'flex min-w-0 flex-1 items-center gap-2 text-sm text-neutral-500' },
-    show(parent.map(Boolean), () => parentCrumb(ctx, view, parent)),
-    titleMenu(ctx, parts, id, title),
+    show(parent.map(Boolean), () => parentCrumb(ctx, view, derive(() => parent.get()))),
+    titleMenu(ctx, parts, id, derive(() => title.get())),
   )
 }

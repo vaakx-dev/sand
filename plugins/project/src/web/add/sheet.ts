@@ -79,7 +79,7 @@ const titleOf = (ctx: ProjectsContext, model: AddModel, place: Place) => {
 const stepOf = (ctx: ProjectsContext, changes: Pulse, model: AddModel, place: Place): Step => {
   const after = (device: string): Place => (model.project ? { kind: 'bring', device, project: model.project } : { kind: 'folder', device })
   if (place.kind === 'pcs') {
-    return pcsStep(ctx, model.pcs, model.hosts, device => model.go(after(device)), host => model.go({ kind: 'connect', host }))
+    return pcsStep(ctx, derive(() => model.pcs.get()), derive(() => model.hosts.get()), device => model.go(after(device)), host => model.go({ kind: 'connect', host }))
   }
   if (place.kind === 'connect') {
     const machines = ctx.get(sshMachines)
