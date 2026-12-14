@@ -77,8 +77,6 @@ const TURN_STATUS_MAP: Record<TurnStatus, AgentStatus> = {
 const ROLE_CHAT_KIND: Record<AgentRole, ChatKind> = {
   thread: 'thread',
   bot: 'agent',
-  project: 'agent',
-  internal: 'agent',
   sub: 'agent',
 }
 
@@ -456,7 +454,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   function withChildren(summary: AgentSummary): AgentSummary {
     const {
       activeDescendants: _activeDescendants,
-      activeInternal: _activeInternal,
       activeSubagents: _activeSubagents,
       activeJobs: _activeJobs,
       waitingDescendants: _waitingDescendants,
@@ -465,7 +462,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     } = summary
     const partitioned = partitionChildren(directChildSummaries(summary.id))
     const activeList = activeDescendantsOf(summary.id)
-    const activeInternal = activeList.filter(item => item.role === 'internal').length
     const activeSubagentsCount = activeList.filter(item => item.role === 'sub').length
     const activeDescendants = activeList.length
     const waitingDescendants = activeList.filter(item => item.status === 'waiting').length
@@ -476,7 +472,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       ...rest,
       ...partitioned,
       ...(activeDescendants > 0 && { activeDescendants }),
-      ...(activeInternal > 0 && { activeInternal }),
       ...(activeSubagentsCount > 0 && { activeSubagents: activeSubagentsCount }),
       ...(activeJobs > 0 && { activeJobs }),
       ...(waitingDescendants > 0 && { waitingDescendants }),

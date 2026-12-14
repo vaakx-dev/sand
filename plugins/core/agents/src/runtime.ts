@@ -13,7 +13,7 @@ import { agentLayers } from './definitions'
 import { createLimits } from './limits'
 import { createMeta } from './meta'
 import { restrictContext } from './restrict'
-import { schema } from './schema'
+import { migrateAgents } from './schema'
 import { serveAgents } from './serve'
 
 const optionalCap = z.number().int().min(0).nullable().optional()
@@ -33,7 +33,7 @@ export default definePlugin({
   }),
   apply(ctx, config) {
     const root = join(ctx.paths.home, 'agents')
-    ctx.ledger.migrate('agents', schema)
+    migrateAgents(ctx.ledger, root)
     const caps = {
       turnsPerHour: normalizeCap(config.turns_per_hour),
       turnsPerDay: normalizeCap(config.turns_per_day),

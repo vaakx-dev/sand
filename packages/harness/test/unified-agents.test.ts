@@ -30,7 +30,7 @@ interface AnthropicBody {
 }
 
 const contextCompact = request('context.compact', {
-  input: z => z.object({ session: z.string(), owner: z.enum(['thread', 'bot', 'project']) }),
+  input: z => z.object({ session: z.string(), owner: z.enum(['thread', 'bot']) }),
   output: type<{ before: number; after: number }>(),
   callers: 'any',
 })
@@ -131,15 +131,15 @@ test('manages unified agent roles, promotion, saved folders, persistence, and ca
   const draft = await sand.ask(agentCreate, { role: 'thread', name: 'Draft Note' })
   const scratch = await sand.ask(agentCreate, { role: 'thread', name: 'Scratch Pad' })
   const lantern = await sand.ask(agentCreate, { role: 'bot', name: 'Lantern', group: 'ops', folders: [harbor.id] })
-  const atlas = await sand.ask(agentCreate, { role: 'project', name: 'Atlas', folders: [harbor.id, cedar.id] })
-  const qa = await sand.ask(agentCreate, { role: 'internal', parent: atlas.id, name: 'QA' })
+  const atlas = await sand.ask(agentCreate, { role: 'bot', name: 'Atlas', folders: [harbor.id, cedar.id] })
+  const qa = await sand.ask(agentCreate, { role: 'sub', parent: atlas.id, name: 'QA' })
   const lookup = await sand.ask(agentCreate, { role: 'sub', parent: scratch.id, name: 'Lookup' })
 
   expect(sand.hello(helloAgents)?.length).toBe(6)
-  expect((await sand.ask(agentList, { role: 'project' })).map(agent => agent.id)).toEqual([atlas.id])
-  expect((await sand.ask(agentChildren, { agentId: atlas.id, role: 'internal' })).map(child => child.id)).toEqual([qa.id])
+  expect((await sand.ask(agentList, { role: 'bot' })).map(agent => agent.id).sort()).toEqual([atlas.id, lantern.id].sort())
+  expect((await sand.ask(agentChildren, { agentId: atlas.id, role: 'sub' })).map(child => child.id)).toEqual([qa.id])
   expect(await sand.ask(agentGet, { agentId: atlas.id })).toMatchObject({
-    role: 'project',
+    role: 'bot',
     folders: [harbor.id, cedar.id],
     childCount: 1,
   })
@@ -152,19 +152,19 @@ test('manages unified agent roles, promotion, saved folders, persistence, and ca
   const promotedBot = await sand.ask(agentUpdate, { agentId: draft.id, patch: { role: 'bot', folders: [cedar.id] } })
   expect(promotedBot).toMatchObject({ role: 'bot', folders: [cedar.id] })
 
-  const promotedProject = await sand.ask(agentUpdate, { agentId: scratch.id, patch: { role: 'project', group: 'work' } })
-  expect(promotedProject).toMatchObject({ role: 'project', group: 'work' })
+  const promotedWorkBot = await sand.ask(agentUpdate, { agentId: scratch.id, patch: { role: 'bot', group: 'work' } })
+  expect(promotedWorkBot).toMatchObject({ role: 'bot', group: 'work' })
   expect(sand.sessions.open(scratch.id)?.kind).toBe('agent')
 
-  const promotedInternal = await sand.ask(agentUpdate, { agentId: qa.id, patch: { role: 'bot' } })
-  expect(promotedInternal.role).toBe('bot')
-  expect(promotedInternal.parent).toBeUndefined()
+  const promotedSub = await sand.ask(agentUpdate, { agentId: qa.id, patch: { role: 'bot' } })
+  expect(promotedSub.role).toBe('bot')
+  expect(promotedSub.parent).toBeUndefined()
   expect((await sand.ask(agentGet, { agentId: atlas.id }))?.childCount).toBe(0)
 
-  const builder = await sand.ask(agentCreate, { role: 'internal', parent: atlas.id, name: 'Builder' })
-  await expect(sand.ask(agentCreate, { role: 'internal', name: 'Orphan' })).rejects.toThrow('requires a parent')
+  const builder = await sand.ask(agentCreate, { role: 'sub', parent: atlas.id, name: 'Builder' })
+  await expect(sand.ask(agentCreate, { role: 'sub', name: 'Orphan' })).rejects.toThrow('requires a parent')
   await expect(sand.ask(agentCreate, { role: 'sub', parent: lookup.id, name: 'Nested' })).rejects.toThrow('cannot own children')
-  await expect(sand.ask(agentUpdate, { agentId: atlas.id, patch: { role: 'thread' } })).rejects.toThrow('cannot become a thread')
+  await expect(sand.ask(agentUpdate, { agentId: atlas.id, patch: { role: 'sub' } })).rejects.toThrow('cannot become a subagent')
 
   await sand.stop()
   sand = undefined
@@ -193,14 +193,13 @@ test('isolates private per-agent memory, rebriefs via stepPrepare on external ed
         models: ['m'],
         api: 'anthropic',
         replies: [
-          said('Bot turn one.'),
-          said('Project turn one.'),
-          said('Internal turn one.'),
+          said('Lantern turn one.'),
+          said('Atlas turn one.'),
           said('Thread turn one.'),
           said('Sub turn one.'),
-          said('Bot turn two.'),
+          said('Lantern turn two.'),
           said('Compacted summary using SQLite.'),
-          said('Project turn two.'),
+          said('Atlas turn two.'),
         ],
       },
     ],
@@ -210,40 +209,30 @@ test('isolates private per-agent memory, rebriefs via stepPrepare on external ed
   )
 
   const lantern = await sand.ask(agentCreate, { role: 'bot', name: 'Lantern', model: 'fake/m' })
-  const atlas = await sand.ask(agentCreate, { role: 'project', name: 'Atlas', model: 'fake/m' })
-  const qa = await sand.ask(agentCreate, { role: 'internal', parent: atlas.id, name: 'QA', model: 'fake/m' })
+  const atlas = await sand.ask(agentCreate, { role: 'bot', name: 'Atlas', model: 'fake/m' })
   const scratch = await sand.ask(agentCreate, { role: 'thread', name: 'Scratch', model: 'fake/m' })
   const helper = await sand.ask(agentCreate, { role: 'sub', parent: scratch.id, name: 'Helper', model: 'fake/m' })
 
   await sand.ask(memorySave, { agentId: lantern.id, kind: 'rule', topic: 'deploy', text: 'Lantern private rule.' })
   await sand.ask(memorySave, { agentId: atlas.id, kind: 'decision', topic: 'storage', text: 'Use CSV files for storage.' })
-  await sand.ask(memorySave, { agentId: qa.id, kind: 'rule', topic: 'checks', text: 'QA private rule.' })
 
   await expect(sand.ask(memorySave, { agentId: scratch.id, kind: 'rule', topic: 'nope', text: 'Denied.' })).rejects.toThrow('does not have private memory')
   await expect(sand.ask(memoryList, { agentId: helper.id })).rejects.toThrow('does not have private memory')
 
   await sand.turns.run(sand.sessions.require(lantern.id), 'Check lantern memory')
   await sand.turns.run(sand.sessions.require(atlas.id), 'Check atlas memory')
-  await sand.turns.run(sand.sessions.require(qa.id), 'Check qa memory')
   await sand.turns.run(sand.sessions.require(scratch.id), 'Check scratch memory')
   await sand.turns.run(sand.sessions.require(helper.id), 'Check helper memory')
 
-  const [botReq1, projectReq1, internalReq1, threadReq1, subReq1] = sand.requests('fake').map(parseBody)
+  const [lanternReq1, atlasReq1, threadReq1, subReq1] = sand.requests('fake').map(parseBody)
 
-  expect(JSON.stringify(botReq1!.system)).toContain('Lantern private rule.')
-  expect(JSON.stringify(botReq1!.system)).not.toContain('Use CSV files for storage.')
-  expect(JSON.stringify(botReq1!.system)).not.toContain('QA private rule.')
-  expect(toolNamesOf(botReq1!)).toContain('memory')
+  expect(JSON.stringify(lanternReq1!.system)).toContain('Lantern private rule.')
+  expect(JSON.stringify(lanternReq1!.system)).not.toContain('Use CSV files for storage.')
+  expect(toolNamesOf(lanternReq1!)).toContain('memory')
 
-  expect(JSON.stringify(projectReq1!.system)).toContain('Use CSV files for storage.')
-  expect(JSON.stringify(projectReq1!.system)).not.toContain('Lantern private rule.')
-  expect(JSON.stringify(projectReq1!.system)).not.toContain('QA private rule.')
-  expect(toolNamesOf(projectReq1!)).toContain('memory')
-
-  expect(JSON.stringify(internalReq1!.system)).toContain('QA private rule.')
-  expect(JSON.stringify(internalReq1!.system)).not.toContain('Lantern private rule.')
-  expect(JSON.stringify(internalReq1!.system)).not.toContain('Use CSV files for storage.')
-  expect(toolNamesOf(internalReq1!)).toContain('memory')
+  expect(JSON.stringify(atlasReq1!.system)).toContain('Use CSV files for storage.')
+  expect(JSON.stringify(atlasReq1!.system)).not.toContain('Lantern private rule.')
+  expect(toolNamesOf(atlasReq1!)).toContain('memory')
 
   expect(JSON.stringify(threadReq1!.system)).not.toContain('## Your memory')
   expect(toolNamesOf(threadReq1!)).not.toContain('memory')
@@ -253,8 +242,8 @@ test('isolates private per-agent memory, rebriefs via stepPrepare on external ed
   await sand.ask(memorySave, { agentId: lantern.id, kind: 'rule', topic: 'release', text: 'Always verify checksums before publish.' })
   await sand.turns.run(sand.sessions.require(lantern.id), 'Confirm updated rules')
 
-  const botReq2 = parseBody(sand.requests('fake')[5]!)
-  expect(JSON.stringify(botReq2.system)).toContain('Always verify checksums before publish.')
+  const lanternReq2 = parseBody(sand.requests('fake')[4]!)
+  expect(JSON.stringify(lanternReq2.system)).toContain('Always verify checksums before publish.')
 
   const superseded = await runRegisteredTool(sand, sand.sessions.require(atlas.id), 'memory', {
     action: 'save',
@@ -272,12 +261,12 @@ test('isolates private per-agent memory, rebriefs via stepPrepare on external ed
   await sand.ask(contextCompact, { session: atlas.id, owner: 'thread' })
   await sand.turns.run(sand.sessions.require(atlas.id), 'Continue after compaction')
 
-  const compactionReq = parseBody(sand.requests('fake')[6]!)
+  const compactionReq = parseBody(sand.requests('fake')[5]!)
   const compactionText = JSON.stringify(compactionReq)
   expect(compactionText).toContain('Use CSV files for storage.')
   expect(compactionText).toContain('Use SQLite for local storage.')
 
-  const postCompactReq = parseBody(sand.requests('fake')[7]!)
+  const postCompactReq = parseBody(sand.requests('fake')[6]!)
   expect(postCompactReq.messages?.[0]?.content?.[0]?.text).toStartWith('Summary of the earlier conversation:\n\nCompacted summary using SQLite.')
 })
 
@@ -324,17 +313,17 @@ test('enforces workplace comms, top-level notification firewall, no auto-parent 
     return 'approved'
   })
 
-  const atlas = await sand.ask(agentCreate, { role: 'project', name: 'Atlas', budget: 10, model: 'fake/m' })
-  const cedar = await sand.ask(agentCreate, { role: 'project', name: 'Cedar', model: 'fake/m' })
+  const atlas = await sand.ask(agentCreate, { role: 'bot', name: 'Atlas', budget: 10, model: 'fake/m' })
+  const cedar = await sand.ask(agentCreate, { role: 'bot', name: 'Cedar', model: 'fake/m' })
   const lantern = await sand.ask(agentCreate, { role: 'bot', name: 'Lantern', model: 'fake/m' })
   const scratch = await sand.ask(agentCreate, { role: 'thread', name: 'Scratch', model: 'fake/m' })
-  const qa = await sand.ask(agentCreate, { role: 'internal', parent: atlas.id, name: 'QA', model: 'fake/m' })
+  const qa = await sand.ask(agentCreate, { role: 'sub', parent: atlas.id, name: 'QA', model: 'fake/m' })
   const worker = await sand.ask(agentCreate, { role: 'sub', parent: atlas.id, name: 'Worker', model: 'fake/m' })
-  const cedarQa = await sand.ask(agentCreate, { role: 'internal', parent: cedar.id, name: 'Cedar QA', model: 'fake/m' })
+  const cedarQa = await sand.ask(agentCreate, { role: 'sub', parent: cedar.id, name: 'Cedar QA', model: 'fake/m' })
 
   expect(sand.agents.canMessage(qa.id, atlas.id)).toBe(true)
   expect(sand.agents.canMessage(qa.id, cedarQa.id)).toBe(false)
-  await expect(sand.agents.send(cedarQa.id, 'cross-project ping', { from: qa.id })).rejects.toThrow('cannot message')
+  await expect(sand.agents.send(cedarQa.id, 'cross-bot ping', { from: qa.id })).rejects.toThrow('cannot message')
 
   await sand.turns.run(sand.sessions.require(worker.id), 'Run worker task', { origin: 'agent' })
   await sand.turns.run(sand.sessions.require(qa.id), 'Run qa task', { origin: 'job' })
@@ -419,7 +408,7 @@ test('executes collapsed action-based agent, folder, and schedule tools end-to-e
     ],
   })
 
-  const atlas = await sand.ask(agentCreate, { role: 'project', name: 'Atlas', model: 'fake/m' })
+  const atlas = await sand.ask(agentCreate, { role: 'bot', name: 'Atlas', model: 'fake/m' })
   const atlasSession = sand.sessions.require(atlas.id)
 
   const addedFolder = await runRegisteredTool(sand, atlasSession, 'folder', {
@@ -445,7 +434,7 @@ test('executes collapsed action-based agent, folder, and schedule tools end-to-e
 
   const createdAgent = await runRegisteredTool(sand, atlasSession, 'agent', {
     action: 'create',
-    role: 'internal',
+    role: 'sub',
     parent: atlas.id,
     name: 'Reviewer',
   })

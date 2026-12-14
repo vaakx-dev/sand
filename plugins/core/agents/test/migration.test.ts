@@ -1,0 +1,242 @@
+import { createLedger } from '@sand/ledger/contract'
+import { afterEach, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { migrateAgents, schema } from '../src/schema'
+
+const tempDirs: string[] = []
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+function seedChatsTables(db: Database): void {
+  db.run(`create table chats (
+    id text primary key,
+    created integer not null,
+    cwd text not null,
+    project text,
+    head text,
+    kind text not null,
+    parent text,
+    origin text,
+    title text not null default '',
+    talked integer not null default 0,
+    seen integer not null default 1,
+    pinned integer not null default 0,
+    archived integer,
+    snoozed integer,
+    position real
+  )`)
+  db.run(
+    'create table entries (id text primary key, session text not null, parent text, at integer not null, type text not null, data text not null, size integer, seq integer, turn text)',
+  )
+  db.run('create table changes (seq integer primary key autoincrement, session text not null unique)')
+}
+
+function seedOptionalTables(db: Database): void {
+  db.run(
+    `create table memory_entries (id text not null, agent_id text not null, topic text not null, text text not null, primary key (agent_id, id))`,
+  )
+  db.run('create table memory_history (seq integer primary key, agent_id text not null, entry text not null)')
+  db.run('create table memory_purged (agent_id text not null, id text not null, at integer not null, primary key (agent_id, id))')
+  db.run('create table memory_refs (agent_id text primary key, etag integer not null)')
+  db.run('create table turns (id text primary key, conversation text not null)')
+  db.run('create table pending (id text primary key, conversation text not null)')
+  db.run('create table receipts (owner text not null, conversation text not null, request text not null, primary key (owner, conversation, request))')
+  db.run('create table provider_threads (id text primary key, conversation text not null)')
+  db.run('create table handoffs (id text primary key, conversation text not null)')
+  db.run('create table permission_rules (id text primary key, conversation text not null)')
+  db.run('create table permission_decisions (id text primary key, conversation text not null)')
+  db.run('create table permission_modes (owner text not null, conversation text not null, primary key (owner, conversation))')
+  db.run('create table thread_starts (request text primary key, thread text not null)')
+  db.run('create table thread_starters (thread text primary key, owner text not null, id text not null)')
+  db.run('create table thread_owed (thread text primary key, pc text not null)')
+  db.run('create table turn_callbacks (request_id text not null, thread text not null, target_id text not null, primary key (request_id, target_id))')
+  db.run(`create virtual table message_search using fts5(text, chat, content='', contentless_delete=1)`)
+  db.run('create table message_search_blocks (rowid integer primary key, chat text not null)')
+  db.run('create table schedules (id text primary key, body text not null)')
+  db.run('create table watches (id text primary key, body text not null)')
+}
+
+function insertAgent(
+  db: Database,
+  row: {
+    id: string
+    role: string
+    parent?: string | null
+    name: string
+    folders?: string[]
+    cwd?: string | null
+    group?: string | null
+    budget?: number | null
+    turnsPerHour?: number | null
+  },
+): void {
+  db.query(
+    `insert into agents (
+      id, role, parent, name, initial, color, group_name, computer, folders, cwd,
+      paused, budget, turns_per_hour, created, updated
+    ) values (?, ?, ?, ?, ?, 'sky', ?, 'none', ?, ?, 0, ?, ?, 1000, 1000)`,
+  ).run(
+    row.id,
+    row.role,
+    row.parent ?? null,
+    row.name,
+    row.name[0] ?? 'A',
+    row.group ?? null,
+    JSON.stringify(row.folders ?? []),
+    row.cwd ?? null,
+    row.budget ?? null,
+    row.turnsPerHour ?? null,
+  )
+}
+
+function insertChatAndEntry(db: Database, id: string, parent: string | null, cwd: string): void {
+  db.query('insert into chats (id, created, cwd, kind, parent, title) values (?, 1000, ?, ?, ?, ?)').run(id, cwd, 'agent', parent, id)
+  db.query('insert into entries (id, session, at, type, data) values (?, ?, 1000, ?, ?)').run(`entry-${id}`, id, 'message', '{}')
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true })
+})
+
+test('v1 to v2 converts project agents to bot and wipes internal agents, recursive descendants, disk dirs, and optional table rows', () => {
+  const home = makeTempDir('sand-agents-mig-')
+  const root = join(home, 'agents')
+  const customCwd = makeTempDir('sand-agents-custom-cwd-')
+
+  const db = new Database(':memory:', { strict: true })
+  const ledger = createLedger(db)
+  seedChatsTables(db)
+  seedOptionalTables(db)
+  ledger.migrate('agents', schema.slice(0, 1))
+
+  insertAgent(db, {
+    id: 'project-1',
+    role: 'project',
+    name: 'Apollo',
+    folders: ['folder-a', 'folder-b'],
+    group: 'work',
+    budget: 25,
+    turnsPerHour: 10,
+  })
+  insertAgent(db, { id: 'bot-1', role: 'bot', name: 'Harbor' })
+  insertAgent(db, { id: 'sub-keep', role: 'sub', parent: 'bot-1', name: 'Scout' })
+  insertAgent(db, { id: 'internal-1', role: 'internal', parent: 'project-1', name: 'QA' })
+  insertAgent(db, { id: 'internal-2', role: 'internal', parent: 'internal-1', name: 'Nested QA', cwd: customCwd })
+  insertAgent(db, { id: 'sub-doomed', role: 'sub', parent: 'internal-2', name: 'Leaf Sub' })
+
+  for (const [id, parent, cwd] of [
+    ['project-1', null, join(root, 'project-1')],
+    ['bot-1', null, join(root, 'bot-1')],
+    ['sub-keep', 'bot-1', join(root, 'sub-keep')],
+    ['internal-1', 'project-1', join(root, 'internal-1')],
+    ['internal-2', 'internal-1', customCwd],
+    ['sub-doomed', 'internal-2', join(root, 'sub-doomed')],
+    ['chat-doomed', 'internal-1', join(root, 'chat-doomed')],
+  ] as const) {
+    insertChatAndEntry(db, id, parent, cwd)
+  }
+
+  for (const id of ['project-1', 'internal-1', 'sub-doomed']) {
+    const dir = join(root, id)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'plan.md'), `plan for ${id}`)
+  }
+  writeFileSync(join(customCwd, 'keep.txt'), 'do not delete')
+
+  for (const id of ['project-1', 'internal-1', 'sub-doomed', 'chat-doomed']) {
+    db.query('insert into memory_entries (id, agent_id, topic, text) values (?, ?, ?, ?)').run(`m-${id}`, id, 't', 'v')
+    db.query('insert into memory_history (agent_id, entry) values (?, ?)').run(id, `m-${id}`)
+    db.query('insert into memory_purged (agent_id, id, at) values (?, ?, 1000)').run(id, `p-${id}`)
+    db.query('insert into memory_refs (agent_id, etag) values (?, 1)').run(id)
+    db.query('insert into turns (id, conversation) values (?, ?)').run(`turn-${id}`, id)
+    db.query('insert into pending (id, conversation) values (?, ?)').run(`pend-${id}`, id)
+    db.query('insert into receipts (owner, conversation, request) values (?, ?, ?)').run('agent', id, `req-${id}`)
+    db.query('insert into provider_threads (id, conversation) values (?, ?)').run(`pt-${id}`, id)
+    db.query('insert into handoffs (id, conversation) values (?, ?)').run(`ho-${id}`, id)
+    db.query('insert into permission_rules (id, conversation) values (?, ?)').run(`pr-${id}`, id)
+    db.query('insert into permission_decisions (id, conversation) values (?, ?)').run(`pd-${id}`, id)
+    db.query('insert into permission_modes (owner, conversation) values (?, ?)').run('agent', id)
+    db.query('insert into thread_starts (request, thread) values (?, ?)').run(`ts-${id}`, id)
+    db.query('insert into thread_starters (thread, owner, id) values (?, ?, ?)').run(id, 'agent', 'project-1')
+    db.query('insert into thread_owed (thread, pc) values (?, ?)').run(id, 'pc-1')
+    db.query('insert into turn_callbacks (request_id, thread, target_id) values (?, ?, ?)').run(`cb-${id}`, id, 'bot-1')
+    db.query('insert into message_search_blocks (chat) values (?)').run(id)
+    const rowid = db.query<{ rowid: number }, [string]>('select rowid from message_search_blocks where chat = ?').get(id)!.rowid
+    db.query('insert into message_search (rowid, text, chat) values (?, ?, ?)').run(rowid, `hello ${id}`, id)
+    db.query('insert into schedules (id, body) values (?, ?)').run(`sched-${id}`, JSON.stringify({ subject: id }))
+    db.query('insert into watches (id, body) values (?, ?)').run(`watch-${id}`, JSON.stringify({ subject: id, target: 'bot-1' }))
+  }
+
+  migrateAgents(ledger, root)
+
+  const migratedProject = db
+    .query<{ role: string; name: string; folders: string; group_name: string; budget: number; turns_per_hour: number }, [string]>(
+      'select role, name, folders, group_name, budget, turns_per_hour from agents where id = ?',
+    )
+    .get('project-1')
+  expect(migratedProject).toEqual({
+    role: 'bot',
+    name: 'Apollo',
+    folders: '["folder-a","folder-b"]',
+    group_name: 'work',
+    budget: 25,
+    turns_per_hour: 10,
+  })
+
+  const remainingAgents = db.query<{ id: string }, []>('select id from agents order by id').all().map(row => row.id)
+  expect(remainingAgents).toEqual(['bot-1', 'project-1', 'sub-keep'])
+
+  const remainingChats = db.query<{ id: string }, []>('select id from chats order by id').all().map(row => row.id)
+  expect(remainingChats).toEqual(['bot-1', 'project-1', 'sub-keep'])
+
+  const remainingEntries = db.query<{ session: string }, []>('select session from entries order by session').all().map(row => row.session)
+  expect(remainingEntries).toEqual(['bot-1', 'project-1', 'sub-keep'])
+
+  const recordedChanges = db.query<{ session: string }, []>('select session from changes order by session').all().map(row => row.session)
+  expect(recordedChanges).toEqual(['chat-doomed', 'internal-1', 'internal-2', 'sub-doomed'])
+
+  expect(existsSync(join(root, 'project-1', 'plan.md'))).toBe(true)
+  expect(existsSync(join(root, 'internal-1'))).toBe(false)
+  expect(existsSync(join(root, 'sub-doomed'))).toBe(false)
+  expect(existsSync(join(customCwd, 'keep.txt'))).toBe(true)
+
+  for (const [table, column] of [
+    ['memory_entries', 'agent_id'],
+    ['memory_history', 'agent_id'],
+    ['memory_purged', 'agent_id'],
+    ['memory_refs', 'agent_id'],
+    ['turns', 'conversation'],
+    ['pending', 'conversation'],
+    ['receipts', 'conversation'],
+    ['provider_threads', 'conversation'],
+    ['handoffs', 'conversation'],
+    ['permission_rules', 'conversation'],
+    ['permission_decisions', 'conversation'],
+    ['permission_modes', 'conversation'],
+    ['thread_starts', 'thread'],
+    ['thread_starters', 'thread'],
+    ['thread_owed', 'thread'],
+    ['turn_callbacks', 'thread'],
+    ['message_search_blocks', 'chat'],
+  ] as const) {
+    const remaining = db.query<{ value: string }, []>(`select ${column} as value from ${table}`).all().map(row => row.value)
+    expect(remaining).toEqual(['project-1'])
+  }
+
+  expect(db.query<{ id: string }, []>('select id from schedules').all().map(row => row.id)).toEqual(['sched-project-1'])
+  expect(db.query<{ id: string }, []>('select id from watches').all().map(row => row.id)).toEqual(['watch-project-1'])
+  expect(db.query<{ chat: string }, []>("select chat from message_search where message_search match 'hello'").all().length).toBe(1)
+
+  expect(db.query<{ version: number }, []>("select version from schema where owner = 'agents'").get()?.version).toBe(2)
+
+  migrateAgents(ledger, root)
+  expect(db.query<{ id: string }, []>('select id from agents order by id').all().map(row => row.id)).toEqual(['bot-1', 'project-1', 'sub-keep'])
+  db.close()
+})
