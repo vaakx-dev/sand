@@ -73,7 +73,7 @@ test('a large compaction summary is clipped so recent user and assistant turns s
 })
 
 const handoffStore = () => {
-  const db = new Database(':memory:')
+  const db = new Database(':memory:', { strict: true })
   for (const sql of schema[0]!) db.run(sql)
   return createHandoffStore(db)
 }
