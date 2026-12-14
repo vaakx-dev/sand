@@ -1,7 +1,7 @@
 import type { Limits, SourceInfo } from '@sand/accounts/contract'
 import type { Wire } from '@sand/devices-contract'
 import { usageChanged, type UsageHistory } from '@sand/usage/contract'
-import { clock, derive, effect, sig, untrack } from '@vaakx-dev/vrui'
+import { clock, derive, effect, scoped, sig, untrack } from '@sand/reactive'
 import { fleetLoader, historyView, summaryView } from './data/fleet'
 import { mergeSummaries } from './data/merge'
 import { mergeHistory } from './data/merge/groups'
@@ -42,11 +42,9 @@ export const usageModel = (deps: UsageDeps) => {
   const refreshFailed = sig(false)
   const now = clock(30_000)
 
-  effect(() => {
-    range.get()
-    origin.get()
-    untrack(fleet.load)
-  })
+  fleet.load()
+  scoped(range.subscribe(fleet.load))
+  scoped(origin.subscribe(fleet.load))
   effect(() => {
     pcs.get()
     untrack(fleet.sync)
@@ -150,9 +148,10 @@ export const usageModel = (deps: UsageDeps) => {
   }
 
   const homeOnline = derive(() => !!home.get()?.online)
-  effect(() => {
-    if (homeOnline.get()) untrack(checkOutdated)
-  })
+  if (homeOnline.get()) checkOutdated()
+  scoped(homeOnline.subscribe(() => {
+    if (homeOnline.get()) checkOutdated()
+  }))
 
   return {
     range,

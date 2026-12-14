@@ -19,9 +19,8 @@ import {
   type Target,
 } from '@sand/calendar/contract'
 import { androidApp, saveFile, wireHello } from '@sand/devices-contract'
-import { owned } from '@sand/reactive'
 import { errorMessage, joinDisposers } from '@sand/util'
-import { derive, effect, sig, stored, untrack } from '@vaakx-dev/vrui'
+import { derive, effect, owned, sig, stored, untrack } from '@sand/reactive'
 import type { CalendarContext } from './context'
 import { addDays, browserZone, startOfDay, startOfWeek } from './days'
 

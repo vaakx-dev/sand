@@ -1,6 +1,5 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import type { PoolState } from '@sand/usage/contract'
-import { span } from '@vaakx-dev/vrui'
 
 export type Tone = 'even' | 'ahead' | 'out'
 
@@ -52,5 +51,3 @@ export const modelShades = <T extends Shaded>(kit: Kit, ranked: T[]) => {
   }
   return (model: T): Shade => shades.get(model) ?? { color: kit.providerColor(model.provider), opacity: 1 }
 }
-
-export const swatch = ({ color, opacity }: Shade) => span({ class: 'h-2 w-2 shrink-0 rounded-sm', style: { backgroundColor: color, opacity } })

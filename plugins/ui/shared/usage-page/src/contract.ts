@@ -16,4 +16,7 @@ export interface UsageViews {
 
 export const usageViews = service<UsageViews>('usageViews')
 
-export { modelShades, type Shade, swatch } from './look'
+export { modelShades, type Shade } from './look'
+
+export { swatch } from './integrations/swatch'
+export * from './performance/contract'

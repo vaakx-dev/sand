@@ -3,7 +3,7 @@ import type { Wire } from '@sand/devices-contract'
 import { unanswered } from '@sand/host-hub/contract'
 import { usagePrices } from '@sand/usage/contract'
 import { errorMessage } from '@sand/util'
-import { effect, sig } from '@vaakx-dev/vrui'
+import { effect, sig } from '@sand/reactive'
 import type { Prices } from './reprice'
 
 const SEPARATOR = '\n'

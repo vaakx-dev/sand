@@ -2,7 +2,7 @@ import { type AccountUsage, historyQuery, usageHistory, type UsageHistory, usage
 import type { Wire } from '@sand/devices-contract'
 import { unanswered } from '@sand/host-hub/contract'
 import { errorMessage } from '@sand/util'
-import { derive, sig } from '@vaakx-dev/vrui'
+import { derive, sig } from '@sand/reactive'
 import { readCache, writeCache, type Cached } from '../integrations/cache'
 import type { PageOrigin } from '../prefs'
 import type { Pc } from './types'
