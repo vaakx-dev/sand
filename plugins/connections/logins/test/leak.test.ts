@@ -93,7 +93,7 @@ const overflow = { type: 'error', message: 'prompt is too long' } as const
 const askSecret = [call('login', { action: 'request_secret', title: 'thread deploy token', reason: 'To deploy', once: false })]
 
 const signIn = (ids: Ids, work: string, who: string): Reply[] => [
-  [call('login_manage', { action: 'list' })],
+  [call('login_vault', { action: 'list' })],
   [call('shell', { command: `bun ${join(work, 'print.ts').replaceAll('\\', '/')} ${who}`, logins: { TOKEN: ids.key, USER: `${ids.bank}/username`, PASS: ids.bank } })],
   [call('fails')],
   [call('login', { action: 'fill', login: ids.bank })],
@@ -186,7 +186,7 @@ test('no saved value, typed secret or code reaches the model, a transcript, comp
       expect(resultText(entries, 'fails')).toContain('Rejected [secret: Deploy key] for [secret: Northbank]:[secret: Northbank], then [secret:')
       expect(resultText(entries, 'page')).toContain('"code":"[secret: Shop]"')
       expect(resultText(entries, 'page')).toContain('"code":"[secret: Northbank]"')
-      expect(resultText(entries, 'login_manage')).toContain(`- ${ids.bank}: `)
+      expect(resultText(entries, 'login_vault')).toContain(`- ${ids.bank}: `)
     }
     for (const entries of Object.values(transcripts)) expect(leaksInText(JSON.stringify(entries), codes, values)).toEqual([])
     expect(transcripts.bot.some(entry => entry.type === 'compaction')).toBe(true)

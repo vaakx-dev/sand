@@ -11,7 +11,7 @@ beforeAll(async () => {
 
 afterAll(() => sand.stop())
 
-test('model list lists the models and marks the one the thread uses', async () => {
+test('model list lists the models, marks the current one, and filters by query and provider', async () => {
   const chat = sand.chat('fake/b')
 
   const listed = await modelTool.run({ action: 'list', thread: chat.id }, { call: sand.ask })
@@ -22,6 +22,16 @@ test('model list lists the models and marks the one the thread uses', async () =
   expect(first).not.toContain('current')
   expect(second).toStartWith('- fake/b ')
   expect(second).toEndWith('current')
+
+  const byQuery = String(await modelTool.run({ action: 'list', thread: chat.id, query: 'fake/b' }, { call: sand.ask }))
+  expect(byQuery.split('\n')).toHaveLength(1)
+  expect(byQuery).toStartWith('- fake/b ')
+
+  const byProvider = String(await modelTool.run({ action: 'list', thread: chat.id, provider: 'fake' }, { call: sand.ask }))
+  expect(byProvider.split('\n')).toHaveLength(2)
+
+  const missing = String(await modelTool.run({ action: 'list', thread: chat.id, provider: 'other' }, { call: sand.ask }))
+  expect(missing).toBe('No matching models.')
 })
 
 test('model set_price prices a model at once and keeps the price in sand.toml beside the other settings', async () => {

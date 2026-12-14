@@ -18,6 +18,8 @@ const dollars = (what: string) => z.number().nonnegative().optional().describe(`
 const modelInput = z.object({
   action: z.enum(ACTIONS).describe('The model operation to perform'),
   thread: z.string().optional().describe('For list, mark the model this thread uses (default: current thread)'),
+  query: z.string().trim().min(1).optional().describe('For list, filter models by id, label, or provider substring (case-insensitive)'),
+  provider: z.string().trim().min(1).optional().describe('For list, filter models to a provider or source prefix'),
   model: z.string().min(1).optional().describe('For set_price, the model id from list or the Usage page'),
   input: dollars('input tokens'),
   output: dollars('output tokens'),
@@ -31,7 +33,9 @@ function required<T>(value: T | undefined, field: string): T {
 }
 
 async function runModel(given: ModelInput, { call }: McpToolContext) {
-  if (given.action === 'list') return modelList(await call(modelsList, { thread: given.thread }))
+  if (given.action === 'list') {
+    return modelList(await call(modelsList, { thread: given.thread }), { query: given.query, provider: given.provider })
+  }
   const model = required(given.model, 'model')
   const input = required(given.input, 'input')
   const output = required(given.output, 'output')

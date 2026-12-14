@@ -27,13 +27,19 @@ const OUTCOME_WORDS: Record<Outcome, string> = {
   reinforced: 'Already known; reinforced',
 }
 
-const description =
-  'Manage lasting private memory that carries across conversations. Save only what changes future action and will still matter in a month (user preferences, taste calls, product/architecture decisions, recurring workflow rules, non-obvious environment gotchas). Never save chat history, closed discussions, task-local state, or facts a tool call can look up. Set ttl_days on postponed decisions or time-bound choices so they resurface for review. Drop or supersede entries as soon as they become stale or wrong.'
+const searchDescription = 'Search lasting private memory entries by text.'
 
-const input = z.object({
+const writeDescription =
+  'Save, edit, confirm, or drop lasting private memory that carries across conversations. Save only what changes future action and will still matter in a month (user preferences, taste calls, product/architecture decisions, recurring workflow rules, non-obvious environment gotchas). Never save chat history, closed discussions, task-local state, or facts a tool call can look up. Set ttl_days on postponed decisions or time-bound choices so they resurface for review. Drop or supersede entries as soon as they become stale or wrong.'
+
+const searchInput = z.object({
+  query: z.string().min(1).describe('Search terms'),
+})
+
+const writeInput = z.object({
   action: z
-    .enum(['save', 'search', 'drop', 'keep'])
-    .describe('save: add or edit an entry; search: find entries by text; drop: remove a stale or wrong entry; keep: confirm a candidate or stale entry is still true'),
+    .enum(['save', 'drop', 'keep'])
+    .describe('save: add or edit an entry; drop: remove a stale or wrong entry; keep: confirm a candidate or stale entry is still true'),
   kind: z
     .enum(entryKinds)
     .optional()
@@ -53,10 +59,9 @@ const input = z.object({
     .optional()
     .describe('Days until it needs checking again; set on postponed decisions or time-bound choices so they resurface instead of locking in old advice'),
   file: z.string().optional().describe('A file it describes; it goes stale when the file changes'),
-  query: z.string().optional().describe('Search terms for search'),
 })
 
-type Input = z.output<typeof input>
+type WriteInput = z.output<typeof writeInput>
 
 function given<T>(value: T | undefined, field: string, action: string): T {
   if (value === undefined) throw new Error(`${action} needs ${field}`)
@@ -82,7 +87,7 @@ function savedText({ entry, outcome, superseded, conflict }: Saved): string {
     .join('\n')
 }
 
-function draftOf(args: Input): Draft {
+function draftOf(args: WriteInput): Draft {
   return {
     ...(args.id && { id: args.id }),
     kind: given(args.kind, 'kind', 'save'),
@@ -97,15 +102,10 @@ function fileOf(file: string | undefined, cwd: string): string | undefined {
   return file && (isAbsolute(file) ? file : resolve(cwd, file))
 }
 
-async function run(memory: Remembering, args: Input, cwd: string): Promise<string> {
+async function runWrite(memory: Remembering, args: WriteInput, cwd: string): Promise<string> {
   switch (args.action) {
     case 'save':
       return savedText(await memory.save(draftOf(args), fileOf(args.file, cwd)))
-    case 'search': {
-      const query = given(args.query, 'query', 'search')
-      const found = await memory.search(query)
-      return found.length ? found.map(lineOf).join('\n') : `Nothing in memory matches ${query}.`
-    }
     case 'drop': {
       const id = given(args.id, 'id', 'drop')
       await memory.drop(id)
@@ -119,15 +119,34 @@ async function run(memory: Remembering, args: Input, cwd: string): Promise<strin
   }
 }
 
-function memoryTool(places: Places): Tool<typeof input> {
+function memorySearchTool(places: Places): Tool<typeof searchInput> {
   return {
-    name: 'memory',
-    description,
-    input,
-    effect: 'write',
+    name: 'memory_search',
+    description: searchDescription,
+    input: searchInput,
+    effect: 'read',
+    parallel: true,
     active: places.active,
-    run: (args, context) => run(places.open(context), args, context.cwd),
+    async run({ query }, context) {
+      const found = await places.open(context).search(query)
+      return found.length ? found.map(lineOf).join('\n') : `Nothing in memory matches ${query}.`
+    },
   }
 }
 
-export { type Remembering, memoryTool }
+function memoryWriteTool(places: Places): Tool<typeof writeInput> {
+  return {
+    name: 'memory_write',
+    description: writeDescription,
+    input: writeInput,
+    effect: 'write',
+    active: places.active,
+    run: (args, context) => runWrite(places.open(context), args, context.cwd),
+  }
+}
+
+function memoryTools(places: Places): Tool[] {
+  return [memorySearchTool(places), memoryWriteTool(places)]
+}
+
+export { type Remembering, memorySearchTool, memoryTools, memoryWriteTool }

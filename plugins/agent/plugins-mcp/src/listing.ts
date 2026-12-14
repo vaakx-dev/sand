@@ -37,10 +37,43 @@ const countsOf = (rows: PluginRow[]) =>
     .map(([status, count]) => `${count} ${status}`)
     .join(', ')
 
-const pluginList = (rows: PluginRow[]) => {
+type PluginStatusFilter = 'failed' | 'off' | 'active' | 'all'
+
+interface PluginListFilter {
+  status?: PluginStatusFilter
+  query?: string
+}
+
+const matchesPluginQuery = (row: PluginRow, query: string) => {
+  const needle = query.toLowerCase()
+  const fields = [row.name, row.addon, row.problem, webProblem(row), row.web?.label]
+  return fields.some(value => value?.toLowerCase().includes(needle))
+}
+
+const matchesPluginStatus = (row: PluginRow, status: PluginStatusFilter | undefined, hasQuery: boolean) => {
+  if (status === 'all') return true
+  if (status) return row.status === status
+  return hasQuery ? true : row.status !== 'active'
+}
+
+const pluginList = (rows: PluginRow[], filter?: PluginListFilter) => {
   if (!rows.length) return 'No plugins loaded.'
-  const sorted = rows.toSorted((a, b) => statusRank(a) - statusRank(b))
-  return [`${plural(rows.length, 'plugin')}: ${countsOf(rows)}`, ...sorted.map(rowLine)].join('\n')
+  const summary = `${plural(rows.length, 'plugin')}: ${countsOf(rows)}`
+  const hasQuery = Boolean(filter?.query)
+  const shown = rows
+    .filter(row => {
+      if (filter?.query && !matchesPluginQuery(row, filter.query)) return false
+      return matchesPluginStatus(row, filter?.status, hasQuery)
+    })
+    .toSorted((a, b) => statusRank(a) - statusRank(b))
+  const lines = [summary, ...shown.map(rowLine)]
+  if (!filter?.status && !hasQuery) {
+    const active = rows.filter(row => row.status === 'active').length
+    if (active > 0) lines.push(`(${plural(active, 'active plugin')} omitted; pass status: "all" or query to list them)`)
+  } else if (!shown.length) {
+    lines.push('No matching plugins.')
+  }
+  return lines.join('\n')
 }
 
 const field = (name: string, value: string | undefined) => (value ? [`${name}: ${value}`] : [])
@@ -74,4 +107,4 @@ const pluginDetail = (detail: PluginDetail) =>
     ...(detail.stack ? ['stack:', detail.stack] : []),
   ].join('\n')
 
-export { pluginDetail, pluginList }
+export { type PluginListFilter, type PluginStatusFilter, pluginDetail, pluginList }

@@ -6,7 +6,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { loginManageTool } from '../src/tools'
+import { loginAsksTool, loginVaultTool } from '../src/tools'
 
 Bun.env.SAND_KEYCHAIN = 'off'
 
@@ -48,9 +48,9 @@ test('a thread adds a login, shares another with itself and lists its access thr
   await first.stop()
 
   const sand = await start([
-    call('login_manage', { action: 'add', kind: 'key', name: 'Deploy key', value: values.key }),
-    call('login_manage', { action: 'change', id: shop.id, threads: [chat] }),
-    call('login_manage', { action: 'list' }),
+    call('login_vault', { action: 'add', kind: 'key', name: 'Deploy key', value: values.key }),
+    call('login_vault', { action: 'change', id: shop.id, threads: [chat] }),
+    call('login_vault', { action: 'list' }),
     said('Done.'),
   ])
   try {
@@ -66,6 +66,9 @@ test('a thread adds a login, shares another with itself and lists its access thr
     const outside = await sand.askAs({ device: 'outside', kind: 'agent' })(loginsState, {})
     expect(outside.logins.map(login => login.access)).toEqual([undefined, undefined])
     expect(leaked(JSON.stringify(outside))).toEqual([])
+
+    const limited = String(await loginVaultTool.run({ action: 'list', limit: 1 }, { call: sand.askAs({ device: 'outside', kind: 'agent' }) }))
+    expect(limited).toContain('Showing 1 of 2 logins.')
   } finally {
     await sand.stop()
   }
@@ -81,12 +84,12 @@ test('an outside agent finds a waiting secret request and answers it; the asking
     let waiting = ''
     for (let tries = 0; tries < 500 && !waiting.startsWith('- '); tries++) {
       await Bun.sleep(10)
-      waiting = String(await loginManageTool.run({ action: 'waiting' }, context))
+      waiting = String(await loginAsksTool.run({ action: 'waiting' }, context))
     }
     const [, id] = waiting.match(new RegExp(`^- (\\S+) in ${thread.id}: secret "Deploy token": To deploy$`)) ?? []
     expect(id).toBeDefined()
 
-    await loginManageTool.run({ action: 'answer_secret', session: thread.id, id: id!, save: true, value: values.token }, context)
+    await loginAsksTool.run({ action: 'answer_secret', session: thread.id, id: id!, save: true, value: values.token }, context)
     expect(await ran).toMatchObject({ text: 'Saved.' })
 
     const answered = thread.path().find(entry => entry.type === answerEntry)?.data as AskAnswer

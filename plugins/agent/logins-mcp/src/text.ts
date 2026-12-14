@@ -32,9 +32,11 @@ const managersText = (sources: LoginsState['sources']) =>
     .map(([source, status]) => `${source} ${statusText(status)}`)
     .join('; ')}.`
 
-const loginsText = ({ logins, sources }: LoginsState) => {
-  const listed = logins.length ? logins.map(listedLine).join('\n') : 'No saved logins.'
-  return `${listed}\n${managersText(sources)}`
+const loginsText = ({ logins, sources }: LoginsState, limit?: number) => {
+  const shown = limit === undefined ? logins : logins.slice(0, limit)
+  const listed = shown.length ? shown.map(listedLine).join('\n') : 'No saved logins.'
+  const more = logins.length > shown.length ? `\nShowing ${shown.length} of ${logins.length} logins.` : ''
+  return `${listed}${more}\n${managersText(sources)}`
 }
 
 const changedText = (verb: string, login: Login) => `${verb} login ${summary(login)}, ${sharing(login)}.`
@@ -54,7 +56,13 @@ const minute = (at: number) => `${new Date(at).toISOString().slice(0, 16)}Z`
 const useLine = ({ at, action, owner, conversation, title, site, grant }: Use) =>
   `- ${minute(at)} ${action}${site ? ` on ${site}` : ''} by ${owner} ${conversation} "${title}", ${GRANTS[grant]}`
 
-const usesText = (id: string, uses: Use[]) => (uses.length ? uses.map(useLine).join('\n') : `Login ${id} has not been used.`)
+const usesText = (id: string, uses: Use[], limit?: number) => {
+  if (!uses.length) return `Login ${id} has not been used.`
+  const shown = limit === undefined ? uses : uses.slice(0, limit)
+  const lines = shown.map(useLine)
+  if (uses.length > shown.length) lines.push(`Showing ${shown.length} of ${uses.length} uses.`)
+  return lines.join('\n')
+}
 
 const waitingLine = (waiting: Waiting) => {
   const asked = waiting.kind === 'secret' ? `secret "${waiting.title}"${waiting.site ? ` for ${waiting.site}` : ''}: ${waiting.reason}` : `code for ${waiting.name} (${waiting.site}): ${waiting.prompt}`

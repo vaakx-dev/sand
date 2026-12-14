@@ -2,20 +2,12 @@ import type { ToolRenderer, ToolView, ToolViews } from '@sand/transcript/contrac
 import { plural } from '@sand/util'
 import { a, div, p } from '@vaakx-dev/vrui'
 
-type WebAction = 'search' | 'fetch'
-
 interface Link {
   title: string
   url: string
 }
 
 const EXCERPT_PARAGRAPHS = 3
-
-function actionOf(views: ToolViews, tool: ToolView): WebAction {
-  const action = views.field(tool.call.input, 'action')
-  if (action === 'search' || action === 'fetch') return action
-  return views.field(tool.call.input, 'url') ? 'fetch' : 'search'
-}
 
 function linkOf(block: string): Link[] {
   const [first = '', second = ''] = block.split('\n')
@@ -85,23 +77,4 @@ function fetchView(views: ToolViews): ToolRenderer {
   }
 }
 
-function webView(views: ToolViews): ToolRenderer {
-  const search = searchView(views)
-  const fetch = fetchView(views)
-  const viewFor = (tool: ToolView) => (actionOf(views, tool) === 'fetch' ? fetch : search)
-  return {
-    icon: 'globe',
-    verb: 'Web',
-    activeVerb: 'Web',
-    label(tool) {
-      const action = actionOf(views, tool)
-      const detail = viewFor(tool).label?.(tool) ?? ''
-      return [action, detail].filter(Boolean).join(' ')
-    },
-    meta: tool => viewFor(tool).meta?.(tool) ?? '',
-    copy: tool => viewFor(tool).copy?.(tool) ?? '',
-    body: tool => viewFor(tool).body?.(tool),
-  }
-}
-
-export { webView }
+export { fetchView, searchView }
