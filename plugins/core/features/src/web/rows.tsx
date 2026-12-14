@@ -75,7 +75,7 @@ const featureSwitch = (kit: Kit, store: FeatureStore, { features }: FeatureChoic
 
 const row = (kit: Kit, store: FeatureStore, choice: FeatureChoice, { feature, depth }: Placed) =>
   kit.settingsRow(
-    { title: feature.label, detail: status(choice, feature), lead: depth ? reactView(<span className="w-0 shrink-0" />) : null },
+    { title: feature.label, detail: status(choice, feature), 'data-feature-child': depth ? '' : undefined },
     working(kit, store, feature.id),
     featureSwitch(kit, store, choice, feature),
   )

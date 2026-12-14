@@ -1,1 +1,1 @@
-export { menuTarget, reactView, Rows, slot, Watch, When, type DomContent } from './integrations/react'
+export { loadPluginView, menuTarget, reactView, Rows, slot, Watch, When, type DomContent } from './integrations/react'

@@ -2,6 +2,8 @@ import { wire } from '@sand/devices-contract'
 import { markdown } from '@sand/markdown/contract'
 import { settings } from '@sand/settings/contract'
 import { kit } from '@sand/ui-kit/contract'
+import { shellChange } from '@sand/ui-shell/contract'
+import { loadPluginView } from '@sand/web-client/web/contract'
 import { definePlugin } from 'drydock'
 import { featureState } from '../contract'
 import { addonPages } from './addon/pages'
@@ -15,6 +17,10 @@ export default definePlugin({
   inject: { wire, kit },
   apply(ctx) {
     const store = featureStore(ctx)
+    ctx.kit.style(ctx, '[data-feature-child]::after { content: ""; order: -1; flex: none }')
+    ctx.on(shellChange, (_, route) => {
+      if (route.kind === 'settings') void loadPluginView().catch(error => ctx.report(error))
+    })
     ctx.provide(featureState, { on: id => store.feature(id)?.on })
     ctx.watch(settings, found => {
       if (!found) return

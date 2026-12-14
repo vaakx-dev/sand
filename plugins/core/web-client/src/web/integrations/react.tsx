@@ -2,6 +2,8 @@ import { collectScope, disposeAll, effect, sig, useComputed, useSignal, type Rea
 import type { DomBridge } from '@sand/ui'
 import { createContext, useContext, Fragment, useLayoutEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 
+export const loadPluginView = () => import('./root')
+
 const tag = 'sand-plugin-view'
 interface ViewOptions {
   when?(): boolean
@@ -17,7 +19,7 @@ function connect(host: HTMLElement, tree: ReactElement, options?: ViewOptions) {
   const start = async () => {
     if (started) return
     started = true
-    const { mountView } = await import('./root')
+    const { mountView } = await loadPluginView()
     if (!active) return
     const root = options?.connect ? host.appendChild(document.createElement('span')) : host
     root.style.display = 'contents'
