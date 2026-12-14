@@ -1,9 +1,9 @@
 import { View } from '@tamagui/core'
 import type { Kit } from '@sand/ui-kit/contract'
-import { collectScope, disposeAll, useSignal } from '@sand/reactive'
-import { useLayoutEffect, useState, type ReactElement } from 'react'
+import { useSignal } from '@sand/reactive'
+import { useLayoutEffect, type ReactElement } from 'react'
 import { Control } from '../integrations/root'
-import { usageModel, type UsageDeps, type UsageModel } from '../model'
+import type { UsageModel } from '../model'
 import { ForecastSection } from './forecast'
 import { PlansSection } from './plans'
 import { SpendSection } from './spend'
@@ -29,18 +29,8 @@ function Body({ kit, model }: Props) {
     </div>
   )
 }
-export function UsagePage({ kit, deps, register }: { kit: Kit; deps: UsageDeps; register: (element: ReactElement) => () => void }) {
-  const [model, setModel] = useState<UsageModel>()
-  useLayoutEffect(() => {
-    const { value, scope } = collectScope(() => usageModel(deps))
-    setModel(value)
-    const clear = register(<Refresh kit={kit} model={value} />)
-    return () => {
-      clear()
-      disposeAll(scope)
-    }
-  }, [kit, deps, register])
-  if (!model) return null
+export function UsagePage({ kit, model, register }: Props & { register: (element: ReactElement) => () => void }) {
+  useLayoutEffect(() => register(<Refresh kit={kit} model={model} />), [kit, model, register])
   return (
     <div className="min-h-0 flex-1 overflow-auto overscroll-contain" style={{ scrollbarGutter: 'stable both-edges' }}>
       <div className="ui-page-column mx-auto w-full px-4 pt-4 pb-8 sm:px-6 sm:pt-5 sm:pb-12">

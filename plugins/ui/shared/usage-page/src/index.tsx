@@ -2,15 +2,15 @@ import { pcs, wire } from '@sand/devices-contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Shell } from '@sand/ui-shell/contract'
 import { limits, limitsChange, models, modelsChange } from '@sand/web-client/contract'
-import { lazyValues, pulse, sig, useComputed, useSignal } from '@sand/reactive'
+import { lazyValues, pulse, scoped, sig, useComputed, useSignal } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
-import { lazy, type ReactElement } from 'react'
-import { loadRoot, mount } from './integrations/mount'
+import type { ReactElement } from 'react'
+import { loadRoot, mount, outlet } from './integrations/mount'
 import { definePlugin } from 'drydock'
 import { type UsageBody, type UsageView, usageViews } from './contract'
 import { pcList } from './pcs'
 
-const Control = lazy(() => loadRoot().then(({ Control }) => ({ default: Control })))
+type Controls = typeof import('./integrations/root')
 const kind = 'usage'
 const label = 'Usage'
 
@@ -49,21 +49,27 @@ export default definePlugin({
       id: kind,
       label,
       order: 0,
-      body: () =>
-        import('./view/page').then(
-          ({ UsagePage }) =>
-            () =>
-              mount(<UsagePage kit={ctx.kit} deps={parts} register={setHeaderAction} />),
-        ),
+      body: async () => {
+        const { usageModel } = await import('./model')
+        return () =>
+          mount(() => {
+            const model = usageModel(parts)
+            return import('./view/page').then(({ UsagePage }) => <UsagePage kit={ctx.kit} model={model} register={setHeaderAction} />)
+          }, ctx.report)
+      },
     }
     const performance: UsageView = {
       id: 'performance',
       label: 'Performance',
       order: 10,
       body: async () => {
-        const [{ PerformancePage }, { createModel }] = await Promise.all([import('./performance/web/view/page'), import('./performance/web/model')])
+        const { createModel } = await import('./performance/web/model')
         const model = createModel(ctx)
-        return () => mount(<PerformancePage kit={ctx.kit} model={model} />)
+        return () =>
+          mount(() => {
+            scoped(model.open())
+            return import('./performance/web/view/page').then(({ PerformancePage }) => <PerformancePage kit={ctx.kit} model={model} />)
+          }, ctx.report)
       },
     }
     const views = sig<UsageView[]>([usage, performance])
@@ -84,7 +90,7 @@ export default definePlugin({
     const viewOf = (id = kind) => views.get().find(shown => shown.id === id) ?? usage
     const prefetchAll = () => views.get().forEach(view => bodies.prefetch(view.body))
 
-    function Header({ frame, chosen }: { frame: Shell; chosen: () => string }) {
+    function Header({ frame, chosen, Control }: { Control: Controls['Control']; frame: Shell; chosen: () => string }) {
       const all = useSignal(views)
       const active = useComputed(chosen)
       const action = useSignal(headerAction)
@@ -106,11 +112,6 @@ export default definePlugin({
         </div>
       )
     }
-    function Body({ view }: { view: () => UsageView }) {
-      const build = useComputed(() => bodies.value(view().body))
-      return <div className="flex min-h-0 min-w-0 flex-1 flex-col">{build && <Control build={build} />}</div>
-    }
-
     ctx.watch(shell, frame =>
       frame
         ? joinDisposers(
@@ -121,14 +122,14 @@ export default definePlugin({
                 const chosen = () => route().id ?? kind
                 const view = () => viewOf(route().id)
                 return {
-                  head: () => mount(<Header frame={frame} chosen={chosen} />),
+                  head: () => mount(() => loadRoot().then(({ Control }) => <Header frame={frame} chosen={chosen} Control={Control} />), ctx.report),
                   column: true,
                   ready: () => bodies.settled(view().body),
-                  main: () => mount(<Body view={view} />),
+                  main: () => outlet(() => bodies.value(view().body)),
                 }
               },
               prefetch: route => {
-                void loadRoot()
+                void loadRoot().catch(ctx.report)
                 bodies.prefetch(viewOf(route.id).body)
               },
             }),

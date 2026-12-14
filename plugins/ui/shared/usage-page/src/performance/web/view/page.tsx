@@ -1,7 +1,7 @@
 import { View } from '@tamagui/core'
 import type { Kit } from '@sand/ui-kit/contract'
 import { useSignal } from '@sand/reactive'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Control } from '../../../integrations/root'
 import { ranges } from '../../contract'
 import type { Model } from '../model'
@@ -44,7 +44,6 @@ function Machines({ kit, model }: Props) {
   )
 }
 export function PerformancePage({ kit, model }: Props) {
-  useEffect(() => model.open(), [model])
   return (
     <div className="min-h-0 flex-1 overflow-auto overscroll-contain bg-neutral-900">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-4 pb-12 sm:px-6">
