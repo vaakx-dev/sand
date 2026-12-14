@@ -86,6 +86,10 @@ test('installVruiBridge synchronizes signals bidirectionally between @sand/react
     expect(rFromV.get()).toBe('a!')
     vSig.set('b')
     expect(rFromV.get()).toBe('b!')
+    vSig.set('c')
+    expect(rFromV.get()).toBe('c!')
+    vSig.set('d')
+    expect(rFromV.get()).toBe('d!')
 
     vFromR.dispose()
     rFromV.dispose()

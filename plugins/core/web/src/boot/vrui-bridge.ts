@@ -31,14 +31,16 @@ export function installVruiBridge(): () => void {
     observe(fn, onInvalidate) {
       let initialized = false
       let value!: ReturnType<typeof fn>
-      const stop = effect(() => {
-        if (!initialized) {
-          initialized = true
-          value = fn()
-          return
-        }
-        onInvalidate()
-      })
+      const { value: stop } = collectScope(() =>
+        effect(() => {
+          if (!initialized) {
+            initialized = true
+            value = fn()
+            return
+          }
+          onInvalidate()
+        }),
+      )
       return { value, dispose: stop }
     },
   })
