@@ -1,5 +1,6 @@
 import { accessOf, callerOf, runtimeEnv } from '@sand/boot'
 import { cli, coreProblems } from '@sand/config/contract'
+import { connectionLog } from '@sand/host-hub/contract'
 import { definePlugin } from 'drydock'
 import type { Socket } from 'node:net'
 import { hostChannel, runtime as runtimeService, runtimesReload, type HostMessage, type Runtime, type RuntimeMessage } from '../contract'
@@ -14,6 +15,8 @@ const id = process.env[runtimeEnv.id]
 const secret = process.env[runtimeEnv.secret]
 delete process.env[runtimeEnv.secret]
 
+const LOOP_SAMPLE_MS = 1000
+const LOOP_WARNING_MS = 2000
 const INITIAL_CONNECT_TIMEOUT_MS = 10_000
 const INITIAL_POLL_MS = 50
 const REATTACH_POLL_MS = 200
@@ -33,6 +36,16 @@ export default definePlugin({
     if (!id || !secret) return
 
     guardCrashes(ctx)
+    ctx.effect(() => {
+      let previous = performance.now()
+      const timer = setInterval(() => {
+        const now = performance.now()
+        const lagMs = Math.round(now - previous - LOOP_SAMPLE_MS)
+        previous = now
+        if (lagMs >= LOOP_WARNING_MS) connectionLog('runtime.loop.lag', { runtime: id, pid: process.pid, lagMs })
+      }, LOOP_SAMPLE_MS)
+      return () => clearInterval(timer)
+    })
     const home = ctx.cli.home
     const pending: RuntimeMessage[] = []
     let socket: Socket | undefined
@@ -43,6 +56,7 @@ export default definePlugin({
     let detachedDrain = false
     let stopped = false
     let reattaching = false
+    let attempts = 0
     let reconnectTimer: Timer | undefined
     let reattachDeadline: Timer | undefined
 
@@ -79,6 +93,7 @@ export default definePlugin({
     ctx.provide(hostChannel, host.channel)
 
     const onHostMessage = (message: HostMessage) => {
+      if (message.type === 'ping') return send({ type: 'pong', sequence: message.sequence })
       host.receive(message)
       if (message.type === 'promote') ownership.promote(message.held)
       if (message.type === 'hold') ownership.hold(message.sessions)
@@ -98,6 +113,8 @@ export default definePlugin({
 
     const tryReattach = async () => {
       if (!reattaching || stopped || drain.done()) return
+      attempts++
+      if (attempts === 1 || attempts % 25 === 0) connectionLog('pipe.reattach.attempt', { runtime: id, attempts })
       const connected = await connectPipe(
         home,
         token => ({
@@ -120,6 +137,7 @@ export default definePlugin({
         return
       }
       stopReconnect()
+      connectionLog('pipe.reattach.connected', { runtime: id, attempts })
       detachedDrain = false
       socket = connected
       activity.flush()
@@ -128,14 +146,21 @@ export default definePlugin({
     const startReattach = () => {
       if (reattaching || stopped || drain.done()) return
       reattaching = true
-      reattachDeadline = setTimeout(() => stopReconnect(), reattachTimeoutMs())
+      attempts = 0
+      reattachDeadline = setTimeout(() => {
+        connectionLog('pipe.reattach.timeout', { runtime: id, attempts })
+        stopReconnect()
+      }, reattachTimeoutMs())
       reconnectTimer = setTimeout(() => void tryReattach(), REATTACH_POLL_MS)
     }
 
     const onPipeClose = () => {
       socket = undefined
       if (stopped || drain.done()) return
-      if (!detachedDrain) return ctx.cli.exit(0)
+      if (!detachedDrain) {
+        connectionLog('pipe.host.lost', { runtime: id, pid: process.pid })
+        return ctx.cli.exit(0)
+      }
       startReattach()
     }
 
@@ -159,7 +184,10 @@ export default definePlugin({
         }
         await Bun.sleep(INITIAL_POLL_MS)
       }
-      if (!stopped) ctx.cli.exit(1)
+      if (!stopped) {
+        connectionLog('pipe.connect.timeout', { runtime: id, pid: process.pid })
+        ctx.cli.exit(1)
+      }
     }
 
     ctx.effect(() => {

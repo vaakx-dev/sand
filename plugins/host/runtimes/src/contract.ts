@@ -54,6 +54,7 @@ export interface HostAnswer {
 }
 
 export type RuntimeMessage =
+  | { type: 'pong'; sequence: number }
   | { type: 'ready'; url: string; failed: FailedPlugin[] }
   | { type: 'failed'; failed: FailedPlugin[] }
   | { type: 'activity'; activity: RuntimeActivity }
@@ -62,6 +63,7 @@ export type RuntimeMessage =
   | HostCall
 
 export type HostMessage =
+  | { type: 'ping'; sequence: number }
   | { type: 'promote'; held: string[] }
   | { type: 'hold'; sessions: string[] }
   | { type: 'drain'; detach?: boolean }

@@ -1,4 +1,5 @@
 import { upstreamUrl } from '@sand/boot'
+import { connectionLog } from '@sand/host-hub/contract'
 import type { Runtimes } from '@sand/host-runtimes/contract'
 import { textReply } from '@sand/util/host'
 import { EdgeCache } from './cache'
@@ -33,7 +34,10 @@ export const createProxy = (runtimes: Runtimes) => {
     const cached = edgeCache.match(url, request)
     if (cached) return cached
     const runtime = runtimes.current() ?? (await runtimes.wait(waitForRuntime))
-    if (!runtime) return textReply('sand is starting, try again in a moment', 503, { 'retry-after': '2' })
+    if (!runtime) {
+      connectionLog('gateway.runtime.timeout', { timeoutMs: waitForRuntime })
+      return textReply('sand is starting, try again in a moment', 503, { 'retry-after': '2' })
+    }
     try {
       const upstream = await fetch(upstreamUrl(runtime.url, url, runtime.secret, Boolean(caller), caller), {
         method: request.method,
@@ -52,6 +56,7 @@ export const createProxy = (runtimes: Runtimes) => {
         headers,
       })
     } catch {
+      if (!request.signal.aborted) connectionLog('gateway.runtime.unavailable', { runtime: runtime.id, pid: runtime.pid })
       return textReply('the sand runtime is not answering', 502)
     }
   }

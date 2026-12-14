@@ -1,8 +1,9 @@
 import { upstreamSocketUrl } from '@sand/boot'
 import { removeFolder } from '@sand/util/fs'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { mkdtempSync } from 'node:fs'
+import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { RuntimeView } from '../src/contract'
@@ -95,9 +96,9 @@ afterEach(async () => {
   await removeFolder(home)
 })
 
-const startHostSupervisor = () => {
+const startHostSupervisor = (heartbeatMs?: number) => {
   const sup = createSupervisor(
-    { home, main: MAIN, port: 0, watch: false, drainTimeout: 60_000 },
+    { home, main: MAIN, port: 0, watch: false, drainTimeout: 60_000, heartbeatMs },
     () => MAIN,
     {
       runtimes() {},
@@ -150,6 +151,7 @@ export default {
         async run({ file }) {
           const target = join(ctx.paths.home, file)
           while (!existsSync(target)) await Bun.sleep(50)
+          if (file === 'block-loop') Bun.sleepSync(60_000)
           return 'gate-open'
         },
       }),
@@ -190,6 +192,41 @@ models = ["m"]
 replies = ${toTomlValue(replies)}
 `
   await Bun.write(join(home, 'sand.toml'), config)
+}
+
+for (const fault of ['paused pipe', 'blocked loop']) {
+  test('watchdog replaces a live runtime with a ' + fault, async () => {
+    await writeConfig([[{ type: 'call', name: 'file_gate', input: { file: 'block-loop' } }]])
+    await writeFixturePlugin()
+    using logs = spyOn(console, 'error').mockImplementation(() => {})
+    const { runtimes } = startHostSupervisor(350)
+    const old = await runtimes.wait(20_000)
+    if (!old || !('socket' in old) || !(old.socket instanceof Socket)) throw new Error('no control pipe')
+    const client = await connectRuntime(old)
+    clients.push(client)
+    if (fault === 'paused pipe') old.socket.pause()
+    else {
+      const started = await client.call<{ thread: string }>('thread.start', {
+        prompt: 'wait', cwd: home, model: 'native/m', origin: 'user', clientRequestId: 'blocked',
+      })
+      expect(await until(() => old.activity.sessions.includes(started.thread))).toBe(true)
+      await Bun.write(join(home, 'block-loop'), 'go')
+    }
+    expect(pidAlive(old.pid)).toBe(true)
+    expect(old.socket.destroyed).toBe(false)
+    expect(await until(() => !runtimes.live().includes(old), 6000)).toBe(true)
+    const next = await runtimes.wait(20_000)
+    expect(pidAlive(old.pid)).toBe(false)
+    if (!next) throw new Error('no replacement runtime')
+    expect(next.id).not.toBe(old.id)
+    const replacement = await connectRuntime(next)
+    clients.push(replacement)
+    expect(await replacement.call('hello', { since: null })).toBeDefined()
+    const records = logs.mock.calls.map(([line]) => String(line))
+    const snapshot = records.find(line => line.includes('watchdog'))
+    expect(JSON.parse(snapshot!)).toMatchObject({ runtime: old.id, pid: old.pid, missed: 3, sessions: fault === 'paused pipe' ? 0 : 1 })
+    expect(records.join('')).not.toContain(old.secret)
+  }, 60_000)
 }
 
 const turnRow = (turnId: string) => {

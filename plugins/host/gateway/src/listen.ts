@@ -1,5 +1,5 @@
 import { type IdentityReply, socketRefused, type TicketRefusal } from '@sand/devices-contract'
-import type { Caller, Hub, ServerMessage } from '@sand/host-hub/contract'
+import { connectionLog, socketDiagnostics, type Caller, type Hub, type ServerMessage } from '@sand/host-hub/contract'
 import type { Server, ServerWebSocket } from 'bun'
 import type { Proofs } from './access/proofs'
 import type { Sessions } from './access/sessions'
@@ -16,7 +16,7 @@ export type Listen = (hostname: string, port: number) => Server<SocketData>
 
 interface ListenOptions {
   respond: Respond
-  hub: Hub
+  hub: Pick<Hub, 'open' | 'message' | 'close'>
   sessions: Pick<Sessions, 'attach' | 'detach'>
   proofs: Pick<Proofs, 'attach'>
 }
@@ -29,8 +29,9 @@ const refuse = (ws: ServerWebSocket<SocketData>, refusal: TicketRefusal) => {
 
 export const createListen =
   ({ respond, hub, sessions, proofs }: ListenOptions): Listen =>
-  (hostname, port) =>
-    Bun.serve({
+  (hostname, port) => {
+    const sockets = new WeakMap<object, ReturnType<typeof socketDiagnostics>>()
+    return Bun.serve({
       port,
       hostname,
       ipv6Only: false,
@@ -44,13 +45,18 @@ export const createListen =
         sendPings: true,
         open: ws => {
           const { data } = ws
+          sockets.set(ws, socketDiagnostics(data.ok ? data.caller : undefined))
           if (!data.ok) return refuse(ws, data.refusal)
           sessions.attach(data.session, ws)
           proofs.attach(ws, data.proof)
           hub.open(ws, data.caller)
         },
-        message: (ws, data) => hub.message(ws, String(data)),
-        close: ws => {
+        message: (ws, data) => {
+          sockets.get(ws)?.activity()
+          hub.message(ws, String(data))
+        },
+        close: (ws, code, reason) => {
+          connectionLog('gateway.socket.closed', { ...sockets.get(ws)?.snapshot(code, reason) })
           sessions.detach(ws)
           hub.close(ws)
         },
@@ -61,3 +67,4 @@ export const createListen =
           upgrade: data => server.upgrade(request, { data }),
         }),
     })
+  }
