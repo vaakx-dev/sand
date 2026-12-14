@@ -16,7 +16,7 @@ export interface HealthTarget {
 export const healthWatch = (target: HealthTarget) => {
   const checkTimer = timer()
   const grace = timer()
-  let pending: { link: Link; wake: boolean } | undefined
+  let pending: { link: Link; wake: boolean; silent: boolean } | undefined
 
   const stop = () => {
     checkTimer.clear()
@@ -27,10 +27,11 @@ export const healthWatch = (target: HealthTarget) => {
   const ping = async (link: Link, wake: boolean) => {
     stop()
     const started = Date.now()
-    const probe = { link, wake }
+    const probe = { link, wake, silent: false }
     pending = probe
     if (wake) {
       grace.set(wakeGrace, () => {
+        probe.silent = true
         trace({ event: 'silent', ms: Date.now() - started })
         target.silent(link)
       })
@@ -70,6 +71,7 @@ export const healthWatch = (target: HealthTarget) => {
       const link = target.current()
       if (link && !pending?.wake) void ping(link, true)
     },
+    silent: (link: Link) => pending?.link === link && pending.silent,
     checking: (link: Link) => pending?.link === link && pending.wake,
     stop,
   }

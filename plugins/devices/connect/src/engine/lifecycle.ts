@@ -199,7 +199,7 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
     active = { opened, since: previous?.since ?? Date.now(), latency: opened.ms }
     lostAt = undefined
     retryTimer.clear()
-    if (previous && health.checking(previous.opened.link)) {
+    if (previous && health.silent(previous.opened.link)) {
       trace({ event: 'zombie-closed', route: previous.opened.route.kind })
       previous.opened.link.close()
     } else previous?.opened.link.retire(drainMax)

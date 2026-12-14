@@ -130,12 +130,12 @@ const firstOpened = async (resume: Resumable | undefined, routes: Route[], conte
   return first.value
 }
 
-const remember = async (context: DialContext, { route, hello }: Opened, signal: AbortSignal) => {
+const remember = async (context: DialContext, { route, hello, link }: Opened) => {
   const resume = resumeOf(hello)
   if (!resume || route.via !== undefined) return
   const pc = context.expected().id
   const { signature } = await signClaim(context.signer, pc, resume.nonce)
-  signal.throwIfAborted()
+  if (link.closed()) return
   context.resume.save(pc, { ...resume, route: route.key, signature })
 }
 
@@ -156,7 +156,7 @@ export const dial = async (routes: Route[], context: DialContext, run: DialRun, 
     const { link, route } = outcome.opened
     if (link.closed()) return { ok: false, cause: 'socket closed during authentication' }
     trace({ event: 'connected', route: route.kind, ms: Date.now() - started })
-    void remember(context, outcome.opened, signal).catch(() => {})
+    void remember(context, outcome.opened).catch(() => {})
     return outcome
   } catch {
     if (run.signal.aborted) return stopped
