@@ -1,5 +1,6 @@
-import { Slide, type Kit } from '@sand/ui-kit/contract'
-import { batch, derive, effect, sig, stored, untrack, type Derive, type Sig } from '@vaakx-dev/vrui'
+import { batch, derive, effect, sig, stored, untrack, type Derive, type Sig } from '@sand/reactive'
+import { Slide } from '@sand/ui'
+import type { Kit } from '@sand/ui-kit/contract'
 import { nowhere, sameScreen, screenKey } from './address'
 import type { Route, RouteSpec, SubjectSource } from './contract'
 import type { Layers } from './layer'
@@ -73,7 +74,10 @@ const routeHistory = ({ kit, routes, phone, layers }: HistoryParts) => {
     const spec = routes.items.get().find(found => found.lands)
     return spec ? { kind: spec.kind } : nowhere
   })
-  const nav = navigation(kind => untrack(() => known(kind)), () => untrack(() => landing.get()))
+  const nav = navigation(
+    kind => untrack(() => known(kind)),
+    () => untrack(() => landing.get()),
+  )
 
   const shown = (route: Route) => (known(route.kind) ? route : landing.get())
   const requested = derive(() => shown(nav.place.get().route))

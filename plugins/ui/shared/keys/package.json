@@ -13,8 +13,8 @@
     "summary": "Lets keys run actions, such as opening the palette"
   },
   "dependencies": {
+    "@sand/reactive": "workspace:*",
     "@sand/ui-kit": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   }
 }

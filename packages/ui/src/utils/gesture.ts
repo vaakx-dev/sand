@@ -49,13 +49,13 @@ export const canScrollToward = (target: EventTarget | null, way: Way, stopAt?: E
     const style = getComputedStyle(current)
     if (way === 'left' || way === 'right') {
       if (SCROLLABLE.test(style.overflowX) && current.scrollWidth > current.clientWidth + 1) {
-        if (way === 'left' && current.scrollLeft > 0) return true
-        if (way === 'right' && current.scrollLeft + current.clientWidth < current.scrollWidth - 1) return true
+        if (way === 'right' && current.scrollLeft > 0) return true
+        if (way === 'left' && current.scrollLeft + current.clientWidth < current.scrollWidth - 1) return true
       }
     } else {
       if (SCROLLABLE.test(style.overflowY) && current.scrollHeight > current.clientHeight + 1) {
-        if (way === 'up' && current.scrollTop > 0) return true
-        if (way === 'down' && current.scrollTop + current.clientHeight < current.scrollHeight - 1) return true
+        if (way === 'down' && current.scrollTop > 0) return true
+        if (way === 'up' && current.scrollTop + current.clientHeight < current.scrollHeight - 1) return true
       }
     }
     current = current.parentElement

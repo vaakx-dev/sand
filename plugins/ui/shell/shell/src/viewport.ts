@@ -1,6 +1,6 @@
-import { whenSettled } from '@sand/reactive'
+import { effect, listen, sig, whenSettled } from '@sand/reactive'
 import type { SystemBars } from '@sand/web/contract'
-import { effect, listen, sig } from '@vaakx-dev/vrui'
+import type { CSSProperties } from 'react'
 
 export interface VisibleArea {
   top: number
@@ -24,8 +24,8 @@ const keyboardArea = () => {
   return area
 }
 
-const fitArea = (area: VisibleArea | undefined) =>
-  area ? { top: `${area.top}px`, bottom: 'auto', height: `${area.height}px`, paddingBottom: '0px' } : null
+const fitArea = (area: VisibleArea | undefined): CSSProperties =>
+  area ? { top: `${area.top}px`, bottom: 'auto', height: `${area.height}px`, paddingBottom: '0px' } : {}
 
 const syncBarSurface = (bars: SystemBars | undefined, active: () => boolean, node: HTMLElement) => {
   if (!bars) return

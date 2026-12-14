@@ -1,9 +1,19 @@
-import type { Drag, Kit } from '@sand/ui-kit/contract'
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
+import {
+  alongWay,
+  canScrollToward,
+  direction,
+  editing,
+  followDrag,
+  fromSystemEdge,
+  hasOpenLayer,
+  onSelection,
+  type Drag,
+} from '@sand/ui'
+import type { Kit } from '@sand/ui-kit/contract'
 import type { Swipe, Way } from '../contract'
 
 const edge = 24
-
 const passive = { passive: true }
 
 interface Press {
@@ -18,13 +28,13 @@ const installed = () => matchMedia('(display-mode: standalone)').matches
 
 const browserEdge = (x: number) => !installed() && (x < edge || x > document.documentElement.clientWidth - edge)
 
-const blocked = ({ hasOpenLayer, gesture }: Kit, target: EventTarget | null, { clientX, clientY }: Touch) =>
-  hasOpenLayer(true) || gesture.editing(target) || gesture.onSelection(clientX, clientY)
+const blocked = (kit: Kit, target: EventTarget | null, { clientX, clientY }: Touch) =>
+  kit.hasOpenLayer(true) || hasOpenLayer(true) || editing(target) || onSelection(clientX, clientY)
 
-const startDrag = ({ gesture }: Kit, press: Press, way: Way, { clientX, clientY }: Touch, time: number, begin: (way: Way) => Swipe | undefined) => {
-  if (gesture.fromSystemEdge(way, press.x, press.y) || gesture.canScrollToward(press.target, way)) return
+const startDrag = (press: Press, way: Way, { clientX, clientY }: Touch, time: number, begin: (way: Way) => Swipe | undefined) => {
+  if (fromSystemEdge(press.x) || canScrollToward(press.target, way)) return
   const swipe = begin(way)
-  return swipe && gesture.follow(swipe, gesture.alongWay(way, clientX, clientY), time)
+  return swipe && followDrag(swipe, alongWay(way, clientX, clientY), time)
 }
 
 export const swipeGesture = (kit: Kit, begin: (way: Way) => Swipe | undefined) => {
@@ -54,13 +64,13 @@ export const swipeGesture = (kit: Kit, begin: (way: Way) => Swipe | undefined) =
       const [touch] = event.touches
       if (!press || !touch) return
       if (press.drag && press.way) {
-        press.drag.move(kit.gesture.alongWay(press.way, touch.clientX, touch.clientY), event.timeStamp)
+        press.drag.move(alongWay(press.way, touch.clientX, touch.clientY), event.timeStamp)
         return
       }
-      const way = kit.gesture.direction(touch.clientX - press.x, touch.clientY - press.y)
+      const way = direction(touch.clientX - press.x, touch.clientY - press.y)
       if (way === 'undecided') return
       press.way = way
-      press.drag = startDrag(kit, press, way, touch, event.timeStamp, begin)
+      press.drag = startDrag(press, way, touch, event.timeStamp, begin)
       if (!press.drag) press = undefined
     },
     passive,

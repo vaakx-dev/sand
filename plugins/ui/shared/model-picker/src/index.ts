@@ -6,7 +6,7 @@ import { modelCatalog } from './catalog'
 import { modelPicker, type ModelPicker } from './contract'
 import { inject, type Picker } from './deps'
 import { modelMenu } from './model-menu'
-import { modelPanel } from './panel/panel'
+import { modelPanel } from './panel/ModelPanel'
 import { pcStatus } from './pcs'
 import { resolve } from './resolve'
 

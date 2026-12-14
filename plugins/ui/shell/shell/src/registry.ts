@@ -1,5 +1,5 @@
+import { sig } from '@sand/reactive'
 import { byOrder } from '@sand/util'
-import { sig } from '@vaakx-dev/vrui'
 import type { Dispose } from 'drydock'
 
 export const registry = <T extends { order?: number }>() => {

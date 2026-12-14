@@ -8,17 +8,17 @@
   },
   "sand": {
     "feature": "picker",
-    "web": "./src/index.ts",
+    "web": "./src/index.tsx",
     "webTier": "defer:chat",
     "label": "Pickers",
     "summary": "Lists to choose from and boxes to type in, for renaming and confirming"
   },
   "dependencies": {
     "@sand/reactive": "workspace:*",
-    "@sand/ui-kit": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "react": "^19.3.1"
   }
 }

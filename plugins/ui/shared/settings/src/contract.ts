@@ -1,9 +1,10 @@
 import type { Lazy } from '@sand/reactive'
 import { event, service, type Dispose } from 'drydock'
+import type { ReactElement } from 'react'
 
 export type SettingsGroup = 'everyday' | 'agents' | 'accounts' | 'workspace' | 'app'
 
-export type SettingsBody = () => HTMLElement
+export type SettingsBody = () => HTMLElement | ReactElement | null
 
 export interface SettingsItem {
   id: string

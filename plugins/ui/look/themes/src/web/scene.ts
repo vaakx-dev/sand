@@ -1,13 +1,11 @@
-import { canvas, listen, mount, onMedia, onRaf } from '@vaakx-dev/vrui'
+import { listen, onMedia, onRaf } from '@sand/reactive'
 import type { SceneId } from '../contract'
 import type { Mode } from '../palette'
 import { sceneCanvasStyle } from './look'
 import { scenes, type Colors } from './scenes'
 
 const reducedMotion = '(prefers-reduced-motion: reduce)'
-
 const frameMs = 1000 / 30
-
 const restingTime = 12
 
 export interface SceneRun {
@@ -19,12 +17,17 @@ export interface SceneRun {
 
 export const runScene = ({ id, colors, mode, moving }: SceneRun) => {
   const { draw } = scenes[id]
-  const node = canvas({ 'aria-hidden': 'true', 'data-part': 'background', style: sceneCanvasStyle }) as HTMLCanvasElement
+  const node = document.createElement('canvas')
+  node.setAttribute('aria-hidden', 'true')
+  node.dataset.part = 'background'
+  node.setAttribute('style', sceneCanvasStyle)
   const pen = node.getContext('2d')
   let reduced = false
   let frame: (() => void) | undefined
   let last = 0
   const started = performance.now()
+
+  const still = () => reduced || !moving || document.hidden
 
   const paint = (now: number) => {
     if (!pen) return
@@ -38,8 +41,6 @@ export const runScene = ({ id, colors, mode, moving }: SceneRun) => {
     pen.setTransform(ratio, 0, 0, ratio, 0, 0)
     draw(pen, w, h, still() ? restingTime : restingTime + (now - started) / 1000, colors, mode)
   }
-
-  const still = () => reduced || !moving || document.hidden
 
   const tick = (now: number) => {
     frame = undefined
@@ -57,7 +58,7 @@ export const runScene = ({ id, colors, mode, moving }: SceneRun) => {
     if (!still()) frame = onRaf(tick)
   }
 
-  const unmount = mount(document.body, node)
+  document.body.appendChild(node)
   const stops = [
     onMedia(reducedMotion, matches => {
       reduced = matches
@@ -69,6 +70,6 @@ export const runScene = ({ id, colors, mode, moving }: SceneRun) => {
   return () => {
     frame?.()
     for (const stop of stops) stop()
-    unmount()
+    node.remove()
   }
 }

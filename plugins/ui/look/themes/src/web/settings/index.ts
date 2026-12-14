@@ -1,5 +1,4 @@
 import { settings } from '@sand/settings/contract'
-import { kit } from '@sand/ui-kit/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
 import type { ThemeModel } from '../model'
@@ -17,7 +16,6 @@ export const themeSettings = (model: ThemeModel) =>
   definePlugin({
     name: 'themes-settings',
     description: 'Settings › Theme: light, dark or follow the system, custom CSS, or reset to sand’s look',
-    inject: { kit },
     apply(ctx) {
       ctx.watch(settings, found =>
         found
@@ -30,9 +28,15 @@ export const themeSettings = (model: ThemeModel) =>
                 order: 10,
                 items: themeItems,
                 summary: () => appearanceLabel(model.saved.get()?.mode),
-                body: () => import('./page').then(({ themePage }) => () => themePage(ctx.kit, model, { css: () => found.open(`${page}-css`) })),
+                body: () => import('./page').then(({ themePage }) => () => themePage(model, { css: () => found.open(`${page}-css`) })),
               }),
-              found.page({ id: `${page}-css`, label: 'Custom CSS', parent: page, group: 'everyday', body: () => import('./css').then(({ cssPage }) => () => cssPage(ctx.kit, model)) }),
+              found.page({
+                id: `${page}-css`,
+                label: 'Custom CSS',
+                parent: page,
+                group: 'everyday',
+                body: () => import('./css').then(({ cssPage }) => () => cssPage(model)),
+              }),
             )
           : undefined,
       )

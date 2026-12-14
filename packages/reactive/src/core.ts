@@ -1,4 +1,4 @@
-import { bridgeDispose, bridgeNotify, bridgeObserve, bridgeTrack } from './bridge'
+import { bridgeDispose, bridgeNotify, bridgeObserve, bridgeTrack, bridgeUntrack } from './bridge'
 import { disposeAll, enterScope, exitScope, registerInScope } from './scope'
 
 let activeEffect: Effect | null = null
@@ -75,7 +75,7 @@ export function untrack<T>(fn: () => T): T {
   const prev = activeEffect
   activeEffect = null
   try {
-    return fn()
+    return bridgeUntrack(fn)
   } finally {
     activeEffect = prev
   }

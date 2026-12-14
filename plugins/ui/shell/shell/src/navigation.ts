@@ -1,5 +1,5 @@
+import { sig } from '@sand/reactive'
 import { backAddress } from '@sand/web-client/contract'
-import { sig } from '@vaakx-dev/vrui'
 import { ownEntry, recordPlace, requestedPlace, samePlace, type Place } from './address'
 import type { Route } from './contract'
 

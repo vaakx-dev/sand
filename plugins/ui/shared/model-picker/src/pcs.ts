@@ -1,6 +1,6 @@
 import { isPcUnavailable, pcHello, type PeerView, peersChange, peersList, wire } from '@sand/devices-contract'
+import { sig } from '@sand/reactive'
 import { models } from '@sand/web-client/contract'
-import { sig } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
 
 export const pcStatus = (ctx: Context) => {

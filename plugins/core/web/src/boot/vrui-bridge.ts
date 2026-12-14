@@ -1,5 +1,6 @@
 import { registerReactiveBridge } from '@sand/reactive'
-import { collectScope, disposeAll, effect, sig, type Sig } from '@vaakx-dev/vrui'
+import { registerDomMounter } from '@sand/ui'
+import { collectScope, disposeAll, effect, mount, sig, untrack, type Sig } from '@vaakx-dev/vrui'
 
 export function installVruiBridge(): () => void {
   const mirrors = new WeakMap<object, Sig<number>>()
@@ -13,7 +14,8 @@ export function installVruiBridge(): () => void {
     return found
   }
 
-  return registerReactiveBridge({
+  const stopDom = registerDomMounter((container, node) => mount(container, node))
+  const stopReactive = registerReactiveBridge({
     track(signal) {
       mirrorOf(signal).get()
     },
@@ -25,7 +27,7 @@ export function installVruiBridge(): () => void {
       mirrors.delete(signal)
     },
     collectScope(fn) {
-      const { value, scope } = collectScope(fn)
+      const { value, scope } = collectScope(() => untrack(fn))
       return { value, dispose: () => disposeAll(scope) }
     },
     observe(fn, onInvalidate) {
@@ -43,5 +45,13 @@ export function installVruiBridge(): () => void {
       )
       return { value, dispose: stop }
     },
+    untrack(fn) {
+      return untrack(fn)
+    },
   })
+
+  return () => {
+    stopReactive()
+    stopDom()
+  }
 }

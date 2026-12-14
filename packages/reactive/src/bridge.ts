@@ -4,6 +4,7 @@ export interface ReactiveBridge {
   dispose?(signal: object): void
   collectScope?<T>(fn: () => T): { value: T; dispose: () => void }
   observe?<T>(fn: () => T, onInvalidate: () => void): { value: T; dispose: () => void }
+  untrack?<T>(fn: () => T): T
 }
 
 const bridges: ReactiveBridge[] = []
@@ -95,4 +96,19 @@ export function bridgeObserve<T>(fn: () => T, onInvalidate: () => void): { value
       for (let i = disposers.length - 1; i >= 0; i--) disposers[i]!()
     },
   }
+}
+
+export function bridgeUntrack<T>(fn: () => T): T {
+  const len = bridges.length
+  if (len === 0) return fn()
+  if (len === 1) {
+    const u = bridges[0]!.untrack
+    return u ? u(fn) : fn()
+  }
+  const run = (index: number): T => {
+    if (index >= len) return fn()
+    const u = bridges[index]!.untrack
+    return u ? u(() => run(index + 1)) : run(index + 1)
+  }
+  return run(0)
 }

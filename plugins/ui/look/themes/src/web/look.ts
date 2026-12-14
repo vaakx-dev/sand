@@ -1,4 +1,4 @@
-import { colorVar } from '@vaakx-dev/vrui'
+const colorVar = (role: string, shade: number) => `var(--vrui-color-${role}-${shade})`
 import type { Theme } from '../contract'
 import { safeCss } from '../css'
 import { SCENE_FROST, type Frost } from './scenes/frost'
