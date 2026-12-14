@@ -4,7 +4,7 @@ import type { HandoffStrategy, ProviderThreadInfo, Segment } from '../contract'
 import type { HandoffEntry } from '../entry'
 import type { HandoffStore } from '../store/handoffs'
 import { fullBasis, headOf } from '../view/basis'
-import type { Path } from '../view/path'
+import { type Path, resetOf } from '../view/path'
 import type { Producers } from '../view/producers'
 import { CLIPS, itemsOf } from './items'
 import { coverageText, handoffText, renderItem } from './render'
@@ -33,7 +33,8 @@ const coveredBy = (path: Path, thread: ProviderThreadInfo, strategy: HandoffStra
   const { segments, from } = fullBasis(path)
   const summaries = segments.flatMap(segment => ('summary' in segment ? [path.entries[path.index.get(segment.summary)!]!] : []))
   const end = Math.max(prompt, from)
-  return { covered: [...summaries, ...path.entries.slice(from, end)], end }
+  const tail = path.entries.slice(from, end).filter(entry => !resetOf(path, entry))
+  return { covered: [...summaries, ...tail], end }
 }
 
 export const handOff = (handoffs: HandoffStore, { conversation, turn, path, thread, strategy, made, budget }: HandoffInput): Segment[] | undefined => {
@@ -43,21 +44,34 @@ export const handOff = (handoffs: HandoffStore, { conversation, turn, path, thre
   const clips = CLIPS[strategy]
   const items = itemsOf(path, covered, made, clips)
   if (!before || !items.length) return undefined
-  const models = [...new Set(items.flatMap(item => (item.model && item.model !== thread.model ? [item.model] : [])))]
+  const replyModelOf = new Map(items.flatMap(item => (item.role === 'assistant' && item.model ? [[item.id, item.model] as const] : [])))
+  const otherModels = (ids: string[]) => [
+    ...new Set(
+      ids.flatMap(id => {
+        const model = replyModelOf.get(id)
+        return model && model !== thread.model ? [model] : []
+      }),
+    ),
+  ]
   const first = covered.reduce((low, entry) => Math.min(low, entry.seq), Infinity)
   const last = covered.reduce((high, entry) => Math.max(high, entry.seq), 0)
-  const coverage = { models, first, last }
-  const selected = select(items.map(renderItem(clips)), coverageText(coverage), budget)
-  const text = handoffText(selected.context, selected.items)
+  const estimate = coverageText({ models: otherModels(items.map(item => item.id)), first, last })
+  const selected = select(items.map(renderItem(clips)), estimate, budget)
+  const shownModels = otherModels(selected.items.map(item => item.id))
+  const context = coverageText({ models: shownModels, first, last })(selected.items.length, selected.omitted.length)
+  const text = handoffText(context, selected.items)
+  const lastModel = items.findLast(item => item.role === 'assistant' && item.model)?.model ?? items.findLast(item => item.model)?.model
+  const switched = lastModel !== undefined && lastModel !== thread.model
+  const from = shownModels.length ? shownModels : switched ? [lastModel] : []
   const id = handoffs.create({
     conversation: conversation.id,
     turn: turn.id,
     thread: thread.id,
     generation: thread.generation,
     strategy,
-    first: coverage.first,
-    last: coverage.last,
-    context: selected.context,
+    first,
+    last,
+    context,
     text,
     items: selected.items,
     omitted: selected.omitted,
@@ -66,11 +80,11 @@ export const handOff = (handoffs: HandoffStore, { conversation, turn, path, thre
     handoff: id,
     strategy,
     model: thread.model,
-    from: coverage.models,
+    from,
     selected: selected.items.length,
     omitted: selected.omitted.length,
     tokens: Buffer.byteLength(text),
   }
-  if (coverage.models.length) conversation.append('handoff', entry, { turn: turn.id })
+  if (switched) conversation.append('handoff', entry, { turn: turn.id })
   return [...(strategy === 'delta' ? thread.seen : []), { handoff: id, to: before.id }]
 }

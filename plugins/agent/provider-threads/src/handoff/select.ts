@@ -1,4 +1,5 @@
 import type { HandoffItem } from '@sand/accounts/contract'
+import { head } from '@sand/util'
 import { handoffText, type Rendered } from './render'
 
 export interface Selected {
@@ -21,11 +22,27 @@ const historyCost = (items: HandoffItem[], context: string) => Math.max(bytes(re
 
 const itemCost = (item: HandoffItem) => Math.max(bytes(responseItem(item)) + 1, bytes(item.text) + 4)
 
+const fitSummary = (item: Rendered, limit: number): Rendered => {
+  if (itemCost(item) <= limit) return item
+  const note = (dropped: number) => `\n[… ${dropped} more; history_read item=${item.id}]`
+  const overhead = itemCost({ ...item, text: note(item.text.length) })
+  const room = limit - overhead
+  if (room <= 0) return item
+  let chars = Math.min(item.text.length, room)
+  while (chars > 0) {
+    const candidate = { ...item, text: `${head(item.text, chars)}${note(item.text.length - chars)}` }
+    if (itemCost(candidate) <= limit) return candidate
+    chars = Math.floor((chars * room) / Math.max(room + 1, itemCost(candidate) - overhead))
+  }
+  return item
+}
+
 export const select = (items: Rendered[], coverage: (selected: number, omitted: number) => string, budget: number): Selected => {
-  const chosen = new Set<number>()
-  let remaining = budget - historyCost([], coverage(items.length, items.length))
+  const chosen = new Map<number, Rendered>()
+  const available = budget - historyCost([], coverage(items.length, items.length))
+  let remaining = available
   const take = (index: number, item: Rendered) => {
-    chosen.add(index)
+    chosen.set(index, item)
     remaining -= itemCost(item)
   }
   const add = (index: number) => {
@@ -33,15 +50,19 @@ export const select = (items: Rendered[], coverage: (selected: number, omitted: 
     if (!item || chosen.has(index) || itemCost(item) > remaining) return
     take(index, item)
   }
-  items.forEach((item, index) => {
-    if (item.kind === 'summary') take(index, item)
-  })
+  const summaries = items.flatMap((item, index) => (item.kind === 'summary' ? [{ index, item }] : []))
+  const hasOthers = summaries.length < items.length
+  const summaryLimit = hasOthers && available > 0 ? Math.floor(available / 2 / Math.max(1, summaries.length)) : Infinity
+  for (const { index, item } of summaries) take(index, fitSummary(item, summaryLimit))
   add(items.findLastIndex(item => item.role === 'user'))
   add(items.findLastIndex(item => item.role === 'assistant'))
   add(items.findIndex(item => item.role === 'user'))
   for (let index = items.length - 1; index >= 0; index--) add(index)
   return {
-    items: items.filter((_, index) => chosen.has(index)),
+    items: items.flatMap((_, index) => {
+      const picked = chosen.get(index)
+      return picked ? [picked] : []
+    }),
     omitted: items.flatMap((item, index) => (chosen.has(index) ? [] : [item.id])),
     context: coverage(chosen.size, items.length - chosen.size),
   }

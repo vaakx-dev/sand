@@ -1,7 +1,15 @@
+import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
+import type { Entry, Message } from '@sand/chats/contract'
+import type { Conversation, EntryView, EntryViews, TurnInfo } from '@sand/engine/contract'
+import type { ProviderThreadInfo } from '../src/contract'
 import { budgetOf, currentOf, fits } from '../src/handoff/budget'
+import { handOff } from '../src/handoff/deliver'
 import { coverageText, type Rendered } from '../src/handoff/render'
 import { select } from '../src/handoff/select'
+import { createHandoffStore } from '../src/store/handoffs'
+import { schema } from '../src/store/schema'
+import { pathOf } from '../src/view/path'
 
 const room = { cap: 16_000, window: 200_000, native: 10_000, current: 1_000 }
 
@@ -52,4 +60,154 @@ test('a handoff always carries the compaction summary, even when nothing else fi
   const tight = select(items, coverage, 0)
   expect(tight.items.map(found => found.id)).toEqual(['summary'])
   expect(tight.omitted).toEqual(['ask', 'reply'])
+})
+
+test('a large compaction summary is clipped so recent user and assistant turns still fit within budget', () => {
+  const items = [item('summary', 'user', 14_000, 'summary'), item('old', 'user', 100), item('ask', 'user', 120), item('reply', 'assistant', 120)]
+
+  const selected = select(items, coverage, 16_000)
+  expect(selected.items.map(found => found.id)).toEqual(['summary', 'old', 'ask', 'reply'])
+  expect(selected.items[0]!.text).toContain('history_read item=summary')
+  expect(Buffer.byteLength(selected.items[0]!.text)).toBeLessThan(8_000)
+  expect(selected.omitted).toEqual([])
+})
+
+const handoffStore = () => {
+  const db = new Database(':memory:')
+  for (const sql of schema[0]!) db.run(sql)
+  return createHandoffStore(db)
+}
+
+const msg = (id: string, seq: number, role: Message['role'], text: string): Entry => ({
+  id,
+  session: 'chat-1',
+  parent: null,
+  seq,
+  at: seq,
+  type: 'message',
+  data: { role, content: [{ type: 'text', text }] } satisfies Message,
+})
+
+const compaction = (id: string, seq: number, summary: string, keep?: string): Entry => ({
+  id,
+  session: 'chat-1',
+  parent: null,
+  seq,
+  at: seq,
+  type: 'compaction',
+  data: { summary, ...(keep && { keep }) },
+})
+
+const viewMap = new Map<string, EntryView>([
+  ['message', { type: 'message', message: entry => entry.data as Message }],
+  [
+    'compaction',
+    {
+      type: 'compaction',
+      message: entry => ({ role: 'user', content: [{ type: 'text', text: (entry.data as { summary: string }).summary }] }),
+      resets: entry => ({ keep: (entry.data as { keep?: string }).keep ?? null }),
+    },
+  ],
+])
+
+const views: EntryViews = {
+  get: type => viewMap.get(type),
+  register: () => () => {},
+}
+
+const threadOf = (model: string): ProviderThreadInfo => ({
+  id: 'pt-1',
+  conversation: 'chat-1',
+  source: model.split('/')[0]!,
+  model,
+  generation: 2,
+  status: 'idle',
+  system: '',
+  seen: [],
+  speed: 'normal',
+  context: 0,
+  used: 0,
+  created: 0,
+})
+
+const turnOf = (prompt: string, model: string): TurnInfo => ({
+  id: 'turn-1',
+  session: 'chat-1',
+  ordinal: 1,
+  origin: 'user',
+  status: 'running',
+  step: 1,
+  prompt,
+  selection: { source: model.split('/')[0]!, model, speed: 'normal' },
+  usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  started: 0,
+})
+
+const fakeConversation = () => {
+  const appended: Array<{ type: string; data: unknown }> = []
+  const conversation = {
+    id: 'chat-1',
+    cwd: '/tmp',
+    append(type: string, data: unknown) {
+      appended.push({ type, data })
+      return { id: `app-${appended.length}` }
+    },
+  } as unknown as Conversation
+  return { conversation, appended }
+}
+
+test('full handoff deduplicates a compaction summary whose keep pointer precedes the compaction entry', () => {
+  const entries = [
+    msg('u0', 1, 'user', 'kept before compaction'),
+    msg('a0', 2, 'assistant', 'reply before compaction'),
+    compaction('c1', 3, `Summary:\n${'s'.repeat(7_500)}`, 'u0'),
+    msg('u1', 4, 'user', 'recent ask'),
+    msg('a1', 5, 'assistant', 'recent reply'),
+    msg('u2', 6, 'user', 'current prompt'),
+  ]
+  const store = handoffStore()
+  const { conversation } = fakeConversation()
+  const thread = threadOf('agy/gemini-4-neon')
+  const made = new Map(entries.map(entry => [entry.id, 'agy/gemini-4-neon']))
+
+  handOff(store, { conversation, turn: turnOf('u2', thread.model), path: pathOf(entries, views), thread, strategy: 'full', made, budget: 16_000 })
+  const pending = store.pending(thread.id)!
+  const summaryCount = pending.items.filter(found => found.text.includes('item=c1;')).length
+  expect(summaryCount).toBe(1)
+  expect(pending.text).toContain('recent ask')
+  expect(pending.text).toContain('recent reply')
+})
+
+test('same-model recovery omits stale different-model attribution and handoff banner, while a real model switch keeps both', () => {
+  const entries = [
+    msg('u0', 1, 'user', 'old claude prompt'),
+    msg('a0', 2, 'assistant', 'x'.repeat(12_000)),
+    msg('u1', 3, 'user', 'recent neon prompt'),
+    msg('a1', 4, 'assistant', 'recent neon reply'),
+    msg('u2', 5, 'user', 'current prompt'),
+  ]
+  const made = new Map<string, string>([
+    ['u0', 'claude/opus'],
+    ['a0', 'claude/opus'],
+    ['u1', 'agy/gemini-4-neon'],
+    ['a1', 'agy/gemini-4-neon'],
+  ])
+
+  const sameStore = handoffStore()
+  const sameChat = fakeConversation()
+  const neon = threadOf('agy/gemini-4-neon')
+  handOff(sameStore, { conversation: sameChat.conversation, turn: turnOf('u2', neon.model), path: pathOf(entries, views), thread: neon, strategy: 'full', made, budget: 2_000 })
+  const sameHandoff = sameStore.pending(neon.id)!
+  expect(sameHandoff.context).not.toContain('with replies from another model')
+  expect(sameHandoff.text).toContain('recent neon reply')
+  expect(sameChat.appended).toEqual([])
+
+  const switchStore = handoffStore()
+  const switchChat = fakeConversation()
+  const other = threadOf('openai/gpt-5')
+  handOff(switchStore, { conversation: switchChat.conversation, turn: turnOf('u2', other.model), path: pathOf(entries, views), thread: other, strategy: 'full', made, budget: 2_000 })
+  const switchHandoff = switchStore.pending(other.id)!
+  expect(switchHandoff.context).toContain('with replies from another model (agy/gemini-4-neon)')
+  expect(switchChat.appended).toHaveLength(1)
+  expect(switchChat.appended[0]!.type).toBe('handoff')
 })
