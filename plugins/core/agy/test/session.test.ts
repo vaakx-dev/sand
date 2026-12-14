@@ -1,4 +1,4 @@
-import { type AppCall, type AppExitOptions, type AppOutput, ProviderTrouble, type ToolSpec, type Usage } from '@sand/accounts/contract'
+import { type AppCall, type AppExitOptions, type AppOutput, ProviderTrouble, type ToolSpec, type Usage, UsageLimited } from '@sand/accounts/contract'
 import type { Json } from '@sand/app-plan'
 import type { StopReason } from '@sand/chats/contract'
 import type { Media } from '@sand/media/contract'
@@ -86,6 +86,7 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
   const servers: Array<ReturnType<typeof mcpChild>> = []
   const closed: number[] = []
   let onRequest: (method: string, params: Json) => Promise<unknown> = async () => ({})
+  let onNotify: (method: string, params: Json) => void = () => {}
 
   const attach = async ([server]: StdioServer[]) => {
     const mcp = mcpChild(server!)
@@ -127,6 +128,7 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
   const connect: typeof startAcp = async options => {
     launches.push({ agent: options.agent, cwd: options.cwd })
     onRequest = options.onRequest ?? onRequest
+    onNotify = options.onNotify ?? onNotify
     return agyProcess(started++)
   }
   const permissionOptions = [
@@ -143,6 +145,7 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
     closed,
     servers,
     askPermission: (name: string) => onRequest('session/request_permission', { sessionId: opened.at(-1)?.sessionId, toolCall: { name }, options: permissionOptions }),
+    emitText: (text: string) => onNotify('session/update', { sessionId: opened.at(-1)?.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } }),
     nextPrompt: () => new Promise<Prompt>(resolve => waiters.push(resolve)),
     callTool: (name: string, input: Json) => servers.at(-1)!.request('tools/call', { name, arguments: input }),
   }
@@ -157,12 +160,13 @@ const recorder = () => {
   const called = Promise.withResolvers<AppCall>()
   const finished = Promise.withResolvers<void>()
   const failed = Promise.withResolvers<unknown>()
+  const texts: string[] = []
   const exits: Error[] = []
   const exitOptions: Array<AppExitOptions | undefined> = []
   const failedErrors: unknown[] = []
   const exited = Promise.withResolvers<void>()
   const output: AppOutput = {
-    text() {},
+    text: text => void texts.push(text),
     thinking() {},
     call: call => {
       calls.push(call)
@@ -188,7 +192,7 @@ const recorder = () => {
       exited.resolve()
     },
   }
-  return { output, calls, callsAtPause, usage, finishes, called: called.promise, paused: paused.promise, finished: finished.promise, failed: failed.promise, failedErrors, exits, exitOptions, exited: exited.promise }
+  return { output, texts, calls, callsAtPause, usage, finishes, called: called.promise, paused: paused.promise, finished: finished.promise, failed: failed.promise, failedErrors, exits, exitOptions, exited: exited.promise }
 }
 
 let workspace: string
@@ -409,5 +413,90 @@ test('normal sessions run with the sand agent definition from workspace while ke
   expect(agy.launches).toEqual([{ agent: SESSION_AGENT, cwd: workspace }])
   expect(agy.sessionCwds).toEqual(['/work'])
   expect(agy.systems[0]).toContain('ServerName "sand"')
+  await session.close()
+})
+
+test('inline NOT_FOUND (code 404) warning text closes the link as a resumable exit instead of ending the turn', async () => {
+  const agy = fakeAgy()
+  const seen = recorder()
+  const session = await open(agy, seen)
+
+  const next = agy.nextPrompt()
+  session.send([{ type: 'text', text: 'Keep going' }])
+  const prompt = await next
+  agy.emitText('\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n')
+  prompt.reply.resolve({ stopReason: 'end_turn' })
+
+  await seen.exited
+  expect(agy.closed).toEqual([0])
+  expect(seen.texts).toEqual([])
+  expect(seen.finishes).toEqual([])
+  expect(seen.exits).toHaveLength(1)
+  expect(seen.exits[0]!.message).toContain('NOT_FOUND (code 404)')
+  expect(seen.exitOptions).toEqual([{ resumable: true }])
+  await session.close()
+})
+
+test('RPC NOT_FOUND (code 404) rejection closes the link as a resumable exit instead of failing the turn', async () => {
+  const agy = fakeAgy()
+  const seen = recorder()
+  const session = await open(agy, seen)
+
+  const next = agy.nextPrompt()
+  session.send([{ type: 'text', text: 'Keep going' }])
+  const prompt = await next
+  prompt.reply.reject(new Error('NOT_FOUND (code 404): Requested entity was not found.'))
+
+  await seen.exited
+  expect(agy.closed).toEqual([0])
+  expect(seen.failedErrors).toEqual([])
+  expect(seen.exits).toHaveLength(1)
+  expect(seen.exitOptions).toEqual([{ resumable: true }])
+  await session.close()
+})
+
+test('other inline agy warning banners classify as failures instead of completing the turn as assistant text', async () => {
+  const runInline = async (banner: string) => {
+    const agy = fakeAgy()
+    const seen = recorder()
+    const session = await open(agy, seen)
+    const next = agy.nextPrompt()
+    session.send([{ type: 'text', text: 'Hi' }])
+    const prompt = await next
+    agy.emitText(banner)
+    prompt.reply.resolve({ stopReason: 'end_turn' })
+    const error = await seen.failed
+    expect(seen.finishes).toEqual([])
+    expect(seen.texts).toEqual([])
+    await session.close()
+    return error
+  }
+
+  const quota = await runInline('\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h.\n')
+  const busy = await runInline('\n⚠ UNAVAILABLE (code 503): The model is overloaded.\n')
+  const invalid = await runInline('\n⚠ INVALID_ARGUMENT (code 400): Request contains an invalid argument.\n')
+
+  expect(quota).toBeInstanceOf(UsageLimited)
+  expect(busy).toBeInstanceOf(ProviderTrouble)
+  expect(invalid).toBeInstanceOf(Error)
+  expect(invalid).not.toBeInstanceOf(ProviderTrouble)
+})
+
+test('normal assistant prose quoting a 404 warning banner still completes normally', async () => {
+  const agy = fakeAgy()
+  const seen = recorder()
+  const session = await open(agy, seen)
+
+  const next = agy.nextPrompt()
+  session.send([{ type: 'text', text: 'What happened?' }])
+  const prompt = await next
+  const reply = 'The log showed:\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n'
+  agy.emitText(reply)
+  prompt.reply.resolve({ stopReason: 'end_turn' })
+
+  await seen.finished
+  expect(seen.finishes).toEqual(['end_turn'])
+  expect(seen.texts).toEqual([reply])
+  expect(seen.exits).toEqual([])
   await session.close()
 })

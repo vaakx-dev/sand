@@ -232,7 +232,13 @@ function attachInProcessBridge(server: StdioServer) {
   const url = env.SAND_MCP_URL!
   const headers = { authorization: `Bearer ${env.SAND_MCP_TOKEN!}` }
   const controller = new AbortController()
-  void fetch(url, { method: 'GET', headers, signal: controller.signal }).catch(() => undefined)
+  void fetch(url, { method: 'GET', headers, signal: controller.signal })
+    .then(async response => {
+      const reader = response.body?.getReader()
+      if (!reader) return
+      while (!(await reader.read()).done) {}
+    })
+    .catch(() => undefined)
   const ready = fetch(url, {
     method: 'POST',
     headers: { ...headers, 'content-type': 'application/json' },
