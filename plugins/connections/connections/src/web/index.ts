@@ -1,6 +1,5 @@
 import { wire } from '@sand/devices-contract'
 import { settings } from '@sand/settings/contract'
-import { kit } from '@sand/ui-kit/contract'
 import { definePlugin } from 'drydock'
 
 const ITEMS = [{ id: 'connect', label: 'Connect an account', keywords: ['calendar', 'Google', 'Outlook', 'iCloud', 'CalDAV', 'sign in'] }]
@@ -8,7 +7,7 @@ const ITEMS = [{ id: 'connect', label: 'Connect an account', keywords: ['calenda
 export default definePlugin({
   name: 'connections-web',
   description: 'Connections page in settings: connect and disconnect accounts at other services, like calendars',
-  inject: { wire, kit },
+  inject: { wire },
   apply(ctx) {
     let loaded: Promise<() => HTMLElement> | undefined
     const body = () => (loaded ??= import('./page').then(({ openConnectionsPage }) => openConnectionsPage(ctx)))

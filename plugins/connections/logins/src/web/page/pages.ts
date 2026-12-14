@@ -1,5 +1,5 @@
 import type { Settings } from '@sand/settings/contract'
-import { effect, untrack } from '@vaakx-dev/vrui'
+import { effect, untrack } from '@sand/reactive'
 import type { Dispose } from 'drydock'
 import type { Login } from '../../contract'
 import type { PageParts } from './model'
@@ -52,7 +52,7 @@ export const loginsPages = (host: Settings, parts: PageParts) => {
       { id: 'add-key', label: 'Add a key or token', keywords: ['API key', 'token', 'secret', 'environment variable'] },
       { id: 'managers', label: 'Password managers', keywords: ['Bitwarden', '1Password', 'Secrets Manager', 'vault'] },
     ],
-    body: () => import('./list').then(({ listPage }) => () => listPage(parts.kit, { model: parts.model, open, added: login => open(login.id) })),
+    body: () => import('./list').then(({ listPage }) => () => listPage({ model: parts.model, open, added: login => open(login.id) })),
   })
   const children = childPages(host, parts)
   return () => {

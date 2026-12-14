@@ -27,7 +27,7 @@ test('bundler registers React, Tamagui, @sand/ui, and @sand/reactive as shared s
   }
 })
 
-test('bundler compiles a TSX extension importing @sand/ui and @sand/reactive', async () => {
+test('browser bundles @sand/ui and Tamagui without a Node process global', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'sand-tsx-ext-'))
   try {
     const entry = join(dir, 'index.tsx')
@@ -67,6 +67,11 @@ test('bundler compiles a TSX extension importing @sand/ui and @sand/reactive', a
     expect(built.failed).toEqual({})
     expect(built.bundled).toContain('tsx-smoke')
     expect(built.assets.size).toBeGreaterThan(0)
+    for (const [path, asset] of built.assets) {
+      if (!path.endsWith('.js')) continue
+      const code = new TextDecoder().decode(asset.body)
+      expect(code.match(/(?<![\w$.])process\s*(?:\.|\[)/g) ?? []).toEqual([])
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

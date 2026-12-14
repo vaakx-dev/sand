@@ -1,23 +1,20 @@
 import { wire, wireHello } from '@sand/devices-contract'
 import { settings } from '@sand/settings/contract'
 import { toolViews, transcript } from '@sand/transcript/contract'
-import { kit } from '@sand/ui-kit/contract'
 import { joinDisposers } from '@sand/util'
 import { agents, threads } from '@sand/web-client/contract'
-import { div } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { answerEntry, codeEntry, loginsWire, secretEntry, type AskAnswer, type CodeRequest, type SecretRequest } from '../contract'
-import { answerBook } from './cards/ask'
-import { codeCard } from './cards/code'
-import { secretCard } from './cards/secret'
+import { deferredView } from '@sand/device-screen/deferred'
+import { answerBook } from './cards/answers'
 import { loginSteps } from './cards/steps'
 import { loginsModel } from './page/model'
 import { loginsPages } from './page/pages'
 
 export default definePlugin({
   name: 'logins-web',
-  description: "Logins page in settings, and the chat cards where you hand the agent a password or a sign-in code without it seeing them",
-  inject: { wire, kit, toolViews, agents },
+  description: 'Logins page in settings, and the chat cards where you hand the agent a password or a sign-in code without it seeing them',
+  inject: { wire, toolViews, agents },
   apply(ctx) {
     const model = loginsModel(ctx.wire)
     const load = () => model.load().catch((error: unknown) => ctx.report(error))
@@ -29,7 +26,6 @@ export default definePlugin({
       found =>
         found &&
         loginsPages(found, {
-          kit: ctx.kit,
           wire: ctx.wire,
           threads: () => ctx.get(threads),
           model,
@@ -49,13 +45,13 @@ export default definePlugin({
           found.tool('login_request_secret', steps.login_request_secret),
           found.entry(secretEntry, (entry, conversation) => {
             const request = entry.data as SecretRequest
-            return secretCard(ctx, answers.of(request.id), conversation, request)
+            return deferredView(ctx, async () => (await import('./cards/secret')).secretCard(ctx, answers.of(request.id), conversation, request))
           }),
           found.entry(codeEntry, (entry, conversation) => {
             const request = entry.data as CodeRequest
-            return codeCard(ctx, answers.of(request.id), conversation, request)
+            return deferredView(ctx, async () => (await import('./cards/code')).codeCard(ctx, answers.of(request.id), conversation, request))
           }),
-          found.entry(answerEntry, entry => div({ onMount: () => answers.record(entry.data as AskAnswer) })),
+          found.entry(answerEntry, entry => deferredView(ctx, async () => (await import('./cards/ask')).recordAnswer(answers, entry.data as AskAnswer))),
         ),
     )
   },

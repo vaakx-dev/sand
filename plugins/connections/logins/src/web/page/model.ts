@@ -1,9 +1,8 @@
 import type { AgentSummary } from '@sand/agents/contract'
 import type { Wire } from '@sand/devices-contract'
 import type { InputOf } from '@sand/host-hub/contract'
-import type { Kit } from '@sand/ui-kit/contract'
 import type { Threads } from '@sand/web-client/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import {
   loginAdd,
   loginChange,
@@ -56,7 +55,6 @@ export const loginsModel = (wire: Wire) => {
 export type LoginsModel = ReturnType<typeof loginsModel>
 
 export interface PageParts {
-  kit: Kit
   wire: Wire
   threads(): Threads | undefined
   model: LoginsModel

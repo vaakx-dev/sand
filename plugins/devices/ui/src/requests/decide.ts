@@ -1,5 +1,5 @@
 import type { DeviceRecord, JoinRequest } from '@sand/devices-contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { Ui } from '../ui'
 
 export const deciding = (ui: Ui, request: () => JoinRequest, allowed?: (device: DeviceRecord) => void) => {

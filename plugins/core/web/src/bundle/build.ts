@@ -56,6 +56,12 @@ const compile = async (
     entrypoints: [join(import.meta.dir, '..', 'boot', 'index.ts')],
     target: 'browser',
     conditions: ['browser'],
+    define: {
+      process: 'undefined',
+      'process.env.NODE_ENV': '"production"',
+      'process.env.TAMAGUI_TARGET': '"web"',
+      'process.env': '{}',
+    },
     minify: true,
     banner: COMPILE_ON_LOAD,
     splitting: true,

@@ -1,5 +1,5 @@
 import type { Wire } from '@sand/devices-contract'
-import { collectScope, disposeAll, listen, onInterval, sig, type Sig } from '@vaakx-dev/vrui'
+import { collectScope, disposeAll, listen, onInterval, sig, type Sig } from '@sand/reactive'
 import { androidControl, androidStreamStart, androidStreamStop, type ControlAction, type ScreenSize, type StreamSession } from '../contract'
 import { createH264Decoder, supportsWebCodecs, type H264Decoder } from './h264'
 

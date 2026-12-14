@@ -1,10 +1,9 @@
 import { composer, type PlusEntry } from '@sand/composer/contract'
 import type { PcView } from '@sand/devices-contract'
 import { projects, threads } from '@sand/web-client/contract'
-import { derive, div, dynamicChild, sig, span } from '@vaakx-dev/vrui'
+import { derive, sig } from '@sand/reactive'
+import { deferredView } from '@sand/device-screen/deferred'
 import { iconKinds } from '../icon/kinds'
-import { toneDot } from '../status/dot'
-import { toneOf } from '../status/words'
 import type { Ui } from '../ui'
 import { type PcChoice, pcChoices } from './choices'
 import type { ThreadPlace } from './thread-pc'
@@ -14,7 +13,6 @@ const glyph = (view: PcView | undefined) => iconKinds[view?.icon ?? 'desktop'].g
 const byHome = (a: PcView, b: PcView) => Number(b.home) - Number(a.home) || a.name.localeCompare(b.name)
 
 export const pcEntry = (ui: Ui, { pc, draft }: ThreadPlace) => {
-  const { choiceItem, metaLine } = ui.kit
   const open = sig(false)
   const close = () => open.set(false)
   const view = derive(() => ui.data.pcs.get().find(found => found.id === pc.get()))
@@ -33,14 +31,6 @@ export const pcEntry = (ui: Ui, { pc, draft }: ThreadPlace) => {
     ui.ctx.get(composer)?.focus()
   }
 
-  const row = (choice: PcChoice) =>
-    choiceItem(
-      { selected: choice.view.id === pc.get(), disabled: choice.blocked === 'offline' || choice.blocked === 'missing', onClick: () => pick(choice) },
-      toneDot(ui.kit, () => toneOf(choice.view.status), () => choice.meta),
-      span({ class: 'min-w-0 flex-1 truncate' }, ui.data.nameOf(choice.view.id)),
-      metaLine(choice.meta),
-    )
-
   const goHome = () => {
     const home = choices.get().find(choice => choice.view.home)
     if (home) pick(home)
@@ -50,7 +40,7 @@ export const pcEntry = (ui: Ui, { pc, draft }: ThreadPlace) => {
     icon: () => glyph(view.get()),
     label: name,
     open,
-    panel: () => dynamicChild(choices, list => div({ class: 'flex flex-col' }, ...list.map(row))),
+    panel: () => deferredView(ui.ctx, async () => (await import('./panel')).pcPanel(ui, pc, choices, pick)),
     unusual: () => (view.get()?.home ? undefined : name()),
     reset: goHome,
   }

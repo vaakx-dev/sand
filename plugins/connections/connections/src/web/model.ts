@@ -1,6 +1,6 @@
 import type { Wire } from '@sand/devices-contract'
 import { errorMessage } from '@sand/util'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import {
   type Account,
   connectionCancel,

@@ -24,16 +24,18 @@
     "cli": "./src/mcp/index.ts"
   },
   "dependencies": {
+    "@sand/device-screen": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/host-hub": "workspace:*",
     "@sand/mcp-server": "workspace:*",
     "@sand/paths": "workspace:*",
+    "@sand/reactive": "workspace:*",
     "@sand/server": "workspace:*",
     "@sand/settings": "workspace:*",
-    "@sand/ui-kit": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/util": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "react": "^19.3.1",
     "zod": "^4.6.5"
   },
   "devDependencies": {

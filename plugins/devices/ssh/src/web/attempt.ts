@@ -1,5 +1,5 @@
 import { type Pcs, pcsChange, type Wire } from '@sand/devices-contract'
-import { listen, onTimeout } from '@vaakx-dev/vrui'
+import { listen, onTimeout } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { type SshAsk, type SshConnectOptions, type SshPrompt, sshAnswer, sshAsk, sshCancel, sshConnect, sshProgress, sshReconnect } from '../contract'
 

@@ -1,5 +1,5 @@
 import { installCancel, installCreate, type InstallGrant, installList, type InstallPlatform, type InstallProgress, installProgress } from '@sand/devices-contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { UiContext } from '../inject'
 import { feed } from './feed'
 

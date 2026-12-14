@@ -1,7 +1,7 @@
 import { pcsChange, wireHello, type Pcs, type Wire } from '@sand/devices-contract'
 import { shell, type Route, type ShellGroup, type ShellRow } from '@sand/ui-shell/contract'
 import { threadRouteKind } from '@sand/web-client/contract'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 import {
   helloNeedsYou,

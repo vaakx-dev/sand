@@ -1,4 +1,4 @@
-import type { Kit } from '@sand/ui-kit/contract'
+import type { ReactElement } from 'react'
 import type { Data } from './data'
 import type { QrSize } from './shared/qr'
 import type { UiContext } from './inject'
@@ -17,11 +17,10 @@ export interface Openers {
 
 export interface Ui {
   ctx: UiContext
-  kit: Kit
   data: Data
   toasts: Toasts
   open: Openers
-  qr(text: string, size?: QrSize): HTMLElement
+  qr(text: string, size?: QrSize): ReactElement
   device(): string
   several(): boolean
 }

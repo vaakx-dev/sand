@@ -1,12 +1,11 @@
 import type { DeviceKind, JoinRequest } from '@sand/devices-contract'
-import type { IconName } from '@sand/ui-kit/contract'
 import { agoWords } from '../shared/time'
 
 const tailnet = /^(100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|fd7a:115c:a1e0:)/i
 
 export const viaTailscale = (address: string) => tailnet.test(address.replace(/^::ffff:/, ''))
 
-export const kindIcon = (kind: DeviceKind, platform?: string): IconName => {
+export const kindIcon = (kind: DeviceKind, platform?: string) => {
   if (kind === 'phone') return 'smartphone'
   if (kind === 'agent') return 'bot'
   if (kind === 'pc') return platform === 'darwin' || /mac/i.test(platform ?? '') ? 'laptop' : 'monitor'

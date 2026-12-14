@@ -1,5 +1,5 @@
 import { type PageLink, pageLinkKeys } from '@sand/devices-contract'
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
 
 const readHash = (): PageLink | undefined => {
   const params = new URLSearchParams(location.hash.slice(1))

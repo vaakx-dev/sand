@@ -1,7 +1,6 @@
 import type { PcIcon, PcMarks, PcTone } from '@sand/devices-contract'
 import type { Ui } from '../ui'
-import { toneDot } from './dot'
-import { toneIcon } from './icon'
+import { deferredView } from '@sand/device-screen/deferred'
 import { statusWords, toneOf } from './words'
 
 export const createMarks = (ui: Ui): PcMarks => {
@@ -21,17 +20,6 @@ export const createMarks = (ui: Ui): PcMarks => {
     data.changes.version.get()
     return ui.ctx.pcs.get(pc)?.icon ?? 'desktop'
   }
-  return {
-    tone,
-    words,
-    dot: pc => toneDot(ui.kit, () => tone(pc), () => `${data.nameOf(pc)}: ${words(pc)}`),
-    icon: pc =>
-      toneIcon(
-        ui.kit,
-        () => kind(pc),
-        () => tone(pc),
-        () => `${data.nameOf(pc)} · ${words(pc)}`,
-      ),
-    why: pc => ui.open.why(pc),
-  }
+  const view = (pc: string, icon: boolean) => deferredView(ui.ctx, async () => (await import('./view')).statusView(ui, pc, icon, tone, words, kind))
+  return { tone, words, dot: pc => view(pc, false), icon: pc => view(pc, true), why: pc => ui.open.why(pc) }
 }

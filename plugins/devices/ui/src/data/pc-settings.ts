@@ -9,7 +9,7 @@ import {
   tailscaleGet,
   tailscaleSet,
 } from '@sand/devices-contract'
-import { effect } from '@vaakx-dev/vrui'
+import { effect } from '@sand/reactive'
 import type { UiContext } from '../inject'
 import { feed } from './feed'
 

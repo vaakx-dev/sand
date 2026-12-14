@@ -1,5 +1,5 @@
 import type { Wire } from '@sand/devices-contract'
-import { collectScope, disposeAll, listen, onInterval, sig, type Sig } from '@vaakx-dev/vrui'
+import { collectScope, disposeAll, listen, onInterval, sig, type Sig } from '@sand/reactive'
 import { iosControl, iosStreamStart, iosStreamStop, type IosControlAction, type IosScreenSize, type IosStreamSession } from '../contract'
 
 type StreamMode = 'idle' | 'connecting' | 'ws' | 'http' | 'error'

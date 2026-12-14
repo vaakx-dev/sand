@@ -1,8 +1,9 @@
+import type { Glyph } from '../shared/parts'
 import type { PcIcon } from '@sand/devices-contract'
 
 interface IconKind {
   label: string
-  glyph: string
+  glyph: Glyph
 }
 
 export const iconKinds: Record<PcIcon, IconKind> = {

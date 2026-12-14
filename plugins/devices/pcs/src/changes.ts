@@ -1,4 +1,4 @@
-import { collectScope, onTimeout } from '@vaakx-dev/vrui'
+import { collectScope, onTimeout } from '@sand/reactive'
 import type { Context } from 'drydock'
 
 export const after = (ms: number, run: () => void) => collectScope(() => onTimeout(run, ms)).value
