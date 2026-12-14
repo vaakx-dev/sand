@@ -617,6 +617,7 @@
         "@sand/devices-contract": "workspace:*",
         "@sand/engine": "workspace:*",
         "@sand/host-hub": "workspace:*",
+        "@sand/host-runtimes": "workspace:*",
         "@sand/jobs": "workspace:*",
         "@sand/ledger": "workspace:*",
         "@sand/model": "workspace:*",
@@ -630,7 +631,6 @@
       },
       "devDependencies": {
         "@sand/harness": "workspace:*",
-        "@sand/host-runtimes": "workspace:*",
         "@sand/replay": "workspace:*",
         "@sand/tools": "workspace:*",
       },

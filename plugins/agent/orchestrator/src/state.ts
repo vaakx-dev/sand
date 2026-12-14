@@ -1,5 +1,6 @@
 import { type Message, type Session, textOf } from '@sand/chats/contract'
 import { turnChange, turnPending, type TurnInfo, type WaitUntil } from '@sand/engine/contract'
+import { runtimeRelease } from '@sand/host-runtimes/contract'
 import type { OrchestratorContext } from './context'
 import { settled, type ThreadState, type ThreadStatus } from './contract'
 
@@ -42,6 +43,7 @@ export const waitThread = (ctx: OrchestratorContext, session: Session, until: Wa
     const stops = [
       ctx.on(turnChange, info => void (info.session === session.id && check())),
       ctx.on(turnPending, changed => void (changed.id === session.id && check())),
+      ctx.on(runtimeRelease, released => void (released.includes(session.id) && check())),
     ]
     const stop = () => {
       for (const dispose of stops) void dispose()
