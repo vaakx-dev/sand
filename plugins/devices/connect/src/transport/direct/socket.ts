@@ -1,5 +1,6 @@
 import type { SocketHandlers, SocketInit, TransportSocket } from '@sand/devices-contract'
 import { errorMessage } from '@sand/util'
+import { trace } from '../../diagnostics'
 import { TimedOut } from '../../errors/timed-out'
 import { Unreachable } from '../../errors/unreachable'
 import { seconds } from '../../time/seconds'
@@ -59,6 +60,7 @@ export const openDirectSocket = (base: string, path: string, handlers: SocketHan
     socket.addEventListener('message', event => handlers.message(String(event.data)))
     socket.addEventListener('close', event => {
       settle()
+      trace({ event: 'close', code: event.code })
       if (opened) notifyClosed(event.reason || `socket closed (${event.code})`)
       else reject(new Unreachable(`${base} refused the socket`))
     })

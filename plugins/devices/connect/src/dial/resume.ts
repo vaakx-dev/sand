@@ -22,10 +22,20 @@ const greeted = async ({ route, saved }: Resumable, context: DialContext, run: D
   const challenge = newNonce()
   const path = claimedSocketPath({ key: context.signer.publicKey, nonce: saved.nonce, signature: saved.signature }, challenge)
   const { link, hello, ms } = await openSocket(route, path, context, run)
-  const proof = proofOf(hello)
-  if (proof && (await provesPc(proof, expected, challenge))) return { link, hello, route, identity: identityOf(proof), ms }
-  link.close()
-  return undefined
+  const close = () => link.close()
+  run.signal.addEventListener('abort', close, { once: true })
+  try {
+    run.signal.throwIfAborted()
+    const proof = proofOf(hello)
+    if (proof && (await provesPc(proof, expected, challenge))) return { link, hello, route, identity: identityOf(proof), ms }
+    link.close()
+    return undefined
+  } catch (error) {
+    link.close()
+    throw error
+  } finally {
+    run.signal.removeEventListener('abort', close)
+  }
 }
 
 const forget = ({ saved }: Resumable, context: DialContext) => {

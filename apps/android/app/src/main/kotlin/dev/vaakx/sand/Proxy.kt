@@ -1,6 +1,7 @@
 package dev.vaakx.sand
 
 import android.content.res.AssetManager
+import android.util.Log
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import okhttp3.ConnectionPool
@@ -68,7 +69,10 @@ class Proxy(private val pc: Pc, private val assets: AssetManager) {
         .build()
     private val setupPage by lazy { assets.open(SETUP_FILE).bufferedReader().use { it.readText() } }
 
-    fun resetConnections() = pool.evictAll()
+    fun resetConnections() {
+        pool.evictAll()
+        Log.i(CONNECTION_LOG, "event=proxy-reset")
+    }
 
     fun response(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
@@ -89,6 +93,7 @@ class Proxy(private val pc: Pc, private val assets: AssetManager) {
         val http = if (isStreamPath(path)) streamClient else client
         responseOf(http.newCall(builder.build()).execute())
     } catch (error: IOException) {
+        Log.w(CONNECTION_LOG, "event=proxy-failure type=${error.javaClass.simpleName}")
         null
     }
 

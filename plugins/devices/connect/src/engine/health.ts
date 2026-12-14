@@ -1,6 +1,6 @@
 import { connectionPing } from '@sand/devices-contract'
+import { trace } from '../diagnostics'
 import type { Link } from '../link/link'
-import { sleep } from '../time/sleep'
 import { timer } from '../time/timer'
 import { pingTimeout, quietAfter, wakeGrace, wakePingTimeout } from '../timing'
 
@@ -13,66 +13,66 @@ export interface HealthTarget {
   changed(): void
 }
 
-interface Check {
-  link: Link
-  since: number
-}
-
 export const healthWatch = (target: HealthTarget) => {
   const checkTimer = timer()
-  let pinging: { link: Link; done: Promise<void> } | undefined
-  let checking: Check | undefined
+  const grace = timer()
+  let pending: { link: Link; wake: boolean; silent: boolean } | undefined
 
-  const settle = (link: Link) => {
-    if (pinging?.link === link) pinging = undefined
-    if (checking?.link === link) checking = undefined
+  const stop = () => {
+    checkTimer.clear()
+    grace.clear()
+    pending = undefined
   }
 
-  const answer = async (link: Link, started: number, timeout: number) => {
+  const ping = async (link: Link, wake: boolean) => {
+    stop()
+    const started = Date.now()
+    const probe = { link, wake, silent: false }
+    pending = probe
+    if (wake) {
+      grace.set(wakeGrace, () => {
+        probe.silent = true
+        trace({ event: 'silent', ms: Date.now() - started })
+        target.silent(link)
+      })
+      target.changed()
+    }
     try {
-      await link.call(connectionPing, {}, timeout)
+      await link.call(connectionPing, {}, wake ? wakePingTimeout : pingTimeout(link.route))
     } catch {
-      settle(link)
+      if (pending !== probe) return
+      stop()
+      trace({ event: 'ping-failed', ms: Date.now() - started })
       return target.failed(link)
     }
-    settle(link)
-    target.measured(link, Date.now() - started)
+    if (pending !== probe) return
+    stop()
+    const ms = Date.now() - started
+    if (wake) trace({ event: 'ping', route: link.route.kind, ms })
+    target.measured(link, ms)
     check()
   }
 
-  const ping = (link: Link, timeout = pingTimeout(link.route)) => {
-    if (pinging?.link !== link) pinging = { link, done: answer(link, Date.now(), timeout) }
-    return pinging.done
-  }
-
   const check = () => {
-    checkTimer.clear()
     const link = target.current()
-    if (!link) return
+    if (!link || pending) return
     const quiet = Date.now() - link.heard()
     if (quiet < quietAfter) return checkTimer.set(quietAfter - quiet, check)
     if (!target.visible()) return checkTimer.set(quietAfter, check)
-    void ping(link)
-  }
-
-  const confirm = async (wake: Check) => {
-    await Promise.race([ping(wake.link, wakePingTimeout(wake.link.route)), sleep(wakeGrace)])
-    if (checking === wake && wake.link.heard() < wake.since) target.silent(wake.link)
+    void ping(link, false)
   }
 
   return {
-    watch: check,
+    watch() {
+      stop()
+      check()
+    },
     wake() {
       const link = target.current()
-      if (!link || checking?.link === link) return
-      checking = { link, since: Date.now() }
-      target.changed()
-      void confirm(checking)
+      if (link && !pending?.wake) void ping(link, true)
     },
-    checking: (link: Link) => checking?.link === link,
-    stop() {
-      checkTimer.clear()
-      checking = undefined
-    },
+    silent: (link: Link) => pending?.link === link && pending.silent,
+    checking: (link: Link) => pending?.link === link && pending.wake,
+    stop,
   }
 }

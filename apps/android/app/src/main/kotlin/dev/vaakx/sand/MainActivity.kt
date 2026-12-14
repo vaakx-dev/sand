@@ -4,12 +4,15 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -19,6 +22,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebViewRenderProcess
+import android.webkit.WebViewRenderProcessClient
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -39,6 +44,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import org.json.JSONArray
 import org.json.JSONObject
 
+private const val RENDERER_STALL_MS = 20_000L
 private const val BRIDGE = "sandApp"
 private const val PAGE_BACK = "window.sandAppBack?.() === true"
 private val PAGE_ORIGINS = setOf(PAGE_ORIGIN)
@@ -58,6 +64,7 @@ class MainActivity : ComponentActivity() {
     private var wantedApk: Apk? = null
     private var defaultNetwork: Network? = null
     private var paused = false
+    private var stalledAt: Long? = null
     private var lastPath = "/"
     private var appliedBackground: Int? = null
     private var appliedLight: Boolean? = null
@@ -77,13 +84,13 @@ class MainActivity : ComponentActivity() {
         override fun onAvailable(network: Network) {
             val previous = defaultNetwork
             defaultNetwork = network
-            if (previous != null && previous != network) networkChanged()
+            if (previous != network) networkChanged("available")
         }
 
         override fun onLost(network: Network) {
             if (defaultNetwork == network) {
                 defaultNetwork = null
-                networkChanged()
+                networkChanged("lost")
             }
         }
     }
@@ -118,15 +125,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Log.i(CONNECTION_LOG, "event=resume")
+        web.onResume()
         Page.visible = true
         Notices.resume(this)
         if (paused) {
             paused = false
-            Page.networkChanged()
+            networkChanged("resume")
         }
     }
 
     override fun onPause() {
+        Log.i(CONNECTION_LOG, "event=pause")
+        stalledAt = null
+        web.onPause()
         Page.visible = false
         paused = true
         super.onPause()
@@ -134,6 +146,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+        Page.detach()
+        frame.removeView(web)
         web.destroy()
         super.onDestroy()
     }
@@ -144,10 +158,40 @@ class MainActivity : ComponentActivity() {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            setWebViewRenderProcessClient(object : WebViewRenderProcessClient() {
+                override fun onRenderProcessUnresponsive(view: WebView, renderer: WebViewRenderProcess?) {
+                    if (view !== web || !Page.visible || isDestroyed) return
+                    val now = SystemClock.elapsedRealtime()
+                    val since = stalledAt ?: now
+                    stalledAt = since
+                    Log.w(CONNECTION_LOG, "event=renderer-stall ms=${now - since}")
+                    if (now - since >= RENDERER_STALL_MS) renderer?.terminate()
+                }
+
+                override fun onRenderProcessResponsive(view: WebView, renderer: WebViewRenderProcess?) {
+                    if (view !== web) return
+                    stalledAt = null
+                    Log.i(CONNECTION_LOG, "event=renderer-responsive")
+                    Page.networkChanged()
+                }
+            })
+        }
         webViewClient = object : WebViewClient() {
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                val uri = Uri.parse(url)
+                if (view === web && uri.host == PAGE_HOST && url != SETUP_URL) {
+                    lastPath = (uri.encodedPath ?: "/") + (uri.encodedQuery?.let { "?$it" } ?: "")
+                }
+            }
+
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                if (view === web) Page.detach()
+            }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = proxy.response(request)
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = leave(request.url)
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                Log.w(CONNECTION_LOG, "event=renderer-gone crash=${detail.didCrash()}")
                 if (view === web) recoverWebView()
                 return true
             }
@@ -199,10 +243,8 @@ class MainActivity : ComponentActivity() {
     private fun leavePage() = if (web.canGoBack()) web.goBack() else finish()
 
     private fun recoverWebView() {
-        val currentPath = web.url?.let(Uri::parse)?.takeIf { it.host == PAGE_HOST }?.let { uri ->
-            (uri.encodedPath ?: "/") + (uri.encodedQuery?.let { "?$it" } ?: "")
-        }
-        start?.remove()
+        Page.detach()
+        stalledAt = null
         start = null
         appliedBackground = null
         appliedLight = null
@@ -213,7 +255,7 @@ class MainActivity : ComponentActivity() {
         frame.addView(web)
         ViewCompat.requestApplyInsets(frame)
         WebViewCompat.addWebMessageListener(web, BRIDGE, PAGE_ORIGINS, ::heard)
-        open(currentPath ?: lastPath)
+        open(lastPath)
     }
 
     private fun open(path: String) {
@@ -268,14 +310,15 @@ class MainActivity : ComponentActivity() {
         incomingOf(intent)?.let { Shares.receive(this, it) }
     }
 
-    private fun networkChanged() {
+    private fun networkChanged(trigger: String) {
+        Log.i(CONNECTION_LOG, "event=network trigger=$trigger")
         proxy.resetConnections()
         pc.forget()
-        Page.networkChanged()
+        runOnUiThread { if (!isDestroyed) Page.networkChanged() }
     }
 
     private fun heard(view: WebView, message: WebMessageCompat, origin: Uri, mainFrame: Boolean, reply: JavaScriptReplyProxy) {
-        if (!mainFrame) return
+        if (!mainFrame || view !== web || isDestroyed) return
         Page.heard(reply)
         val body = JSONObject(message.data ?: return)
         when (body.optString("kind")) {

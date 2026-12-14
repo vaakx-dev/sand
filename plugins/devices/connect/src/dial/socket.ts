@@ -1,6 +1,7 @@
 import { deviceParams, devicePaths, isTicketRefusal, type Route, type Signer, socketRefused, type TicketRefusal } from '@sand/devices-contract'
 import { ticketProof } from '@sand/devices-identity'
 import { type Hello, hello } from '@sand/host-hub/contract'
+import { trace } from '../diagnostics'
 import { AccessRefused } from '../errors/access-refused'
 import { type Link, type LinkListener, openLink } from '../link/link'
 import { helloTimeout, probeTimeout } from '../timing'
@@ -53,9 +54,12 @@ export const openSocket = async (route: Route, path: string, context: DialContex
   const ms = Date.now() - started
   const abandon = () => link.close()
   run.signal.addEventListener('abort', abandon, { once: true })
-  run.greeting?.(route)
   try {
-    return { link, hello: await link.call(hello, await context.greeting(), helloTimeout(route)), ms }
+    run.signal.throwIfAborted()
+    run.greeting?.(route)
+    const reply = await link.call(hello, await context.greeting(), helloTimeout(route))
+    trace({ event: 'auth', route: route.kind, ms: Date.now() - started })
+    return { link, hello: reply, ms }
   } catch (error) {
     link.close()
     const refusal = watch.refused()

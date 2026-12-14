@@ -19,6 +19,7 @@ export const helloTimeout = (route: Route) => (nearby(route) ? 5000 : 8000)
 
 export const pingTimeout = (route: Route) => (nearby(route) ? 3000 : 5000)
 
-export const wakePingTimeout = (route: Route) => (nearby(route) ? 2000 : 3500)
+export const wakePingTimeout = 2500
+export const dialTimeout = 9000
 
 export const wakeGrace = 500

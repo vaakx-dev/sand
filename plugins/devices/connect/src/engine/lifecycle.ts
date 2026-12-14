@@ -9,6 +9,7 @@ import {
   routesChange,
 } from '@sand/devices-contract'
 import { backoffDelay } from '@sand/util'
+import { trace, wakeTrigger } from '../diagnostics'
 import type { DialContext, DialRun } from '../dial/context'
 import { type DialOutcome, dial } from '../dial/dial'
 import type { Opened } from '../dial/open'
@@ -42,6 +43,7 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
   const unavailable = () => new PcUnavailable({ pc: target.id, name: name(), status, reason: 'disconnected' })
 
   const setStatus = (next: ConnectionStatus) => {
+    if (next.phase !== status.phase) trace({ event: 'state', phase: next.phase })
     status = next
     options.changed()
   }
@@ -93,7 +95,9 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
       setStatus(connectedStatus(active))
     },
     silent(link) {
-      if (active?.opened.link === link) void dialNow()
+      if (active?.opened.link !== link) return
+      upgrade.stop()
+      void dialNow()
     },
     failed(link) {
       if (active?.opened.link === link) replace()
@@ -156,7 +160,7 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
 
   const settle = (outcome: DialOutcome) => {
     if (outcome.ok) return adopt(outcome.opened)
-    if (active && !outcome.blocked && !health.checking(active.opened.link)) return
+    if (active && !outcome.blocked) return
     if (active) drop()
     if (outcome.blocked) return setStatus({ phase: 'blocked', ...outcome.blocked })
     if (!wake.online()) return offline()
@@ -195,7 +199,10 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
     active = { opened, since: previous?.since ?? Date.now(), latency: opened.ms }
     lostAt = undefined
     retryTimer.clear()
-    previous?.opened.link.retire(drainMax)
+    if (previous && health.silent(previous.opened.link)) {
+      trace({ event: 'zombie-closed', route: previous.opened.route.kind })
+      previous.opened.link.close()
+    } else previous?.opened.link.retire(drainMax)
     if (!previous)
       steadyTimer.set(steadyAfter, () => {
         failures = 0
@@ -241,12 +248,19 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
 
   const woke = (cause?: string) => {
     if (closed) return
+    trace({ event: 'wake', trigger: wakeTrigger(cause) })
+    const networkChange = cause === 'online' || cause === 'network'
     if (active) {
+      if (networkChange) upgrade.stop()
+      if (dialing && (networkChange || staleDial())) {
+        abandonDial()
+        void dialNow()
+      }
       health.wake()
-      return void upgrade.run()
+      if (!dialing) void upgrade.run()
+      return
     }
     failures = 0
-    const networkChange = cause === 'online' || cause === 'network'
     if (networkChange || staleDial()) abandonDial()
     void dialNow()
   }

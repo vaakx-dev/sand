@@ -2,23 +2,47 @@ package dev.vaakx.sand
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.webkit.JavaScriptReplyProxy
 import org.json.JSONObject
 
+internal const val CONNECTION_LOG = "SandConnect"
+
 object Page {
     private val main = Handler(Looper.getMainLooper())
-    @Volatile private var reply: JavaScriptReplyProxy? = null
+    private var reply: JavaScriptReplyProxy? = null
+    private var pendingNetwork = false
     @Volatile var visible = false
+
+    fun detach() {
+        reply = null
+    }
 
     fun heard(proxy: JavaScriptReplyProxy) {
         reply = proxy
+        if (pendingNetwork) networkChanged()
     }
 
     fun send(message: JSONObject) {
         main.post { reply?.postMessage(message.toString()) }
     }
 
-    fun networkChanged() = send(JSONObject().put("kind", "network"))
+    fun networkChanged() {
+        val page = reply
+        pendingNetwork = true
+        if (page == null) {
+            Log.i(CONNECTION_LOG, "event=wake state=queued")
+            return
+        }
+        try {
+            page.postMessage(JSONObject().put("kind", "network").toString())
+            pendingNetwork = false
+            Log.i(CONNECTION_LOG, "event=wake state=sent")
+        } catch (_: IllegalStateException) {
+            detach()
+            Log.w(CONNECTION_LOG, "event=wake state=detached")
+        }
+    }
 
     fun noticesAllowed() = send(JSONObject().put("kind", "notices-allowed"))
 

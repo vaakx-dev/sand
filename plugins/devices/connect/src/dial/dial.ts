@@ -1,5 +1,7 @@
 import type { Attempt, BlockReason, Route } from '@sand/devices-contract'
-import { errorMessage } from '@sand/util'
+import { errorMessage, untilAborted } from '@sand/util'
+import { trace } from '../diagnostics'
+import { dialTimeout } from '../timing'
 import { resumeOf } from '../engine/hello'
 import { AccessRefused } from '../errors/access-refused'
 import { attemptResultOf } from './classify'
@@ -90,7 +92,7 @@ const probeAndOpen = async (routes: Route[], context: DialContext, run: DialRun,
     if (winner) return
     if (run.signal.aborted) return finish(stopped)
     finish(allWrongPc(settled) ? { ok: false, cause, blocked: { reason: 'wrong-pc' } } : { ok: false, cause })
-  })()
+  })().catch(done.reject)
 
   return done.promise
 }
@@ -99,9 +101,9 @@ const failedOrSlow = (opened: Promise<Opened | undefined>) =>
   new Promise<void>(resolve => {
     const head = setTimeout(resolve, resumeHeadStart)
     void opened.then(found => {
-      if (found) clearTimeout(head)
-      else resolve()
-    })
+      clearTimeout(head)
+      if (!found) resolve()
+    }, resolve)
   })
 
 const tagged = <K extends string, T>(kind: K, promise: Promise<T>) => promise.then(value => ({ kind, value }))
@@ -128,16 +130,41 @@ const firstOpened = async (resume: Resumable | undefined, routes: Route[], conte
   return first.value
 }
 
-const remember = async (context: DialContext, { route, hello }: Opened) => {
+const remember = async (context: DialContext, { route, hello, link }: Opened) => {
   const resume = resumeOf(hello)
   if (!resume || route.via !== undefined) return
   const pc = context.expected().id
   const { signature } = await signClaim(context.signer, pc, resume.nonce)
+  if (link.closed()) return
   context.resume.save(pc, { ...resume, route: route.key, signature })
 }
 
 export const dial = async (routes: Route[], context: DialContext, run: DialRun, record: Recorder): Promise<DialOutcome> => {
-  const outcome = await firstOpened(resumable(routes, context), routes, context, run, record)
-  if (outcome.ok) await remember(context, outcome.opened).catch(() => {})
-  return outcome
+  const started = Date.now()
+  const deadline = new AbortController()
+  const timeout = setTimeout(() => deadline.abort(), dialTimeout)
+  const signal = AbortSignal.any([run.signal, deadline.signal])
+  trace({ event: 'dial', routes: routes.length })
+  try {
+    const resume = routes.length === 1 ? resumable(routes, context) : undefined
+    const opening = firstOpened(resume, routes, context, { ...run, signal }, record).then(outcome => {
+      if (outcome.ok && signal.aborted) outcome.opened.link.close()
+      return outcome
+    })
+    const outcome = await untilAborted(opening, signal)
+    if (!outcome.ok) return outcome
+    const { link, route } = outcome.opened
+    if (link.closed()) return { ok: false, cause: 'socket closed during authentication' }
+    trace({ event: 'connected', route: route.kind, ms: Date.now() - started })
+    void remember(context, outcome.opened).catch(() => {})
+    return outcome
+  } catch {
+    if (run.signal.aborted) return stopped
+    const expired = deadline.signal.aborted
+    deadline.abort()
+    trace({ event: expired ? 'timeout' : 'dial-error', ms: Date.now() - started })
+    return { ok: false, cause: expired ? 'dial timed out' : 'dial failed' }
+  } finally {
+    clearTimeout(timeout)
+  }
 }

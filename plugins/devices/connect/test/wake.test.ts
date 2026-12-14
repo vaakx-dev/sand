@@ -1,7 +1,9 @@
+import { connectionPing } from '@sand/devices-contract'
 import { until } from '@sand/harness/until'
 import { expect, test } from 'bun:test'
+import { connectionEvents } from '../src/diagnostics'
 import { wakeGrace } from '../src/timing'
-import { connected, connectTo, fakePc } from './pc'
+import { aDevice, connected, connectTo, fakePc } from './pc'
 
 const tailnet = 'https://desk.example.ts.net'
 
@@ -126,4 +128,66 @@ test('reporting offline when unreachable enters offline phase and recovers on ne
 
   await until(() => connected(connection), { timeoutMs: 500 })
   expect(connected(connection)).toBe(true)
+})
+
+test('network changes race alternative routes and reject requests stranded on the silent socket', async () => {
+  const wifi = 'http://192.168.1.9:4999'
+  const pc = fakePc()
+  pc.answers.set(tailnet, 'down')
+  const { connection, wake } = connectTo(pc, [wifi, tailnet], false)
+  await until(() => connected(connection))
+  pc.sockets[0]!.silent = true
+  const stranded = connection.call(connectionPing, {}).then(() => false, () => true)
+  pc.answers.set(wifi, 'hang')
+  pc.answers.set(tailnet, 'hang')
+  wake('network')
+  await Bun.sleep(wakeGrace + 100)
+  pc.answers.set(tailnet, 'up')
+  wake('network')
+  await until(() => connection.freshness().state === 'live', { timeoutMs: 1000 })
+  expect(connection.status()).toMatchObject({ phase: 'connected', route: { url: tailnet } })
+  expect(await Promise.race([stranded, Bun.sleep(100).then(() => false)])).toBe(true)
+})
+
+test('wake stops using an unresponsive socket even when every replacement hangs', async () => {
+  const pc = fakePc()
+  const { connection, wake } = connectTo(pc, [tailnet], false)
+  await until(() => connected(connection))
+  pc.sockets[0]!.silent = true
+  pc.answers.set(tailnet, 'hang')
+  wake('pageshow')
+  await until(() => connection.freshness().state === 'stale', { timeoutMs: 3100 })
+  pc.answers.set(tailnet, 'up')
+  wake('network')
+  await until(() => connected(connection), { timeoutMs: 500 })
+})
+
+test('a signer that never settles cannot hold the dial lock forever', async () => {
+  const pc = fakePc()
+  const device = aDevice()
+  const sign = device.signer.sign.bind(device.signer)
+  let first = true
+  device.signer.sign = input => {
+    if (!first) return sign(input)
+    first = false
+    return new Promise(() => {})
+  }
+  const { connection } = connectTo(pc, [tailnet], false, device)
+  await until(() => connected(connection), { timeoutMs: 11500 })
+  expect(pc.probed).toHaveLength(2)
+}, 13000)
+
+test('reconnect history is bounded and omits addresses, arbitrary triggers and close reasons', async () => {
+  const pc = fakePc()
+  const { connection, wake } = connectTo(pc, [tailnet], false)
+  await until(() => connected(connection))
+  for (let i = 0; i < 150; i++) wake('secret-trigger')
+  pc.sockets[0]!.drop('secret-close')
+  wake('network')
+  await until(() => connected(connection))
+  const events = connectionEvents()
+  expect(events).toHaveLength(128)
+  expect(events.every(event => Number.isFinite(event.at))).toBe(true)
+  expect(events.some(event => event.event === 'connected' && event.route === 'tailscale')).toBe(true)
+  expect(JSON.stringify(events)).not.toMatch(/secret|desk.example|nonce|signature|ticket/)
 })
