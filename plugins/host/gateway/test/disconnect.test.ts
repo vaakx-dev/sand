@@ -11,7 +11,7 @@ test('disconnects identify the device without logging credentials or arbitrary c
     },
     sessions: { attach() {}, detach() {} },
     proofs: { attach() {} },
-    hub: { open() {}, message() {}, close: closed.resolve },
+    hub: { open() {}, message() {}, close: () => closed.resolve() },
   })
   const server = listen('127.0.0.1', 0)
   try {
