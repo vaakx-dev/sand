@@ -1,10 +1,5 @@
 import type { ActiveDescendantSummary, AgentChildSummary, AgentStatus } from '@sand/agents/contract'
-import type { FaceState, Tone } from '@sand/ui-kit/contract'
-
-interface AgentGroups {
-  internal: AgentChildSummary[]
-  sub: AgentChildSummary[]
-}
+import type { Tone } from '@sand/ui-kit/contract'
 
 interface DescendantRow {
   item: ActiveDescendantSummary
@@ -47,18 +42,8 @@ const childOrder = (left: AgentChildSummary, right: AgentChildSummary) => {
   return left.name.localeCompare(right.name)
 }
 
-const groupChildren = (children: AgentChildSummary[], query: string): AgentGroups => {
-  const internal: AgentChildSummary[] = []
-  const sub: AgentChildSummary[] = []
-  for (const child of children) {
-    if (!matchesFilter(child, query)) continue
-    if (child.role === 'internal') internal.push(child)
-    else sub.push(child)
-  }
-  internal.sort(childOrder)
-  sub.sort(childOrder)
-  return { internal, sub }
-}
+const groupChildren = (children: AgentChildSummary[], query: string): AgentChildSummary[] =>
+  children.filter(child => matchesFilter(child, query)).sort(childOrder)
 
 const statusBadgeOf = (status: AgentStatus, paused: boolean): { label: string; tone: Tone } =>
   paused ? { label: 'Paused', tone: 'neutral' } : STATUS_BADGE[status]
@@ -76,14 +61,6 @@ const childBadgeOf = (
   return STATUS_BADGE[child.status]
 }
 
-const childFaceState = (
-  child: Pick<AgentChildSummary, 'status' | 'waiting' | 'waitingDescendants'>,
-): FaceState | undefined => {
-  if (child.status === 'waiting' || child.waiting !== undefined || (child.waitingDescendants ?? 0) > 0) return 'waiting'
-  if (child.status === 'working') return 'running'
-  return undefined
-}
-
 const descendantRowsOf = (parentId: string, list: ActiveDescendantSummary[] | undefined): DescendantRow[] => {
   if (!list?.length) return []
   const depths = new Map<string, number>([[parentId, 0]])
@@ -96,12 +73,10 @@ const descendantRowsOf = (parentId: string, list: ActiveDescendantSummary[] | un
 
 export {
   childBadgeOf,
-  childFaceState,
   descendantRowsOf,
   groupChildren,
   isAgentActive,
   matchesFilter,
   statusBadgeOf,
-  type AgentGroups,
   type DescendantRow,
 }

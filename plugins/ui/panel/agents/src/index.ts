@@ -1,4 +1,3 @@
-import type { AgentRole } from '@sand/agents/contract'
 import { wire } from '@sand/devices-contract'
 import { panel } from '@sand/panel/contract'
 import { toastsOf } from '@sand/toasts/contract'
@@ -10,11 +9,9 @@ import { definePlugin } from 'drydock'
 import { agentsStore } from './store'
 import { agentsPanel } from './view'
 
-const supportsInternal = (role: AgentRole | undefined) => role === 'bot' || role === 'project'
-
 export default definePlugin({
   name: 'panel-agents',
-  description: "The side panel's Agents tab: lists internal and sub-agents for a bot or project",
+  description: "The side panel's Agents tab: lists subagents for a thread or bot",
   inject: { panel, kit, wire, shell, agents },
   apply(ctx) {
     const store = agentsStore(ctx)
@@ -22,18 +19,15 @@ export default definePlugin({
 
     const render = (subject: () => Subject) =>
       dynamicChild(
-        derive(() => `${subject().session}:${store.role(subject().session) ?? ''}`),
-        () => {
-          const current = subject()
-          return agentsPanel({
+        derive(() => subject().session),
+        parentId =>
+          agentsPanel({
             kit: ctx.kit,
             shell: ctx.shell,
             store,
             toasts,
-            parentId: current.session,
-            canCreate: supportsInternal(store.role(current.session)),
-          })
-        },
+            parentId,
+          }),
       )
 
     ctx.effect(() =>
@@ -42,7 +36,7 @@ export default definePlugin({
         label: 'Agents',
         icon: 'users',
         order: 10,
-        shows: subject => !subject.draft && (supportsInternal(store.role(subject.session)) || store.childCount(subject.session) > 0),
+        shows: subject => !subject.draft && store.childCount(subject.session) > 0,
         render,
       }),
     )

@@ -15,11 +15,9 @@ import {
   agentStop,
   agentUpdate,
   type AgentCreateInput,
-  type AgentRole,
   type AgentSendInput,
   type AgentSummary,
   type AgentUpdatePatch,
-  type ChildAgentRole,
 } from '@sand/agents/contract'
 import { wireHello } from '@sand/devices-contract'
 import type { FolderAddInput } from '@sand/folders/contract'
@@ -156,20 +154,13 @@ function botStore(ctx: BotsContext) {
     return base ? [...base, ...extra] : extra
   })
   const bots = derive(() => all.get()?.filter(agent => agent.role === 'bot'))
-  const projects = derive(() => all.get()?.filter(agent => agent.role === 'project'))
-  const roster = derive(() => all.get()?.filter(agent => agent.role === 'bot' || agent.role === 'project'))
-
-  const byRole = (role: Extract<AgentRole, 'bot' | 'project'>) => (role === 'project' ? projects.get() : bots.get()) ?? []
 
   return {
     agents: all,
     bots,
-    projects,
-    roster,
     find: (id: string) => agents.find(id) ?? pending.get(id)?.summary,
-    children: (parentId: string, role?: ChildAgentRole) =>
-      (all.get() ?? []).filter(agent => agent.parent === parentId && (!role || agent.role === role)),
-    groups: (role: Extract<AgentRole, 'bot' | 'project'>) => distinctGroups(byRole(role)),
+    children: (parentId: string) => (all.get() ?? []).filter(agent => agent.parent === parentId && agent.role === 'sub'),
+    groups: () => distinctGroups(bots.get() ?? []),
     create: (input: AgentCreateInput) => ctx.wire.call(agentCreate, input).then(agents.keep),
     startCreate: pending.start,
     pendingCreate: pending.get,

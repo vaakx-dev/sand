@@ -1,13 +1,13 @@
 {
   "name": "@sand/agent-views",
   "version": "0.0.0",
-  "description": "Projects and bots in the sidebar, their screens, profiles, schedules and Saved Folders",
+  "description": "Bots in the sidebar, their screens, profiles, schedules and Saved Folders",
   "type": "module",
   "sand": {
     "feature": "agents",
     "web": "./src/web/index.ts",
     "label": "Agents",
-    "summary": "Projects and bots in the sidebar, their screens, profiles, schedules and Saved Folders"
+    "summary": "Bots in the sidebar, their screens, profiles, schedules and Saved Folders"
   },
   "dependencies": {
     "@sand/advanced": "workspace:*",

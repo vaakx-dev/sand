@@ -1,4 +1,4 @@
-import type { AgentSummary, AgentUpdatePatch, Computer, TopLevelAgentRole } from '@sand/agents/contract'
+import type { AgentSummary, AgentUpdatePatch, Computer } from '@sand/agents/contract'
 import type { SavedFolder } from '@sand/folders/contract'
 import type { Subject } from '@sand/ui-shell/contract'
 import { derive, div, dynamicChild, show, sig, type Child } from '@vaakx-dev/vrui'
@@ -9,25 +9,24 @@ import { advancedBlock } from './advanced'
 import { folderChecklist } from './folders'
 
 type AgentRef = () => AgentSummary | undefined
+type EditableRole = 'thread' | 'bot'
 
-const ROLE_CHOICES: { value: TopLevelAgentRole; label: string }[] = [
+const ROLE_CHOICES: { value: EditableRole; label: string }[] = [
   { value: 'thread', label: 'Thread' },
   { value: 'bot', label: 'Bot' },
-  { value: 'project', label: 'Project' },
 ]
 
 function nameOf(agent: AgentRef) {
   return agentName(agent() ?? {})
 }
 
-function isTopLevel(role: AgentSummary['role'] | undefined): role is TopLevelAgentRole {
-  return role === 'thread' || role === 'bot' || role === 'project'
+function isTopLevel(role: AgentSummary['role'] | undefined): role is EditableRole {
+  return role === 'thread' || role === 'bot'
 }
 
 function isManagedAgent(parts: Parts, subject: Subject) {
   if (subject.draft) return false
-  const agent = parts.store.find(subject.session)
-  return agent !== undefined && agent.role !== 'thread' && agent.role !== 'sub'
+  return parts.store.find(subject.session)?.role === 'bot'
 }
 
 function arraysEqual(left: readonly string[], right: readonly string[]) {
@@ -40,7 +39,7 @@ function editorForAgent(parts: Parts, id: string, done: () => void) {
   const initial = agent()
 
   const name = sig(initial?.name ?? '')
-  const role = sig<TopLevelAgentRole>(isTopLevel(initial?.role) ? initial.role : 'bot')
+  const role = sig<EditableRole>(isTopLevel(initial?.role) ? initial.role : 'bot')
   const group = sig(initial?.group ?? '')
   const folders = sig<string[]>([...(initial?.folders ?? [])])
   const computer = sig<Computer>(initial?.computer ?? 'none')
@@ -115,11 +114,11 @@ function editorForAgent(parts: Parts, id: string, done: () => void) {
       () =>
         field(
           'Role',
-          kit.segmented<TopLevelAgentRole>(ROLE_CHOICES, () => role.get(), next => role.set(next), { label: 'Role', fill: true }),
+          kit.segmented<EditableRole>(ROLE_CHOICES, () => role.get(), next => role.set(next), { label: 'Role', fill: true }),
         ),
     ),
     show(
-      () => role.get() === 'bot' || role.get() === 'project',
+      () => role.get() === 'bot',
       () =>
         field(
           'Sidebar folder',

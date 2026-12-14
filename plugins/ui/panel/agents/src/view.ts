@@ -1,10 +1,10 @@
-import { botColors, freshColor, type AgentChildSummary, type BotColor } from '@sand/agents/contract'
+import type { AgentChildSummary } from '@sand/agents/contract'
 import type { Toasts } from '@sand/toasts/contract'
 import type { Kit, MenuSpec } from '@sand/ui-kit/contract'
 import type { Shell } from '@sand/ui-shell/contract'
 import { threadRouteKind } from '@sand/web-client/contract'
-import { derive, div, dynamicChild, show, sig, span, type Sig } from '@vaakx-dev/vrui'
-import { childBadgeOf, childFaceState, descendantRowsOf, groupChildren, isAgentActive, statusBadgeOf, type DescendantRow } from './model'
+import { derive, div, dynamicChild, sig, span, type Sig } from '@vaakx-dev/vrui'
+import { childBadgeOf, descendantRowsOf, groupChildren, isAgentActive, statusBadgeOf, type DescendantRow } from './model'
 import type { AgentsStore } from './store'
 
 interface PanelParts {
@@ -13,87 +13,6 @@ interface PanelParts {
   store: AgentsStore
   toasts: Toasts
   parentId: string
-  canCreate: boolean
-}
-
-const createForm = (
-  parts: PanelParts,
-  existing: () => AgentChildSummary[],
-  onDone: () => void,
-) => {
-  const { kit, store, toasts, parentId } = parts
-  const name = sig('')
-  const color = sig<BotColor>(freshColor(existing()))
-  const busy = sig(false)
-
-  const submit = async () => {
-    const trimmed = name.get().trim()
-    if (!trimmed || busy.get()) return
-    busy.set(true)
-    try {
-      const created = await toasts.attempt(`Couldn’t add “${trimmed}”`, () =>
-        store.create(parentId, { name: trimmed, color: color.get() }),
-      )
-      if (created) onDone()
-    } finally {
-      busy.set(false)
-    }
-  }
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      onDone()
-      return
-    }
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault()
-      void submit()
-    }
-  }
-
-  return div(
-    { class: 'mb-3' },
-    div(
-      {
-        'data-part': 'agent-add-form',
-        class: 'ui-panel flex flex-col gap-2 p-3',
-        onKeyDown,
-      },
-      kit.textInput({
-        bindValue: name,
-        maxLength: 60,
-        placeholder: 'Internal agent name',
-        'aria-label': 'Internal agent name',
-        'data-input': 'new-agent-name',
-      }),
-      div(
-        { class: 'flex flex-wrap gap-1' },
-        ...botColors.map(choice =>
-          kit.chipButton(
-            {
-              active: () => color.get() === choice,
-              onClick: () => color.set(choice),
-            },
-            choice,
-          ),
-        ),
-      ),
-      div(
-        { class: 'flex items-center justify-end gap-1.5' },
-        kit.quietButton({ size: 'sm', onClick: onDone }, 'Cancel'),
-        kit.primaryAction(
-          {
-            size: 'sm',
-            disabled: () => busy.get() || !name.get().trim(),
-            'data-action': 'create-agent',
-            onClick: () => void submit(),
-          },
-          'Add',
-        ),
-      ),
-    ),
-  )
 }
 
 const DEPTH_PAD: Record<number, string> = {
@@ -169,9 +88,7 @@ const agentRow = (parts: PanelParts, child: AgentChildSummary) => {
         class: 'flex-1',
         ...actions.target(menu, open),
       },
-      child.role === 'internal'
-        ? kit.botFace(child.id, child.color, 26, { state: childFaceState(child) })
-        : span({ class: 'inline-flex shrink-0 text-neutral-500' }, kit.icon('bot', 'sm')),
+      span({ class: 'inline-flex shrink-0 text-neutral-500' }, kit.icon('bot', 'sm')),
       div(
         { class: 'min-w-0 flex-1' },
         div({ class: 'truncate text-sm text-neutral-100' }, child.name),
@@ -193,12 +110,7 @@ const agentRow = (parts: PanelParts, child: AgentChildSummary) => {
   )
 }
 
-const toolbar = (
-  kit: Kit,
-  query: Sig<string>,
-  adding: Sig<boolean>,
-  canCreate: boolean,
-) =>
+const toolbar = (kit: Kit, query: Sig<string>) =>
   div(
     {
       'data-part': 'agents-toolbar',
@@ -213,22 +125,11 @@ const toolbar = (
       'aria-label': 'Filter agents',
       'data-input': 'filter-agents',
     }),
-    canCreate
-      ? kit.iconButton(
-          {
-            title: 'Add internal agent',
-            'aria-label': 'Add internal agent',
-            'data-action': 'open-add-agent',
-            onClick: () => adding.set(true),
-          },
-          kit.icon('plus', 'md'),
-        )
-      : null,
   )
 
 const groupSection = (
   parts: PanelParts,
-  key: 'internal' | 'running' | 'recent',
+  key: 'running' | 'recent',
   title: string,
   items: AgentChildSummary[],
 ) => {
@@ -248,9 +149,8 @@ const groupSection = (
 }
 
 const agentsPanel = (parts: PanelParts) => {
-  const { kit, store, parentId, canCreate } = parts
+  const { kit, store, parentId } = parts
   const query = sig('')
-  const adding = sig(false)
 
   const listed = () => store.children(parentId)
   const state = derive(() => ({
@@ -261,31 +161,19 @@ const agentsPanel = (parts: PanelParts) => {
 
   return div(
     { 'data-part': 'agents-list', class: 'flex min-w-0 flex-col' },
-    toolbar(kit, query, adding, canCreate),
+    toolbar(kit, query),
     div(
       { class: 'flex min-w-0 flex-col px-3 py-2' },
-      show(
-        () => adding.get(),
-        () => createForm(parts, () => listed() ?? [], () => adding.set(false)),
-      ),
       dynamicChild(state, ({ loaded, children, query: search }) => {
         if (!loaded) return kit.loadingState()
-        const groups = groupChildren(children, search)
-        if (!groups.internal.length && !groups.sub.length) {
-          if (search.trim()) return kit.emptyState({ text: 'No matching agents.' })
-          if (adding.get()) return null
-          return kit.emptyState({
-            text: canCreate ? 'No internal or sub-agents yet.' : 'No subagents yet.',
-            ...(canCreate && {
-              action: { label: 'Add internal agent', run: () => adding.set(true) },
-            }),
-          })
+        const sub = groupChildren(children, search)
+        if (!sub.length) {
+          return kit.emptyState({ text: search.trim() ? 'No matching agents.' : 'No subagents yet.' })
         }
-        const running = groups.sub.filter(isAgentActive)
-        const recent = groups.sub.filter(child => !isAgentActive(child))
+        const running = sub.filter(isAgentActive)
+        const recent = sub.filter(child => !isAgentActive(child))
         return div(
           { class: 'flex min-w-0 flex-col gap-3' },
-          groupSection(parts, 'internal', 'Internal', groups.internal),
           groupSection(parts, 'running', 'Running', running),
           groupSection(parts, 'recent', 'Recent', recent),
         )

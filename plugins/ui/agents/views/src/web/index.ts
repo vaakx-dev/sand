@@ -23,7 +23,7 @@ import { activeAgentsView, collectActivity, runningActivityView, type ActivityDe
 import { agentEditor, isManagedAgent } from './profile/details'
 import { schedulesBlock } from './schedules'
 import { botScreens } from './screen/bot'
-import { botsGroups, projectsGroups } from './sidebar'
+import { botsGroups } from './sidebar'
 import { botStore } from './store'
 import { botSubject } from './subject'
 import { childWatch } from './transcript/children'
@@ -34,19 +34,8 @@ import { agentName, agentRoute } from './work'
 const loadSheets = () => import('./sheets')
 
 function paletteItems(parts: Parts): PaletteItem[] {
-  const projects = parts.store.projects.get() ?? []
   const bots = parts.store.bots.get() ?? []
   return [
-    ...projects.map<PaletteItem>(agent => ({
-      id: `project:${agent.id}`,
-      group: 'Projects',
-      face: { id: agent.id, tint: agent.color },
-      visits: visitsOf({ kind: agentRoute, id: agent.id }),
-      label: agentName(agent),
-      search: agent.group ?? '',
-      run: () => parts.open(agent.id),
-    })),
-    { id: 'project:new', group: 'Projects', icon: 'plus', label: 'New project…', run: () => parts.create({ role: 'project' }) },
     ...bots.map<PaletteItem>(agent => ({
       id: `bot:${agent.id}`,
       group: 'Bots',
@@ -56,14 +45,14 @@ function paletteItems(parts: Parts): PaletteItem[] {
       search: agent.group ?? '',
       run: () => parts.open(agent.id),
     })),
-    { id: 'bot:new', group: 'Bots', icon: 'plus', label: 'New bot…', run: () => parts.create({ role: 'bot' }) },
+    { id: 'bot:new', group: 'Bots', icon: 'plus', label: 'New bot…', run: () => parts.create() },
   ]
 }
 
 export default definePlugin({
   name: 'agent-views',
   description:
-    'Projects and Bots in the sidebar with collapsible folders, shared clean chat screen, profiles, schedules and Saved Folders',
+    'Bots in the sidebar with collapsible folders, shared clean chat screen, profiles, schedules and Saved Folders',
   inject,
   apply(ctx) {
     const chats = botChats(ctx)
@@ -89,16 +78,6 @@ export default definePlugin({
 
     const woke = sig(0)
     wakeTimer(ctx, ctx.threads, () => woke.update(count => count + 1))
-    ctx.effect(() =>
-      ctx.shell.section({
-        id: 'projects',
-        order: 5,
-        groups: () => {
-          woke.get()
-          return projectsGroups(parts)
-        },
-      }),
-    )
     ctx.effect(() =>
       ctx.shell.section({
         id: 'bots',

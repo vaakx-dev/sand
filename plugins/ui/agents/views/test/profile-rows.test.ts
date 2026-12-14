@@ -52,7 +52,7 @@ test('Schedules & watches rows mount leading icons instead of stringified elemen
     {
       id: 'sched-1',
       kind: 'routine',
-      agentId: 'project-1',
+      agentId: 'bot-1',
       name: 'Morning check-in',
       instructions: 'Check build health',
       paused: false,
@@ -63,7 +63,7 @@ test('Schedules & watches rows mount leading icons instead of stringified elemen
     {
       id: 'sched-2',
       kind: 'watch',
-      agentId: 'project-1',
+      agentId: 'bot-1',
       name: 'PR watch',
       instructions: 'Review new PRs',
       paused: false,
@@ -74,7 +74,7 @@ test('Schedules & watches rows mount leading icons instead of stringified elemen
     },
   ])
   const host = document.createElement('div')
-  mount(host, {}, schedulesBlock(fakeParts(() => items.get()), 'project-1'))
+  mount(host, {}, schedulesBlock(fakeParts(() => items.get()), 'bot-1'))
 
   expect(host.textContent).not.toContain('[object HTML')
   expect(host.textContent).toContain('Morning check-in')

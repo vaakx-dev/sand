@@ -1,7 +1,7 @@
 {
   "name": "@sand/panel-memory",
   "version": "0.0.0",
-  "description": "Private per-agent Note memory UI shown in the right panel for bots, projects, and internal agents",
+  "description": "Private per-agent Note memory UI shown in the right panel for bots",
   "type": "module",
   "sand": {
     "feature": "memory-tab",

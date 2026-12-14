@@ -23,15 +23,14 @@ const RECENT_LIMIT = 30
 
 const FACE_STATES: Partial<Record<AgentStatus, FaceState>> = { working: 'running', waiting: 'waiting' }
 
-const agentLabel = (agent: Pick<AgentSummary, 'name' | 'role'>) =>
-  agent.name || (agent.role === 'project' ? 'New project' : 'New bot')
+const agentLabel = (agent: Pick<AgentSummary, 'name'>) => agent.name || 'New bot'
 
-const isSharedAgent = (agent: AgentSummary) => agent.role === 'bot' || agent.role === 'project'
+const isSharedAgent = (agent: AgentSummary) => agent.role === 'bot'
 
 const agentPlace = (ctx: ShareContext, agent: AgentSummary): Recent => ({
   id: `agent:${agent.id}`,
   label: agentLabel(agent),
-  meta: agent.role === 'project' ? 'Project' : 'Bot',
+  meta: 'Bot',
   at: agent.talked,
   lead: () => ctx.kit.botFace(agent.id, agent.color, 26, { state: FACE_STATES[agent.status] }),
   open() {

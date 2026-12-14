@@ -3,28 +3,14 @@ import { snoozeAction, snoozedUntil } from '@sand/threads-home/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { MenuAction, MenuAsk, MenuChoice, ShellGroup, ShellRow } from '@sand/ui-shell/contract'
 import type { Child } from '@vaakx-dev/vrui'
-import { deleteAction, pauseAction, profileAction, roleActions } from './actions'
+import { deleteAction, pauseAction, profileAction } from './actions'
 import type { Parts } from './parts'
 import { activityChips, activityChipsView, agentName, agentRoute, botStatus, faceStateOf, statusLine, waitingLine, workingSince } from './work'
-
-type SectionRole = 'project' | 'bot'
 
 interface Placed {
   agent: AgentSummary
   row: ShellRow
   snoozed?: number
-}
-
-interface SectionConfig {
-  id: string
-  label: string
-  singular: string
-  empty: string
-}
-
-const SECTIONS: Record<SectionRole, SectionConfig> = {
-  project: { id: 'projects', label: 'Projects', singular: 'project', empty: 'No projects yet.' },
-  bot: { id: 'bots', label: 'Bots', singular: 'bot', empty: 'No bots yet.' },
 }
 
 function named(text: string) {
@@ -45,8 +31,8 @@ function newGroupAsk(parts: Parts, agent: AgentSummary): MenuAsk {
   }
 }
 
-function moveChoices(parts: Parts, agent: AgentSummary, role: SectionRole): MenuChoice[] {
-  const groups = parts.store.groups(role)
+function moveChoices(parts: Parts, agent: AgentSummary): MenuChoice[] {
+  const groups = parts.store.groups()
   return [
     ...groups
       .filter(group => group !== agent.group)
@@ -55,18 +41,18 @@ function moveChoices(parts: Parts, agent: AgentSummary, role: SectionRole): Menu
   ]
 }
 
-function moveAction(parts: Parts, agent: AgentSummary, role: SectionRole): MenuAction {
+function moveAction(parts: Parts, agent: AgentSummary): MenuAction {
   return {
     id: 'move',
     label: 'Move to folder',
     icon: 'folder',
-    choices: moveChoices(parts, agent, role),
+    choices: moveChoices(parts, agent),
     ask: newGroupAsk(parts, agent),
     run: () => {},
   }
 }
 
-function agentMenu(parts: Parts, agent: AgentSummary, role: SectionRole): MenuAction[] {
+function agentMenu(parts: Parts, agent: AgentSummary): MenuAction[] {
   const pending = parts.store.pendingCreate(agent.id)
   if (pending) {
     return [
@@ -77,8 +63,7 @@ function agentMenu(parts: Parts, agent: AgentSummary, role: SectionRole): MenuAc
   const chat = parts.chat(agent.id)
   return [
     profileAction(parts, agent),
-    moveAction(parts, agent, role),
-    ...roleActions(parts, agent),
+    moveAction(parts, agent),
     pauseAction(parts, agent),
     ...(chat ? [snoozeAction(parts.ctx.threads, chat)] : []),
     deleteAction(parts, agent.id, agentName(agent)),
@@ -94,7 +79,7 @@ function rowDetail(kit: Kit, agent: AgentSummary): (() => Child) | undefined {
   return fallback ? () => fallback : undefined
 }
 
-function rowOf(parts: Parts, agent: AgentSummary, role: SectionRole): ShellRow {
+function rowOf(parts: Parts, agent: AgentSummary): ShellRow {
   const chat = parts.chat(agent.id)
   const at = workingSince(agent) ?? agent.last?.at
   const detail = rowDetail(parts.ctx.kit, agent)
@@ -104,7 +89,7 @@ function rowOf(parts: Parts, agent: AgentSummary, role: SectionRole): ShellRow {
     id: agent.id,
     label: agentName(agent),
     to: { kind: agentRoute, id: agent.id },
-    menu: () => agentMenu(parts, agent, role),
+    menu: () => agentMenu(parts, agent),
     lead: () => {
       const state = faceStateOf(agent, chat)
       return parts.ctx.kit.botFace(agent.id, agent.color, 26, state ? { state } : {})
@@ -116,38 +101,29 @@ function rowOf(parts: Parts, agent: AgentSummary, role: SectionRole): ShellRow {
   }
 }
 
-function placedOf(parts: Parts, agent: AgentSummary, role: SectionRole): Placed {
+function placedOf(parts: Parts, agent: AgentSummary): Placed {
   const chat = parts.chat(agent.id)
-  const row = rowOf(parts, agent, role)
+  const row = rowOf(parts, agent)
   const snoozed = chat && !row.status ? snoozedUntil(chat) : undefined
   return { agent, row, ...(snoozed && { snoozed }) }
 }
 
-function sectionGroups(parts: Parts, role: SectionRole): ShellGroup[] {
-  const config = SECTIONS[role]
-  const agents = role === 'project' ? parts.store.projects.get() : parts.store.bots.get()
-  const placed = (agents ?? []).map(agent => placedOf(parts, agent, role))
+function botsGroups(parts: Parts): ShellGroup[] {
+  const agents = parts.store.bots.get()
+  const placed = (agents ?? []).map(agent => placedOf(parts, agent))
   const shown = placed.filter(entry => !entry.snoozed).map(({ row }) => row)
   const snoozed = placed.filter(entry => entry.snoozed).map(({ row }) => row)
 
   return [
     {
-      id: config.id,
-      label: config.label,
+      id: 'bots',
+      label: 'Bots',
       rows: shown,
-      action: { label: `New ${config.singular}`, icon: 'plus', run: () => parts.create({ role }) },
-      ...(agents && !agents.length && { empty: config.empty }),
+      action: { label: 'New bot', icon: 'plus', run: () => parts.create() },
+      ...(agents && !agents.length && { empty: 'No bots yet.' }),
     },
-    ...(snoozed.length ? [{ id: `${role}:snoozed`, label: 'Snoozed', fold: 'closed' as const, rows: snoozed }] : []),
+    ...(snoozed.length ? [{ id: 'bot:snoozed', label: 'Snoozed', fold: 'closed' as const, rows: snoozed }] : []),
   ]
 }
 
-function projectsGroups(parts: Parts): ShellGroup[] {
-  return sectionGroups(parts, 'project')
-}
-
-function botsGroups(parts: Parts): ShellGroup[] {
-  return sectionGroups(parts, 'bot')
-}
-
-export { botsGroups, projectsGroups }
+export { botsGroups }
