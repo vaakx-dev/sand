@@ -1,8 +1,25 @@
-import { collectScope, disposeAll, effect, sig, useComputed, useSignal, type ReadableSignal, type Sig } from '@sand/reactive'
+import { collectScope, disposeAll, effect, onIdle, sig, useComputed, useSignal, type ReadableSignal, type Sig } from '@sand/reactive'
 import type { DomBridge } from '@sand/ui'
 import { createContext, useContext, Fragment, useLayoutEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 
-export const loadPluginView = () => import('./root')
+const loadPluginView = () => import('./root')
+
+export function preparePluginViews(report: (error: unknown) => void) {
+  let active = true
+  let release: (() => void) | undefined
+  void loadPluginView()
+    .then(({ retainViews }) => {
+      if (!active) return
+      release = onIdle(() => {
+        release = retainViews()
+      })
+    })
+    .catch(report)
+  return () => {
+    active = false
+    release?.()
+  }
+}
 
 const tag = 'sand-plugin-view'
 interface ViewOptions {

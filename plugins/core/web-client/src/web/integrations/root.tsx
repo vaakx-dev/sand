@@ -1,6 +1,7 @@
-import { DomBridge, mountReact, SandThemeProvider, sandDarkPalette, sandLightPalette } from '@sand/ui'
+import { sig, useSignal } from '@sand/reactive'
+import { DomBridge, mountReact, SandThemeProvider, sandDarkPalette, sandLightPalette, useSandTheme } from '@sand/ui'
 import { useSyncExternalStore, type Context, type ReactElement } from 'react'
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 
 const theme = () => (document.documentElement.style.colorScheme === 'light' ? 'light' : 'dark')
 const watchTheme = (refresh: () => void) => {
@@ -16,7 +17,7 @@ function colors(palette: typeof sandDarkPalette | typeof sandLightPalette) {
 }
 
 const styles = String.raw`
-sand-plugin-view [data-sand-theme],sand-plugin-view .is_Theme{display:contents;color:inherit!important;font-family:inherit!important}
+sand-plugin-view [data-sand-theme]{display:contents}
 sand-plugin-view [data-sand-theme=dark]{${colors(sandDarkPalette)}}
 sand-plugin-view [data-sand-theme=light]{${colors(sandLightPalette)}}
 @scope (sand-plugin-view) to (.sand-dom-slot) {
@@ -50,16 +51,46 @@ sand-plugin-view [data-sand-theme=light]{${colors(sandLightPalette)}}
   .cursor-pointer{cursor:pointer}.cursor-grab{cursor:grab}.cursor-zoom-in{cursor:zoom-in}.pointer-events-none{pointer-events:none}.touch-none{touch-action:none}.select-none{user-select:none}
 }`
 
-function PluginRoot({ tree }: { tree: ReactElement }) {
+const portals = sig<ReactElement[]>([])
+let nextId = 0
+let leases = 0
+let unmount: (() => void) | undefined
+
+function Views() {
+  return useSignal(portals)
+}
+
+function PluginRoot() {
   const mode = useSyncExternalStore(watchTheme, theme, theme)
   return (
     <SandThemeProvider mode={mode}>
       <style href="sand-plugin-view" precedence="plugin-view">{styles}</style>
-      {tree}
+      <Views />
     </SandThemeProvider>
   )
 }
 
+function View({ host, tree }: { host: HTMLElement; tree: ReactElement }) {
+  const { mode } = useSandTheme()
+  return createPortal(<div data-sand-theme={mode}>{tree}</div>, host)
+}
+
+export function retainViews() {
+  unmount ??= flushSync(() => mountReact(<PluginRoot />, document.createElement('div'), { withProvider: false }))
+  leases++
+  return () => {
+    if (--leases) return
+    unmount?.()
+    unmount = undefined
+  }
+}
+
 export function mountView(root: HTMLElement, tree: ReactElement, bridge: Context<typeof DomBridge | null>) {
-  return flushSync(() => mountReact(<PluginRoot tree={<bridge.Provider value={DomBridge}>{tree}</bridge.Provider>} />, root, { withProvider: false }))
+  const release = retainViews()
+  const view = <View key={++nextId} host={root} tree={<bridge.Provider value={DomBridge}>{tree}</bridge.Provider>} />
+  flushSync(() => portals.update(current => [...current, view]))
+  return () => {
+    flushSync(() => portals.update(current => current.filter(item => item !== view)))
+    release()
+  }
 }

@@ -3,7 +3,7 @@ import { markdown } from '@sand/markdown/contract'
 import { settings } from '@sand/settings/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shellChange } from '@sand/ui-shell/contract'
-import { loadPluginView } from '@sand/web-client/web/contract'
+import { preparePluginViews } from '@sand/web-client/web/contract'
 import { definePlugin } from 'drydock'
 import { featureState } from '../contract'
 import { addonPages } from './addon/pages'
@@ -20,9 +20,15 @@ export default definePlugin({
   apply(ctx) {
     const store = featureStore(ctx)
     ctx.kit.style(ctx, '[data-feature-child]::after { content: ""; order: -1; flex: none }')
+    let release: (() => void) | undefined
+    ctx.effect(() => () => release?.())
     ctx.on(shellChange, (_, route) => {
-      if (route.kind !== 'settings') return
-      void loadPluginView().catch(error => ctx.report(error))
+      if (route.kind !== 'settings') {
+        release?.()
+        release = undefined
+        return
+      }
+      release ??= preparePluginViews(error => ctx.report(error))
       if (!route.id) void loadAddons().catch(error => ctx.report(error))
     })
     ctx.provide(featureState, { on: id => store.feature(id)?.on })
