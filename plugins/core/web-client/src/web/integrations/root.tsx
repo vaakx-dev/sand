@@ -1,14 +1,7 @@
 import { sig, useSignal } from '@sand/reactive'
-import { DomBridge, mountReact, SandThemeProvider, sandDarkPalette, sandLightPalette, useSandTheme } from '@sand/ui'
-import { useSyncExternalStore, type Context, type ReactElement } from 'react'
+import { DomBridge, mountReact, sandDarkPalette, sandLightPalette, useSandTheme } from '@sand/ui'
+import type { Context, ReactElement } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-
-const theme = () => (document.documentElement.style.colorScheme === 'light' ? 'light' : 'dark')
-const watchTheme = (refresh: () => void) => {
-  const observer = new MutationObserver(refresh)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
-  return () => observer.disconnect()
-}
 
 function colors(palette: typeof sandDarkPalette | typeof sandLightPalette) {
   return (['neutral', 'accent', 'danger', 'success', 'warning'] as const)
@@ -56,17 +49,13 @@ let nextId = 0
 let leases = 0
 let unmount: (() => void) | undefined
 
-function Views() {
-  return useSignal(portals)
-}
-
 function PluginRoot() {
-  const mode = useSyncExternalStore(watchTheme, theme, theme)
+  const views = useSignal(portals)
   return (
-    <SandThemeProvider mode={mode}>
+    <>
       <style href="sand-plugin-view" precedence="plugin-view">{styles}</style>
-      <Views />
-    </SandThemeProvider>
+      {views}
+    </>
   )
 }
 
@@ -76,7 +65,7 @@ function View({ host, tree }: { host: HTMLElement; tree: ReactElement }) {
 }
 
 export function retainViews() {
-  unmount ??= flushSync(() => mountReact(<PluginRoot />, document.createElement('div'), { withProvider: false }))
+  unmount ??= flushSync(() => mountReact(<PluginRoot />, document.createElement('div')))
   leases++
   return () => {
     if (--leases) return
