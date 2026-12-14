@@ -10,7 +10,7 @@ import { answerEntry, codeEntry, loginsWire, secretEntry, type AskAnswer, type C
 import { answerBook } from './cards/ask'
 import { codeCard } from './cards/code'
 import { secretCard } from './cards/secret'
-import { loginStep } from './cards/steps'
+import { loginSteps } from './cards/steps'
 import { loginsModel } from './page/model'
 import { loginsPages } from './page/pages'
 
@@ -38,13 +38,15 @@ export default definePlugin({
     )
 
     const answers = answerBook()
-    const step = loginStep(ctx.toolViews, id => model.find(id)?.name)
+    const steps = loginSteps(ctx.toolViews, id => model.find(id)?.name)
     ctx.watch(
       transcript,
       found =>
         found &&
         joinDisposers(
-          found.tool('login', step),
+          found.tool('login_fill', steps.login_fill),
+          found.tool('login_code', steps.login_code),
+          found.tool('login_request_secret', steps.login_request_secret),
           found.entry(secretEntry, (entry, conversation) => {
             const request = entry.data as SecretRequest
             return secretCard(ctx, answers.of(request.id), conversation, request)

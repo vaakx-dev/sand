@@ -19,13 +19,13 @@ const SETTLE_GRACE_MS = 30_000
 
 const UNANSWERED: Record<Unanswered, string> = {
   declined: 'The user declined. Go on without it, or ask what to do instead.',
-  timed_out: 'The user did not answer within 20 minutes. Call login with action "request_secret" again if you still need it.',
+  timed_out: 'The user did not answer within 20 minutes. Call login_request_secret again if you still need it.',
   cancelled: 'Cancelled before the user answered.',
 }
 
 function howTo({ id, kind }: Login) {
   return kind === 'website'
-    ? `Fill it into the sign-in page with login { action: "fill", login: "${id}" }.`
+    ? `Fill it into the sign-in page with login_fill { login: "${id}" }.`
     : `Pass it to a Shell command as an environment variable with its logins parameter, e.g. logins: { "API_TOKEN": "${id}" }, and never print it.`
 }
 
@@ -38,7 +38,7 @@ function kept(login: Login, save: boolean) {
 function newLogin(name: string, site: string | undefined, answer: SecretAnswer) {
   if (site && 'username' in answer) return { kind: 'website' as const, name, site, username: answer.username, password: answer.password }
   if (!site && 'value' in answer) return { kind: 'key' as const, name, value: answer.value }
-  throw new Error('The card sent the wrong kind of answer; call login with action "request_secret" again.')
+  throw new Error('The card sent the wrong kind of answer; call login_request_secret again.')
 }
 
 function isChildAgent(deps: ToolDeps, id: string) {

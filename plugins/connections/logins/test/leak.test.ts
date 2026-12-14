@@ -90,16 +90,16 @@ const setUp = async (home: string) => {
 
 const overflow = { type: 'error', message: 'prompt is too long' } as const
 
-const askSecret = [call('login', { action: 'request_secret', title: 'thread deploy token', reason: 'To deploy', once: false })]
+const askSecret = [call('login_request_secret', { title: 'thread deploy token', reason: 'To deploy', once: false })]
 
 const signIn = (ids: Ids, work: string, who: string): Reply[] => [
   [call('login_manage', { action: 'list' })],
   [call('shell', { command: `bun ${join(work, 'print.ts').replaceAll('\\', '/')} ${who}`, logins: { TOKEN: ids.key, USER: `${ids.bank}/username`, PASS: ids.bank } })],
   [call('fails')],
-  [call('login', { action: 'fill', login: ids.bank })],
-  [call('login', { action: 'code', login: ids.bank, prompt: 'Enter the code from your app' })],
-  [call('login', { action: 'fill', login: ids.shop })],
-  [call('login', { action: 'code', login: ids.shop, prompt: 'Enter the code we texted' })],
+  [call('login_fill', { login: ids.bank })],
+  [call('login_code', { login: ids.bank, prompt: 'Enter the code from your app' })],
+  [call('login_fill', { login: ids.shop })],
+  [call('login_code', { login: ids.shop, prompt: 'Enter the code we texted' })],
   [call('page')],
   [said(`${who} signed in.`)],
 ]

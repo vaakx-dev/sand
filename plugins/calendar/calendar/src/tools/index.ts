@@ -1,43 +1,9 @@
-import type { Effect, Tool, ToolGroup } from '@sand/tools/contract'
+import type { Tool, ToolGroup } from '@sand/tools/contract'
 import { z } from 'zod'
 import { answers, scopes, timeZone, type Calendars } from '../contract'
 import { runAgenda, runCreate, runDelete, runRespond, runUpdate } from './actions'
 import { calendarField, eventFields, moment } from './find'
 import { clock, runFreeTime } from './free'
-
-const ACTIONS = ['agenda', 'free_time', 'create', 'update', 'delete', 'respond'] as const
-
-type Action = (typeof ACTIONS)[number]
-
-const EFFECTS: Record<Action, Effect> = {
-  agenda: 'read',
-  free_time: 'read',
-  create: 'write',
-  update: 'write',
-  delete: 'delete',
-  respond: 'send',
-}
-
-const input = z.object({
-  action: z.enum(ACTIONS).describe('agenda, free_time, create, update, delete or respond'),
-  from: moment.optional().describe('First day or time for agenda or free_time'),
-  to: moment.optional().describe('End day or time for agenda or free_time'),
-  minutes: z.number().int().min(5).max(1440).optional().describe('Minimum free slot length in minutes for free_time'),
-  day_start: clock.optional().describe('Earliest time of day for free_time (default 09:00)'),
-  day_end: clock.optional().describe('Latest time of day for free_time (default 18:00)'),
-  people: z.array(z.email()).optional().describe("Other people's emails whose busy times free_time respects"),
-  id: z.string().optional().describe('Event id from agenda, for update, delete or respond'),
-  calendar: calendarField,
-  occurrence: moment.optional().describe('Occurrence start from agenda for a repeating event, for update or delete'),
-  scope: z.enum(scopes).optional().describe('For a repeating event: occurrence (default), following or series'),
-  title: z.string().min(1).optional().describe('Event title, for create or update'),
-  start: moment.optional().describe('Day (2026-11-07) or local time (2026-11-07T13:00), for create or update'),
-  end: moment.optional().describe('End day or time, for create or update'),
-  zone: timeZone(z).optional().describe("Time zone of start and end, like Europe/Berlin (default: the user's)"),
-  repeat: z.string().optional().describe('iCalendar RRULE like FREQ=WEEKLY;BYDAY=MO,WE, or empty text on update to stop repeating'),
-  ...eventFields,
-  response: z.enum(answers).optional().describe('Invitation answer for respond: accepted, declined or tentative'),
-})
 
 const group: ToolGroup = {
   name: 'calendar',
@@ -46,60 +12,111 @@ const group: ToolGroup = {
   load: 'on-demand',
 }
 
-function need<T>(value: T | undefined, field: string, action: Action): T {
-  if (value === undefined) throw new Error(`${action} requires ${field}.`)
-  return value
+const agendaInput = z.object({
+  calendar: calendarField,
+  from: moment.optional().describe('First day or time to include (default: now)'),
+  to: moment.optional().describe('End day or time to include (default: 7 days after from)'),
+})
+
+const freeTimeInput = z.object({
+  calendar: calendarField,
+  from: moment.describe('First day or time to search'),
+  to: moment.describe('End day or time to search'),
+  minutes: z.number().int().min(5).max(1440).describe('Minimum free slot length in minutes'),
+  day_start: clock.optional().describe('Earliest time of day (default 09:00)'),
+  day_end: clock.optional().describe('Latest time of day (default 18:00)'),
+  people: z.array(z.email()).optional().describe("Other people's emails whose busy times to respect"),
+})
+
+const sharedEventFields = {
+  calendar: calendarField,
+  end: moment.optional().describe('End day or time'),
+  zone: timeZone(z).optional().describe("Time zone of start and end, like Europe/Berlin (default: the user's)"),
+  repeat: z.string().optional().describe('iCalendar RRULE like FREQ=WEEKLY;BYDAY=MO,WE, or empty text on update to stop repeating'),
+  ...eventFields,
 }
 
-function calendarTool(service: Calendars): Tool<typeof input> {
-  return {
-    name: 'calendar',
-    description: "Read the user's calendars, find free time, manage events, and answer invitations.",
-    group: 'calendar',
-    input,
-    act: ({ action }) => ({ effect: EFFECTS[action] }),
-    run(given) {
-      const { action } = given
-      if (action === 'agenda') return runAgenda(service, given)
-      if (action === 'free_time') {
-        return runFreeTime(service, {
-          from: need(given.from, 'from', action),
-          to: need(given.to, 'to', action),
-          minutes: need(given.minutes, 'minutes', action),
-          day_start: given.day_start,
-          day_end: given.day_end,
-          people: given.people,
-        })
-      }
-      if (action === 'create') {
-        return runCreate(service, {
-          ...given,
-          title: need(given.title, 'title', action),
-          start: need(given.start, 'start', action),
-        })
-      }
-      if (action === 'update') {
-        return runUpdate(service, {
-          ...given,
-          id: need(given.id, 'id', action),
-          scope: given.scope ?? 'occurrence',
-        })
-      }
-      if (action === 'delete') {
-        return runDelete(service, {
-          id: need(given.id, 'id', action),
-          calendar: given.calendar,
-          occurrence: given.occurrence,
-          scope: given.scope ?? 'occurrence',
-        })
-      }
-      return runRespond(service, {
-        id: need(given.id, 'id', action),
-        calendar: given.calendar,
-        response: need(given.response, 'response', action),
-      })
-    },
-  }
+const createInput = z.object({
+  title: z.string().min(1).describe('Event title'),
+  start: moment.describe('Day (2026-11-07) or local time (2026-11-07T13:00)'),
+  ...sharedEventFields,
+})
+
+const updateInput = z.object({
+  id: z.string().min(1).describe('Event id from calendar_agenda'),
+  occurrence: moment.optional().describe('Occurrence start from calendar_agenda for a repeating event'),
+  scope: z.enum(scopes).optional().describe('For a repeating event: occurrence (default), following or series'),
+  title: z.string().min(1).optional().describe('Event title'),
+  start: moment.optional().describe('Day (2026-11-07) or local time (2026-11-07T13:00)'),
+  ...sharedEventFields,
+})
+
+const deleteInput = z.object({
+  id: z.string().min(1).describe('Event id from calendar_agenda'),
+  calendar: calendarField,
+  occurrence: moment.optional().describe('Occurrence start from calendar_agenda for a repeating event'),
+  scope: z.enum(scopes).optional().describe('For a repeating event: occurrence (default), following or series'),
+})
+
+const respondInput = z.object({
+  id: z.string().min(1).describe('Event id from calendar_agenda'),
+  calendar: calendarField,
+  response: z.enum(answers).describe('Invitation answer: accepted, declined or tentative'),
+})
+
+const defineTool = <S extends z.ZodType>(tool: Tool<S>): Tool => tool
+
+function calendarTools(service: Calendars): Tool[] {
+  return [
+    defineTool({
+      name: 'calendar_agenda',
+      description: "Read upcoming events from the user's calendars.",
+      group: 'calendar',
+      input: agendaInput,
+      effect: 'read',
+      run: given => runAgenda(service, given),
+    }),
+    defineTool({
+      name: 'calendar_free_time',
+      description: "Find open time slots across the user's calendars and optional attendees.",
+      group: 'calendar',
+      input: freeTimeInput,
+      effect: 'read',
+      run: given => runFreeTime(service, given),
+    }),
+    defineTool({
+      name: 'calendar_event_create',
+      description: 'Add a new event to a calendar.',
+      group: 'calendar',
+      input: createInput,
+      effect: 'write',
+      run: given => runCreate(service, given),
+    }),
+    defineTool({
+      name: 'calendar_event_update',
+      description: 'Move or change an existing calendar event.',
+      group: 'calendar',
+      input: updateInput,
+      effect: 'write',
+      run: given => runUpdate(service, { ...given, scope: given.scope ?? 'occurrence' }),
+    }),
+    defineTool({
+      name: 'calendar_event_delete',
+      description: 'Delete an event or part of a repeating series from a calendar.',
+      group: 'calendar',
+      input: deleteInput,
+      effect: 'delete',
+      run: given => runDelete(service, { ...given, scope: given.scope ?? 'occurrence' }),
+    }),
+    defineTool({
+      name: 'calendar_event_respond',
+      description: 'Accept, decline or tentatively answer a calendar invitation.',
+      group: 'calendar',
+      input: respondInput,
+      effect: 'send',
+      run: given => runRespond(service, given),
+    }),
+  ]
 }
 
-export { calendarTool, group }
+export { calendarTools, group }

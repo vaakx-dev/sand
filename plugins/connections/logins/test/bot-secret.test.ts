@@ -46,7 +46,7 @@ test("a bot asks the user for a typed secret, which its agent then uses without 
   const logins: Record<string, string> = {}
   const sand = await start(
     [
-      [call('login', { action: 'request_secret', title: 'Deploy token', reason: 'To deploy', once: false })],
+      [call('login_request_secret', { title: 'Deploy token', reason: 'To deploy', once: false })],
       [delegateSub('Deploy with the Deploy token')],
       [said('Started it.')],
     ],
@@ -56,7 +56,7 @@ test("a bot asks the user for a typed secret, which its agent then uses without 
   try {
     const bot = sand.agent({ role: 'bot', name: 'Deployer', model: 'fake/m' })
     const botSession = sand.sessions.require(bot.id)
-    expect(sand.app.get(tools)!.names(botSession)).toContain('login')
+    expect(sand.app.get(tools)!.names(botSession)).toEqual(expect.arrayContaining(['login_fill', 'login_code', 'login_request_secret']))
     const botChat = chatEntries(sand, bot.id)
     sand.app.get(tools)!.register({
       name: 'saved_login',

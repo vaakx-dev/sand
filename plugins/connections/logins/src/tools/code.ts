@@ -18,7 +18,7 @@ const CODE_TIMEOUT_MS = 10 * 60_000
 
 const UNANSWERED: Record<Unanswered, string> = {
   declined: 'The user declined to sign in. Go on without it, or ask what to do instead.',
-  timed_out: 'The user did not answer within 10 minutes. Call login with action "code" again if the page still asks.',
+  timed_out: 'The user did not answer within 10 minutes. Call login_code again if the page still asks.',
   cancelled: 'Cancelled before the user answered.',
 }
 
@@ -52,4 +52,4 @@ async function runCode(deps: ToolDeps, { login, prompt, ref, computer }: CodeInp
   return enter(await deps.logins.code(login, { conversation: context.conversation, action: 'code', site }))
 }
 
-export { runCode }
+export { CODE_TIMEOUT_MS, runCode }
