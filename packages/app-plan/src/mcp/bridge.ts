@@ -16,15 +16,22 @@ interface Bridge {
   close(): void
 }
 
+interface BridgeOptions {
+  heartbeatMs?: number
+}
+
 const RELAY = join(import.meta.dir, 'relay.ts')
 const LOOPBACK = '127.0.0.1'
 const LISTING = 'tools/list'
+const DEFAULT_HEARTBEAT_MS = 30_000
+const HEARTBEAT = new TextEncoder().encode('\n')
 
-const mcpBridge = (tools: McpTools): Bridge => {
+const mcpBridge = (tools: McpTools, { heartbeatMs = DEFAULT_HEARTBEAT_MS }: BridgeOptions = {}): Bridge => {
   const serve = mcpServer(tools)
   const token = crypto.randomUUID()
   const authorized = `Bearer ${token}`
   const lost = Promise.withResolvers<void>()
+  const streams = new Set<() => void>()
   let checkedIn = false
   let listed = false
   let closed = false
@@ -36,7 +43,43 @@ const mcpBridge = (tools: McpTools): Bridge => {
 
   const checkIn = () => {
     checkedIn = true
-    return new Response(new ReadableStream({ cancel: hangUp }))
+    let timer: ReturnType<typeof setInterval> | undefined
+    let stop = () => {}
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const beat = () => {
+          try {
+            controller.enqueue(HEARTBEAT)
+          } catch {
+            stop()
+          }
+        }
+        stop = () => {
+          clearInterval(timer)
+          timer = undefined
+          streams.delete(stop)
+          try {
+            controller.close()
+          } catch {}
+        }
+        streams.add(stop)
+        beat()
+        if (heartbeatMs > 0) {
+          timer = setInterval(beat, heartbeatMs)
+          timer.unref?.()
+        }
+      },
+      cancel() {
+        stop()
+        hangUp()
+      },
+    })
+    return new Response(stream, {
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-cache',
+      },
+    })
   }
 
   const answer = async (request: Request) => {
@@ -70,9 +113,10 @@ const mcpBridge = (tools: McpTools): Bridge => {
     lost: lost.promise,
     close() {
       closed = true
+      for (const stop of [...streams]) stop()
       void http.stop(true)
     },
   }
 }
 
-export { mcpBridge, type Bridge }
+export { mcpBridge, type Bridge, type BridgeOptions }

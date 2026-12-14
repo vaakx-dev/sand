@@ -88,6 +88,10 @@ export interface AppCall {
   input: Record<string, unknown>
 }
 
+export interface AppExitOptions {
+  resumable?: boolean
+}
+
 export interface AppOutput {
   text(text: string): void
   thinking(text: string): void
@@ -97,7 +101,7 @@ export interface AppOutput {
   pause(): void
   finish(stopReason?: StopReason): void
   fail(error: unknown): void
-  exit(error: Error): void
+  exit(error: Error, options?: AppExitOptions): void
 }
 
 export interface AppAsk {

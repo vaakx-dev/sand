@@ -184,6 +184,7 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
   let sandTools = new Set<string>()
   let refused: string | undefined
   let activeBridge: Bridge | undefined
+  let lost = false
 
   function onNotify(method: string, params: Json) {
     if (method !== 'session/update') return
@@ -205,6 +206,7 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
   }
 
   function onExit(error: Error) {
+    if (lost) return
     activeBridge?.close()
     output.exit(error)
   }
@@ -268,9 +270,12 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
 
   const linked = await attach()
   const { client, bridge, sessionId, effortId } = linked
+  let closing: Promise<void> | undefined
+  const closeLink = () => (closing ??= shut(linked))
   void bridge?.lost.then(async () => {
-    await shut(linked)
-    output.exit(new Error(TOOLS_LOST))
+    lost = true
+    await closeLink()
+    output.exit(new Error(TOOLS_LOST), { resumable: true })
   })
 
   let effort: Effort | undefined
@@ -292,9 +297,11 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
     try {
       await chooseEffort(wanted)
       const result = await client.request('session/prompt', { sessionId, prompt: promptBlocks(content, needs.media) })
+      if (lost) return
       reportUsage(fieldsOf(result.usage), output)
       end(result)
     } catch (error) {
+      if (lost) return
       turns.fail(turns.stopping ? error : await failureOf(needs, error))
     }
   }
@@ -307,7 +314,7 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
     aside,
     prompt: (content, wanted) => void runPrompt(content, wanted),
     stop: () => client.notify('session/cancel', { sessionId }),
-    close: () => shut(linked),
+    close: closeLink,
   })
 }
 

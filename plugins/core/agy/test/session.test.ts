@@ -1,4 +1,4 @@
-import { type AppCall, type AppOutput, ProviderTrouble, type ToolSpec, type Usage } from '@sand/accounts/contract'
+import { type AppCall, type AppExitOptions, type AppOutput, ProviderTrouble, type ToolSpec, type Usage } from '@sand/accounts/contract'
 import type { Json } from '@sand/app-plan'
 import type { StopReason } from '@sand/chats/contract'
 import type { Media } from '@sand/media/contract'
@@ -105,6 +105,10 @@ const fakeAgy = ({ attachFrom = 0 }: FakeOptions = {}) => {
         if (pid >= attachFrom) await attach(params.mcpServers as StdioServer[])
         return { sessionId }
       }
+      if (method === 'session/close') {
+        prompts.splice(0).forEach(prompt => prompt.reply.reject(new Error('session closed')))
+        return {}
+      }
       if (method !== 'session/prompt') return {}
       const [block] = params.prompt as Array<{ text: string }>
       const prompt = { text: block!.text, reply: Promise.withResolvers<Json>() }
@@ -154,6 +158,8 @@ const recorder = () => {
   const finished = Promise.withResolvers<void>()
   const failed = Promise.withResolvers<unknown>()
   const exits: Error[] = []
+  const exitOptions: Array<AppExitOptions | undefined> = []
+  const failedErrors: unknown[] = []
   const exited = Promise.withResolvers<void>()
   const output: AppOutput = {
     text() {},
@@ -172,13 +178,17 @@ const recorder = () => {
       finishes.push(stopReason)
       finished.resolve()
     },
-    fail: error => failed.resolve(error),
-    exit: error => {
+    fail: error => {
+      failedErrors.push(error)
+      failed.resolve(error)
+    },
+    exit: (error, options) => {
       exits.push(error)
+      exitOptions.push(options)
       exited.resolve()
     },
   }
-  return { output, calls, callsAtPause, usage, finishes, called: called.promise, paused: paused.promise, finished: finished.promise, failed: failed.promise, exits, exited: exited.promise }
+  return { output, calls, callsAtPause, usage, finishes, called: called.promise, paused: paused.promise, finished: finished.promise, failed: failed.promise, failedErrors, exits, exitOptions, exited: exited.promise }
 }
 
 let workspace: string
@@ -325,16 +335,23 @@ test('agy that never loads sand’s tools fails the open instead of running with
   expect(agy.closed).toEqual(agy.opened.map((_, pid) => pid))
 })
 
-test('when sand’s tool server dies under a running agy, sand closes that agy and reports it gone, so the next turn opens one with tools', async () => {
+test('when sand’s tool server dies under a running agy, sand closes that agy and reports a resumable exit without emitting a prompt failure', async () => {
   const agy = fakeAgy()
   const seen = recorder()
-  await open(agy, seen)
+  const session = await open(agy, seen)
+
+  const next = agy.nextPrompt()
+  session.send([{ type: 'text', text: 'Working' }])
+  await next
 
   agy.servers[0]!.kill()
   await seen.exited
 
   expect(agy.closed).toEqual([0])
   expect(seen.exits).toHaveLength(1)
+  expect(seen.exitOptions).toEqual([{ resumable: true }])
+  expect(seen.failedErrors).toEqual([])
+  await session.close()
 })
 
 test('appended system prompt includes compact argument shapes for active sand tools and skips unfound deferred tools', async () => {

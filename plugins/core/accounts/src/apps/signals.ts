@@ -12,6 +12,8 @@ export type Signal =
   | { type: 'finish'; stopReason: StopReason }
   | { type: 'fail'; error: unknown }
 
+export class ResumableExit extends ThreadLost {}
+
 export type Signals = ReturnType<typeof createSignals>
 
 export const createSignals = (onExit: () => void = () => {}) => {
@@ -36,9 +38,9 @@ export const createSignals = (onExit: () => void = () => {}) => {
     pause: () => push({ type: 'pause' }),
     finish: (stopReason = 'end_turn') => push({ type: 'finish', stopReason }),
     fail: error => push({ type: 'fail', error }),
-    exit(error) {
+    exit(error, options) {
       onExit()
-      push({ type: 'fail', error: new ThreadLost(error.message) })
+      push({ type: 'fail', error: options?.resumable ? new ResumableExit(error.message) : new ThreadLost(error.message) })
     },
   }
 
