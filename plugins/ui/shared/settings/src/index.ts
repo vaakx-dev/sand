@@ -1,8 +1,7 @@
 import { keys } from '@sand/keys/contract'
-import { lazyValues, owned, pulse } from '@sand/reactive'
+import { derive, effect, lazyValues, owned, pulse, untrack } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
-import { derive, effect, untrack } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { settings, settingsChange, type Settings, type SettingsBody } from './contract'
 import { listLabel } from './list'
@@ -77,7 +76,7 @@ export default definePlugin({
         }),
       ]
       return () => {
-        for (const stop of stops) void stop()
+        for (const stop of stops) stop()
       }
     })
   },

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { derive, effect, sig } from '@vaakx-dev/vrui'
+import { derive, effect, sig } from '@sand/reactive'
 import type { Route } from '../src/contract'
 import { routeSelection } from '../src/history'
 

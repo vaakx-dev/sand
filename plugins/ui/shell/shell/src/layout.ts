@@ -1,6 +1,6 @@
-import { derive, sig, stored, type Derive, type Sig } from '@vaakx-dev/vrui'
+import { derive, sig, stored, type Derive, type Sig } from '@sand/reactive'
 import { screenKey } from './address'
-import type { Aside, AsideKind, Route, ShellState } from './contract'
+import type { AnyAside, AsideKind, Route, ShellState } from './contract'
 import type { Built } from './screens'
 
 interface LayoutParts {
@@ -9,17 +9,13 @@ interface LayoutParts {
   phone: Derive<boolean>
   current: Derive<Route>
   screen: () => Built | undefined
-  shownAsides: Derive<Aside[]>
+  shownAsides: Derive<AnyAside[]>
 }
 
 const DESK_WIDTH = 1000
-
 const ROOMY_MAIN = 912
-
 const SIDE_WIDTH = 288
-
 const PANEL_WIDTH = 352
-
 const CARD_HEIGHT = 360
 
 const shellLayout = ({ width, height, phone, current, screen, shownAsides }: LayoutParts) => {
@@ -54,7 +50,7 @@ const shellLayout = ({ width, height, phone, current, screen, shownAsides }: Lay
   const setCardOpen = (show: boolean) => (floats.get() ? cardsOpen : popsOpen).update(all => ({ ...all, [threadKey.get()]: show }))
 
   const opened: Record<AsideKind, typeof openCard> = { card: openCard, panel: openPanel, drawer: openDrawer }
-  const openFor = (spec: Pick<Aside, 'id' | 'kind'>) => (spec.kind === 'card' && !floats.get() ? openPop : opened[spec.kind])
+  const openFor = (spec: Pick<AnyAside, 'id' | 'kind'>) => (spec.kind === 'card' && !floats.get() ? openPop : opened[spec.kind])
 
   return {
     state,
@@ -63,8 +59,8 @@ const shellLayout = ({ width, height, phone, current, screen, shownAsides }: Lay
     openPanel,
     openDrawer,
     roomy: derive(() => Boolean(openCard.get())),
-    shownOnDesk: (spec: Pick<Aside, 'id' | 'kind'>) => openFor(spec).get()?.id === spec.id,
-    showOnDesk(spec: Aside, show: boolean) {
+    shownOnDesk: (spec: Pick<AnyAside, 'id' | 'kind'>) => openFor(spec).get()?.id === spec.id,
+    showOnDesk(spec: AnyAside, show: boolean) {
       if (spec.kind === 'card') return setCardOpen(show)
       picked[spec.kind].set(show ? spec.id : '')
     },

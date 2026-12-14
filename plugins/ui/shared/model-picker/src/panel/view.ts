@@ -1,4 +1,4 @@
-import { batch, sig } from '@vaakx-dev/vrui'
+import { batch, sig } from '@sand/reactive'
 import type { PickerTarget } from '../contract'
 import type { PickerContext } from '../deps'
 
@@ -21,9 +21,6 @@ export const openView = (ctx: PickerContext, target: PickerTarget) => {
         .map(model => model.id),
     ),
     seen: new Set<string>(),
-    place: '',
-    scroll: 0,
-    focus: '',
     menu: contextMenu(),
   }
 }

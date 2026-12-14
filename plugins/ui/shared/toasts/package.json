@@ -7,16 +7,18 @@
     "./contract": "./src/contract.ts"
   },
   "sand": {
-    "web": "./src/index.ts",
+    "web": "./src/index.tsx",
     "label": "Toasts",
     "summary": "Short messages in a corner of the page when something finishes or fails"
   },
   "dependencies": {
+    "@sand/reactive": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "react": "^19.3.1"
   },
   "devDependencies": {
     "playwright": "^1.64.1"

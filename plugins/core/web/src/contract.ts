@@ -1,5 +1,6 @@
 import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { service, type Status } from 'drydock'
+import type { ReactNode } from 'react'
 
 export type ExtensionStatus = 'off' | Status
 
@@ -40,6 +41,12 @@ export interface SystemBars {
 }
 
 export const systemBars = service<SystemBars>('systemBars')
+
+export interface StageRoot {
+  mount(node: ReactNode): () => void
+}
+
+export const stageRoot = service<StageRoot>('stageRoot')
 
 const browserState = schema(z => z.object({
   id: z.string(),

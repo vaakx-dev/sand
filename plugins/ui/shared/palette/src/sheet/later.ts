@@ -1,5 +1,5 @@
+import { derive, onTimeout, scoped, sig } from '@sand/reactive'
 import { foldText, searchWords } from '@sand/util'
-import { derive, onTimeout, scoped, sig } from '@vaakx-dev/vrui'
 import type { PaletteItem, PaletteLateFound, PaletteLater } from '../contract'
 import { PER_GROUP } from './rank'
 

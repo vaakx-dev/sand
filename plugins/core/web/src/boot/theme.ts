@@ -1,5 +1,7 @@
+import { collectScope, onRaf, type Sig } from '@sand/reactive'
+import type { SandThemeMode } from '@sand/ui'
 import { type Theme, theme as themeService } from '@sand/ui-theme/contract'
-import { canvas, collectScope, el, mount, onRaf, setStyle, theme } from '@vaakx-dev/vrui'
+import { mount, theme } from '@vaakx-dev/vrui'
 import { type Context, inspector } from 'drydock'
 import { systemBars } from '../contract'
 
@@ -24,7 +26,10 @@ let sampler: CanvasRenderingContext2D | null | undefined
 
 const sampleContext = () => {
   if (sampler !== undefined) return sampler
-  sampler = canvas({ width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+  const canvasEl = document.createElement('canvas')
+  canvasEl.width = 1
+  canvasEl.height = 1
+  sampler = canvasEl.getContext('2d', { willReadFrequently: true })
   return sampler
 }
 
@@ -68,7 +73,10 @@ const syncThemeColorMeta = (background: string) => {
     for (const meta of metas) meta.content = background
     return
   }
-  mount(document.head, el('meta', { name: 'theme-color', content: background }))
+  const meta = document.createElement('meta')
+  meta.name = 'theme-color'
+  meta.content = background
+  document.head.appendChild(meta)
 }
 
 const syncNativeBars = (background: string, mode: Theme['mode']) => {
@@ -79,8 +87,9 @@ const syncNativeBars = (background: string, mode: Theme['mode']) => {
 const syncSystemBars = (background: string, mode: Theme['mode'], modeChanged: boolean) => {
   syncThemeColorMeta(background)
   syncNativeBars(background, mode)
-  setStyle(document.documentElement, modeChanged ? { colorScheme: mode, backgroundColor: background } : { backgroundColor: background })
-  setStyle(document.body, { backgroundColor: background })
+  if (modeChanged) document.documentElement.style.colorScheme = mode
+  document.documentElement.style.backgroundColor = background
+  document.body.style.backgroundColor = background
 }
 
 const report = (ctx: Context, error: unknown) => {
@@ -88,7 +97,7 @@ const report = (ctx: Context, error: unknown) => {
   console.error(`[${provider}]`, error)
 }
 
-const paintPage = (ctx: Context) => {
+const paintPage = (ctx: Context, themeMode?: Sig<SandThemeMode>) => {
   let baseBackground: string | undefined
   let currentMode: Theme['mode'] | undefined
   let lastBackground: string | undefined
@@ -111,7 +120,7 @@ const paintPage = (ctx: Context) => {
     if (!currentMode) return
     const background = overrideColor()
     if (!background) {
-      setStyle(document.documentElement, { colorScheme: currentMode })
+      document.documentElement.style.colorScheme = currentMode
       return
     }
     if (background === lastBackground && currentMode === lastMode) return
@@ -153,6 +162,7 @@ const paintPage = (ctx: Context) => {
       const colors = theme(current.palette)
       baseBackground = colors.colors.neutral?.['900']
       currentMode = current.mode
+      themeMode?.set(current.mode)
       const unmount = mount(document.body, { theme: colors, mode: current.mode, class: current.page })
       sync()
       return unmount

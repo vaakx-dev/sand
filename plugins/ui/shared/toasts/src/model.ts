@@ -1,4 +1,4 @@
-import { derive, sig, type Sig } from '@vaakx-dev/vrui'
+import { derive, sig, type Sig } from '@sand/reactive'
 import type { Toast, ToastHandle } from './contract'
 
 export interface Entry {

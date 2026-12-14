@@ -1,5 +1,5 @@
+import { derive, sig } from '@sand/reactive'
 import { addressLayer, addressSettled, leaveLayer, pushLayer } from '@sand/web-client/contract'
-import { derive, sig } from '@vaakx-dev/vrui'
 import type { SheetSpec } from './contract'
 
 const NAMES = { drawer: 'drawer', sheet: 'sheet', aside: 'aside:' } as const

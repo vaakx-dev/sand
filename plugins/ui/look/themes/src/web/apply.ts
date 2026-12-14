@@ -1,5 +1,5 @@
+import { collectScope, effect, onMedia, onTimeout, sig, untrack, type Sig } from '@sand/reactive'
 import { lightScheme, sand, sandLight, theme as themeService, type Theme as PageTheme } from '@sand/ui-theme/contract'
-import { collectScope, effect, el, mount, onMedia, onTimeout, sig, untrack, type Sig } from '@vaakx-dev/vrui'
 import type { Context, Dispose } from 'drydock'
 import type { Theme } from '../contract'
 import { modeOf, paletteOf } from '../palette'
@@ -32,7 +32,11 @@ export const applyTheme = (ctx: Context, shown: Pick<Sig<Theme | null>, 'get'>) 
     undress()
     current = theme ? pageThemeOf(theme, light.get()) : undefined
     if (theme && current) {
-      dressed.push(mount(document.head, el('style', { 'data-plugin': 'themes' }, pageCss(theme))))
+      const style = document.createElement('style')
+      style.dataset.plugin = 'themes'
+      style.textContent = pageCss(theme)
+      document.head.appendChild(style)
+      dressed.push(() => style.remove())
       if (theme.scene) {
         const sceneId = theme.scene
         const colors = current.palette as unknown as Colors

@@ -4,7 +4,7 @@
   "description": "Shows when sand runs in safe mode and lets you leave it",
   "type": "module",
   "sand": {
-    "web": "./src/index.ts",
+    "web": "./src/index.tsx",
     "webTier": "defer:settings",
     "label": "Safe mode",
     "summary": "A banner while sand runs only its built-in plugins, with a button to leave safe mode"
@@ -12,10 +12,11 @@
   "dependencies": {
     "@sand/devices-contract": "workspace:*",
     "@sand/host-runtimes": "workspace:*",
+    "@sand/reactive": "workspace:*",
     "@sand/server": "workspace:*",
-    "@sand/ui-kit": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/ui-shell": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "react": "^19.3.1"
   }
 }

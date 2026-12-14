@@ -1,4 +1,17 @@
-export { DomBridge, mountReact, type DomBridgeCleanup, type DomBridgeProps, type MountReactOptions } from './bridge'
+export {
+  DomBridge,
+  DomNode,
+  HybridNode,
+  isDomNode,
+  mountReact,
+  registerDomMounter,
+  type DomBridgeCleanup,
+  type DomBridgeProps,
+  type DomMounter,
+  type DomNodeProps,
+  type HybridContent,
+  type MountReactOptions,
+} from './bridge'
 export { Button, IconButton, type ButtonProps, type ButtonSize, type ButtonVariant, type IconButtonProps } from './components/Buttons'
 export { Icon, type IconProps, type LucideIconNode } from './components/Icon'
 export { Input, Switch, TextArea, type InputProps, type SwitchProps, type TextAreaProps } from './components/Inputs'
@@ -90,3 +103,4 @@ export {
   returnFocus,
 } from './utils/layer-stack'
 export { reportScrollIntent, scrollIntent, watchScrollWay, type ScrollInputOptions, type ScrollWay } from './utils/scroll-intent'
+export { followDrag, Slide, type Drag, type SwipeTrack } from './utils/slide'

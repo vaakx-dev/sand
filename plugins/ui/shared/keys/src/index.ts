@@ -1,5 +1,5 @@
+import { listen } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
-import { listen } from '@vaakx-dev/vrui'
 import { definePlugin } from 'drydock'
 import { keys, type Keys, type Shortcut } from './contract'
 import { chorded, keyName, normalKey } from './names'

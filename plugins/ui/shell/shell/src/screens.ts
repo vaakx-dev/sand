@@ -1,20 +1,20 @@
-import { collectScope, derive, disposeAll, span, untrack, type Child } from '@vaakx-dev/vrui'
+import { collectScope, derive, disposeAll, untrack } from '@sand/reactive'
 import type { Dispose } from 'drydock'
 import { screenKey } from './address'
-import type { Route, RouteSpec, Screen, ScreenNav } from './contract'
+import type { Route, RouteSpec, Screen, ScreenNav, ShellChild, ShellElement } from './contract'
 
-type Title = (text: string | (() => string)) => HTMLElement
+type Title = (text: string | (() => string)) => ShellElement
 
 export interface Nav {
   label: string
-  body: HTMLElement
+  body: ShellElement
 }
 
 export interface Built {
   key: string
   spec: RouteSpec
-  head: HTMLElement
-  main: HTMLElement
+  head: ShellChild
+  main: ShellElement
   nav?: Nav
   back?: Screen['back']
   ready(): boolean
@@ -25,7 +25,7 @@ export interface Built {
 
 const navOf = ({ label, render }: ScreenNav): Nav => ({ label, body: render() })
 
-const headOf = (head: Child, title: Title) => {
+const headOf = (head: ShellChild, title: Title): ShellChild => {
   if (typeof head === 'string') return head ? title(head) : null
   if (typeof head === 'function') return title(head as () => string)
   return head
@@ -45,7 +45,7 @@ export const screenCache = (specFor: (kind: string) => RouteSpec | undefined, ro
       const route = derive(() => (last = routeOf(key) ?? last))
       const screen = spec.render(() => route.get())
       return {
-        head: span({ class: 'flex min-w-0 flex-1 items-center gap-2' }, headOf(screen.head(), title)),
+        head: headOf(screen.head(), title),
         main: screen.main(),
         ...(screen.nav && { nav: navOf(screen.nav) }),
         ...(screen.back && { back: screen.back }),

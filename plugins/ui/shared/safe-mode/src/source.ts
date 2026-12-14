@@ -1,7 +1,7 @@
 import { type wire, wireHello } from '@sand/devices-contract'
 import { runtimesSafe } from '@sand/host-runtimes/contract'
+import { sig } from '@sand/reactive'
 import { helloSafe } from '@sand/server/contract'
-import { sig } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
 
 export const safeSource = (ctx: Context<{ wire: typeof wire }>) => {

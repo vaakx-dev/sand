@@ -34,6 +34,13 @@ export function SandThemeProvider({ mode = 'dark', children }: SandThemeProvider
           <div
             data-sand-theme={mode}
             style={{
+              position: 'relative',
+              display: 'flex',
+              flexDirection: 'column',
+              flex: 1,
+              minHeight: 0,
+              width: '100%',
+              height: '100%',
               colorScheme: mode,
               color: theme.color,
               fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif',

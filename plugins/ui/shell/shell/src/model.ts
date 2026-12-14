@@ -1,8 +1,9 @@
+import { derive, effect, sig, stored, untrack } from '@sand/reactive'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { SystemBars } from '@sand/web/contract'
-import { derive, div, effect, sig, stored, untrack } from '@vaakx-dev/vrui'
+import { createElement } from 'react'
 import { screenKey } from './address'
-import type { Aside, Fold, NavItem, Place, Route, RouteSpec, ShellSection } from './contract'
+import type { AnyAside, Fold, NavItem, Place, Route, RouteSpec, ShellElement, ShellSection } from './contract'
 import { routeHistory } from './history'
 import { layerStack } from './layer'
 import { shellLayout } from './layout'
@@ -16,7 +17,7 @@ interface ShellOptions {
 }
 
 interface Placed {
-  view: HTMLElement
+  view: ShellElement
   order: number
 }
 
@@ -35,31 +36,40 @@ const ASIDE_GROUPS: Record<string, string | readonly string[]> = {
   stash: 'chat',
 }
 
-type AsideToggle = Pick<Aside, 'id' | 'kind' | 'label' | 'icon' | 'order'>
+type AsideToggle = Pick<AnyAside, 'id' | 'kind' | 'label' | 'icon' | 'order'>
 
 const DEFERRED_ASIDES: readonly AsideToggle[] = [
   { id: 'inspector', kind: 'card', label: 'Details', icon: 'info', order: 10 },
   { id: 'panel', kind: 'panel', label: 'Side panel', icon: 'panel', order: 20 },
 ]
 
-const deferredCover = (kit: Kit, spec: AsideToggle): Aside => ({
+const deferredCover = (spec: AsideToggle): AnyAside => ({
   ...spec,
   shows: () => true,
-  render: () => div({ class: 'flex min-h-0 flex-1 items-center justify-center' }, kit.loadingState()),
+  render: () =>
+    createElement(
+      'div',
+      { className: 'flex min-h-0 flex-1 items-center justify-center' },
+      createElement('div', {
+        className: 'h-5 w-5 animate-spin rounded-full border-2 border-neutral-600 border-t-neutral-200',
+        role: 'status',
+        'aria-label': 'Loading',
+      }),
+    ),
 })
 
 const shellModel = (kit: Kit, { loadDeferred = () => Promise.resolve(), systemBars }: ShellOptions = {}) => {
   const navs = registry<NavItem>()
   const sections = registry<ShellSection>()
   const routes = registry<RouteSpec>()
-  const asides = registry<Aside>()
+  const asides = registry<AnyAside>()
   const places: Record<Place, ReturnType<typeof registry<Placed>>> = { overlay: registry(), top: registry() }
   const toggledFolds = stored<string[]>('sand.shell.toggled-groups', [])
   const openFolders = stored<Record<string, boolean>>('sand.shell.open-folders', {})
-  const deferredCovers = new Map(DEFERRED_ASIDES.filter(spec => spec.kind !== 'card').map(spec => [spec.id, deferredCover(kit, spec)]))
+  const deferredCovers = new Map(DEFERRED_ASIDES.filter(spec => spec.kind !== 'card').map(spec => [spec.id, deferredCover(spec)]))
 
   const keyboard = keyboardArea()
-  const safeEdges = derive(() => ['px-safe', places.top.items.get().length ? '' : 'pt-safe', keyboard.get() ? '' : 'pb-safe'])
+  const safeEdges = derive(() => ['px-safe', places.top.items.get().length ? '' : 'pt-safe', keyboard.get() ? '' : 'pb-safe'].filter(Boolean).join(' '))
   const width = sig(window.innerWidth)
   const height = sig(window.innerHeight)
   const phone = derive(() => width.get() < PHONE_WIDTH)
@@ -102,7 +112,7 @@ const shellModel = (kit: Kit, { loadDeferred = () => Promise.resolve(), systemBa
     untrack(cancelLoadingCover)
   })
 
-  const asideShown = (spec: Pick<Aside, 'id' | 'kind'>) => {
+  const asideShown = (spec: Pick<AnyAside, 'id' | 'kind'>) => {
     if (!phone.get()) return layout.shownOnDesk(spec)
     return spec.kind === 'card' ? phoneCard.get()?.id === spec.id : slides.coverId.get() === spec.id
   }

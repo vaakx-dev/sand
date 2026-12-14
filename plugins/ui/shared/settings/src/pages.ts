@@ -1,7 +1,6 @@
+import { derive, sig, type Lazy } from '@sand/reactive'
 import { byOrder } from '@sand/util'
-import type { Lazy } from '@sand/reactive'
 import type { SettingsBody, SettingsGroup, SettingsItem, SettingsPage, SettingsSection } from './contract'
-import { derive, sig } from '@vaakx-dev/vrui'
 
 export interface Group {
   id: SettingsGroup

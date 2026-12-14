@@ -1,4 +1,4 @@
-import { derive, effect, onTimeout, sig, untrack, type Derive, type Sig } from '@vaakx-dev/vrui'
+import { derive, effect, onTimeout, sig, untrack, type Derive, type Sig } from '@sand/reactive'
 import type { Place } from './address'
 import type { Route } from './contract'
 

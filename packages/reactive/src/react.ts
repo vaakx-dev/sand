@@ -33,17 +33,17 @@ export function useComputed<T>(compute: () => T): T {
     let mounted = false
     return effect(() => {
       const next = computeRef.current()
-      const changed = !cacheRef.current.initialized || !Object.is(cacheRef.current.value, next)
+      const wasInitialized = cacheRef.current.initialized
+      const changed = !wasInitialized || !Object.is(cacheRef.current.value, next)
       cacheRef.current = { initialized: true, value: next }
-      if (mounted && changed) onStoreChange()
+      if ((mounted || wasInitialized) && changed) onStoreChange()
       mounted = true
     })
   }, [])
 
   const getSnapshot = useCallback(() => {
-    const next = untrack(() => computeRef.current())
-    if (!cacheRef.current.initialized || !Object.is(cacheRef.current.value, next)) {
-      cacheRef.current = { initialized: true, value: next }
+    if (!cacheRef.current.initialized) {
+      cacheRef.current = { initialized: true, value: untrack(() => computeRef.current()) }
     }
     return cacheRef.current.value
   }, [])

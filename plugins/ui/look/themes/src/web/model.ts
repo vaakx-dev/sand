@@ -1,5 +1,5 @@
 import { type Wire, wireHello } from '@sand/devices-contract'
-import { derive, sig, stored } from '@vaakx-dev/vrui'
+import { derive, sig, stored } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { helloTheme, offParam, offValue, type Theme, themeAct, type ThemeAction, themeChanged, themeDecide, type ThemeState } from '../contract'
 

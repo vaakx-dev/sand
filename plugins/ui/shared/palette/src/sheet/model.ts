@@ -1,7 +1,7 @@
-import type { PaletteItem, PaletteItemAction, PalettePage } from '../contract'
+import { batch, derive, effect, onTimeout, sig, untrack, type Sig } from '@sand/reactive'
 import type { Kit } from '@sand/ui-kit/contract'
 import { errorMessage } from '@sand/util'
-import { batch, derive, effect, onTimeout, sig, untrack, type Sig } from '@vaakx-dev/vrui'
+import type { PaletteItem, PaletteItemAction, PalettePage } from '../contract'
 import { actionsPage } from './actions'
 import { lateRows } from './later'
 import { entries, loadItems } from './load'
@@ -33,7 +33,7 @@ const emptyText = (page: PalettePage, query: string) => {
   return page.field || page.review ? '' : 'No matches'
 }
 
-export const pageModel = ({ kit, page, nav, initial, used, sourcesVersion }: ModelParts) => {
+export const pageModel = ({ page, nav, initial, used, sourcesVersion }: ModelParts) => {
   const field = page.field
   const memory = nav.memory(page)
   const text = draftOf(page, memory, initial)
@@ -46,11 +46,12 @@ export const pageModel = ({ kit, page, nav, initial, used, sourcesVersion }: Mod
   const failure = sig('')
   const progress = sig('')
   const searching = sig(!page.browse)
+  const selected = sig(field ? -1 : 0)
 
   const reload = () => reloads.update(count => count + 1)
 
   const advance = (next: PalettePage) => {
-    memory.selected = box.selected.get()
+    memory.selected = selected.get()
     nav.push(next)
   }
 
@@ -88,25 +89,45 @@ export const pageModel = ({ kit, page, nav, initial, used, sourcesVersion }: Mod
   const keepSelection = (change: () => void) =>
     untrack(() =>
       batch(() => {
-        const chosen = results.get()[box.selected.get()]?.id
+        const chosen = results.get()[selected.get()]?.id
         change()
         const at = results.get().findIndex(item => item.id === chosen)
-        if (at >= 0) box.select(at)
-        else if (!unselected()) box.select(0)
+        if (at >= 0) selected.set(at)
+        else if (!unselected()) selected.set(0)
       }),
     )
 
   const late = lateRows(page.later?.() ?? [], keepSelection)
   const results = derive(() => [...local.get(), ...late.items.get()])
-  const box = kit.listbox({ count: () => results.get().length, choose: index => choose(results.get()[index]), start: field ? -1 : 0, wrap: true })
+
+  const selectIndex = (index: number) => {
+    const count = results.get().length
+    if (count === 0) return selected.set(-1)
+    selected.set(((index % count) + count) % count)
+  }
+
+  const box = {
+    selected,
+    select: selectIndex,
+    clear: () => selected.set(-1),
+    next: () => selectIndex(selected.get() < 0 ? 0 : selected.get() + 1),
+    prev: () => selectIndex(selected.get() < 0 ? results.get().length - 1 : selected.get() - 1),
+    choose: (index: number) => choose(results.get()[index]),
+    pick() {
+      const index = selected.get()
+      if (index < 0 || index >= results.get().length) return false
+      choose(results.get()[index])
+      return true
+    },
+  }
 
   const present = (items: PaletteItem[]) =>
     batch(() => {
       local.set(items)
       const index = restored ?? (unselected() ? -1 : 0)
       restored = undefined
-      if (index < 0) box.clear()
-      else box.select(index)
+      if (index < 0 || items.length === 0) selected.set(-1)
+      else selected.set(Math.min(index, items.length - 1))
       loads.update(count => count + 1)
     })
 
@@ -115,18 +136,19 @@ export const pageModel = ({ kit, page, nav, initial, used, sourcesVersion }: Mod
     reloads.get()
     sourcesVersion?.get()
     let current = true
-    late.search(query)
+    untrack(() => late.search(query))
     const load = () =>
-      void loadItems(page, query, used).then(items => {
-        if (current) present(items)
-      }, nav.fail)
+      void Promise.resolve()
+        .then(() => loadItems(page, query, used))
+        .then(items => {
+          if (current) present(items)
+        }, nav.fail)
     if (page.delay) onTimeout(load, page.delay)
     else load()
     return () => {
       current = false
     }
   })
-
 
   const runAction = (action: PaletteItemAction) => {
     if (!action.returnAfter) return closeAndRun(() => action.run())
@@ -138,7 +160,7 @@ export const pageModel = ({ kit, page, nav, initial, used, sourcesVersion }: Mod
   }
 
   const openActions = () => {
-    const item = untrack(() => results.get()[box.selected.get()])
+    const item = untrack(() => results.get()[selected.get()])
     if (!item?.actions?.length) return false
     advance(actionsPage(item))
     return true
