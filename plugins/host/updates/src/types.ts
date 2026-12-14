@@ -23,7 +23,7 @@ export interface UpdaterDeps {
   home: string
   hostRoot: string
   app: HostApp
-  runtimes: Pick<Runtimes, 'swap' | 'live' | 'retire'>
+  runtimes: Pick<Runtimes, 'swap' | 'live'>
   current(): Promise<BuildInfo>
   find(channel: UpdateChannel): Promise<GithubRelease>
   download(release: GithubRelease): Promise<Uint8Array>
@@ -37,6 +37,7 @@ export interface UpdaterDeps {
   refreshShim(): Promise<void>
   health(): Promise<HealthOutcome>
   cleanup(keep: string[]): Promise<void>
+  bumpReloadEpoch?(): Promise<unknown>
   restart(): void
   changed(state: UpdateState): void
   announce(channel: UpdateChannel, release: GithubRelease): void

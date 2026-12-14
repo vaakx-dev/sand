@@ -48,7 +48,7 @@ function harness(findImpl?: (channel: UpdateChannel) => Promise<GithubRelease>) 
     home: '/tmp/sand-test-home',
     hostRoot: '/tmp/sand-src',
     app: { root: () => '/tmp/sand-src', main: () => '/tmp/sand-src/main.ts', use: () => {} },
-    runtimes: { swap: async () => true, live: () => [], retire: async () => {} },
+    runtimes: { swap: async () => true, live: () => [] },
     current: async () => CURRENT,
     find: async channel => {
       findCalls++
@@ -108,4 +108,66 @@ test('heard without a release manifest still falls back to checking remotely for
 
   expect(findCalls()).toBe(1)
   expect(updater.state().latest?.build.id).toBe(MANIFEST.build.id)
+})
+
+test('apply restarts immediately via detached-drain without waiting on active sessions and bumps reloadEpoch', async () => {
+  const phases: string[] = []
+  let bumped = 0
+  let restarted = 0
+  const home = '/tmp/sand-installed-home'
+  const root = `${home}/app/aaa1111`
+  const deps: UpdaterDeps = {
+    home,
+    hostRoot: root,
+    app: { root: () => root, main: () => `${root}/main.ts`, use: () => {} },
+    runtimes: {
+      swap: async () => true,
+      live: () => [
+        {
+          id: 'rt-1',
+          pid: 1234,
+          url: 'http://127.0.0.1:9999',
+          secret: 's',
+          state: 'ready',
+          activity: { sessions: ['active-session-1', 'active-session-2'] },
+          failed: [],
+        },
+      ],
+    },
+    current: async () => CURRENT,
+    find: async channel => releaseFromManifest(channel, MANIFEST),
+    download: async () => new Uint8Array([1, 2, 3]),
+    prepare: async () => ({ root: `${home}/app/bbb2222`, build: MANIFEST.build, bun: Bun.version, bunPath: process.execPath }),
+    checkLoads: async () => {},
+    addons: () => undefined,
+    notices: { read: async () => [], clearUpdate: async () => {}, setAside: async () => [] },
+    upgrade: () => undefined,
+    hostChanged: async () => true,
+    switchTo: async () => {},
+    refreshShim: async () => {},
+    health: async () => ({ ok: true }),
+    cleanup: async () => {},
+    bumpReloadEpoch: async () => {
+      bumped++
+    },
+    restart: () => {
+      restarted++
+    },
+    changed: state => phases.push(state.phase),
+    announce: () => {},
+  }
+
+  const updater = createUpdater(deps, fakeStore('dev'))
+  await updater.check()
+  const startedAt = Date.now()
+  await updater.apply(MANIFEST.build.id)
+
+  const deadline = Date.now() + 2_000
+  while (restarted === 0 && Date.now() < deadline) await Bun.sleep(20)
+
+  expect(restarted).toBe(1)
+  expect(bumped).toBe(1)
+  expect(Date.now() - startedAt).toBeLessThan(2_000)
+  expect(phases).toContain('restarting')
+  expect(phases).not.toContain('waiting')
 })

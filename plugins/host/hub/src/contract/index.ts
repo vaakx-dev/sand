@@ -111,6 +111,7 @@ export const hello = request('hello', {
 })
 
 export const helloActive = helloField<string[]>('active')
+export const helloReloadEpoch = helloField<string>('reload.epoch')
 
 export const hubResync = wireEvent<void>('hub.resync')
 

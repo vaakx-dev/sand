@@ -16,8 +16,6 @@ export interface InstallProgress {
 
 const restartDelay = 300
 
-const STEP_END_WAIT_MS = 2 * 60_000
-
 export const cancelled = new Error('cancelled')
 
 export const runningWork = (deps: Pick<UpdaterDeps, 'runtimes'>) =>
@@ -29,8 +27,6 @@ export const createInstaller = (deps: UpdaterDeps, progress: InstallProgress) =>
   const ensureLive = (ticket: number) => {
     if (!progress.live(ticket)) throw cancelled
   }
-
-  const handOver = () => Promise.race([deps.runtimes.retire(), Bun.sleep(STEP_END_WAIT_MS)])
 
   const cleanup = (keep: string[]) =>
     deps.cleanup(keep).catch(failure => console.error(`sand could not remove old builds: ${errorMessage(failure)}`))
@@ -100,9 +96,8 @@ export const createInstaller = (deps: UpdaterDeps, progress: InstallProgress) =>
       const changed = await needsRestart(prepared, force)
       await switchBuild(prepared, release, ticket)
       if (!changed && (await swapRuntime(prepared, ticket, running))) return
-      progress.step('waiting', ticket)
-      await handOver()
       progress.step('restarting', ticket)
+      await deps.bumpReloadEpoch?.()
       await Bun.sleep(restartDelay)
       deps.restart()
     } catch (failure) {

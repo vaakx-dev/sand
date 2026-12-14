@@ -5,7 +5,7 @@ import { writeShim } from '@sand/boot/setup'
 import { clearUpdateNotice } from '@sand/boot/notice'
 import { loadUpdateStore } from '@sand/boot/updates'
 import { peers, thisPc } from '@sand/devices-contract'
-import { hostApp, hostOptions, hostRestart } from '@sand/host-daemon/contract'
+import { hostApp, hostOptions, hostRestart, reloadEpoch } from '@sand/host-daemon/contract'
 import { hostHealth } from '@sand/host-health/contract'
 import { hub } from '@sand/host-hub/contract'
 import { runtimes } from '@sand/host-runtimes/contract'
@@ -62,6 +62,7 @@ export default definePlugin({
         refreshShim: () => writeShim(home),
         health: () => waitHealthy(readHealth),
         cleanup: keep => cleanupBuilds(home, keep),
+        bumpReloadEpoch: () => ctx.get(reloadEpoch)?.bump() ?? Promise.resolve(),
         restart: () => ctx.emit(hostRestart),
         changed: state => hub.broadcast(updatesChange, state),
         announce: announcer(() => ctx.get(peers)),

@@ -1,9 +1,13 @@
 import { cli, sandConfig } from '@sand/config/contract'
-import { hub } from '@sand/host-hub/contract'
+import { peers } from '@sand/devices-contract'
+import { helloReloadEpoch, hub } from '@sand/host-hub/contract'
+import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
 import { constants, setPriority } from 'node:os'
-import { hostApp, hostOptions, hostRestart, hostStop } from '../contract'
+import { hostApp, hostOptions, hostRestart, hostStop, reloadEpoch } from '../contract'
 import { createHostApp } from './app'
+import { handleReload } from './reload'
+import { createReloadEpoch } from './reload-epoch'
 import { restartHost } from './restart'
 import { hostSettings } from './settings'
 import { handleStop } from './stop'
@@ -23,11 +27,22 @@ export default definePlugin({
     const { home, exit } = ctx.cli
     const { port, name, watch, drainTimeout } = hostSettings(ctx.sandConfig)
     const main = Bun.main
+    const epoch = createReloadEpoch(home)
     ctx.provide(hostOptions, { home, main, port, watch, drainTimeout, ...(name && { name }) })
     ctx.provide(hostApp, createHostApp(main))
+    ctx.provide(reloadEpoch, epoch)
 
     ctx.on(hostStop, () => exit(0))
-    ctx.watch(hub, found => found && handleStop(found, () => ctx.emit(hostStop)))
+    ctx.watch(
+      hub,
+      found =>
+        found &&
+        joinDisposers(
+          found.greet(helloReloadEpoch, () => epoch.current(), { fresh: true }),
+          handleStop(found, () => ctx.emit(hostStop)),
+          handleReload(found, { epoch, peers: () => ctx.get(peers), restart: () => ctx.emit(hostRestart) }),
+        ),
+    )
     ctx.on(hostRestart, () => exit(0, () => restartHost(home)))
     ctx.effect(() => {
       const stop = () => exit(0)
