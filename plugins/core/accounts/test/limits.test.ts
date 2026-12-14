@@ -22,7 +22,7 @@ test('persisted limits reload immediately from sand.db after restart and ignore 
   const dir = mkdtempSync(join(tmpdir(), 'sand-limits-'))
   const file = join(dir, 'sand.db')
   try {
-    const firstDb = new Database(file)
+    const firstDb = new Database(file, { create: true, strict: true })
     const firstLedger = createLedger(firstDb)
     const firstPersistence = createLimitsPersistence(firstLedger)
     const firstStore = createLimits({
@@ -39,7 +39,7 @@ test('persisted limits reload immediately from sand.db after restart and ignore 
     expect(firstStore.all().agy?.windows).toHaveLength(2)
     firstDb.close()
 
-    const secondDb = new Database(file)
+    const secondDb = new Database(file, { create: true, strict: true })
     const secondLedger = createLedger(secondDb)
     const secondPersistence = createLimitsPersistence(secondLedger)
     const reloaded = secondPersistence.load()
