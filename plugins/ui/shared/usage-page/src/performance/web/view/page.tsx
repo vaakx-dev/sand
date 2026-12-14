@@ -1,4 +1,3 @@
-import { View } from '@tamagui/core'
 import type { Kit } from '@sand/ui-kit/contract'
 import { useSignal } from '@sand/reactive'
 import { useState } from 'react'
@@ -35,12 +34,12 @@ function Machines({ kit, model }: Props) {
   const off = all.filter(pc => !pc.online).map(pc => offRow(kit, pc))
 
   return (
-    <View flexDirection="column" gap="$5">
+    <div className="flex flex-col gap-5">
       {!!cards.length && <div className={'grid grid-cols-1 items-start gap-5 ' + (cards.length > 1 ? 'lg:grid-cols-2' : '')}>{cards}</div>}
       {!!failed.length && <div className="flex flex-col gap-2">{failed}</div>}
       {waiting && !cards.length && !failed.length && <Control build={() => kit.loadingState()} />}
       {!!off.length && <div className="flex flex-col gap-2">{off}</div>}
-    </View>
+    </div>
   )
 }
 export function PerformancePage({ kit, model }: Props) {

@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { Extension } from '../extensions/discover'
 import type { Asset, Bundle, Modules } from './build'
 import { createEncodedCache } from './compress'
+import { styleInputs } from './styles'
 
 interface BundleCacheOptions {
   dir: string
@@ -51,6 +52,8 @@ const CACHE_EXTENSION = '.bundle'
 const MAX_CACHE_ENTRIES = 3
 const TEMP_TTL_MS = 60_000
 const BUNDLER_FILES = [
+  ...styleInputs,
+  join(import.meta.dir, 'styles.ts'),
   join(import.meta.dir, 'build.ts'),
   join(import.meta.dir, 'compress.ts'),
   join(import.meta.dir, 'virtual.ts'),

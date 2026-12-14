@@ -2,7 +2,7 @@ import { useComputed } from '@sand/reactive'
 import { isValidElement, useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { LiveSandThemeProvider, SandThemeProvider } from './components/SandThemeProvider'
-import type { SandThemeMode } from './tamagui.config'
+import type { SandThemeMode } from './theme'
 
 export type DomBridgeCleanup = (() => void) | void
 

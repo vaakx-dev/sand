@@ -3,8 +3,6 @@ import { parseHTML } from 'linkedom'
 import { Check } from 'lucide'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { sandLightPalette as legacyLight } from '../../../plugins/ui/look/theme/src/palette-light'
-import { sandPalette as legacyDark } from '../../../plugins/ui/look/theme/src/palette'
 import {
   alongWay,
   Banner,
@@ -29,13 +27,9 @@ import {
   Popover,
   reportScrollIntent,
   Row,
-  sandConfig,
-  sandDarkPalette,
   sandDarkTheme,
-  sandLightPalette,
   sandLightTheme,
   SandThemeProvider,
-  sandTokens,
   Section,
   SettingsRow,
   Sheet,
@@ -84,20 +78,13 @@ afterEach(async () => {
   restoreGlobals?.()
 })
 
-test('canonical Tamagui palettes match legacy sand dark and light palettes 1-to-1', () => {
-  expect<unknown>(sandDarkPalette).toEqual(legacyDark)
-  expect<unknown>(sandLightPalette).toEqual(legacyLight)
+test('theme tokens use the correct contrast and motion in both modes', () => {
   expect(sandDarkTheme.background).toBe('#1a1a1a')
   expect(sandDarkTheme.color).toBe('#f2f2f2')
   expect(sandLightTheme.background).toBe('#f7f7f7')
   expect(sandLightTheme.color).toBe('#141414')
-  expect(sandTokens.radius[1].val).toBe(4)
-  expect(sandTokens.radius[2].val).toBe(6)
-  expect(sandTokens.radius[3].val).toBe(8)
   expect(MOTION_MS).toBe(150)
   expect(MOTION_EASE).toBe('cubic-bezier(0.22, 1, 0.36, 1)')
-  expect(sandConfig.themes.dark).toBeDefined()
-  expect(sandConfig.themes.light).toBeDefined()
 })
 
 test('core monochrome kit components render and handle interactions', async () => {

@@ -5,12 +5,11 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./tamagui.config": "./src/tamagui.config.ts"
+    "./theme": "./src/theme.ts"
   },
   "dependencies": {
     "@floating-ui/react-dom": "^2.1.9",
     "@sand/reactive": "workspace:*",
-    "@tamagui/core": "^3.3.3",
     "lucide": "^1.52.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

@@ -21,7 +21,7 @@ const timeText = (at: number) => new Date(at).toLocaleString('en', { weekday: 's
 const seriesColor = (kit: Kit, provider: string, providerIndex: number, rank: number) => {
   const base = kit.providerColor(provider, providerIndex)
   if (rank === 0) return base
-  const target = base === kit.providerColor('openai') ? 'var(--usage-neutral-500)' : 'var(--usage-neutral-100)'
+  const target = base === kit.providerColor('openai') ? 'var(--vrui-color-neutral-500)' : 'var(--vrui-color-neutral-100)'
   return `color-mix(in srgb, ${base} ${MIX_WEIGHTS[rank] ?? 28}%, ${target})`
 }
 
@@ -62,7 +62,7 @@ function Legend({ color, pace }: { color: string; pace: boolean }) {
     <div className="flex flex-wrap gap-x-4 gap-y-1 px-1">
       {entry('Left', color, false)}
       {entry('Forecast', color, true)}
-      {pace && entry('Even pace', 'var(--usage-neutral-500)', true)}
+      {pace && entry('Even pace', 'var(--vrui-color-neutral-500)', true)}
     </div>
   )
 }
@@ -140,7 +140,7 @@ function Card({ title, series, domain }: { title: string; series: ForecastSeries
         <ForecastChart {...{ title, series, domain, hovered, hover, focused }} />,
         <div className="flex flex-col gap-1 border-t border-neutral-800/60 pt-2">{series.map(row)}</div>,
       )}
-      <Legend color={single ? plotted[0]!.color : 'var(--usage-neutral-300)'} pace={single || domain.sharedReset || !!focused} />
+      <Legend color={single ? plotted[0]!.color : 'var(--vrui-color-neutral-300)'} pace={single || domain.sharedReset || !!focused} />
     </div>
   )
 }

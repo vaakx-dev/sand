@@ -1,6 +1,5 @@
-import { Text, View } from '@tamagui/core'
 import type { CSSProperties, ReactNode } from 'react'
-import { MOTION_TRANSITION } from '../tamagui.config'
+import { MOTION_TRANSITION } from '../theme'
 import { useSandTheme } from './SandThemeProvider'
 
 export interface TabItem<T extends string = string> {
@@ -215,24 +214,11 @@ export interface EmptyStateProps {
 export function EmptyState({ icon, title, description, action, style }: EmptyStateProps) {
   const { tokens } = useSandTheme()
   return (
-    <View
-      flexDirection="column"
-      alignItems="center"
-      justifyContent="center"
-      gap="$2"
-      padding="$6"
-      style={{ textAlign: 'center', ...style }}
-    >
-      {icon ? <View color={tokens.colorMuted}>{icon}</View> : null}
-      <Text fontSize={14} lineHeight={20} fontWeight="600" color={tokens.color}>
-        {title}
-      </Text>
-      {description ? (
-        <Text fontSize={12} lineHeight={18} color={tokens.colorMuted} maxWidth={340}>
-          {description}
-        </Text>
-      ) : null}
-      {action ? <View marginTop="$1">{action}</View> : null}
-    </View>
+    <div className="flex flex-col items-center justify-center gap-2 p-6 text-center" style={style}>
+      {icon ? <div style={{ color: tokens.colorMuted }}>{icon}</div> : null}
+      <span className="text-sm font-semibold" style={{ color: tokens.color }}>{title}</span>
+      {description ? <span className="text-xs" style={{ lineHeight: '18px', color: tokens.colorMuted, maxWidth: 340 }}>{description}</span> : null}
+      {action ? <div className="mt-1">{action}</div> : null}
+    </div>
   )
 }

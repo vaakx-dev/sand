@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { installVruiBridge } from '../src/boot/vrui-bridge'
 import { bundle, sharedModules } from '../src/bundle/build'
 
-test('bundler registers React, Tamagui, @sand/ui, and @sand/reactive as shared singletons', () => {
+test('bundler registers React, @sand/ui, and @sand/reactive as shared singletons', () => {
   const resolved: Record<string, string> = sharedModules([], {})
   const required = [
     'react',
@@ -15,7 +15,6 @@ test('bundler registers React, Tamagui, @sand/ui, and @sand/reactive as shared s
     'react-dom/client',
     'react/jsx-runtime',
     'react/jsx-dev-runtime',
-    '@tamagui/core',
     '@sand/ui',
     '@sand/reactive',
   ]
@@ -27,7 +26,7 @@ test('bundler registers React, Tamagui, @sand/ui, and @sand/reactive as shared s
   }
 })
 
-test('browser bundles @sand/ui and Tamagui without a Node process global', async () => {
+test('browser bundles @sand/ui without a Node process global', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'sand-tsx-ext-'))
   try {
     const entry = join(dir, 'index.tsx')

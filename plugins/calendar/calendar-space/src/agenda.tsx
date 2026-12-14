@@ -1,4 +1,3 @@
-import { View } from '@tamagui/core'
 import { useSignal } from '@sand/reactive'
 import { Control } from './integrations/root'
 import { eventKey } from './model'
@@ -52,7 +51,7 @@ export function Agenda({ kit, model, open, add }: Props & AgendaParts) {
   return (
     <div className="min-h-0 flex-1 overflow-auto overscroll-contain" style={{ scrollbarGutter: 'stable both-edges' }}>
       <div className="ui-page-column mx-auto w-full px-4 pt-4 pb-8 sm:px-6 sm:pt-5 sm:pb-12">
-        <View minWidth={0} flexDirection="column" gap="$5">
+        <div className="flex flex-col gap-5 min-w-0">
           {!groups.length && <Control build={() => kit.emptyState({ text: 'Nothing in the next four weeks.', action: { label: 'New event', run: add } })} />}
           {groups.map(({ day, events }) => (
             <section key={day} className="flex flex-col">
@@ -81,7 +80,7 @@ export function Agenda({ kit, model, open, add }: Props & AgendaParts) {
               })}
             </section>
           ))}
-        </View>
+        </div>
       </div>
     </div>
   )

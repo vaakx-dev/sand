@@ -5,7 +5,8 @@ import { firstPaintStyle, themeColors } from './first-paint'
 
 const attribute = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
-const preloads = (paths: string[]) => paths.map(path => `<link rel="modulepreload" href="${attribute(path)}">`).join('\n  ')
+const preloads = (paths: string[]) =>
+  paths.map(path => `<link rel="${path.endsWith('.css') ? 'stylesheet' : 'modulepreload'}" href="${attribute(path)}">`).join('\n  ')
 
 export const page = ({ entry, preload }: Bundle, pc: string, off: string[]) => `<!doctype html>
 <html lang="en">

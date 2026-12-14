@@ -1,4 +1,3 @@
-import { View } from '@tamagui/core'
 import type { Kit } from '@sand/ui-kit/contract'
 import { useSignal } from '@sand/reactive'
 import { Control } from '../integrations/root'
@@ -33,10 +32,10 @@ export function UsagePage({ kit, model }: Props) {
   return (
     <div className="min-h-0 flex-1 overflow-auto overscroll-contain" style={{ scrollbarGutter: 'stable both-edges' }}>
       <div className="ui-page-column mx-auto w-full px-4 pt-4 pb-8 sm:px-6 sm:pt-5 sm:pb-12">
-        <View width="100%" flexDirection="column" gap="$6">
+        <div className="flex flex-col gap-6 w-full">
           <Notices model={model} />
           <Body kit={kit} model={model} />
-        </View>
+        </div>
       </div>
     </div>
   )
