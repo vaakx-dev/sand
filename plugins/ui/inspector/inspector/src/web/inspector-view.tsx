@@ -1,5 +1,5 @@
 import type { ContextTone, ContextUsage } from '@sand/compaction/contract'
-import { derive, registerInScope, type ReadableSignal, useComputed, useSignal } from '@sand/reactive'
+import { collectScope, derive, disposeAll, registerInScope, type ReadableSignal, useComputed, useSignal } from '@sand/reactive'
 import { Button, DomBridge, Icon, IconButton, mountReact, Popover, SandThemeProvider, type SandThemeMode, useSandTheme } from '@sand/ui'
 import type { Route, Shell, Subject } from '@sand/ui-shell/contract'
 import { type ThreadModel, type ThreadUsage, tokensOf, usageCost } from '@sand/usage/contract'
@@ -454,6 +454,15 @@ function useDerived<T>(fn: () => T): T {
   return useSignal(derived)
 }
 
+function InspectorRowSlot({ row, subject }: { row: InspectorRow; subject: () => Subject }) {
+  const subjectRef = useRef(subject)
+  subjectRef.current = subject
+  const stable = useCallback(() => subjectRef.current(), [])
+  const rendered = useMemo(() => collectScope(() => row.render(stable)), [row, stable])
+  useEffect(() => () => disposeAll(rendered.scope), [rendered])
+  return <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>{renderContent(rendered.value)}</div>
+}
+
 function InspectorBodyInner({ parts, route }: { parts: InspectorParts; route: () => Route }) {
   const { tokens: theme } = useSandTheme()
   const subject = useDerived(() => parts.shell.subjectOf(route()))
@@ -491,9 +500,7 @@ function InspectorBodyInner({ parts, route }: { parts: InspectorParts; route: ()
             ) : null}
             <div className="flex min-w-0 flex-col gap-1" style={{ display: 'flex', minWidth: 0, flexDirection: 'column', gap: 4 }}>
               {entry.rows.map(row => (
-                <div key={row.id} style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>
-                  {renderContent(row.render(stableSubject))}
-                </div>
+                <InspectorRowSlot key={row.id} row={row} subject={stableSubject} />
               ))}
             </div>
           </div>
