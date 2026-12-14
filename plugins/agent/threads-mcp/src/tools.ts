@@ -44,7 +44,7 @@ const agentInput = z.object({
   agentId: z.string().min(1).optional().describe('Target agent id (defaults to yourself on update)'),
   agentIds: z.array(z.string().min(1)).min(1).optional().describe('Target agent ids for waiting on multiple agents'),
   role: agentRoleSchema(z).optional().describe('Agent role (filter on list, required on create, or change role on update)'),
-  parent: z.string().min(1).optional().describe('Parent agent id (filter on list, or parent for child roles on create)'),
+  parent: z.string().min(1).optional().describe('Parent agent id (filter on list, or parent for subagents on create)'),
   name: z.string().trim().min(1).max(60).optional().describe('Agent display name'),
   initial: z.string().trim().min(1).max(2).optional().describe('Avatar initial (1-2 characters)'),
   color: botColorSchema(z).optional().describe('Avatar color'),
@@ -90,7 +90,6 @@ const agentInput = z.object({
 const compactInput = z.object({
   thread: z.string().optional().describe('A thread id'),
   bot: z.string().optional().describe('A bot id'),
-  project: z.string().optional().describe('A project id'),
 })
 
 const historyInput = z.object({
@@ -307,9 +306,9 @@ async function runAgent(input: AgentInput, context: McpToolContext, getOrchestra
   }
 }
 
-function chatOf({ thread, bot, project }: z.output<typeof compactInput>) {
-  const given = [thread, bot, project].filter((id): id is string => id !== undefined)
-  if (given.length !== 1) throw new Error('Give exactly one of thread, bot or project')
+function chatOf({ thread, bot }: z.output<typeof compactInput>) {
+  const given = [thread, bot].filter((id): id is string => id !== undefined)
+  if (given.length !== 1) throw new Error('Give exactly one of thread or bot')
   return { session: given[0]! }
 }
 
@@ -322,7 +321,7 @@ function createAgentTool(getOrchestrator?: () => Orchestrator | undefined): McpT
   return {
     name: 'agent',
     description:
-      'List, create, message, update, stop, delete, or wait for agents. Do not use action "wait" in normal bot or project agent work: start child agents and reply to the user right away with what you kicked off and their links instead of blocking. Always pass notify explicitly on action "send" and on action "create" with a prompt (no default: false for no callback, true for yourself, or target agent ids); child agents should not call action "send" to their parent.',
+      'List, create, message, update, stop, delete, or wait for agents. Do not use action "wait" in normal bot work: start child agents and reply to the user right away with what you kicked off and their links instead of blocking. Always pass notify explicitly on action "send" and on action "create" with a prompt (no default: false for no callback, true for yourself, or target agent ids); child agents should not call action "send" to their parent.',
     input: agentInput,
     access: 'operate',
     act: ({ action }) => ({ effect: READ_ACTIONS.has(action) ? 'read' : 'run', uses: 'agents' }),
@@ -335,7 +334,7 @@ const agentTool = createAgentTool()
 
 const compactTool: McpTool<typeof compactInput> = {
   name: 'chat_compact',
-  description: "Compact an idle thread's, bot's or project's chat now by summarizing its earlier conversation.",
+  description: "Compact an idle thread's or bot's chat now by summarizing its earlier conversation.",
   input: compactInput,
   feature: 'compaction',
   access: 'operate',

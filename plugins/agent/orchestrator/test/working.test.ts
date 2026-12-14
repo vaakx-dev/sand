@@ -17,9 +17,7 @@ afterEach(async () => {
 
 const HOLD: Reply = [{ type: 'hold' }]
 
-const createChild = (role: 'internal' | 'sub', name: string, model: string): Reply => [
-  { type: 'call', name: 'agent', input: { action: 'create', role, name, prompt: 'Dig into it', model, notify: false } },
-]
+const spawnLocal = (model: string): Reply => [{ type: 'call', name: 'spawn_local', input: { model } }]
 
 const spawnRemote = (pc: string): Reply => [{ type: 'call', name: 'spawn_remote', input: { pc, folder: tmpdir() } }]
 
@@ -42,12 +40,23 @@ const holdForever = (parent: Session) =>
 test("a starter's work counts only its own running subagents and background commands, not theirs", async () => {
   sand = await startSand(
     [
-      { id: 'parent', models: ['m'], replies: [createChild('internal', 'Child', 'child/m'), [{ type: 'text', text: 'Started it.' }]], api: 'anthropic' },
-      { id: 'child', models: ['m'], replies: [createChild('sub', 'Grand', 'grand/m'), HOLD], api: 'anthropic' },
+      { id: 'parent', models: ['m'], replies: [spawnLocal('child/m'), [{ type: 'text', text: 'Started it.' }]], api: 'anthropic' },
+      { id: 'child', models: ['m'], replies: [spawnLocal('grand/m'), HOLD], api: 'anthropic' },
       { id: 'grand', models: ['m'], replies: [HOLD], api: 'anthropic' },
     ],
-    { plugins: ['core/watch', 'core/agents', 'agent/jobs', 'agent/mcp-server', 'agent/threads-mcp'] },
+    { plugins: ['core/watch', 'core/agents', 'agent/jobs'] },
   )
+  sand.tool('spawn_local', async ({ model }, context) => {
+    const sent = await sand.app.get(orchestrator)!.start({
+      prompt: 'Dig into it',
+      model: String(model),
+      origin: 'agent',
+      clientRequestId: context.call.id,
+      from: { id: context.conversation.id },
+      subagent: { call: context.call.id, limits: { depth: 1 } },
+    })
+    return `Started ${sent.thread}.`
+  })
   const parent = sand.sessions.require(sand.agent({ role: 'bot', name: 'Parent', model: 'parent/m' }).id)
   await sand.turns.run(parent, 'Go')
   const child = await until(() => sand.sessions.children(parent.id)[0])

@@ -1,12 +1,11 @@
 import { type Agents, isPersistent } from '@sand/agents/contract'
 import type { Orchestrator } from '@sand/orchestrator/contract'
-import { type Mode, type ModeState, strictness } from './contract'
+import type { Mode, ModeState } from './contract'
 import type { Stores } from './store'
 
 export interface Scope extends ModeState {
   chain: string[]
   home: string
-  lead?: string
 }
 
 export interface Finders {
@@ -23,8 +22,6 @@ const MAX_DEPTH = 32
 
 export const createScopes = (stores: Stores, { orchestrator, agents }: Finders) => {
   const starterOf = (at: string): string | undefined => orchestrator()?.starterOf(at)?.id
-
-  const leadOf = (at: string): string | undefined => agents?.()?.get(at)?.parent ?? undefined
 
   const chainOf = (at: string, chain: string[] = []): string[] => {
     if (chain.length >= MAX_DEPTH || chain.includes(at)) return chain
@@ -45,24 +42,15 @@ export const createScopes = (stores: Stores, { orchestrator, agents }: Finders) 
 
   const strictAfter = (chain: string[]) => chain.slice(1).some(isPersistentAgent)
 
-  const stricter = (own: Found | undefined, lead: string, ceiling: Scope): Found | undefined => {
-    if (ceiling.mode === 'off') return own
-    if (own && strictness[own.mode] >= strictness[ceiling.mode]) return own
-    return { at: ceiling.from ?? lead, mode: ceiling.mode }
-  }
-
   const scopeOf = (conversation: string): Scope => {
-    const own = chainOf(conversation)
-    const home = own.at(-1)!
-    const lead = leadOf(home)
-    const ceiling = lead && scopeOf(lead)
-    const found = lead && ceiling ? stricter(explicit(own), lead, ceiling) : explicit(own)
+    const chain = chainOf(conversation)
+    const home = chain.at(-1)!
+    const found = explicit(chain)
     return {
       mode: found?.mode ?? 'off',
-      chain: ceiling ? [...own, ...ceiling.chain] : own,
-      home: found && own.includes(found.at) ? found.at : home,
-      strict: strictAfter(own),
-      ...(lead && { lead }),
+      chain,
+      home: found?.at ?? home,
+      strict: strictAfter(chain),
       ...(found && found.at !== conversation && { from: found.at }),
     }
   }

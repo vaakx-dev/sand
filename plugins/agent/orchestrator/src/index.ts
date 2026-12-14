@@ -70,7 +70,6 @@ export default definePlugin({
       sign: owners.sign,
       label: owners.label,
       parentOf: hierarchy.parentOf,
-      hasChildren: hierarchy.hasChildren,
       actingOf: hierarchy.actingOf,
       working,
     }

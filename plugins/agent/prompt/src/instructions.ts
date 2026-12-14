@@ -19,10 +19,8 @@ const GLOBAL_BASE_FILES = ['AGENTS.md']
 const PROJECT_BASE_FILES = ['AGENTS.md', 'CLAUDE.md', '.sand/AGENTS.md']
 const ROLE_FILES: Record<AgentRole, string> = {
   bot: 'BOTS.md',
-  project: 'PROJECTS.md',
   thread: 'THREADS.md',
   sub: 'SUBAGENTS.md',
-  internal: 'INTERNAL.md',
 }
 
 function environment(cwd: string, notes: string[], model: string): string {

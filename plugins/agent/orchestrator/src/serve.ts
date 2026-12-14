@@ -116,7 +116,7 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
   }
 
   const starterAsked = ({ mine, bot, thread, starter }: InputOf<typeof threadList>, actor: Actor | undefined): string | undefined => {
-    if (mine && !actor) throw failure('invalid_request', "Only sand's own threads, bots and projects start subagents")
+    if (mine && !actor) throw failure('invalid_request', "Only sand's own threads and bots start subagents")
     if (mine) return actor!.id
     return starter ?? bot ?? thread
   }
@@ -134,21 +134,21 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
     return reachable(await pcs.besides(here, starter ? { ...filter, starter } : filter), caller.actor)
   }
 
-  const conversationOf = (session: string | undefined, bot: string | undefined, project: string | undefined, actor: Actor | undefined): string => {
-    const given = [session, bot, project].filter((id): id is string => id !== undefined)
-    if (given.length > 1) throw failure('invalid_request', 'Give only one of thread, bot or project')
+  const conversationOf = (session: string | undefined, bot: string | undefined, actor: Actor | undefined): string => {
+    const given = [session, bot].filter((id): id is string => id !== undefined)
+    if (given.length > 1) throw failure('invalid_request', 'Give only one of thread or bot')
     if (given[0]) return given[0]
-    if (!actor) throw failure('invalid_request', 'Name the thread, bot or project')
+    if (!actor) throw failure('invalid_request', 'Name the thread or bot')
     return actor.id
   }
 
-  const onOwner = <I extends { session?: string; bot?: string; project?: string }, O>(
+  const onOwner = <I extends { session?: string; bot?: string }, O>(
     found: Server,
     request: Request<I, O>,
     here: (input: I, caller: Caller) => O | Promise<O>,
   ) =>
     found.handle(request, async (input, caller) => {
-      if (!forwarded(caller)) await checkReach(ctx, caller.actor, input.session ?? input.bot ?? input.project)
+      if (!forwarded(caller)) await checkReach(ctx, caller.actor, input.session ?? input.bot)
       const pc = forwarded(caller) || !input.session ? undefined : await pcs.ownerOf(input.session)
       return pc ? pcs.call(pc, request, input) : here(input, caller)
     })
@@ -163,8 +163,8 @@ export const serveThreads = (ctx: OrchestratorContext, { threads, start, pcs, wa
       found.handle(threadWait, wait),
       found.handle(threadReports, ({ delivered }, { device }) => outbox.take(device, delivered)),
       found.handle(threadRemove, ({ session }, { device }) => remove(session, device)),
-      onOwner(found, historyRead, ({ session, bot, project, ...reading }, { actor }) => threads.read(conversationOf(session, bot, project, actor), reading, actor?.id)),
-      onOwner(found, itemRead, ({ session, bot, project, item, offset }, { actor }) => threads.item(conversationOf(session, bot, project, actor), item, offset)),
+      onOwner(found, historyRead, ({ session, bot, ...reading }, { actor }) => threads.read(conversationOf(session, bot, actor), reading, actor?.id)),
+      onOwner(found, itemRead, ({ session, bot, item, offset }, { actor }) => threads.item(conversationOf(session, bot, actor), item, offset)),
       onOwner(found, threadPending, ({ session: id, pending, action }) => changePending(ctx, thread(id), pending, action)),
       onOwner(found, threadStop, ({ session: id }) => stopTurn(ctx, thread(id))),
       onOwner(found, threadUpdate, input => updateThread(ctx, input)),

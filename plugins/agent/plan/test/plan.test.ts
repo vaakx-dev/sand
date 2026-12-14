@@ -16,26 +16,26 @@ const start = (replies: Reply[] = []) => startSand([api(replies)], { plugins: ['
 
 test('every agent role reads and writes its own plan with no agent argument and persists to agents/<id>/plan.md', async () => {
   sand = await start([
-    [{ type: 'call', name: 'plan', input: { action: 'write', text: '# Project Plan\n\n- [ ] Ship v1\n- [ ] Write docs' } }],
+    [{ type: 'call', name: 'plan', input: { action: 'write', text: '# Bot Plan\n\n- [ ] Ship v1\n- [ ] Write docs' } }],
     [{ type: 'call', name: 'plan', input: { action: 'read' } }],
     said('Plan saved and verified.'),
-    [{ type: 'call', name: 'plan', input: { action: 'write', text: 'Internal notes' } }],
-    said('Internal saved.'),
+    [{ type: 'call', name: 'plan', input: { action: 'write', text: 'Subagent notes' } }],
+    said('Subagent saved.'),
   ])
 
-  const project = sand.agent({ role: 'project', name: 'Core', model: 'fake/m' })
-  const internal = sand.agent({ role: 'internal', parent: project.id, name: 'Builder', model: 'fake/m' })
+  const bot = sand.agent({ role: 'bot', name: 'Core', model: 'fake/m' })
+  const sub = sand.agent({ role: 'sub', parent: bot.id, name: 'Builder', model: 'fake/m' })
 
-  await sand.turns.run(sand.sessions.require(project.id), 'Set up your plan')
-  await sand.turns.run(sand.sessions.require(internal.id), 'Track your work')
+  await sand.turns.run(sand.sessions.require(bot.id), 'Set up your plan')
+  await sand.turns.run(sand.sessions.require(sub.id), 'Track your work')
 
-  const projectPlan = await sand.ask(planRead, { agent: project.id })
-  const internalPlan = await sand.ask(planRead, { agent: internal.id })
+  const botPlan = await sand.ask(planRead, { agent: bot.id })
+  const subPlan = await sand.ask(planRead, { agent: sub.id })
 
-  expect(projectPlan).toBe('# Project Plan\n\n- [ ] Ship v1\n- [ ] Write docs')
-  expect(internalPlan).toBe('Internal notes')
-  expect(await Bun.file(join(sand.home, 'agents', project.id, 'plan.md')).text()).toBe(projectPlan)
-  expect(await Bun.file(join(sand.home, 'agents', internal.id, 'plan.md')).text()).toBe(internalPlan)
+  expect(botPlan).toBe('# Bot Plan\n\n- [ ] Ship v1\n- [ ] Write docs')
+  expect(subPlan).toBe('Subagent notes')
+  expect(await Bun.file(join(sand.home, 'agents', bot.id, 'plan.md')).text()).toBe(botPlan)
+  expect(await Bun.file(join(sand.home, 'agents', sub.id, 'plan.md')).text()).toBe(subPlan)
 })
 
 test('targeted edits apply in order and roll back completely when any edit fails', async () => {
@@ -88,7 +88,7 @@ test('an agent can read another agent plan explicitly by id via the plan tool', 
 
 test('external edits rebrief the agent on its next turn', async () => {
   sand = await start([said('Initial turn.'), said('Saw updated plan.')])
-  const agent = sand.agent({ role: 'project', name: 'Lead', model: 'fake/m' })
+  const agent = sand.agent({ role: 'bot', name: 'Lead', model: 'fake/m' })
   const chat = sand.sessions.require(agent.id)
 
   await sand.turns.run(chat, 'Start')

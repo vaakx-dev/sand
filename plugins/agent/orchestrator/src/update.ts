@@ -22,8 +22,8 @@ export const updateThread = async (ctx: OrchestratorContext, update: Update) => 
   const { session, title, pinned, snoozed, archived, worktree, branch, ...asked } = update
   const thread = findThread(ctx, session)
   const role = ctx.get(agents)?.get(thread.id)?.role
-  if (role && role !== 'thread' && role !== 'sub' && changesListing(update))
-    throw failure('invalid_request', `A ${role}'s chat has no title, pin or archive; rename it in its profile`)
+  if (role === 'bot' && changesListing(update))
+    throw failure('invalid_request', "A bot's chat has no title, pin or archive; rename it in its profile")
   const { id } = thread
   ctx.modelSettings.change(thread, matchSettings(ctx, asked))
   if (title !== undefined) ctx.sessions.rename(id, title)

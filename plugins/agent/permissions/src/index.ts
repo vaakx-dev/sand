@@ -11,7 +11,6 @@ import { tools } from '@sand/tools/contract'
 import { definePlugin } from 'drydock'
 import { type Decision, modeWire, permissionAsked, permissions, questionsWire, settingsWire } from './contract'
 import { createGate } from './gate'
-import { leadTool } from './lead'
 import { createQuestions } from './questions'
 import { reviewCall } from './review'
 import { createScopes } from './scope'
@@ -46,7 +45,7 @@ export default definePlugin({
         .get(notify)
         ?.routeAttention(
           { agentId: decision.conversation, role: roleOf(decision.conversation) },
-          { kind: 'needs', title: decision.title, text: `Allow ${decision.tool}? ${decision.summary}`, leadNote: `Answer it with permission_answer, question ${decision.id}.` },
+          { kind: 'needs', title: decision.title, text: `Allow ${decision.tool}? ${decision.summary}` },
         )
         .catch(error => ctx.report(error))
 
@@ -85,7 +84,6 @@ export default definePlugin({
     )
     ctx.effect(() => ctx.tools.group(toolGroup))
     ctx.effect(() => ctx.tools.register(modeTool(() => service)))
-    ctx.effect(() => ctx.tools.register(leadTool({ stores, scopes, service, agents: () => ctx.get(agents) })))
     ctx.effect(() => {
       const prune = () => stores.decisions.prune(Date.now() - KEEP_FOR_MS)
       prune()

@@ -7,8 +7,6 @@ const MAX_DEPTH = 32
 function createHierarchy(ctx: OrchestratorContext, starters: Starters) {
   const parentOf = (id: string): string | undefined => ctx.get(agents)?.get(id)?.parent
 
-  const hasChildren = (id: string): boolean => (ctx.get(agents)?.children(id, 'internal').length ?? 0) > 0
-
   const parentThreadOf = (id: string): string | undefined => ctx.sessions.open(id)?.parent ?? starters.starterOf(id)?.id
 
   const isMember = (id: string): boolean => {
@@ -26,7 +24,7 @@ function createHierarchy(ctx: OrchestratorContext, starters: Starters) {
     return at && isMember(at) ? at : undefined
   }
 
-  return { parentOf, hasChildren, actingOf }
+  return { parentOf, actingOf }
 }
 
 export { createHierarchy }
