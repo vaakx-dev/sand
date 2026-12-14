@@ -150,8 +150,8 @@ export default {
         act: () => ({ effect: 'read', summary: 'wait for gate' }),
         async run({ file }) {
           const target = join(ctx.paths.home, file)
-          if (file === 'block-loop') Bun.sleepSync(60_000)
           while (!existsSync(target)) await Bun.sleep(50)
+          if (file === 'block-loop') Bun.sleepSync(60_000)
           return 'gate-open'
         },
       }),
@@ -210,6 +210,7 @@ for (const fault of ['paused pipe', 'blocked loop']) {
         prompt: 'wait', cwd: home, model: 'native/m', origin: 'user', clientRequestId: 'blocked',
       })
       expect(await until(() => old.activity.sessions.includes(started.thread))).toBe(true)
+      await Bun.write(join(home, 'block-loop'), 'go')
     }
     expect(pidAlive(old.pid)).toBe(true)
     expect(old.socket.destroyed).toBe(false)
