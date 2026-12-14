@@ -1,6 +1,6 @@
-import { lazyValues, running, type Lazy } from '@sand/reactive'
+import { effect, lazyValues, running, sig, untrack, type Lazy } from '@sand/reactive'
 import type { ProjectShown } from '@sand/web-client/contract'
-import { byId, collectScope, disposeAll, div, effect, mount, sig, untrack, type Child, type MaybeReactive } from '@vaakx-dev/vrui'
+import { byId, collectScope, disposeAll, div, mount, type Child, type MaybeReactive } from '@vaakx-dev/vrui'
 import { event, service, type Context, type Dispose } from 'drydock'
 
 export type ShellState = 'phone' | 'drawer' | 'wide'
