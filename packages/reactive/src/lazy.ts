@@ -1,6 +1,6 @@
 import { pageBuild } from '@sand/devices-contract'
-import { sig, untrack, type Sig } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
+import { sig, untrack, type Sig } from './core'
 
 type Lazy<T> = () => T | Promise<T>
 

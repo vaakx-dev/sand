@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { wireEvent } from '@sand/host-hub/contract'
-import { effect } from '@vaakx-dev/vrui'
 import { createApp } from 'drydock'
+import { effect } from '../src/core'
 import { wireValues } from '../src/wire-values'
 
 test('wireValues notifies only subscribers of the changed key', async () => {

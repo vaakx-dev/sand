@@ -1,5 +1,7 @@
-import { collectScope, derive, onRaf, sig } from '@vaakx-dev/vrui'
 import type { Context, Event, Service, Signature } from 'drydock'
+import { onRaf } from './browser'
+import { derive, sig } from './core'
+import { collectScope } from './scope'
 
 export const pulse = (ctx: Context, events: Event<Signature>[] = [], services: Service<unknown>[] = []) => {
   const version = sig(0)

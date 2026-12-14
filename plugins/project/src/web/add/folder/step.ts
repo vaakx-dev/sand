@@ -55,8 +55,8 @@ export const folderStep = (ctx: ProjectsContext, changes: Pulse, pc: PcView, bri
     body: div(
       { class: 'flex flex-col gap-4' },
       div({ class: 'flex flex-col gap-2' }, field, note),
-      matchChoice(ctx, form, step),
-      otherProjects(ctx, others, bring),
+      matchChoice(ctx, form, derive(() => step.get())),
+      otherProjects(ctx, derive(() => others.get()), bring),
       folderList(ctx, changes, form, () => others.get().length > 0),
     ),
     action: derive(() => ({ ...step.get(), busy: 'Adding…' })),

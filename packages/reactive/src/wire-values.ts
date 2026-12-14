@@ -1,7 +1,7 @@
 import { wireHello, type Wire } from '@sand/devices-contract'
 import type { WireEvent } from '@sand/host-hub/contract'
-import { sig, type Sig } from '@vaakx-dev/vrui'
 import type { Context } from 'drydock'
+import { sig, type Sig } from './core'
 
 export interface WireValuesSpec<I, T, P> {
   key(input: I): string

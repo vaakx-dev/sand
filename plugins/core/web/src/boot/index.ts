@@ -4,8 +4,10 @@ import { deferredLoaders, extensions, problems } from 'sand:extensions'
 import { mountExtensions } from './extensions'
 import { reloadOnNewBuild } from './reload'
 import { paintPage } from './theme'
+import { installVruiBridge } from './vrui-bridge'
 import { registerWorker } from './worker'
 
+installVruiBridge()
 mount(document.documentElement, { class: 'overscroll-none' })
 mount(document.body, { class: 'overscroll-none' }, div({ id: 'stage', class: 'fixed inset-0 flex flex-col overflow-auto overscroll-contain' }))
 registerWorker()

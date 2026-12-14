@@ -1,4 +1,4 @@
-import { intersectionObserver } from '@vaakx-dev/vrui'
+import { intersectionObserver } from './browser'
 
 const NEAR_MARGIN = '800px'
 

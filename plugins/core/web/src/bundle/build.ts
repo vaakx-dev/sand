@@ -1,9 +1,12 @@
+import type { SandThemeMode } from '@sand/ui'
 import type { BuildArtifact, BuildMetafile, BuildOutput } from 'bun'
 import { basename, join } from 'node:path'
 import type { Extension } from '../extensions/discover'
 import { cacheKey, readCachedBundle, writeCachedBundle, type BundleCacheOptions } from './cache'
 import { createEncodedCache, type EncodedCache } from './compress'
 import { deferredSource, manifestSource, virtualModules } from './virtual'
+
+type _BundledThemeMode = SandThemeMode
 
 interface Asset {
   type: string
@@ -30,6 +33,14 @@ const shared = (extensions: Extension[], modules: Modules) => ({
   drydock: Bun.resolveSync('drydock/browser', import.meta.dir),
   '@vaakx-dev/vrui': Bun.resolveSync('@vaakx-dev/vrui', import.meta.dir),
   zod: Bun.resolveSync('zod', import.meta.dir),
+  react: Bun.resolveSync('react', import.meta.dir),
+  'react-dom': Bun.resolveSync('react-dom', import.meta.dir),
+  'react-dom/client': Bun.resolveSync('react-dom/client', import.meta.dir),
+  'react/jsx-runtime': Bun.resolveSync('react/jsx-runtime', import.meta.dir),
+  'react/jsx-dev-runtime': Bun.resolveSync('react/jsx-dev-runtime', import.meta.dir),
+  '@tamagui/core': Bun.resolveSync('@tamagui/core', import.meta.dir),
+  '@sand/ui': Bun.resolveSync('@sand/ui', import.meta.dir),
+  '@sand/reactive': Bun.resolveSync('@sand/reactive', import.meta.dir),
   ...modules,
   ...Object.fromEntries([...extensions].sort((a, b) => Number(b.builtin) - Number(a.builtin)).flatMap(extension => Object.entries(extension.modules))),
 })
@@ -124,4 +135,4 @@ const bundle = async (extensions: Extension[], modules: Modules, cache?: BundleC
   return built
 }
 
-export { ASSETS, bundle, extensionProblem, type Asset, type Bundle, type BundleCacheOptions, type Modules }
+export { ASSETS, bundle, extensionProblem, shared as sharedModules, type Asset, type Bundle, type BundleCacheOptions, type Modules, type _BundledThemeMode }

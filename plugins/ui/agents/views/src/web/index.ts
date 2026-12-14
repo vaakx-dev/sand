@@ -61,9 +61,18 @@ export default definePlugin({
       ctx,
       store: botStore(ctx),
       toasts: toastsOf(ctx),
-      advanced: owned(ctx, () => pulse(ctx, [], [advanced]).read(() => ctx.get(advanced)?.on() ?? false)),
-      remembering: owned(ctx, () => pulse(ctx, [], [featureState]).read(() => ctx.get(featureState)?.on('memory') !== false)),
-      threadView: owned(ctx, () => pulse(ctx, [], [threadView]).read(() => ctx.get(threadView))),
+      advanced: owned(ctx, () => {
+        const read = pulse(ctx, [], [advanced]).read(() => ctx.get(advanced)?.on() ?? false)
+        return derive(() => read.get())
+      }),
+      remembering: owned(ctx, () => {
+        const read = pulse(ctx, [], [featureState]).read(() => ctx.get(featureState)?.on('memory') !== false)
+        return derive(() => read.get())
+      }),
+      threadView: owned(ctx, () => {
+        const read = pulse(ctx, [], [threadView]).read(() => ctx.get(threadView))
+        return derive(() => read.get())
+      }),
       chat: agentId => chats.thread(agentId),
       open(agentId) {
         ctx.shell.open({ kind: agentRoute, id: agentId })
