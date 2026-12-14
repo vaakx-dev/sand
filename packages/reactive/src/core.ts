@@ -1,4 +1,4 @@
-import { bridgeDispose, bridgeNotify, bridgeTrack } from './bridge'
+import { bridgeDispose, bridgeNotify, bridgeObserve, bridgeTrack } from './bridge'
 import { disposeAll, enterScope, exitScope, registerInScope } from './scope'
 
 let activeEffect: Effect | null = null
@@ -163,7 +163,9 @@ export class Effect {
       const errors: unknown[] = []
 
       try {
-        cleanup = this.fn()
+        const observed = bridgeObserve(this.fn, () => this.notify())
+        cleanup = observed.value
+        registerInScope(observed.dispose)
       } catch (error) {
         errors.push(error)
       } finally {

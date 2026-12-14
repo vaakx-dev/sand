@@ -1,5 +1,5 @@
 import { registerReactiveBridge } from '@sand/reactive'
-import { collectScope, disposeAll, sig, type Sig } from '@vaakx-dev/vrui'
+import { collectScope, disposeAll, effect, sig, type Sig } from '@vaakx-dev/vrui'
 
 export function installVruiBridge(): () => void {
   const mirrors = new WeakMap<object, Sig<number>>()
@@ -27,6 +27,19 @@ export function installVruiBridge(): () => void {
     collectScope(fn) {
       const { value, scope } = collectScope(fn)
       return { value, dispose: () => disposeAll(scope) }
+    },
+    observe(fn, onInvalidate) {
+      let initialized = false
+      let value!: ReturnType<typeof fn>
+      const stop = effect(() => {
+        if (!initialized) {
+          initialized = true
+          value = fn()
+          return
+        }
+        onInvalidate()
+      })
+      return { value, dispose: stop }
     },
   })
 }

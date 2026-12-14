@@ -1,7 +1,10 @@
+import { derive as reactiveDerive, sig as reactiveSig } from '@sand/reactive'
+import { derive as vruiDerive, sig as vruiSig } from '@vaakx-dev/vrui'
 import { expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { installVruiBridge } from '../src/boot/vrui-bridge'
 import { bundle, sharedModules } from '../src/bundle/build'
 
 test('bundler registers React, Tamagui, @sand/ui, and @sand/reactive as shared singletons', () => {
@@ -66,5 +69,29 @@ test('bundler compiles a TSX extension importing @sand/ui and @sand/reactive', a
     expect(built.assets.size).toBeGreaterThan(0)
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('installVruiBridge synchronizes signals bidirectionally between @sand/reactive and VRUI', () => {
+  const stop = installVruiBridge()
+  try {
+    const rSig = reactiveSig(1)
+    const vFromR = vruiDerive(() => rSig.get() * 10)
+    expect(vFromR.get()).toBe(10)
+    rSig.set(2)
+    expect(vFromR.get()).toBe(20)
+
+    const vSig = vruiSig('a')
+    const rFromV = reactiveDerive(() => `${vSig.get()}!`)
+    expect(rFromV.get()).toBe('a!')
+    vSig.set('b')
+    expect(rFromV.get()).toBe('b!')
+
+    vFromR.dispose()
+    rFromV.dispose()
+    rSig.dispose()
+    vSig.dispose()
+  } finally {
+    stop()
   }
 })
