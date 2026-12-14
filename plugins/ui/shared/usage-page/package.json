@@ -8,21 +8,37 @@
   },
   "sand": {
     "feature": "usage",
-    "web": "./src/index.ts",
+    "web": "./src/index.tsx",
     "label": "Usage",
-    "summary": "A Usage page in the sidebar: a limit forecast, plan limits per account and daily cost"
+    "summary": "Usage forecasts, plan limits, spend and per-PC memory and CPU",
+    "runtime": "./src/performance/runtime.ts"
   },
   "dependencies": {
     "@sand/accounts": "workspace:*",
+    "@sand/agents": "workspace:*",
+    "@sand/chats": "workspace:*",
     "@sand/devices-contract": "workspace:*",
+    "@sand/features": "workspace:*",
     "@sand/host-hub": "workspace:*",
+    "@sand/processes": "workspace:*",
     "@sand/reactive": "workspace:*",
+    "@sand/server": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/usage": "workspace:*",
     "@sand/util": "workspace:*",
     "@sand/web-client": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+    "@tamagui/core": "^3.3.3",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@sand/harness": "workspace:*",
+    "@sand/jobs": "workspace:*",
+    "@sand/shell": "workspace:*",
+    "@sand/shell-jobs": "workspace:*",
+    "@sand/tools": "workspace:*"
   }
 }

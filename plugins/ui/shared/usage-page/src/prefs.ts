@@ -1,5 +1,5 @@
 import { type UsageRange, usageOrigins } from '@sand/usage/contract'
-import { stored } from '@vaakx-dev/vrui'
+import { stored } from '@sand/reactive'
 
 export const allPcs = ''
 

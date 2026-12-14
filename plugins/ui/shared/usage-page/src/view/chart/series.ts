@@ -1,7 +1,6 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import { addTotals, emptyTotals, type UsageTotals } from '@sand/usage/contract'
 import { grouped } from '@sand/util'
-import { colorVar } from '@vaakx-dev/vrui'
 import { modelShades } from '../../look'
 import type { Merged } from '../../data/types'
 import { periodKeys } from '../../range'
@@ -50,7 +49,7 @@ export const seriesOf = (kit: Kit, usage: Merged) => {
   const series: Series[] = named.map(model => ({ key: model.name, label: model.label, ...shade(model), values: valuesOf(name => name === model.name), total: model.totals.cost }))
   if (others.size) {
     const values = valuesOf(name => others.has(name))
-    series.push({ key: OTHER, label: `${others.size} more`, color: colorVar('neutral', 500), opacity: 0.6, values, total: values.reduce((sum, value) => sum + value, 0) })
+    series.push({ key: OTHER, label: `${others.size} more`, color: 'var(--usage-neutral-500)', opacity: 0.6, values, total: values.reduce((sum, value) => sum + value, 0) })
   }
   return { keys, series }
 }
