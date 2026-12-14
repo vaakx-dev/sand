@@ -40,7 +40,7 @@ test('rejects long sleeps when background jobs are running and lists job ids and
   const jobs = [runningJob('job-1', 'bun run dev'), runningJob('job-2', 'bun test')]
 
   const single = sleepPollingError('sleep 30', jobs)
-  expect(single).toContain('job(action: "wait", id: "job-1")')
+  expect(single).toContain('job_wait(id: "job-1")')
   expect(single).toContain('job-1 (bun run dev)')
   expect(single).toContain('job-2 (bun test)')
 

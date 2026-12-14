@@ -63,7 +63,7 @@ test('a message from the user stops job wait at once, and the thread reads it in
   sand = await start([source('parent', [calls('wait_here'), said('Heard you.')])])
   const chat = sand.chat('parent/m')
   const job = await background(chat, 'sleep 60')
-  const entered = waitingTool('job', () => ({ action: 'wait', jobs: [job] }))
+  const entered = waitingTool('job_wait', () => ({ ids: [job] }))
 
   const waited = await interruptedBy(chat, entered)
 
@@ -71,14 +71,14 @@ test('a message from the user stops job wait at once, and the thread reads it in
   expect(waited).toContain(`${job} · running`)
   expect(prompts(chat).at(-1)).toBe('Are you there?')
   expect(sand.turns.list(chat)).toHaveLength(1)
-  await use(chat, 'job', { action: 'stop', job })
+  await use(chat, 'job_stop', { id: job })
 })
 
 test('a notice from a job does not stop job wait', async () => {
   sand = await start([source('parent', [calls('wait_here'), said('Done.'), said('Noted.')])])
   const chat = sand.chat('parent/m')
   const job = await background(chat, 'sleep 1')
-  const entered = waitingTool('job', () => ({ action: 'wait', jobs: [job] }))
+  const entered = waitingTool('job_wait', () => ({ ids: [job] }))
 
   const turn = sand.turns.run(chat, 'Wait for it')
   await entered
@@ -94,7 +94,7 @@ test('a message from the user stops agent wait at once, and the thread reads it 
   await sand.turns.send(other, { prompt: 'Take your time', origin: 'user', clientRequestId: 'busy' })
   await until(() => sand.turns.current(other))
   const chat = sand.chat('parent/m')
-  const entered = waitingTool('agent', () => ({ action: 'wait', agentId: other.id, until: 'end', timeoutSeconds: 3600 }))
+  const entered = waitingTool('agent_wait', () => ({ agentId: other.id, until: 'end', timeoutSeconds: 3600 }))
 
   const waited = await interruptedBy(chat, entered)
 
@@ -105,7 +105,7 @@ test('a message from the user stops agent wait at once, and the thread reads it 
 })
 
 test('a thread waiting on one subagent stops waiting when another messages it, and answers it in the same turn', async () => {
-  const subagent = (name: string, model: string) => ({ type: 'call' as const, name: 'agent', input: { action: 'create', role: 'sub', name, prompt: 'Paint the fence', model, notify: false } })
+  const subagent = (name: string, model: string) => ({ type: 'call' as const, name: 'agent_create', input: { role: 'sub', name, prompt: 'Paint the fence', model, notify: false } })
   sand = await start([
     source('parent', [[subagent('Hold', 'held/m'), subagent('Ask', 'asker/m')], calls('wait_on', { label: 'Hold' }), calls('answer', { label: 'Ask', answer: 'Use blue.' }), said('Thanks.')]),
     holding,
@@ -125,13 +125,13 @@ test('a thread waiting on one subagent stops waiting when another messages it, a
   sand.tool('wait_on', async ({ label }, context) => {
     const { id } = await child(label)
     waiting.resolve()
-    return relay(context, 'agent', { action: 'wait', agentId: id, until: 'end', timeoutSeconds: 3600 })
+    return relay(context, 'agent_wait', { agentId: id, until: 'end', timeoutSeconds: 3600 })
   })
   sand.tool('answer', async ({ label, answer }, context) => {
     const { id } = await child(label)
     await until(() => !sand.turns.current(sand.sessions.require(id)))
-    await relay(context, 'agent', { action: 'send', agentId: id, prompt: String(answer), notify: false })
-    return relay(context, 'agent', { action: 'wait', agentId: id, until: 'end', timeoutSeconds: 3600 })
+    await relay(context, 'agent_send', { agentId: id, prompt: String(answer), notify: false })
+    return relay(context, 'agent_wait', { agentId: id, until: 'end', timeoutSeconds: 3600 })
   })
 
   await sand.turns.run(parent, 'Paint it')

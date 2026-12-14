@@ -129,7 +129,7 @@ function sleepPollingError(command: string, jobs: readonly Job[]) {
   if (sleepSeconds(command) < MIN_POLL_SLEEP_SECONDS) return undefined
   const first = jobs[0]!
   const list = jobs.map(job => (job.label ? `- ${job.id} (${job.label})` : `- ${job.id}`)).join('\n')
-  return `Refused to sleep while background jobs are running. Call job(action: "wait", id: "${first.id}") instead of polling with sleep.\nRunning jobs:\n${list}`
+  return `Refused to sleep while background jobs are running. Call job_wait(id: "${first.id}") instead of polling with sleep.\nRunning jobs:\n${list}`
 }
 
 export { sleepPollingError, sleepSeconds }
