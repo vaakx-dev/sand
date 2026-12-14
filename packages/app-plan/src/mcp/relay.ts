@@ -2,7 +2,12 @@ const BRIDGE_URL = process.env.SAND_MCP_URL ?? ''
 const AUTHORIZATION = `Bearer ${process.env.SAND_MCP_TOKEN ?? ''}`
 const NO_REPLY = 204
 
-const checkIn = () => fetch(BRIDGE_URL, { headers: { Authorization: AUTHORIZATION } }).then(response => response.text())
+const checkIn = async () => {
+  const response = await fetch(BRIDGE_URL, { headers: { Authorization: AUTHORIZATION } })
+  if (!response.ok || !response.body) return
+  const reader = response.body.getReader()
+  while (!(await reader.read()).done) {}
+}
 
 const relay = async (line: string) => {
   const response = await fetch(BRIDGE_URL, { method: 'POST', headers: { Authorization: AUTHORIZATION, 'Content-Type': 'application/json' }, body: line })
@@ -22,6 +27,8 @@ const lines = async function* (stream: ReadableStream<Uint8Array>) {
   }
 }
 
-void checkIn().finally(() => process.exit())
+void checkIn()
+  .catch(() => {})
+  .finally(() => process.exit())
 for await (const line of lines(Bun.stdin.stream())) void relay(line)
 process.exit()

@@ -66,3 +66,71 @@ test('an app talking MCP over stdio lists sand’s tools and gets each call’s 
     bridge.close()
   }
 })
+
+test('check-in stream sends periodic heartbeats and notifies lost when the client disconnects', async () => {
+  const bridge = mcpBridge({ tools, media, async call() { return { type: 'tool_result', callId: 'one', content: [] } } }, { heartbeatMs: 20 })
+  const env = Object.fromEntries(bridge.server.env.map(({ name, value }) => [name, value]))
+  try {
+    const response = await fetch(env.SAND_MCP_URL!, { headers: { Authorization: `Bearer ${env.SAND_MCP_TOKEN!}` } })
+    expect(response.ok).toBe(true)
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+    const chunks: string[] = []
+    for (let i = 0; i < 3; i++) {
+      const next = await reader.read()
+      expect(next.done).toBe(false)
+      chunks.push(decoder.decode(next.value))
+    }
+    expect(chunks.join('')).toBe('\n\n\n')
+
+    await reader.cancel()
+    await bridge.lost
+    expect(bridge.attached()).toBe(false)
+  } finally {
+    bridge.close()
+  }
+})
+
+test('relay stays alive across heartbeats, serves calls, and exits cleanly when the bridge closes', async () => {
+  const bridge = mcpBridge(
+    {
+      tools,
+      media,
+      async call({ name, input }) {
+        return { type: 'tool_result', callId: 'one', content: [{ type: 'text', text: `${name}:${String(input.at)}` }] }
+      },
+    },
+    { heartbeatMs: 20 },
+  )
+  let lost = false
+  void bridge.lost.then(() => {
+    lost = true
+  })
+  const { command, args, env } = bridge.server
+  const child = Bun.spawn([command, ...args], { env: { ...process.env, ...Object.fromEntries(env.map(({ name, value }) => [name, value])) }, stdin: 'pipe', stdout: 'pipe' })
+  const send = (message: object) => {
+    child.stdin.write(`${JSON.stringify(message)}\n`)
+    return child.stdin.flush()
+  }
+  const stream = replies(child.stdout)
+  try {
+    await send({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+    expect((await stream.next()).value).toMatchObject({ id: 1, result: { tools: [{ name: 'look' }] } })
+    expect(bridge.attached()).toBe(true)
+
+    await Bun.sleep(90)
+    expect(bridge.attached()).toBe(true)
+    expect(lost).toBe(false)
+
+    await send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'look', arguments: { at: 'sea' } } })
+    expect((await stream.next()).value).toMatchObject({ id: 2, result: { content: [{ type: 'text', text: 'look:sea' }] } })
+
+    bridge.close()
+    expect(await child.exited).toBe(0)
+    await Bun.sleep(20)
+    expect(lost).toBe(false)
+  } finally {
+    child.kill()
+    bridge.close()
+  }
+})

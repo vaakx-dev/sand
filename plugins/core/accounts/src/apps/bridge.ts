@@ -20,7 +20,7 @@ import type { Dispose } from 'drydock'
 import { stat } from 'node:fs/promises'
 import { secretValues } from './blank'
 import { deliver } from './deliver'
-import { createSignals, type Signals } from './signals'
+import { createSignals, ResumableExit, type Signals } from './signals'
 import { readStep } from './step'
 
 type Request = LLMRequest & { model: string }
@@ -228,28 +228,44 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
     await live.get(key)?.calming
     const delta = request.delta ?? []
     const { found, messages } = held(key, thread, delta) ?? { messages: delta }
-    const { entry, fresh } = await ready(key, found, await setupOf(request, thread), thread)
+    const setup = await setupOf(request, thread)
+    let { entry, fresh } = await ready(key, found, setup, thread)
     watch(entry, request.session)
     const { lead, delivered } = await handOver(entry, request)
-    const waiting = entry.waiting
-    entry.sent = entry.done ? messages : [...entry.sent, ...messages]
-    entry.base = thread.seenHead
-    entry.done = false
-    entry.waiting = []
-    deliver(entry.session, { messages, waiting, lead, replay: fresh, ...(request.effort && { effort: request.effort }) })
+    let waiting = entry.waiting
+    let canResume = true
 
-    for await (const event of read(key, entry, request.model, signal)) {
-      if (event.type !== 'done') {
-        yield event
-        continue
+    for (;;) {
+      entry.sent = entry.done ? messages : [...entry.sent, ...messages]
+      entry.base = thread.seenHead
+      entry.done = false
+      entry.waiting = []
+      deliver(entry.session, { messages, waiting, lead, replay: fresh, ...(request.effort && { effort: request.effort }) })
+
+      try {
+        for await (const event of read(key, entry, request.model, signal)) {
+          if (event.type !== 'done') {
+            yield event
+            continue
+          }
+          entry.done = true
+          entry.waiting = event.stopReason === 'tool_use' ? callsOf(event.message) : []
+          const secrets = secretValues(event.message, request.tools)
+          if (secrets.length) await blankCopy(key, entry, secrets)
+          else rest(key, entry, signal)
+          const native = nativeOf(entry, thread)
+          yield { ...event, ...(native && { native }), ...(delivered && { delivered }) }
+        }
+        return
+      } catch (error) {
+        const resume = entry.session.id ?? thread.native?.id
+        if (!canResume || signal?.aborted || !plan.caps.resume || !resume || !(error instanceof ResumableExit)) throw error
+        canResume = false
+        entry = await open(key, thread.id, setup, entry.tools, resume)
+        watch(entry, request.session)
+        waiting = []
+        fresh = false
       }
-      entry.done = true
-      entry.waiting = event.stopReason === 'tool_use' ? callsOf(event.message) : []
-      const secrets = secretValues(event.message, request.tools)
-      if (secrets.length) await blankCopy(key, entry, secrets)
-      else rest(key, entry, signal)
-      const native = nativeOf(entry, thread)
-      yield { ...event, ...(native && { native }), ...(delivered && { delivered }) }
     }
   }
 
