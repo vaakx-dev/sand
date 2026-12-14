@@ -37,14 +37,14 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
     )
   }
 
-  const release = (key: string, delay = idleMs) => {
+  const release = (key: string) => {
     const entry = followed.get(key)
     if (!entry || --entry.readers > 0) return
     entry.idle = collectScope(() =>
       onTimeout(() => {
         followed.delete(key)
         drop(key)
-      }, delay),
+      }, idleMs),
     ).value
   }
 
@@ -59,8 +59,7 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
       followed.set(key, made)
       watch(made)
     }
-    if (hasScope()) registerInScope(() => release(key))
-    else release(key, renewMs)
+    registerInScope(() => release(key))
   }
 
   ctx.effect(() =>
@@ -93,7 +92,7 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
   return {
     status(device, cwd) {
       const place = { device, cwd }
-      untrack(() => hold(place))
+      if (hasScope()) untrack(() => hold(place))
       return statuses.get().get(placeKey(place))
     },
   }

@@ -1,8 +1,7 @@
-import { When, reactView, slot } from '@sand/web-client/web/contract'
+import { When, reactView } from '@sand/web-client/web/contract'
 import { settings } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
-import { derive } from '@sand/reactive'
 import type { Context } from 'drydock'
 import type { FeatureStore } from './store'
 
@@ -17,10 +16,7 @@ const emptyView = ({ emptyState, pageBody }: Kit, open: () => void) =>
 
 export const emptyHome = (ctx: Context, kit: Kit, store: FeatureStore) => {
   const open = () => ctx.get(settings)?.open(CORE)
-  const whileBare = () => {
-    const bare = derive(() => store.choice.get() !== undefined && fillingShell.every(id => !store.feature(id)?.on))
-    return reactView(<When source={bare}>{() => emptyView(kit, open)}</When>)
-  }
+  const bare = () => store.choice.get() !== undefined && fillingShell.every(id => !store.feature(id)?.on)
   ctx.watch(shell, found =>
     found?.route({
       kind: emptyRoute,
@@ -28,7 +24,13 @@ export const emptyHome = (ctx: Context, kit: Kit, store: FeatureStore) => {
       lands: true,
       render: () => ({
         head: () => '',
-        main: () => reactView(<div className="flex min-h-0 flex-1 flex-col">{slot(whileBare())}</div>),
+        main: () =>
+          reactView(
+            <div className="flex min-h-0 flex-1 flex-col">
+              <When source={bare}>{() => emptyView(kit, open)}</When>
+            </div>,
+            { when: bare },
+          ),
       }),
     }),
   )

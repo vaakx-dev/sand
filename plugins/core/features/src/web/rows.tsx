@@ -55,8 +55,10 @@ const status = (choice: FeatureChoice, feature: Feature) => {
 
 const busy = (store: FeatureStore) => Boolean(store.applying.get())
 
-const working = (kit: Kit, store: FeatureStore, id: string) =>
-  reactView(<When source={() => id in (store.applying.get() ?? {})}>{() => kit.spinner()}</When>)
+const working = (kit: Kit, store: FeatureStore, id: string) => {
+  const applying = () => id in (store.applying.get() ?? {})
+  return reactView(<When source={applying}>{() => kit.spinner()}</When>, { when: applying })
+}
 
 const featureSwitch = (kit: Kit, store: FeatureStore, { features }: FeatureChoice, feature: Feature) => {
   const { id, kind, label } = feature
