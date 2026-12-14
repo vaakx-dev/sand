@@ -195,5 +195,48 @@ for (const { name, options } of sizes) {
       await away(page, () => growRowsAbove(page))
       expect(await settled(page)).toEqual({ ...before, fromEnd: expect.any(Number) })
     }, 30_000)
+
+    test('growing the composer keeps the latest message above it and the jump button clear', async () => {
+      await page.getByRole('button', { name: 'Jump to latest' }).click()
+      expect((await settled(page)).fromEnd).toBeLessThanOrEqual(2)
+      const measure = () =>
+        page.evaluate(() => {
+          const el = [...document.querySelectorAll('[data-part="transcript"]')].find(node => node.checkVisibility())!
+          const comp = [...document.querySelectorAll('[data-part="composer"]')].find(node => node.checkVisibility())!
+          const last = [...el.querySelectorAll('p')].filter(p => p.textContent?.startsWith('Reply ') && p.checkVisibility()).at(-1)!
+          const jump = [...document.querySelectorAll('button[aria-label="Jump to latest"]')].find(node => node.checkVisibility())
+          return {
+            scrollerBottom: el.getBoundingClientRect().bottom,
+            composerTop: comp.getBoundingClientRect().top,
+            composerBottom: comp.getBoundingClientRect().bottom,
+            composerHeight: comp.getBoundingClientRect().height,
+            lastBottom: last.getBoundingClientRect().bottom,
+            jumpBottom: jump?.getBoundingClientRect().bottom ?? null,
+          }
+        })
+      const before = await measure()
+      expect(before.scrollerBottom).toBeGreaterThanOrEqual(before.composerBottom)
+      expect(before.lastBottom).toBeLessThanOrEqual(before.composerTop)
+
+      const box = page.locator('[data-part="composer"]:visible [role="textbox"]')
+      await box.click()
+      for (let line = 1; line <= 4; line++) {
+        await page.keyboard.type(`line ${line}`)
+        await page.keyboard.press('Shift+Enter')
+      }
+      await page.keyboard.type('line 5')
+      expect((await settled(page)).fromEnd).toBeLessThanOrEqual(2)
+      const grown = await measure()
+      expect(grown.composerHeight).toBeGreaterThan(before.composerHeight)
+      expect(grown.lastBottom).toBeLessThanOrEqual(grown.composerTop)
+
+      await scrollTo(page, 600)
+      const awayMeasure = await measure()
+      expect(awayMeasure.jumpBottom).not.toBeNull()
+      expect(awayMeasure.jumpBottom!).toBeLessThanOrEqual(awayMeasure.composerTop)
+      await box.click()
+      await page.keyboard.press('ControlOrMeta+a')
+      await page.keyboard.press('Backspace')
+    }, 30_000)
   })
 }
