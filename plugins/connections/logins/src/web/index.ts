@@ -5,16 +5,15 @@ import { joinDisposers } from '@sand/util'
 import { agents, threads } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'
 import { answerEntry, codeEntry, loginsWire, secretEntry, type AskAnswer, type CodeRequest, type SecretRequest } from '../contract'
-import { answerBook, recordAnswer } from './cards/ask'
-import { codeCard } from './cards/code'
-import { secretCard } from './cards/secret'
+import { deferredView } from '@sand/device-screen/deferred'
+import { answerBook } from './cards/answers'
 import { loginSteps } from './cards/steps'
 import { loginsModel } from './page/model'
 import { loginsPages } from './page/pages'
 
 export default definePlugin({
   name: 'logins-web',
-  description: "Logins page in settings, and the chat cards where you hand the agent a password or a sign-in code without it seeing them",
+  description: 'Logins page in settings, and the chat cards where you hand the agent a password or a sign-in code without it seeing them',
   inject: { wire, toolViews, agents },
   apply(ctx) {
     const model = loginsModel(ctx.wire)
@@ -46,13 +45,13 @@ export default definePlugin({
           found.tool('login_request_secret', steps.login_request_secret),
           found.entry(secretEntry, (entry, conversation) => {
             const request = entry.data as SecretRequest
-            return secretCard(ctx, answers.of(request.id), conversation, request)
+            return deferredView(ctx, async () => (await import('./cards/secret')).secretCard(ctx, answers.of(request.id), conversation, request))
           }),
           found.entry(codeEntry, (entry, conversation) => {
             const request = entry.data as CodeRequest
-            return codeCard(ctx, answers.of(request.id), conversation, request)
+            return deferredView(ctx, async () => (await import('./cards/code')).codeCard(ctx, answers.of(request.id), conversation, request))
           }),
-          found.entry(answerEntry, entry => recordAnswer(answers, entry.data as AskAnswer)),
+          found.entry(answerEntry, entry => deferredView(ctx, async () => (await import('./cards/ask')).recordAnswer(answers, entry.data as AskAnswer))),
         ),
     )
   },

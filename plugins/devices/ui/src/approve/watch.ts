@@ -1,10 +1,8 @@
 import { afterTyping } from '@sand/composer/contract'
 import type { JoinRequest, PairSettled } from '@sand/devices-contract'
-import { sheetSlot } from '@sand/ui-shell/contract'
+import { lazySheetSlot } from '@sand/ui-shell/contract'
 import { derive, effect, sig, untrack } from '@sand/reactive'
 import type { Ui } from '../ui'
-import { approveLanding } from './landing'
-import { approvePrompt } from './prompt'
 
 const outcomeVerb = { approved: 'allowed', denied: 'denied' } as const
 
@@ -15,8 +13,8 @@ const elsewhereText = (ui: Ui, settled: PairSettled, request: JoinRequest) => {
 }
 
 export const approvals = (ui: Ui, adding: () => boolean) => {
-  const prompt = sheetSlot(ui.ctx)
-  const landing = sheetSlot(ui.ctx)
+  const prompt = lazySheetSlot(ui.ctx, () => import('./prompt'))
+  const landing = lazySheetSlot(ui.ctx, () => import('./landing'))
   const later = sig(new Set<string>())
   const approval = ui.data.changes.read(() => ui.ctx.pcs.approval())
   const paired = derive(() => ui.data.paired.get().phase === 'paired')
@@ -36,14 +34,17 @@ export const approvals = (ui: Ui, adding: () => boolean) => {
     return untrack(() => {
       prompt.close()
       const request = id ? ui.data.requests.get(id) : undefined
-      if (request) return afterTyping(ui.ctx, () => prompt.open(() => approvePrompt(ui, request, () => later.update(all => new Set([...all, request.id])))))
+      if (request)
+        return afterTyping(ui.ctx, () =>
+          prompt.open(({ approvePrompt }) => approvePrompt(ui, request, () => later.update(all => new Set([...all, request.id])))),
+        )
     })
   })
 
   effect(() => {
     const id = approval.get()
     const show = paired.get()
-    untrack(() => (id && show ? landing.open(() => approveLanding(ui, id, closeLanding)) : landing.close()))
+    untrack(() => (id && show ? landing.open(({ approveLanding }) => approveLanding(ui, id, closeLanding)) : landing.close()))
   })
 
   effect(() =>

@@ -1,8 +1,9 @@
+import type { AnswerBook } from './answers'
 import { afterTyping } from '@sand/composer/contract'
 import { pcHello, type wire as wireService } from '@sand/devices-contract'
 import { joinDisposers } from '@sand/util'
 import { reactView } from '@sand/device-screen/web'
-import { sig, useSignal, type Sig } from '@sand/reactive'
+import { useSignal, type Sig } from '@sand/reactive'
 import { Icon } from '@sand/ui'
 import { KeyRound, Shield, Globe } from 'lucide'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -25,19 +26,6 @@ const statusText: Record<AskStatus, string> = {
   timed_out: 'not answered in time',
   cancelled: 'cancelled',
 }
-
-export const answerBook = () => {
-  const book = new Map<string, Sig<AskStatus | undefined>>()
-  const of = (id: string) => {
-    const found = book.get(id) ?? sig<AskStatus | undefined>(undefined)
-    book.set(id, found)
-    return found
-  }
-  const record = ({ id, status }: AskAnswer) => of(id).set(status)
-  return { of, record }
-}
-
-export type AnswerBook = ReturnType<typeof answerBook>
 
 function Answer({ book, answer }: { book: AnswerBook; answer: AskAnswer }) {
   useEffect(() => {

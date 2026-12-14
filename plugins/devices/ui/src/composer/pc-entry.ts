@@ -1,12 +1,9 @@
 import { composer, type PlusEntry } from '@sand/composer/contract'
 import type { PcView } from '@sand/devices-contract'
 import { projects, threads } from '@sand/web-client/contract'
-import { derive, sig, useSignal } from '@sand/reactive'
-import { reactView } from '@sand/device-screen/web'
-import { ListRow } from '@sand/ui'
+import { derive, sig } from '@sand/reactive'
+import { deferredView } from '@sand/device-screen/deferred'
 import { iconKinds } from '../icon/kinds'
-import { Dot } from '../status/dot'
-import { toneOf } from '../status/words'
 import type { Ui } from '../ui'
 import { type PcChoice, pcChoices } from './choices'
 import type { ThreadPlace } from './thread-pc'
@@ -34,26 +31,6 @@ export const pcEntry = (ui: Ui, { pc, draft }: ThreadPlace) => {
     ui.ctx.get(composer)?.focus()
   }
 
-  function Choices() {
-    const list = useSignal(choices)
-    const selected = useSignal(pc)
-    return (
-      <div className="flex flex-col">
-        {list.map(choice => (
-          <ListRow
-            key={choice.view.id}
-            active={choice.view.id === selected}
-            disabled={choice.blocked === 'offline' || choice.blocked === 'missing'}
-            onClick={() => pick(choice)}
-            leading={<Dot tone={toneOf(choice.view.status)} label={choice.meta} />}
-            title={ui.data.nameOf(choice.view.id)}
-            trailing={choice.meta}
-          />
-        ))}
-      </div>
-    )
-  }
-
   const goHome = () => {
     const home = choices.get().find(choice => choice.view.home)
     if (home) pick(home)
@@ -63,7 +40,7 @@ export const pcEntry = (ui: Ui, { pc, draft }: ThreadPlace) => {
     icon: () => glyph(view.get()),
     label: name,
     open,
-    panel: () => reactView(<Choices />),
+    panel: () => deferredView(ui.ctx, async () => (await import('./panel')).pcPanel(ui, pc, choices, pick)),
     unusual: () => (view.get()?.home ? undefined : name()),
     reset: goHome,
   }

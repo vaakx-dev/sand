@@ -4,11 +4,11 @@ import { sig } from '@sand/reactive'
 import { definePlugin } from 'drydock'
 import { type SshState, sshHostsChange, sshMachines, sshState, sshStateChange } from '../contract'
 import { attempts } from './attempt'
-import { askSheet } from './prompt'
 
 export default definePlugin({
   name: 'devices-ssh',
-  description: 'SSH hosts on the page: keeps the home PC’s SSH hosts and machines fresh, and connects or reconnects one from its section in Devices settings, asking for passwords and host keys when the caller doesn’t',
+  description:
+    'SSH hosts on the page: keeps the home PC’s SSH hosts and machines fresh, and connects or reconnects one from its section in Devices settings, asking for passwords and host keys when the caller doesn’t',
   inject: { wire, pcs },
   apply(ctx) {
     const state = sig<SshState>({ hosts: [], machines: [] })
@@ -65,7 +65,7 @@ export default definePlugin({
         ensure()
         return state.get().machines
       },
-      ...attempts({ ctx, wire: ctx.wire, pcs: ctx.pcs, prompt: askSheet(ctx) }),
+      ...attempts({ ctx, wire: ctx.wire, pcs: ctx.pcs, prompt: async (prompt, signal) => (await import('./prompt')).askSheet(ctx)(prompt, signal) }),
     }
     ctx.provide(sshMachines, machines)
     ctx.watch(settings, found =>

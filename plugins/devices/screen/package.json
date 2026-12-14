@@ -4,6 +4,7 @@
   "description": "Shared React views for device settings and live mobile streams",
   "type": "module",
   "exports": {
+    "./deferred": "./src/web/integrations/deferred.ts",
     "./web": "./src/web/index.ts"
   },
   "dependencies": {
