@@ -1,7 +1,9 @@
 import { request, type, wireEvent } from '@sand/host-hub/contract'
 import type { MarkdownFiles } from '@sand/markdown/contract'
-import type { ClassValue, StyleValue } from '@vaakx-dev/vrui'
 import { service, type Dispose } from 'drydock'
+import type { CSSProperties, ReactNode } from 'react'
+
+export type FileContent = HTMLElement | ReactNode
 
 export interface FoundFile {
   path: string
@@ -25,7 +27,7 @@ export interface OpenFile extends FoundFile {
 export interface FileFormat {
   id: string
   extensions: readonly string[]
-  render(file: OpenFile): Promise<HTMLElement>
+  render(file: OpenFile): Promise<FileContent>
 }
 
 export interface FormatAddon {
@@ -35,28 +37,35 @@ export interface FormatAddon {
 }
 
 export interface PictureLook {
-  class: ClassValue
-  style: StyleValue
+  style: CSSProperties
   onClick(): void
 }
 
 export interface Picture {
   actual(): boolean
   toggle(): void
-  element(look: PictureLook): HTMLElement
+  element(look: PictureLook): ReactNode
 }
 
 export interface FileViewer {
   open(thread: string, mention: string): void
   files(thread: string): MarkdownFiles
-  render(file: OpenFile): HTMLElement
-  picture(picture: Picture): HTMLElement
+  render(file: OpenFile): FileContent
+  picture(picture: Picture): ReactNode
   format(format: FileFormat): Dispose
 }
 
 export const fileRoute = '/file'
 
 export const fileStreamRoute = '/file-stream/'
+
+export const decoderRoute = '/file-images/'
+
+export const decoderUrl = `${decoderRoute}tiff-worker.js`
+
+export const pdfAssetsRoute = '/pdf-assets/'
+
+export const sqliteRoute = '/sqlite-assets/'
 
 export const fileUrl = ({ path, modified }: FoundFile) => `${fileRoute}?${new URLSearchParams({ path, v: String(modified) })}`
 

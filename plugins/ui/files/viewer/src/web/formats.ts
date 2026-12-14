@@ -1,4 +1,4 @@
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { Dispose } from 'drydock'
 import { extensionOf, type FileFormat, type FoundFile, formatAddons } from '../contract'
 

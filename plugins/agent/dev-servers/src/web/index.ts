@@ -1,5 +1,5 @@
 import { androidApp, pcHello, pcs, threadPcs, wire, type WireListen } from '@sand/devices-contract'
-import { tasksPanel } from '@sand/panel-plan/contract'
+import { tasksPanel } from '@sand/panel/contract'
 import { transcript } from '@sand/transcript/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { toastsOf } from '@sand/toasts/contract'

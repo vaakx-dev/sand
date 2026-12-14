@@ -1,23 +1,43 @@
 {
   "name": "@sand/panel",
   "version": "0.0.0",
-  "description": "A full-height panel at a chat's right with tabs that other plugins add",
+  "description": "A full-height panel at a chat's right with Tasks, Changes, Agents, Memory, Logbook, and plugin-contributed tabs",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"
   },
   "sand": {
     "feature": "side-panel",
-    "web": "./src/index.ts",
+    "web": "./src/index.tsx",
     "webTier": "defer:panel",
     "label": "Side panel",
-    "summary": "A full-height panel at a chat's right with tabs, such as the thread's changes"
+    "summary": "A full-height panel at the right of a chat with Tasks, Changes, Agents, Memory, and Logbook tabs"
   },
   "dependencies": {
-    "@sand/util": "workspace:*",
+    "@sand/agent-plan": "workspace:*",
+    "@sand/agents": "workspace:*",
+    "@sand/changes": "workspace:*",
+    "@sand/devices-contract": "workspace:*",
+    "@sand/features": "workspace:*",
+    "@sand/folders": "workspace:*",
+    "@sand/git": "workspace:*",
+    "@sand/git-diff": "workspace:*",
+    "@sand/git-diff-view": "workspace:*",
+    "@sand/github": "workspace:*",
+    "@sand/jobs": "workspace:*",
+    "@sand/logbook": "workspace:*",
+    "@sand/markdown": "workspace:*",
+    "@sand/memory": "workspace:*",
+    "@sand/reactive": "workspace:*",
+    "@sand/toasts": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+    "@sand/ui-theme": "workspace:*",
+    "@sand/util": "workspace:*",
+    "@sand/web-client": "workspace:*",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "lucide": "^1.52.0",
+    "react": "^19.3.1"
   }
 }

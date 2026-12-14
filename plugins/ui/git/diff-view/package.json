@@ -16,9 +16,11 @@
   "dependencies": {
     "@sand/git-diff": "workspace:*",
     "@sand/markdown": "workspace:*",
-    "@sand/ui-kit": "workspace:*",
+    "@sand/reactive": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/util": "workspace:*",
-    "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "lucide": "^1.52.0",
+    "react": "^19.3.1"
   }
 }

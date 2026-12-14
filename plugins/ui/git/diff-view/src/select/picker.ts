@@ -1,4 +1,4 @@
-import { derive, sig } from '@vaakx-dev/vrui'
+import { derive, sig } from '@sand/reactive'
 import type { DiffLine, DiffSelection } from '../contract'
 import { quotable } from '../patch/line'
 import { rangeOf } from './range'

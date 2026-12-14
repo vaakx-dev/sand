@@ -17,7 +17,7 @@ import {
 } from '@sand/devices-terminal/contract'
 import type { Request } from '@sand/host-hub/contract'
 import { errorMessage } from '@sand/util'
-import { sig } from '@vaakx-dev/vrui'
+import { sig } from '@sand/reactive'
 import type { ITheme } from '@xterm/xterm'
 import { createInput } from './input'
 import type { CreateScreen } from './integrations/xterm'

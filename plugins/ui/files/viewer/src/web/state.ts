@@ -1,5 +1,5 @@
 import { errorMessage } from '@sand/util'
-import { sig, stored } from '@vaakx-dev/vrui'
+import { sig, stored } from '@sand/reactive'
 import type { Found, FoundFile } from '../contract'
 
 type Shown =
