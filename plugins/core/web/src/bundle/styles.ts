@@ -31,7 +31,7 @@ const utilityTokensFromChunks = async (outputs: BuildArtifact[]) => {
 
 export async function stylesheet(outputs: BuildArtifact[]) {
   const [utilities, prose] = await Promise.all([Bun.file(utilitiesPath).text(), Bun.file(prosePath).text()])
-  const compiler = await compile(`${utilities}\n${palette}\n${prose}\n:root { @tailwind utilities; }`, {
+  const compiler = await compile(`${utilities}\n${palette}\n${prose}\n@tailwind utilities;`, {
     loadStylesheet: async (id, base) => {
       if (id !== 'tailwindcss/theme.css') throw new Error(`Unknown stylesheet: ${id}`)
       return { path: themePath, base, content: await Bun.file(themePath).text() }

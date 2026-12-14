@@ -15,7 +15,12 @@ sand-device-view, sand-device-view [data-sand-theme] { display: contents; }
   }
 }
 
-@custom-variant touch (@media (hover: none));
+@custom-variant touch { @media (hover: none) { :root & { @slot; } } }
+@custom-variant sm { @media (width >= theme(--breakpoint-sm)) { :root & { @slot; } } }
+@custom-variant md { @media (width >= theme(--breakpoint-md)) { :root & { @slot; } } }
+@custom-variant lg { @media (width >= theme(--breakpoint-lg)) { :root & { @slot; } } }
+@custom-variant xl { @media (width >= theme(--breakpoint-xl)) { :root & { @slot; } } }
+@custom-variant 2xl { @media (width >= theme(--breakpoint-2xl)) { :root & { @slot; } } }
 @custom-variant dark (&:where([data-vrui-mode=dark], [data-vrui-mode=dark] *, [data-sand-theme=dark], [data-sand-theme=dark] *));
 @custom-variant focus-visible-within (&:is(:focus-visible, :has(:focus-visible)));
 @utility px-safe { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
