@@ -42,11 +42,15 @@ const missingStatus = ({ state, resetAt }: Gauge) => {
   return resetAt ? 'Not enough usage yet' : 'Starts with next message'
 }
 
-const valueText = (item: ForecastSeries, hovered: number | undefined): { text: string; muted: boolean } => {
-  const reading = readingAt(item, hovered)
-  if (reading.left !== undefined) return { text: `${percent(reading.left)} left`, muted: false }
-  if (reading.afterReset !== undefined) return { text: `Resets ${whenText(reading.afterReset)}`, muted: true }
-  return { text: '—', muted: true }
+const value = (item: ForecastSeries, hovered: number | undefined) => {
+  const { left, afterReset } = readingAt(item, hovered)
+  if (left !== undefined) return <span className="ui-metric font-medium text-neutral-100">{percent(left)} left</span>
+  const reset = afterReset === undefined ? undefined : whenText(afterReset)
+  return (
+    <span className="ui-metric font-medium text-neutral-500" title={reset}>
+      {reset ? <>Resets<span className="max-sm:sr-only"> {reset}</span></> : '—'}
+    </span>
+  )
 }
 
 function Legend({ color, pace }: { color: string; pace: boolean }) {
@@ -66,8 +70,10 @@ function Legend({ color, pace }: { color: string; pace: boolean }) {
     </div>
   )
 }
+const rowStyle = { gridColumn: '1 / -1', gridTemplateColumns: 'subgrid' }
+const rowClass = 'grid items-baseline whitespace-nowrap px-1 py-1.5 text-right text-xs sm:px-2'
 const name = (item: ForecastSeries) => (
-  <span className="flex min-w-0 items-center gap-2">
+  <span className="flex min-w-0 items-center gap-1 text-left sm:gap-2">
     <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
     <RowName>{item.label}</RowName>
   </span>
@@ -81,19 +87,16 @@ function Card({ title, series, domain }: { title: string; series: ForecastSeries
   const single = plotted.length === 1
   const row = (item: ForecastSeries) => {
     const { key, forecast, gauge } = item
-    const reading = valueText(item, hovered)
     const content = (
       <>
         {name(item)}
-        <span className="flex shrink-0 flex-wrap items-baseline gap-x-3 gap-y-1 pl-4 text-xs sm:justify-end sm:pl-0">
-          <span className={'ui-metric font-medium sm:text-right ' + (reading.muted ? 'text-neutral-500' : 'text-neutral-100')}>{reading.text}</span>
-          <span className="sm:w-48 sm:text-right">{forecast ? verdict(forecast) : <span className="text-neutral-500">{missingStatus(gauge)}</span>}</span>
-        </span>
+        {value(item, hovered)}
+        <span className="sm:w-48">{forecast ? verdict(forecast) : <span className="text-neutral-500">{missingStatus(gauge)}</span>}</span>
       </>
     )
     if (single || !forecast)
       return (
-        <div key={key} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-2 py-1.5">
+        <div key={key} className={rowClass} style={rowStyle}>
           {content}
         </div>
       )
@@ -102,8 +105,10 @@ function Card({ title, series, domain }: { title: string; series: ForecastSeries
         key={key}
         type="button"
         aria-pressed={pinned === key}
+        style={rowStyle}
         className={[
-          'flex w-full cursor-pointer flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-md px-2 py-1.5 text-left transition-all',
+          rowClass,
+          'cursor-pointer rounded-md transition-all',
           pinned === key ? 'bg-neutral-900' : 'hover:bg-neutral-900/70',
           focused && focused !== key ? 'opacity-45' : '',
         ].join(' ')}
@@ -138,7 +143,9 @@ function Card({ title, series, domain }: { title: string; series: ForecastSeries
           )}
         </Row>,
         <ForecastChart {...{ title, series, domain, hovered, hover, focused }} />,
-        <div className="flex flex-col gap-1 border-t border-neutral-800/60 pt-2">{series.map(row)}</div>,
+        <div className="-mx-3 grid gap-x-1.5 gap-y-1 border-t border-neutral-800/60 pt-2 sm:mx-0 sm:gap-x-3" style={{ gridTemplateColumns: 'minmax(0, 1fr) max-content max-content' }}>
+          {series.map(row)}
+        </div>,
       )}
       <Legend color={single ? plotted[0]!.color : 'var(--vrui-color-neutral-300)'} pace={single || domain.sharedReset || !!focused} />
     </div>
@@ -179,9 +186,9 @@ export function ForecastSection({ kit, model }: Props) {
       usageTile(
         'gap-2 p-4',
         series.map(item => (
-          <div key={item.key} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <div key={item.key} className="flex items-baseline justify-between gap-2 sm:gap-4">
             {name(item)}
-            <p className="text-sm text-neutral-400">{missingStatus(item.gauge)}</p>
+            <p className="shrink-0 whitespace-nowrap text-sm text-neutral-400">{missingStatus(item.gauge)}</p>
           </div>
         )),
       )

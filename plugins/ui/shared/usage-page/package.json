@@ -38,6 +38,7 @@
     "@sand/jobs": "workspace:*",
     "@sand/shell": "workspace:*",
     "@sand/shell-jobs": "workspace:*",
-    "@sand/tools": "workspace:*"
+    "@sand/tools": "workspace:*",
+    "playwright": "^1.64.1"
   }
 }
