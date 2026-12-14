@@ -180,3 +180,16 @@ export const calendarUpdate = request('calendar.update', {
 })
 export const calendarRemove = request('calendar.remove', { input: z => z.object({ target: target(z), scope: z.enum(scopes) }), output: type<boolean>() })
 export const calendarRespond = request('calendar.respond', { input: z => z.object({ target: target(z), response: z.enum(answers) }), output: type<CalendarEvent>() })
+
+export const localProvider = 'sand'
+
+export const feedPath = '/calendar/'
+
+const calendarTarget = schema(z => z.object({ calendar: z.string() }))
+
+export const calendarImport = request('calendar.import', {
+  input: z => z.object({ calendar: z.string().optional(), ics: z.string().max(10_000_000) }),
+  output: type<number>(),
+})
+export const calendarExport = request('calendar.export', { input: calendarTarget, output: type<string>() })
+export const calendarFeed = request('calendar.feed', { input: calendarTarget, output: type<string>() })

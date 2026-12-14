@@ -1,6 +1,6 @@
 import type { ConversationRole } from '@sand/engine/contract'
 import type { InputOf } from '@sand/host-hub/contract'
-import type { Vault } from '@sand/vault'
+import type { Vault } from '@sand/util/vault'
 import {
   type Access,
   type External,

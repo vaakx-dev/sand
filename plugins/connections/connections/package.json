@@ -19,17 +19,19 @@
         "summary": "Accounts of outside services, like Google or Microsoft, for your calendars and agents",
         "addon": true
       }
-    }
+    },
+    "host": "./src/mcp/index.ts",
+    "cli": "./src/mcp/index.ts"
   },
   "dependencies": {
     "@sand/devices-contract": "workspace:*",
     "@sand/host-hub": "workspace:*",
+    "@sand/mcp-server": "workspace:*",
     "@sand/paths": "workspace:*",
     "@sand/server": "workspace:*",
     "@sand/settings": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/util": "workspace:*",
-    "@sand/vault": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
     "zod": "^4.6.5"

@@ -17,16 +17,15 @@
   "dependencies": {
     "@sand/devices-contract": "workspace:*",
     "@sand/devices-identity": "workspace:*",
+    "@sand/devices-notify": "workspace:*",
     "@sand/host-daemon": "workspace:*",
     "@sand/host-gateway": "workspace:*",
     "@sand/host-hub": "workspace:*",
-    "@sand/devices-notify": "workspace:*",
     "@sand/process-tree": "workspace:*",
     "@sand/settings": "workspace:*",
-    "@sand/util": "workspace:*",
-    "@sand/vault": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
+    "@sand/util": "workspace:*",
     "@vaakx-dev/vrui": "github:vaakx-dev/vrui#v0.1.0-alpha.11",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
     "zod": "^4.6.5"

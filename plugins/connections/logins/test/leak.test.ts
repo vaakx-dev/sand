@@ -19,7 +19,7 @@ afterEach(() => {
   folders = []
 })
 
-const testPlugins = [...plugins, 'agent/usage', 'agent/mcp-server', 'agent/logins-mcp', 'agent/threads-mcp']
+const testPlugins = [...plugins, 'agent/usage', 'agent/mcp-server', 'agent/builtin-tools']
 
 const delegateSub = (prompt: string) => call('agent_create', { role: 'sub', name: 'Do it', model: 'aide/m', prompt, notify: true })
 

@@ -35,7 +35,7 @@ test("Google calendars show up next to sand's own in the agenda", async () => {
     if (seen.path === 'calendars/primary') return { id: 'me@example.com' }
     return events(seen)
   })
-  sand = await startSand([{ id: 'fake', models: ['m'] }], { plugins: ['calendar/calendar', 'calendar/local'] })
+  sand = await startSand([{ id: 'fake', models: ['m'] }], { plugins: ['calendar/calendar'] })
   const kinds: Kind[] = []
   sand.app.provide(connections, fakeConnections(kinds))
   sand.app.plugin(googleCalendar({ api: google.api, authorize: `${google.api}/auth`, token: `${google.api}/token` }))

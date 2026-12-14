@@ -11,11 +11,14 @@
     "runtime": "./src/index.ts",
     "print": "./src/index.ts",
     "label": "Usage",
-    "summary": "The totals behind the usage page and sand usage"
+    "summary": "The totals behind the usage page and sand usage",
+    "cli": "./src/cli/index.ts"
   },
   "dependencies": {
     "@sand/accounts": "workspace:*",
     "@sand/chats": "workspace:*",
+    "@sand/cli-commands": "workspace:*",
+    "@sand/host-daemon": "workspace:*",
     "@sand/host-hub": "workspace:*",
     "@sand/server": "workspace:*",
     "@sand/util": "workspace:*",

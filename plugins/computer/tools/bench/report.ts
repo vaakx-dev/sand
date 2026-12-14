@@ -1,4 +1,4 @@
-import { bars, escape, mean, page, percentile, seconds, table } from '@sand/report'
+import { bars, escape, mean, page, percentile, seconds, table } from '@sand/util/report'
 import { causes } from './judge'
 import type { Outcome } from './run'
 import { kinds } from './tasks'

@@ -7,7 +7,9 @@
     "./fs": "./src/fs/index.ts",
     "./github": "./src/github/index.ts",
     "./host": "./src/host/index.ts",
-    "./release": "./src/release/index.ts"
+    "./release": "./src/release/index.ts",
+    "./report": "./src/report/index.ts",
+    "./vault": "./src/vault/index.ts"
   },
   "dependencies": {
     "zod": "^4.6.5"

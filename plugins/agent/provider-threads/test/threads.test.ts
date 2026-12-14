@@ -121,7 +121,7 @@ test('a switch hands the new model its own system prompt and a budgeted handoff;
 
 test('a model brought up to date can read the chat history itself', async () => {
   sand = await startSand([api('a', [[said('a1')]]), api('b', [[{ type: 'call', name: 'history_read', input: { after: 0 } }], [said('b1')]])], {
-    plugins: ['agent/mcp-server', 'agent/threads-mcp'],
+    plugins: ['agent/mcp-server', 'agent/builtin-tools'],
   })
   const chat = sand.chat('a/m')
   await sand.turns.run(chat, 'one')

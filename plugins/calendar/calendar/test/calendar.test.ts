@@ -9,7 +9,7 @@ afterEach(() => sand.stop())
 const zone = 'Europe/Berlin'
 
 const start = async () => {
-  sand = await startSand([{ id: 'fake', models: ['m'] }], { plugins: ['calendar/calendar', 'calendar/local'] })
+  sand = await startSand([{ id: 'fake', models: ['m'] }], { plugins: ['calendar/calendar'] })
   return sand
 }
 

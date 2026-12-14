@@ -407,8 +407,8 @@ test('executes collapsed action-based agent, folder, and schedule tools end-to-e
       'automation/watches',
       'agent/schedule',
       'agent/mcp-server',
-      'agent/threads-mcp',
-      'agent/projects-mcp',
+      'agent/builtin-tools',
+      'agent/builtin-tools',
     ],
   })
 

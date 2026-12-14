@@ -3,6 +3,7 @@ import { tools } from '@sand/tools/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
 import { calendarChange, calendars, calendarsChange } from './contract'
+import { serveLocalCalendar } from './local'
 import { serveCalendars } from './serve'
 import { createCalendars } from './service'
 import { createStore } from './store'
@@ -20,6 +21,7 @@ export default definePlugin({
     })
     ctx.provide(calendars, service)
     serveCalendars(ctx, service)
+    serveLocalCalendar(ctx, service, ctx.ledger)
     ctx.watch(tools, found => found && joinDisposers(found.group(group), ...calendarTools(service).map(tool => found.register(tool))))
   },
 })

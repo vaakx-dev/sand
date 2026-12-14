@@ -1,5 +1,5 @@
 import type { Box, UiElement } from '@sand/computers/contract'
-import { mean, percentile } from '@sand/report'
+import { mean, percentile } from '@sand/util/report'
 import { pointOf, type Located } from '../src/contract'
 import { contains } from '../src/frame'
 

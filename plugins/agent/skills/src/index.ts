@@ -6,6 +6,7 @@ import { tools } from '@sand/tools/contract'
 import { expandHome } from '@sand/util/fs'
 import { watcher } from '@sand/watch/contract'
 import { definePlugin } from 'drydock'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { skills as skillsService, skillsChange, type Skill, type Skills } from './contract'
@@ -17,14 +18,17 @@ import { serveSkills } from './serve'
 import { skillTool } from './tool'
 import { watchRoot } from './watch'
 
+const builtinSkillsDir = join(import.meta.dir, '..', 'skills')
+
 export default definePlugin({
   name: 'skills',
   inject: { paths, tools, watcher },
-  config: z.object({ paths: z.array(z.string()).default([]) }),
+  config: z.object({ paths: z.array(z.string()).default([]), builtins: z.boolean().default(true) }),
   async apply(ctx, config) {
     const { home } = ctx.paths
     const roots = [join(home, 'skills'), ...config.paths.map(path => expandHome(path, home))]
     const contributed = new Map<string, Record<string, string>>()
+    if (config.builtins) for (const name of await readdir(builtinSkillsDir)) contributed.set(join(builtinSkillsDir, name), {})
     const changed = () => ctx.get(server)?.broadcast(skillsChange, undefined)
     const project = projectSkills(ctx, roots, changed)
     let global: Skill[] = []
