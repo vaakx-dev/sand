@@ -24,8 +24,8 @@ const leftText = (state: PoolState, tone: Tone) => (tone === 'out' ? 'Out' : `${
 export const limitBar = ({ label, state, tone, when }: BarProps, ...below: ReactNode[]) => (
   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
     <div className="ui-metric flex items-center gap-1.5 text-xs whitespace-nowrap">
-      {TONE_DOT[tone] ? <span className={['ui-status-dot shrink-0', TONE_DOT[tone]].filter(Boolean).join(' ')} /> : null}
-      <span className={['font-medium', TONE_TEXT[tone]].filter(Boolean).join(' ')}>{leftText(state, tone)}</span>
+      {TONE_DOT[tone] ? <span className={['ui-status-dot shrink-0', TONE_DOT[tone]].join(' ')} /> : null}
+      <span className={['font-medium', TONE_TEXT[tone]].join(' ')}>{leftText(state, tone)}</span>
       <span className="ml-auto truncate pl-2 text-neutral-400">{when}</span>
     </div>
     <div className="relative flex items-center">
@@ -37,7 +37,7 @@ export const limitBar = ({ label, state, tone, when }: BarProps, ...below: React
         aria-valuemin={0}
         aria-valuemax={100}
       >
-        <div className={['h-full rounded-full', TONE_FILL[tone]].filter(Boolean).join(' ')} style={{ width: `${(tone === 'out' ? 1 : state.left) * 100}%` }} />
+        <div className={['h-full rounded-full', TONE_FILL[tone]].join(' ')} style={{ width: `${(tone === 'out' ? 1 : state.left) * 100}%` }} />
       </div>
       {paceTick(state.pace)}
     </div>

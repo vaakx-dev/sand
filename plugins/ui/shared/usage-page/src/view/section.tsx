@@ -11,7 +11,7 @@ const usageSection = (title: string, action: ReactNode, ...body: ReactNode[]) =>
 )
 
 const usageTile = (extra: string, ...children: ReactNode[]) => (
-  <div className={['ui-tile flex flex-col bg-neutral-950', extra].filter(Boolean).join(' ')}>{Children.toArray(children)}</div>
+  <div className={['ui-tile flex flex-col bg-neutral-950', extra].join(' ')}>{Children.toArray(children)}</div>
 )
 
 export { usageSection, usageTile }

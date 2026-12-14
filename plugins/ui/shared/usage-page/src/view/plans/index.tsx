@@ -59,7 +59,7 @@ function PlanBlock({ kit, model, plan }: { plan: Plan } & Props) {
             }
           />
         ) : (
-          <span className="ui-section-meta text-neutral-500">{soleLine(plan.accounts)}</span>
+          <span className="ui-section-meta">{soleLine(plan.accounts)}</span>
         )}
       </div>
       {framed(

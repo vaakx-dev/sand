@@ -28,7 +28,6 @@ export interface Notice {
   failure: string
 }
 
-
 export const usageModel = (deps: UsageDeps) => {
   const { range, origin, pc, forecast, forecastWindow } = usagePrefs()
   const signature = derive(() => JSON.stringify(deps.pcs()))
@@ -36,8 +35,16 @@ export const usageModel = (deps: UsageDeps) => {
     signature.get()
     return untrack(deps.pcs)
   })
-  const fleet = fleetLoader(deps.wire, () => pcs.get(), () => summaryView(range.get(), origin.get()))
-  const history = fleetLoader(deps.wire, () => pcs.get(), () => historyView)
+  const fleet = fleetLoader(
+    deps.wire,
+    () => pcs.get(),
+    () => summaryView(range.get(), origin.get()),
+  )
+  const history = fleetLoader(
+    deps.wire,
+    () => pcs.get(),
+    () => historyView,
+  )
   const checking = sig(false)
   const refreshFailed = sig(false)
   const now = clock(30_000)
@@ -90,7 +97,11 @@ export const usageModel = (deps: UsageDeps) => {
 
   const reloads = sig(0)
   const unpriced = derive(() => unpricedModels(parts.get().map(({ summary }) => summary)))
-  const { prices, failure: priceFailure } = priceLoader(deps.wire, () => unpriced.get(), () => reloads.get())
+  const { prices, failure: priceFailure } = priceLoader(
+    deps.wire,
+    () => unpriced.get(),
+    () => reloads.get(),
+  )
 
   const usage = derive(() => {
     const list = parts.get().map(({ pc, summary }) => ({ pc, summary: repricedSummary(summary, prices.get()) }))
@@ -149,9 +160,11 @@ export const usageModel = (deps: UsageDeps) => {
 
   const homeOnline = derive(() => !!home.get()?.online)
   if (homeOnline.get()) checkOutdated()
-  scoped(homeOnline.subscribe(() => {
-    if (homeOnline.get()) checkOutdated()
-  }))
+  scoped(
+    homeOnline.subscribe(() => {
+      if (homeOnline.get()) checkOutdated()
+    }),
+  )
 
   return {
     range,

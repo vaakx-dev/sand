@@ -2,9 +2,8 @@ import { tokensOf } from '@sand/usage/contract'
 import { dollars, percent, tokens } from '@sand/util'
 
 import type { Merged } from '../../data/types'
-import { Swatch } from '../section'
 import type { Series } from '../chart/series'
-import { usageTile } from '../section'
+import { usageTile, Swatch } from '../section'
 
 const count = new Intl.NumberFormat('en')
 

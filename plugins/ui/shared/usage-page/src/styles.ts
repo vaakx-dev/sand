@@ -57,6 +57,7 @@ sand-usage-slot [data-sand-theme=light],[data-usage-theme=light] {${colors(sandL
  .hover\:text-neutral-100:hover{color:var(--usage-neutral-100)}
  }
  @media (min-width:40rem) {
+ .sm\:inline{display:inline} .sm\:block{display:block}
  .sm\:flex-row{flex-direction:row} .sm\:flex-wrap{flex-wrap:wrap} .sm\:items-center{align-items:center} .sm\:justify-between{justify-content:space-between}
  .sm\:justify-end{justify-content:flex-end} .sm\:shrink-0{flex-shrink:0} .sm\:gap-3{gap:0.75rem} .sm\:px-4{padding-inline:1rem}
  .sm\:px-6{padding-inline:1.5rem} .sm\:pb-12{padding-bottom:3rem} .sm\:pl-0{padding-left:0px} .sm\:pt-5{padding-top:1.25rem} .sm\:w-40{width:10rem}

@@ -1,6 +1,6 @@
 import { View } from '@tamagui/core'
 import type { Kit } from '@sand/ui-kit/contract'
-import { derive, useSignal } from '@sand/reactive'
+import { useSignal } from '@sand/reactive'
 import { useState, useEffect } from 'react'
 import { Control } from '../../../integrations/root'
 import { ranges } from '../../contract'
@@ -20,9 +20,7 @@ interface Props {
   model: Model
 }
 function Machines({ kit, model }: Props) {
-  const [seen] = useState(() => derive(model.seen))
-  useEffect(() => () => seen.dispose(), [seen])
-  const { pcs: all, heard: reports } = useSignal(seen)
+  const { pcs: all, heard: reports } = useSignal(model.seen)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const toggle = (key: string) => setOpen(keys => (keys.has(key) ? new Set([...keys].filter(found => found !== key)) : new Set([...keys, key])))
   const cards = all.flatMap(pc => {

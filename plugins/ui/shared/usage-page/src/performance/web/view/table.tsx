@@ -19,31 +19,29 @@ const kindNames: Record<TreeUse['kind'], string> = { command: 'command', app: 'a
 
 const figures = (use: Use, hot = false) => (
   <>
-    <span className={['ui-metric w-20 shrink-0 text-right', hot ? 'font-semibold text-neutral-100' : 'text-neutral-200'].filter(Boolean).join(' ')}>
-      {amount(use.bytes)}
-    </span>
+    <span className={['ui-metric w-20 shrink-0 text-right', hot ? 'font-semibold text-neutral-100' : 'text-neutral-200'].join(' ')}>{amount(use.bytes)}</span>
     <span className="ui-metric w-16 shrink-0 text-right text-neutral-400">{share(use.cpu)}</span>
   </>
 )
 
 const head = () => (
   <div className="flex items-center gap-3 px-3 py-1.5 text-xs font-medium text-neutral-400">
-    <span className="min-w-0 flex-1">{'Using the most'}</span>
-    <span className="w-20 shrink-0 text-right">{'Memory'}</span>
-    <span className="w-16 shrink-0 text-right">{'CPU'}</span>
+    <span className="min-w-0 flex-1">Using the most</span>
+    <span className="w-20 shrink-0 text-right">Memory</span>
+    <span className="w-16 shrink-0 text-right">CPU</span>
   </div>
 )
 
 const name = (title: string, where: string | undefined, strong: boolean) => (
   <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 font-sans">
-    <span className={['truncate text-sm', strong ? 'font-medium text-neutral-100' : 'text-neutral-400'].filter(Boolean).join(' ')}>{title}</span>
+    <span className={['truncate text-sm', strong ? 'font-medium text-neutral-100' : 'text-neutral-400'].join(' ')}>{title}</span>
     {where ? <span className="truncate text-xs text-neutral-500">{where}</span> : null}
   </span>
 )
 
 const partRow = (part: TreeUse, index: number) => (
   <div key={index} className="ui-row flex items-center gap-3 py-1.5 pr-3 pl-10 text-xs text-neutral-400">
-    <span className={['ui-status-dot shrink-0', kindDots[part.kind]].filter(Boolean).join(' ')} />
+    <span className={['ui-status-dot shrink-0', kindDots[part.kind]].join(' ')} />
     <span className="flex min-w-0 flex-1 items-baseline gap-2 font-sans">
       <span className="truncate text-sm text-neutral-200">{part.label}</span>
       <span className="text-xs text-neutral-500">{kindNames[part.kind]}</span>

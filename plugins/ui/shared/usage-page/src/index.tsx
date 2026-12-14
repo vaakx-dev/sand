@@ -4,8 +4,7 @@ import { shell, type Shell } from '@sand/ui-shell/contract'
 import { limits, limitsChange, models, modelsChange } from '@sand/web-client/contract'
 import { lazyValues, pulse, sig, useComputed, useSignal } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
-import { lazy } from 'react'
-import type { ReactElement } from 'react'
+import { lazy, type ReactElement } from 'react'
 import { loadRoot, mount } from './integrations/mount'
 import { definePlugin } from 'drydock'
 import { type UsageBody, type UsageView, usageViews } from './contract'
@@ -17,8 +16,7 @@ const label = 'Usage'
 
 export default definePlugin({
   name: 'usage-page',
-  description:
-    'Usage page, opened from the sidebar foot: a forecast of each limit of the plan that runs out first, what is left of each plan across its pooled accounts on every PC, and daily cost by model, beside the other views added to it, like Performance',
+  description: 'Usage forecasts, plan limits and spend, alongside per-PC CPU and memory usage',
   inject: { wire, kit, pcs },
   apply(ctx) {
     const changes = pulse(ctx, [limitsChange, modelsChange], [limits, models])

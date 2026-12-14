@@ -15,7 +15,7 @@ const pair = (bar: Bar | null, index: number) => (
 
 const key = (look: string, label: string) => (
   <span className="flex items-center gap-1.5">
-    <span className={['h-1 w-3 rounded-full', look].filter(Boolean).join(' ')} />
+    <span className={['h-1 w-3 rounded-full', look].join(' ')} />
     {label}
   </span>
 )

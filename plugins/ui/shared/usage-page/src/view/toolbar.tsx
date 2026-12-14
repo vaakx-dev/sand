@@ -1,5 +1,6 @@
 import { exactTime } from '@sand/util'
-import { useSignal } from '@sand/reactive'
+import { effect, useSignal } from '@sand/reactive'
+import { useEffect, useState } from 'react'
 import { Control } from '../integrations/root'
 import { lastChecked } from '../data/pool'
 import { agoText } from '../format'
@@ -13,19 +14,27 @@ export function Refresh({ kit, model }: Props) {
   const failed = useSignal(model.refreshFailed)
   const label = 'Check limits and reload usage'
   const text = at ? 'Checked ' + agoText(at) + (failed ? ' · refresh failed' : '') : failed ? 'Refresh failed' : ''
-  const working = () => model.busy.get() || model.checking.get()
+  const [waiting, setWaiting] = useState(false)
+  useEffect(
+    () =>
+      effect(() => {
+        const delayed = kit.delayed(() => model.busy.get() || model.checking.get())
+        effect(() => setWaiting(delayed.get()))
+      }),
+    [kit, model],
+  )
   return (
     <div className="flex shrink-0 items-center gap-2">
       <span className="ui-section-meta ui-metric hidden shrink-0 text-neutral-500 sm:inline" title={at ? exactTime(at) : ''}>
         <Meta>{text}</Meta>
       </span>
       <Control
-        build={() => {
-          const waiting = kit.delayed(working)
-          return kit.iconButton({ 'aria-label': label, title: label, disabled: working, onClick: model.reload }, () =>
-            waiting.get() ? kit.spinner('md') : kit.icon('reload', 'md'),
+        build={() =>
+          kit.iconButton(
+            { 'aria-label': label, title: label, disabled: () => model.busy.get() || model.checking.get(), onClick: model.reload },
+            waiting ? kit.spinner('md') : kit.icon('reload', 'md'),
           )
-        }}
+        }
       />
     </div>
   )

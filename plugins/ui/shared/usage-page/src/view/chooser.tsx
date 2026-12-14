@@ -1,4 +1,5 @@
 import type { Kit } from '@sand/ui-kit/contract'
+import { menuLabel } from '../integrations/label'
 import { Control } from '../integrations/root'
 
 interface Option {
@@ -21,7 +22,7 @@ export function Chooser({ kit, options, selected, title, choose, right }: Props)
       build={() =>
         kit.dropdown({
           placement: right ? 'below-right' : 'below-left',
-          trigger: press => kit.secondaryAction({ ...press, title, class: right ? 'max-w-40' : 'max-w-48' }, kit.rowName(selected.label), kit.icon('down', 'sm')),
+          trigger: press => kit.secondaryAction({ ...press, title, class: right ? 'max-w-40' : 'max-w-48' }, menuLabel(selected.label), kit.icon('down', 'sm')),
           items: close =>
             options.map(option =>
               kit.choiceItem(
@@ -33,7 +34,7 @@ export function Chooser({ kit, options, selected, title, choose, right }: Props)
                   },
                 },
                 option.online === undefined ? null : kit.dot(option.online ? 'accent' : 'neutral'),
-                option.label,
+                menuLabel(option.label, true),
               ),
             ),
         })

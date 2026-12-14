@@ -25,7 +25,7 @@ const cell = (account: PoolAccount, { id }: PlanWindow, now: number) => {
   return (
     <div key={id} className="flex min-w-0 flex-col gap-1">
       <div className="h-1 overflow-hidden rounded-full bg-neutral-800">
-        <div className={['h-full rounded-full', TONE_FILL[tone]].filter(Boolean).join(' ')} style={{ width: `${(tone === 'out' ? 1 : state.left) * 100}%` }} />
+        <div className={['h-full rounded-full', TONE_FILL[tone]].join(' ')} style={{ width: `${(tone === 'out' ? 1 : state.left) * 100}%` }} />
       </div>
       <span className="ui-metric truncate text-xs text-neutral-500">
         <span className={TONE_TEXT[tone]}>{tone === 'out' ? 'Out' : percent(state.left)}</span>

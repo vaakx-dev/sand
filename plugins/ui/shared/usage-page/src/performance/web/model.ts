@@ -1,7 +1,7 @@
 import { isPcUnavailable, type PcView, pcHello, pcs, pcsChange, wire } from '@sand/devices-contract'
 import { featureState, featuresSet } from '@sand/features/contract'
 import { projects } from '@sand/web-client/contract'
-import { pulse,sig } from '@sand/reactive'
+import { derive, owned, pulse, sig } from '@sand/reactive'
 import { tildeHome } from '@sand/util'
 import type { Context } from 'drydock'
 import { applied } from '../change'
@@ -64,8 +64,7 @@ export const createModel = (ctx: ModelContext) => {
       if (!isPcUnavailable(error)) ctx.report(error)
     })
 
-  const changed = (change: PcChange, pc: string) =>
-    watching && remember(pc, old => (old?.report ? { ...old, report: applied(old.report, change) } : old))
+  const changed = (change: PcChange, pc: string) => watching && remember(pc, old => (old?.report ? { ...old, report: applied(old.report, change) } : old))
 
   const answering = () => list().filter(pc => pc.online)
 
@@ -84,9 +83,7 @@ export const createModel = (ctx: ModelContext) => {
   return {
     range,
     guard,
-    list,
-    heard: (pc: string) => heard.get().get(pc),
-    seen: () => ({ pcs: list(), heard: heard.get() }),
+    seen: owned(ctx, () => derive(() => ({ pcs: list(), heard: heard.get() }))),
     retry(pc: string) {
       remember(pc, old => (old?.report ? { report: old.report } : undefined))
       watch(pc)
