@@ -1,28 +1,20 @@
 import { effect } from '@sand/reactive'
-import { DomBridge, mountReact, SandThemeProvider } from '@sand/ui'
-import { useSyncExternalStore, type ReactElement } from 'react'
+import { DomBridge, useSandTheme } from '@sand/ui'
+import type { ReactNode } from 'react'
 import { styles } from '../styles'
 
-const mode = () => (document.documentElement.style.colorScheme === 'light' ? 'light' : 'dark')
-function watchMode(changed: () => void) {
-  const observer = new MutationObserver(changed)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
-  return () => observer.disconnect()
-}
-function Root({ content }: { content: ReactElement }) {
-  const theme = useSyncExternalStore(watchMode, mode, mode)
+export function Surface({ children }: { children: ReactNode }) {
+  const { mode } = useSandTheme()
   return (
-    <SandThemeProvider mode={theme}>
+    <div style={{ display: 'contents' }} data-calendar-theme={mode}>
       <style href="sand-calendar" precedence="calendar">
         {styles}
       </style>
-      {content}
-    </SandThemeProvider>
+      {children}
+    </div>
   )
 }
-export function render(host: HTMLElement, content: ReactElement) {
-  return mountReact(<Root content={content} />, host, { withProvider: false })
-}
+
 export function Control({ build }: { build: () => Node }) {
   return (
     <DomBridge

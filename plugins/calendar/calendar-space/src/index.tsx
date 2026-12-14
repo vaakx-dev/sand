@@ -1,7 +1,7 @@
 import { lazyValues, useComputed } from '@sand/reactive'
 import { shell, type Route, type Screen, type Shell } from '@sand/ui-shell/contract'
 import { joinDisposers } from '@sand/util'
-import { loadRoot, mount } from './integrations/mount'
+import { Surface } from './integrations/root'
 import { definePlugin } from 'drydock'
 import { inject } from './context'
 import { calendarModel } from './model'
@@ -12,7 +12,7 @@ type CalendarScreen = typeof calendarScreen
 
 const landingOrder = 500
 
-const loadScreen = () => Promise.all([import('./screen'), loadRoot()]).then(([{ calendarScreen }]) => calendarScreen)
+const loadScreen = () => import('./screen').then(({ calendarScreen }) => calendarScreen)
 
 export default definePlugin({
   name: 'calendar-space',
@@ -29,7 +29,19 @@ export default definePlugin({
         const build = useComputed(() => screens.value(loadScreen))
         return build ? build(parts, route, place) : null
       }
-      return { ready: () => screens.settled(loadScreen), head: () => mount(<Slot place="head" />), main: () => mount(<Slot place="main" />) }
+      return {
+        ready: () => screens.settled(loadScreen),
+        head: () => (
+          <Surface>
+            <Slot place="head" />
+          </Surface>
+        ),
+        main: () => (
+          <Surface>
+            <Slot place="main" />
+          </Surface>
+        ),
+      }
     }
 
     ctx.watch(shell, found =>

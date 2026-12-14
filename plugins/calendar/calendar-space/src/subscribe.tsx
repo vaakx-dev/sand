@@ -1,5 +1,4 @@
-import { Control } from './integrations/root'
-import { mount } from './integrations/mount'
+import { Control, Surface } from './integrations/root'
 import { useSignal, type Sig } from '@sand/reactive'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
@@ -7,15 +6,16 @@ import type { SheetSpec } from '@sand/ui-shell/contract'
 export const subscribeSheet = (kit: Kit, link: Sig<string | undefined>): SheetSpec => ({
   label: 'Subscription link',
   title: 'Subscription link',
-  body: () =>
-    mount(
+  body: () => (
+    <Surface>
       <>
         <p className="text-sm text-neutral-400">
           Calendar apps on this computer or your own network can subscribe to this link and stay up to date. Anyone with the link can read the calendar.
         </p>
         <Link kit={kit} link={link} />
-      </>,
-    ),
+      </>
+    </Surface>
+  ),
 })
 function Link({ kit, link }: { kit: Kit; link: Sig<string | undefined> }) {
   const url = useSignal(link)

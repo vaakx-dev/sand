@@ -6,11 +6,9 @@ function colors(palette: typeof sandDarkPalette | typeof sandLightPalette) {
 }
 
 export const styles = String.raw`
-sand-calendar-slot, sand-calendar-slot [data-sand-theme] {display:contents}
-sand-calendar-slot [data-sand-theme] {font:inherit!important;color:inherit!important}
-sand-calendar-slot [data-sand-theme=dark] {${colors(sandDarkPalette)}}
-sand-calendar-slot [data-sand-theme=light] {${colors(sandLightPalette)}}
-@scope (sand-calendar-slot) to (.sand-kit-host) {
+[data-calendar-theme=dark] {${colors(sandDarkPalette)}}
+[data-calendar-theme=light] {${colors(sandLightPalette)}}
+@scope ([data-calendar-theme]) to (.sand-kit-host) {
  .block{display:block} .contents{display:contents} .flex{display:flex} .hidden{display:none} .absolute{position:absolute} .relative{position:relative}
  .inset-0{inset:0px} .inset-x-0{left:0px;right:0px} .right-2{right:0.5rem} .flex-1{flex:1 1 0%} .flex-col{flex-direction:column}
  .items-center{align-items:center} .items-start{align-items:flex-start} .justify-center{justify-content:center} .shrink-0{flex-shrink:0}

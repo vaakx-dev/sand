@@ -1,40 +1,20 @@
 import { effect } from '@sand/reactive'
-import { DomBridge, mountReact, SandThemeProvider } from '@sand/ui'
-import { useSyncExternalStore, type ReactElement } from 'react'
-import { createPortal } from 'react-dom'
+import { DomBridge, useSandTheme } from '@sand/ui'
+import type { ReactNode } from 'react'
 import { styles } from '../styles'
 
-const mode = () => (document.documentElement.style.colorScheme === 'light' ? 'light' : 'dark')
-function watchMode(changed: () => void) {
-  const observer = new MutationObserver(changed)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
-  return () => observer.disconnect()
-}
-interface Layout {
-  content: ReactElement
-  head: HTMLElement
-  header: ReactElement
-}
-function Root({ content, head, header }: Layout) {
-  const theme = useSyncExternalStore(watchMode, mode, mode)
+export function Surface({ children }: { children: ReactNode }) {
+  const { mode } = useSandTheme()
   return (
-    <SandThemeProvider mode={theme}>
+    <div style={{ display: 'contents' }} data-usage-theme={mode}>
       <style href="sand-usage" precedence="usage">
         {styles}
       </style>
-      {createPortal(
-        <div className="contents" data-usage-theme={theme}>
-          {header}
-        </div>,
-        head,
-      )}
-      {content}
-    </SandThemeProvider>
+      {children}
+    </div>
   )
 }
-export function render(host: HTMLElement, content: ReactElement, head: HTMLElement, header: ReactElement) {
-  return mountReact(<Root content={content} head={head} header={header} />, host, { withProvider: false })
-}
+
 export function Control({ build }: { build: () => Node }) {
   return (
     <DomBridge

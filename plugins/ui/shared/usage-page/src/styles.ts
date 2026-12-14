@@ -6,11 +6,9 @@ function colors(palette: typeof sandDarkPalette | typeof sandLightPalette) {
 }
 
 export const styles = String.raw`
-sand-usage-slot, sand-usage-slot [data-sand-theme] {display:contents}
-sand-usage-slot [data-sand-theme] {font:inherit!important;color:inherit!important}
-sand-usage-slot [data-sand-theme=dark],[data-usage-theme=dark] {${colors(sandDarkPalette)}}
-sand-usage-slot [data-sand-theme=light],[data-usage-theme=light] {${colors(sandLightPalette)}}
-@scope (sand-usage-slot, [data-usage-theme]) to (.sand-kit-host) {
+[data-usage-theme=dark] {${colors(sandDarkPalette)}}
+[data-usage-theme=light] {${colors(sandLightPalette)}}
+@scope ([data-usage-theme]) to (.sand-kit-host) {
  .contents{display:contents} .flex{display:flex} .grid{display:grid} .hidden{display:none} .inline-flex{display:inline-flex} .absolute{position:absolute}
  .fixed{position:fixed} .relative{position:relative} .z-50{z-index:50} .bottom-0{bottom:0px} .right-0{right:0px} .top-0{top:0px} .top-1\/2{top:50%}
  .flex-1{flex:1 1 0%} .flex-col{flex-direction:column} .flex-wrap{flex-wrap:wrap} .items-baseline{align-items:baseline} .items-center{align-items:center}

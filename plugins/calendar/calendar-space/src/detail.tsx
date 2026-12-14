@@ -1,5 +1,4 @@
-import { Control } from './integrations/root'
-import { mount } from './integrations/mount'
+import { Control, Surface } from './integrations/root'
 import { sig } from '@sand/reactive'
 import type { ReactNode } from 'react'
 import { type Answer, type Attendee, type Calendar, type Occurrence, type Person, type Response, type Scope } from '@sand/calendar/contract'
@@ -105,10 +104,14 @@ export const detailSheet = (kit: Kit, parts: DetailParts): SheetSpec => {
     title: event.title,
 
     ...(writable && {
-      head: () => mount(<Control build={() => kit.iconButton({ title: 'Edit', 'aria-label': 'Edit', surface: 'raised', onClick: edit }, kit.icon('pencil'))} />),
+      head: () => (
+        <Surface>
+          <Control build={() => kit.iconButton({ title: 'Edit', 'aria-label': 'Edit', surface: 'raised', onClick: edit }, kit.icon('pencil'))} />
+        </Surface>
+      ),
     }),
-    body: () =>
-      mount(
+    body: () => (
+      <Surface>
         <>
           {line(
             kit,
@@ -127,8 +130,15 @@ export const detailSheet = (kit: Kit, parts: DetailParts): SheetSpec => {
             </div>
           )}
           {invited && writable && answering(kit, parts)}
-        </>,
+        </>
+      </Surface>
+    ),
+    ...(writable && {
+      foot: (close: () => void) => (
+        <Surface>
+          <Control build={() => removal(kit, parts, close)} />
+        </Surface>
       ),
-    ...(writable && { foot: (close: () => void) => mount(<Control build={() => removal(kit, parts, close)} />) }),
+    }),
   }
 }

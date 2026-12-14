@@ -1,5 +1,4 @@
-import { Control } from './integrations/root'
-import { mount } from './integrations/mount'
+import { Control, Surface } from './integrations/root'
 import { sig, useSignal, type Sig } from '@sand/reactive'
 import type { ReactNode } from 'react'
 import { Row } from '@sand/ui'
@@ -206,8 +205,8 @@ export const formSheet = (kit: Kit, parts: FormParts): SheetSpec => {
     label: event ? 'Edit event' : 'New event',
     title: event ? 'Edit event' : 'New event',
 
-    body: close =>
-      mount(
+    body: close => (
+      <Surface>
         <>
           <Input value={fields.title} label="Title" submit={() => save(close)} />
           <Control
@@ -265,14 +264,16 @@ export const formSheet = (kit: Kit, parts: FormParts): SheetSpec => {
               />,
             )}
           <Failure failure={failure} kit={kit} />
-        </>,
-      ),
-    foot: close =>
-      mount(
+        </>
+      </Surface>
+    ),
+    foot: close => (
+      <Surface>
         <>
           <Control build={() => kit.quietButton({ onClick: close }, 'Cancel')} />
           <Control build={() => kit.primaryAction({ disabled: () => !valid() || saving.get(), onClick: () => save(close) }, 'Save')} />
-        </>,
-      ),
+        </>
+      </Surface>
+    ),
   }
 }
