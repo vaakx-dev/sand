@@ -37,7 +37,6 @@
     "@sand/machine": "workspace:*",
     "@sand/mcp-server": "workspace:*",
     "@sand/panel": "workspace:*",
-    "@sand/panel-plan": "workspace:*",
     "@sand/processes": "workspace:*",
     "@sand/reactive": "workspace:*",
     "@sand/server": "workspace:*",
