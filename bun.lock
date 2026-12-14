@@ -2746,6 +2746,7 @@
         "@sand/chats": "workspace:*",
         "@sand/compaction": "workspace:*",
         "@sand/devices-contract": "workspace:*",
+        "@sand/features": "workspace:*",
         "@sand/host-hub": "workspace:*",
         "@sand/model-panel": "workspace:*",
         "@sand/orchestrator": "workspace:*",

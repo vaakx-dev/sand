@@ -1,4 +1,5 @@
 import { pcs, pcsChange, wire, wireHello } from '@sand/devices-contract'
+import { featureState, type FeatureState } from '@sand/features/contract'
 import { modelButton, modelTargets } from '@sand/model-panel/contract'
 import { pulse, sig, stored, wireValues } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
@@ -34,6 +35,13 @@ export default definePlugin({
   apply(ctx) {
     const themeMode = sig<SandThemeMode>(modeOf(ctx.get(theme)))
     ctx.watch(theme, found => themeMode.set(modeOf(found)))
+
+    const features = sig<FeatureState | undefined>(undefined)
+    ctx.watch(featureState, found => features.set(found))
+    const featureOn = (id: string, fallback = true): boolean => {
+      const state = features.get()
+      return state ? Boolean(state.on(id) ?? fallback) : fallback
+    }
 
     const rows = sig<InspectorRow[]>([])
     const editors = sig<InspectorEditor[]>([])
@@ -146,7 +154,7 @@ export default definePlugin({
         id: 'usage',
         group: 'usage',
         order: 80,
-        shows: subject => (usageOf(subject)?.total.turns ?? 0) > 0,
+        shows: subject => featureOn('usage') && (usageOf(subject)?.total.turns ?? 0) > 0,
         render: subject => <UsageRow usageOf={usageOf} subject={subject} />,
       })
 

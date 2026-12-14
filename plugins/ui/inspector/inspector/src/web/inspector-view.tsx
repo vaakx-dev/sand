@@ -489,7 +489,7 @@ function InspectorBodyInner({ parts, route }: { parts: InspectorParts; route: ()
             {title ? (
               <div style={{ padding: '4px 8px', fontSize: 11, fontWeight: 600, color: theme.colorMuted }}>{title}</div>
             ) : null}
-            <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column', gap: 4 }}>
+            <div className="flex min-w-0 flex-col gap-1" style={{ display: 'flex', minWidth: 0, flexDirection: 'column', gap: 4 }}>
               {entry.rows.map(row => (
                 <div key={row.id} style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>
                   {renderContent(row.render(stableSubject))}
