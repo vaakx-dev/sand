@@ -112,14 +112,14 @@ const belowOf = (event: MouseEvent): (PressAt & { above: number }) | undefined =
 const textPress = (press: ReturnType<typeof pressMenu>) => {
   let touch = false
   return {
-    ...press.props,
+    ...press,
     onPointerDown(event: PointerEvent) {
       touch = event.pointerType === 'touch'
-      if (!touch) press.props.onPointerDown(event)
+      if (!touch) press.onPointerDown(event)
     },
     onContextMenu(event: MouseEvent) {
       if (touch || selectingIn(event.currentTarget)) return
-      press.props.onContextMenu(event)
+      press.onContextMenu(event)
     },
   }
 }
@@ -136,11 +136,9 @@ export const contextMenu = () => {
       const found = spec(at)
       if (found) open({ ...at, ...found })
     })
-    const click = (event: MouseEvent) => {
-      if (!press.held()) onClick?.(event)
-    }
+    const click = (event: MouseEvent) => onClick?.(event)
     if (look === 'text') return { ...textPress(press), onClick: click }
-    return { ...press.props, onSelectStart: (event: Event) => event.preventDefault(), onClick: click }
+    return { ...press, onSelectStart: (event: Event) => event.preventDefault(), onClick: click }
   }
 
   const openBelow = (event: MouseEvent, spec: () => MenuSpec | undefined) => {

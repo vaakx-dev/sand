@@ -166,6 +166,7 @@ test('gesture, scroll-intent, and layer-stack utilities behave correctly', () =>
   expect(direction(24, 4)).toBe('right')
   expect(direction(-24, 4)).toBe('left')
   expect(direction(2, -24)).toBe('up')
+  expect(direction(-14, 12)).toBe('down')
   expect(alongWay('left', -12, 40)).toBe(-12)
   expect(fromSystemEdge(10, 400)).toBe(true)
   expect(fromSystemEdge(200, 400)).toBe(false)

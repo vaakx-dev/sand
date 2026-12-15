@@ -1,4 +1,4 @@
-import { onTimeout } from '@sand/reactive'
+import { listen, onTimeout, scoped } from '@sand/reactive'
 
 export interface PressAt {
   x: number
@@ -8,7 +8,84 @@ export interface PressAt {
 }
 
 const holdMs = 450
+const momentumMs = 200
 const slop = 10
+
+interface TouchPress {
+  down: PointerEvent
+  ancestors: { node: Element; top: number }[]
+  blocked: boolean
+  stop?: () => void
+  hold?: () => void
+}
+
+const presses = new WeakMap<PointerEvent, TouchPress>()
+
+const moved = (press: TouchPress) => press.ancestors.some(({ node, top }) => node.scrollTop !== top)
+
+const finish = (press: TouchPress) => {
+  press.stop?.()
+  press.stop = undefined
+  press.hold = undefined
+}
+
+const cancel = (press: TouchPress) => {
+  finish(press)
+  press.blocked = true
+}
+
+export const guardTouches = () => {
+  const recent = new WeakMap<EventTarget, number>()
+  let press: TouchPress | undefined
+
+  const scroll = ({ target, timeStamp }: Event) => {
+    if (!target) return
+    recent.set(target, timeStamp)
+    if (press && (target === document || press.ancestors.some(({ node }) => node === target))) cancel(press)
+  }
+
+  const reset = () => {
+    if (press) cancel(press)
+    press = undefined
+  }
+
+  const down = (event: PointerEvent) => {
+    reset()
+    if (event.pointerType !== 'touch') return
+    const path = event.composedPath()
+    const blocked = !event.isPrimary || path.some(node => event.timeStamp - (recent.get(node) ?? -Infinity) < momentumMs)
+    const ancestors = path.filter(node => node instanceof Element).map(node => ({ node, top: node.scrollTop }))
+    press = { down: event, ancestors, blocked }
+    presses.set(event, press)
+  }
+
+  const update = (event: PointerEvent) => {
+    if (!press || event.pointerId !== press.down.pointerId) return
+    const { clientX, clientY } = press.down
+    if (event.type === 'pointercancel' || Math.hypot(event.clientX - clientX, event.clientY - clientY) > slop) cancel(press)
+    if (event.type === 'pointerup') finish(press)
+  }
+
+  const activate = (event: MouseEvent) => {
+    if (!press || (event.type === 'click' && !event.detail && !(event instanceof PointerEvent && event.pointerType === 'touch'))) return
+    if (event.type === 'contextmenu') press.hold?.()
+    const blocked = press.blocked || moved(press)
+    if (event.type === 'click') reset()
+    if (!blocked) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+
+  listen(document, 'scroll', scroll, true)
+  listen(document, 'pointerdown', down, true)
+  listen(document, 'pointermove', update, true)
+  listen(document, 'pointerup', update, true)
+  listen(document, 'pointercancel', update, true)
+  listen(document, 'click', activate, true)
+  listen(document, 'contextmenu', activate, true)
+  listen(document, 'keydown', reset, true)
+  scoped(reset)
+}
 
 const keyboardPoint = (node: HTMLElement) => {
   const box = node.getBoundingClientRect()
@@ -17,53 +94,22 @@ const keyboardPoint = (node: HTMLElement) => {
 
 const pointOf = (event: MouseEvent, node: HTMLElement) => (event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : keyboardPoint(node))
 
-export const pressMenu = (open: (at: PressAt) => void) => {
-  let start: { x: number; y: number; node: HTMLElement } | undefined
-  let stopTimer: (() => void) | undefined
-  let held = false
-
-  const cancel = () => {
-    stopTimer?.()
-    stopTimer = undefined
-    start = undefined
-  }
-
-  const hold = () => {
-    if (!start) return
-    const { x, y, node } = start
-    cancel()
-    held = true
-    navigator.vibrate?.(10)
-    open({ x, y, touch: true, from: node })
-  }
-
-  return {
-    props: {
-      onPointerDown(event: PointerEvent) {
-        held = false
-        cancel()
-        const node = event.currentTarget
-        if (event.pointerType !== 'touch' || !(node instanceof HTMLElement)) return
-        start = { x: event.clientX, y: event.clientY, node }
-        stopTimer = onTimeout(hold, holdMs)
-      },
-      onPointerMove(event: PointerEvent) {
-        if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > slop) cancel()
-      },
-      onPointerUp: cancel,
-      onPointerCancel: cancel,
-      onContextMenu(event: MouseEvent) {
-        event.preventDefault()
-        if (start) return hold()
-        const node = event.currentTarget
-        if (held || !(node instanceof HTMLElement)) return
-        open({ ...pointOf(event, node), touch: false, from: node })
-      },
-    },
-    held() {
-      const was = held
-      held = false
-      return was
-    },
-  }
-}
+export const pressMenu = (open: (at: PressAt) => void) => ({
+  onPointerDown(event: PointerEvent) {
+    const press = presses.get(event)
+    const node = event.currentTarget
+    if (!press || press.blocked || press.hold || !(node instanceof HTMLElement)) return
+    press.hold = () => {
+      cancel(press)
+      if (!node.isConnected || moved(press)) return
+      navigator.vibrate?.(10)
+      open({ x: event.clientX, y: event.clientY, touch: true, from: node })
+    }
+    press.stop = onTimeout(press.hold, holdMs)
+  },
+  onContextMenu(event: MouseEvent) {
+    event.preventDefault()
+    const node = event.currentTarget
+    if (node instanceof HTMLElement) open({ ...pointOf(event, node), touch: false, from: node })
+  },
+})

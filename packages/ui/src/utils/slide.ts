@@ -179,6 +179,7 @@ export interface SwipeTrack {
 export interface Drag {
   move(x: number, time: number): void
   end(time: number): void
+  cancel(): void
 }
 
 export function followDrag(swipe: SwipeTrack, startX: number, startTime: number): Drag {
@@ -204,6 +205,11 @@ export function followDrag(swipe: SwipeTrack, startX: number, startTime: number)
       lastTime = time
       pending = x - startX
       if (!stopFrame) stopFrame = nextFrame(flush)
+    },
+    cancel() {
+      stopFrame?.()
+      swipe.move(0)
+      swipe.end(0)
     },
     end(time) {
       stopFrame?.()

@@ -11,6 +11,7 @@ export {
   fromSystemEdge,
   onSelection,
   selectingIn,
+  watchSwipes,
   reportScrollIntent,
   watchScrollWay,
   type Drag,
