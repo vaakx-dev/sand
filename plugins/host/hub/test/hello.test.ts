@@ -46,7 +46,7 @@ test('mergeHello diffs cacheable host greetings per field while keeping per-sock
   expect(updated.tag).not.toBe(first.tag)
 })
 
-test('hub.tell delivers only to the matching caller via O(1) lookup', async () => {
+test('hub.tell delivers only to the matching caller and ignores it after close', async () => {
   const runtimes: Runtimes = {
     current: () => undefined,
     live: () => [],
@@ -69,25 +69,23 @@ test('hub.tell delivers only to the matching caller via O(1) lookup', async () =
   hub.open(firstSocket, { device: 'd1', kind: 'browser' })
   hub.open(secondSocket, { device: 'd2', kind: 'browser' })
 
-  const seen: Caller[] = []
+  const request = Promise.withResolvers<Caller>()
   hub.handle(
     { kind: 'request', id: 'who', input: () => ({ '~standard': { version: 1, vendor: 't', validate: value => ({ value }) } }), callers: 'any', place: 'home' },
     (_input, caller) => {
-      seen.push(caller)
+      request.resolve(caller)
       return 'ok'
     },
   )
   hub.message(firstSocket, JSON.stringify({ type: 'who', id: 1, input: {} }))
-  await Bun.sleep(0)
-
-  expect(seen).toHaveLength(1)
-  hub.tell(seen[0]!, ping, 'only-first')
+  const caller = await request.promise
+  hub.tell(caller, ping, 'only-first')
   expect(firstFrames.some(raw => raw.includes('"only-first"'))).toBe(true)
   expect(secondFrames.some(raw => raw.includes('"only-first"'))).toBe(false)
 
   hub.close(firstSocket)
   const beforeCount = firstFrames.length
-  hub.tell(seen[0]!, ping, 'after-close')
+  hub.tell(caller, ping, 'after-close')
   expect(firstFrames).toHaveLength(beforeCount)
   dispose()
 })

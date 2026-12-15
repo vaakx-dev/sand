@@ -1,5 +1,5 @@
 import { parseKeys } from '@sand/computers/contract'
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 import { inflateSync } from 'node:zlib'
 import { encodePng } from '../src/png'
 import { untilStill } from '../src/still'
@@ -185,25 +185,32 @@ describe('UI Automation elements', () => {
 })
 
 describe('settling', () => {
-  const timings = { stillMs: 60, pollMs: 10, longestMs: 2_000 }
+  const timings = { stillMs: 60, pollMs: 10, longestMs: 200 }
+  beforeEach(() => jest.useFakeTimers())
+  afterEach(() => jest.useRealTimers())
 
-  test('waits until the screen stops changing for the still time', async () => {
+  async function advance(ms: number) {
+    for (let elapsed = 0; elapsed < ms; elapsed += timings.pollMs) {
+      jest.advanceTimersByTime(timings.pollMs)
+      await Promise.resolve()
+    }
+  }
+
+  test('waits a full still period after the last screen change', async () => {
     const frames = ['blank', 'loading', 'loading', 'page']
-    const seen: number[] = []
-    const frame = () => frames[Math.min(seen.push(Date.now()) - 1, frames.length - 1)]
-    const started = Date.now()
-    await untilStill({ frame, ...timings })
-    const lastChange = seen[frames.length - 1] ?? Infinity
-    expect(Date.now() - lastChange).toBeGreaterThanOrEqual(timings.stillMs)
-    expect(Date.now() - started).toBeLessThan(timings.longestMs)
+    let samples = 0
+    const settled = untilStill({ frame: () => frames[samples++] ?? 'page', ...timings })
+    await advance(timings.longestMs)
+    await settled
+    expect(samples).toBe(frames.length + timings.stillMs / timings.pollMs)
   })
 
-  test('gives up at the longest time on a screen that never stops changing', async () => {
-    let count = 0
-    const started = Date.now()
-    await untilStill({ frame: () => count++, ...timings, longestMs: 200 })
-    expect(Date.now() - started).toBeGreaterThanOrEqual(200)
-    expect(Date.now() - started).toBeLessThan(200 + 10 * timings.pollMs)
+  test('stops sampling a changing screen at the deadline', async () => {
+    let samples = 0
+    const settled = untilStill({ frame: () => samples++, ...timings })
+    await advance(timings.longestMs)
+    await settled
+    expect(samples).toBe(1 + timings.longestMs / timings.pollMs)
   })
 })
 

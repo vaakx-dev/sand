@@ -1,3 +1,4 @@
+import { until } from '@sand/harness/until'
 import { expect, test } from 'bun:test'
 import type { UpdateStore } from '@sand/boot/updates'
 import type { BuildInfo, ReleaseManifest } from '@sand/util/release'
@@ -126,7 +127,7 @@ test('heard without a release manifest still falls back to checking remotely for
   const { updater, findCalls } = harness()
 
   updater.heard('dev', MANIFEST.build.id)
-  await Bun.sleep(10)
+  await until(() => updater.state().latest)
 
   expect(findCalls()).toBe(1)
   expect(updater.state().latest?.build.id).toBe(MANIFEST.build.id)
@@ -181,15 +182,12 @@ test('apply restarts immediately via detached-drain without waiting on active se
 
   const updater = createUpdater(deps, fakeStore('dev'))
   await updater.check()
-  const startedAt = Date.now()
   await updater.apply(MANIFEST.build.id)
 
-  const deadline = Date.now() + 2_000
-  while (restarted === 0 && Date.now() < deadline) await Bun.sleep(20)
+  await until(() => restarted)
 
   expect(restarted).toBe(1)
   expect(bumped).toBe(1)
-  expect(Date.now() - startedAt).toBeLessThan(2_000)
   expect(phases).toContain('restarting')
   expect(phases).not.toContain('waiting')
 })

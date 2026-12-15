@@ -3,7 +3,7 @@ import { type JoinKind, registry } from '@sand/devices-contract'
 import { type Sand, startHost, startSand, type TestHost } from '@sand/harness'
 import { hostOptions } from '@sand/host-daemon/contract'
 import { tools } from '@sand/tools/contract'
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, jest, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,6 +20,7 @@ let host: TestHost
 let sand: Sand
 
 afterEach(async () => {
+  jest.useRealTimers()
   await sand.stop()
   await host.stop()
   rmSync(home, { recursive: true, force: true })
@@ -44,11 +45,11 @@ const start = async () => {
   const locate = async () => {
     const asked = sand.heard(locationAsk)
     const call = { type: 'tool_call', id: `location-${Bun.randomUUIDv7()}`, name: 'location', input: {} } as const
-    const started = performance.now()
+    jest.useFakeTimers()
     const result = sand
       .app.get(tools)!
       .run(call, { cwd: thread.cwd, signal: new AbortController().signal, conversation: thread, turn: 'test', progress() {}, wait: () => () => {}, messaged: new AbortController().signal })
-      .then(done => ({ text: textOf(done.content), ms: performance.now() - started }))
+      .then(done => textOf(done.content))
     return { id: (await asked).id, result }
   }
   return { pair, locate }
@@ -62,9 +63,8 @@ test("a phone's fix comes back at once, named from the device list, and the ask 
 
   await phone(id, TOWER)
 
-  const { text, ms } = await result
+  const text = await result
   expect(text).toBe('Location from Pocket (phone): latitude 48.8583701, longitude 2.2944813, accurate to 5 m.')
-  expect(ms).toBeLessThan(PHONE_GRACE_MS)
   expect(await settled).toEqual({ id })
 })
 
@@ -74,10 +74,10 @@ test('a phone answering within the grace window wins over a browser that answere
   const { id, result } = await locate()
 
   await browser(id, DESK)
-  await Bun.sleep(PHONE_GRACE_MS / 5)
+  jest.advanceTimersByTime(PHONE_GRACE_MS - 1)
   await phone(id, TOWER)
 
-  expect((await result).text).toStartWith('Location from Pocket (phone): latitude 48.8583701')
+  expect(await result).toStartWith('Location from Pocket (phone): latitude 48.8583701')
 })
 
 test("with no phone answering, a browser's fix is used once the grace window ends", async () => {
@@ -86,11 +86,10 @@ test("with no phone answering, a browser's fix is used once the grace window end
   const { id, result } = await locate()
 
   await browser(id, DESK)
+  jest.advanceTimersByTime(PHONE_GRACE_MS)
 
-  const { text, ms } = await result
+  const text = await result
   expect(text).toBe('Location from Desk (browser): latitude 48.8606111, longitude 2.337644, accurate to 1200 m.')
-  expect(ms).toBeGreaterThanOrEqual(PHONE_GRACE_MS)
-  expect(ms).toBeLessThan(WAIT_MS)
 })
 
 test('with no answer the tool says the location is unavailable, and answers to a settled or unknown ask change nothing', async () => {
@@ -98,13 +97,13 @@ test('with no answer the tool says the location is unavailable, and answers to a
   const phone = await pair('phone', 'Pocket')
   const first = await locate()
 
-  const { text, ms } = await first.result
+  jest.advanceTimersByTime(WAIT_MS)
+  const text = await first.result
   expect(text).toStartWith('Location unavailable: no phone or browser running sand shared a location within 2 seconds.')
-  expect(ms).toBeGreaterThanOrEqual(WAIT_MS)
 
   const second = await locate()
   await phone(first.id, DESK)
   await phone('unknown-ask', DESK)
   await phone(second.id, TOWER)
-  expect((await second.result).text).toStartWith('Location from Pocket (phone): latitude 48.8583701')
+  expect(await second.result).toStartWith('Location from Pocket (phone): latitude 48.8583701')
 })

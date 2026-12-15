@@ -1,3 +1,4 @@
+import { until } from '@sand/harness/until'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright'
 import { newChat, startSandbox, type Reply } from './sandbox'
@@ -95,9 +96,11 @@ const growRowsAbove = (page: Page) =>
 
 const away = async (page: Page, meanwhile: () => Promise<unknown>) => {
   await page.getByRole('button', { name: 'New thread' }).first().dispatchEvent('click')
-  await page.waitForURL(url => url.href !== thread)
+  await page.waitForURL(/view=draft/)
+  await page.locator('[data-part="transcript"]:visible').waitFor({ state: 'hidden' })
   await meanwhile()
   await page.goBack()
+  await page.waitForURL(thread)
   await page.getByText(/^Reply \d+ paragraph/).first().waitFor()
 }
 
@@ -128,10 +131,9 @@ beforeAll(async () => {
   other = await pairing.newPage()
   await other.goto(sand.url)
   await newChat(other)
-  await Bun.sleep(1000)
-  state = JSON.stringify(await pairing.storageState())
   await replied(other, 'message 1')
   await other.waitForURL(/view=thread/)
+  state = JSON.stringify(await pairing.storageState())
   thread = other.url()
   for (let n = 2; n <= seeded; n++) await replied(other, `message ${n}`)
 }, 180_000)
@@ -232,14 +234,18 @@ for (const { name, options } of sizes) {
     }, 30_000)
 
     test('a chat read above comes back on the same message after leaving', async () => {
-      await scrollTo(page, 1500)
-      const before = await place(page)
-      await away(page, () => growRowsAbove(page))
-      expect(await settled(page)).toEqual({ ...before, fromEnd: expect.any(Number) })
+      await using reader = await page.context().newPage()
+      await reader.goto(thread)
+      await reader.getByText(`Reply ${reply} paragraph ${streamedParagraphs}`).waitFor({ state: 'attached' })
+      expect((await settled(reader)).fromEnd).toBeLessThanOrEqual(2)
+      await scrollTo(reader, 1500)
+      const before = await settled(reader)
+      await away(reader, () => growRowsAbove(reader))
+      await until(async () => (await place(reader)).anchor === before.anchor)
+      expect(await settled(reader)).toEqual({ ...before, fromEnd: expect.any(Number) })
     }, 30_000)
 
     test('growing the composer keeps the latest message above it and the jump button clear', async () => {
-      await page.getByRole('button', { name: 'Jump to latest' }).click()
       expect((await settled(page)).fromEnd).toBeLessThanOrEqual(2)
       const measure = () =>
         page.evaluate(() => {

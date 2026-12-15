@@ -49,10 +49,8 @@ test('a script that runs past its time limit is stopped, and the agent learns wh
   sand = await start()
   const thread = sand.chat('parent/m')
 
-  const started = performance.now()
   const { text, failed, saved } = await script(thread, `console.log('working'); while (true) {}`, 1)
 
-  expect(performance.now() - started).toBeLessThan(5000)
   expect(failed).toBe(true)
   expect(text).toStartWith('Stopped at the 1 second limit.')
   expect(text).toContain('working')

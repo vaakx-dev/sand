@@ -62,8 +62,7 @@ test('only formulas fetch KaTeX, shared by streamed math, diagrams and restored 
   await page.getByRole('button', { name: 'Copied', exact: true }).first().waitFor()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(sample)
   await copy.waitFor()
-  await page.waitForFunction(() => performance.now() > 3500)
-  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => window.sand.settled())
   expect(await katexChunks(scripts)).toBe(0)
 
   await send(page, 'Show formulas')

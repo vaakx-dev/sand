@@ -1,6 +1,8 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, jest, test } from 'bun:test'
 import type { LLMEvent } from '@sand/accounts/contract'
 import { createCoalescer } from '../src/stream/coalesce'
+
+afterEach(() => jest.useRealTimers())
 
 const session = { id: 'chat' }
 const text = (value: string): LLMEvent => ({ type: 'text', index: 0, text: value })
@@ -26,13 +28,14 @@ test('the first words go out immediately and a paragraph burst drains intact bef
   coalescer.stop()
 })
 
-test('a burst drains on the frame timer and a later token goes out immediately', async () => {
+test('a burst drains on the frame timer and a later token goes out immediately', () => {
+  jest.useFakeTimers()
   const { sent, coalescer } = watch(20)
   coalescer.push(text('Start'), session)
   coalescer.push(text(' of a line\nand half'), session)
-  for (let start = Date.now(); sent.length < 2 && Date.now() - start < 500; ) await Bun.sleep(10)
+  jest.advanceTimersByTime(20)
   expect(sent).toEqual(['Start', ' of a line\nand half'])
-  await Bun.sleep(30)
+  jest.advanceTimersByTime(20)
   coalescer.push(text(' more'), session)
   expect(sent.at(-1)).toBe(' more')
   coalescer.stop()

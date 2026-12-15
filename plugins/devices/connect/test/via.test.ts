@@ -1,57 +1,38 @@
-import { viaClose, viaFrame, viaOpen, viaSend } from '@sand/devices-contract'
-import type { WireEvent } from '@sand/host-hub/contract'
+import { viaClose, viaOpen, viaSend } from '@sand/devices-contract'
 import { expect, test } from 'bun:test'
 import { decodeBase64, encodeBase64 } from '../src/transport/via/base64'
 import type { ViaRelay } from '../src/transport/via/relay'
 import { openViaSocket } from '../src/transport/via/socket'
 
-const RTT_MS = 50
-const CONCURRENT_FRAMES = 10
-
-const delayedRelay = (rttMs: number) => {
+const controlledRelay = () => {
+  const drain = Promise.withResolvers<void>()
+  const closed = Promise.withResolvers<void>()
   const received: string[] = []
   const order: string[] = []
-  let active = 0
-  let peak = 0
-  const listeners = new Set<(name: string, payload: unknown) => void>()
-
   const relay: ViaRelay = {
     async call(request, input) {
       if (request.id === viaOpen.id) return { stream: 'stream-1' } as never
       if (request.id === viaSend.id) {
         const { data } = input as { stream: string; data: string }
-        active++
-        if (active > peak) peak = active
         received.push(data)
         order.push(`send:${data}`)
-        await Bun.sleep(rttMs)
-        active--
+        await drain.promise
         return undefined as never
       }
       if (request.id === viaClose.id) {
         order.push('close')
+        closed.resolve()
         return undefined as never
       }
       throw new Error(`unexpected ${request.id}`)
     },
-    on<P>(event: WireEvent<P>, listener: (payload: P) => void) {
-      const heard = (name: string, payload: unknown) => name === event.id && listener(payload as P)
-      listeners.add(heard)
-      return () => void listeners.delete(heard)
-    },
+    on: () => () => {},
   }
-
-  return {
-    relay,
-    received,
-    order,
-    peak: () => peak,
-    emitClosed: (reason: string) => listeners.forEach(listener => listener(viaFrame.id, { stream: 'stream-1', closed: reason })),
-  }
+  return { relay, received, order, drain: drain.resolve, closed: closed.promise }
 }
 
-test('via socket pipelines concurrent sends in one RTT in FIFO order and drains before close', async () => {
-  const { relay, received, order, peak } = delayedRelay(RTT_MS)
+test('via socket pipelines concurrent sends in FIFO order and drains before close', async () => {
+  const { relay, received, order, drain, closed } = controlledRelay()
   const controller = new AbortController()
   const socket = await openViaSocket({
     relay,
@@ -61,18 +42,15 @@ test('via socket pipelines concurrent sends in one RTT in FIFO order and drains 
     init: { timeout: 5_000, signal: controller.signal },
   })
 
-  const frames = Array.from({ length: CONCURRENT_FRAMES }, (_, index) => `frame-${index}`)
-  const started = performance.now()
+  const frames = ['first', 'second', 'third']
   for (const frame of frames) socket.send(frame)
   socket.close()
 
-  while (!order.includes('close')) await Bun.sleep(5)
-  const elapsedMs = performance.now() - started
-
   expect(received).toEqual(frames)
+  expect(order).not.toContain('close')
+  drain()
+  await closed
   expect(order).toEqual([...frames.map(frame => `send:${frame}`), 'close'])
-  expect(peak()).toBe(CONCURRENT_FRAMES)
-  expect(elapsedMs).toBeLessThan(RTT_MS * 4)
 })
 
 test('base64 encode and decode round-trip empty, full byte range, and multi-chunk buffers', () => {

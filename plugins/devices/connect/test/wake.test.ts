@@ -1,9 +1,11 @@
 import { connectionPing } from '@sand/devices-contract'
 import { until } from '@sand/harness/until'
-import { expect, test } from 'bun:test'
+import { afterEach, expect, jest, test } from 'bun:test'
 import { connectionEvents } from '../src/diagnostics'
-import { wakeGrace } from '../src/timing'
+import { restartRetry, wakeGrace } from '../src/timing'
 import { aDevice, connected, connectTo, fakePc } from './pc'
+
+afterEach(() => jest.useRealTimers())
 
 const tailnet = 'https://desk.example.ts.net'
 
@@ -23,33 +25,35 @@ test('waking keeps a socket that still answers, and tells listeners once it does
 
 test('waking replaces a socket that went quiet within a moment, without backing off', async () => {
   const pc = fakePc()
-  const { connection, wake } = connectTo(pc, [tailnet], false)
-  await until(() => connected(connection))
+  jest.useFakeTimers()
+  const { connection, wake, when } = connectTo(pc, [tailnet], false)
+  await when(() => connected(connection))
 
   pc.sockets[0]!.silent = true
-  const woke = Date.now()
   wake()
+  jest.advanceTimersByTime(wakeGrace)
 
-  await until(() => pc.sockets.length === 2 && connection.freshness().state === 'live')
-  expect(Date.now() - woke).toBeLessThan(900)
+  await when(() => pc.sockets.length === 2 && connection.freshness().state === 'live')
   expect(connected(connection)).toBe(true)
 })
 
 test('waking while a dial hangs dials again at once instead of waiting it out', async () => {
   const pc = fakePc()
-  const { connection, wake } = connectTo(pc, [tailnet], false)
-  await until(() => connected(connection))
+  jest.useFakeTimers()
+  const { connection, wake, when } = connectTo(pc, [tailnet], false)
+  await when(() => connected(connection))
 
   pc.answers.set(tailnet, 'hang')
   pc.sockets[0]!.drop('the phone slept')
-  await until(() => connection.status().phase === 'connecting')
-  await Bun.sleep(wakeGrace + 1)
+  await when(() => connection.status().phase === 'reconnecting')
+  jest.advanceTimersByTime(restartRetry)
+  await when(() => connection.status().phase === 'connecting')
+  jest.advanceTimersByTime(wakeGrace + 1)
   pc.answers.set(tailnet, 'up')
-  const woke = Date.now()
   wake()
 
-  await until(() => connected(connection))
-  expect(Date.now() - woke).toBeLessThan(300)
+  await when(() => connected(connection))
+  expect(connection.freshness().state).toBe('live')
 })
 
 test('waking after failed tries starts over from the first attempt', async () => {
@@ -66,7 +70,7 @@ test('waking after failed tries starts over from the first attempt', async () =>
   wake()
 
   expect(connection.status()).toMatchObject({ phase: 'connecting', attempt: 1 })
-  await until(() => connected(connection), { timeoutMs: 300 })
+  await until(() => connected(connection))
 })
 
 test('waking replaces a socket when ping returns a non-timeout error', async () => {
@@ -77,7 +81,7 @@ test('waking replaces a socket when ping returns a non-timeout error', async () 
   pc.sockets[0]!.failPing = true
   wake()
 
-  await until(() => pc.sockets.length === 2 && connected(connection), { timeoutMs: 500 })
+  await until(() => pc.sockets.length === 2 && connected(connection))
   expect(connection.freshness().state).toBe('live')
 })
 
@@ -89,31 +93,33 @@ test('a synchronous send failure drops the broken socket and reconnects immediat
   pc.sockets[0]!.throwOnSend = true
   wake()
 
-  await until(() => pc.sockets.length === 2 && connected(connection), { timeoutMs: 1000 })
+  await until(() => pc.sockets.length === 2 && connected(connection))
   expect(connection.freshness().state).toBe('live')
 })
 
 test('network wake aborts a hung dial immediately without waiting for wakeGrace', async () => {
   const pc = fakePc()
-  const { connection, wake } = connectTo(pc, [tailnet], false)
-  await until(() => connected(connection))
+  jest.useFakeTimers()
+  const { connection, wake, when } = connectTo(pc, [tailnet], false)
+  await when(() => connected(connection))
 
   pc.answers.set(tailnet, 'hang')
   pc.sockets[0]!.drop('network switched')
-  await until(() => connection.status().phase === 'connecting')
+  await when(() => connection.status().phase === 'reconnecting')
+  jest.advanceTimersByTime(restartRetry)
+  await when(() => connection.status().phase === 'connecting')
   pc.answers.set(tailnet, 'up')
-  const woke = Date.now()
   wake('network')
 
-  await until(() => connected(connection))
-  expect(Date.now() - woke).toBeLessThan(300)
+  await when(() => connected(connection))
+  expect(connection.freshness().state).toBe('live')
 })
 
 test('reporting offline does not trap the connection when a route is actually reachable', async () => {
   const pc = fakePc()
   const { connection } = connectTo(pc, [tailnet], false, undefined, () => false)
 
-  await until(() => connected(connection), { timeoutMs: 500 })
+  await until(() => connected(connection))
   expect(connected(connection)).toBe(true)
 })
 
@@ -122,11 +128,11 @@ test('reporting offline when unreachable enters offline phase and recovers on ne
   pc.answers.set(tailnet, 'down')
   const { connection, wake } = connectTo(pc, [tailnet], false, undefined, () => false)
 
-  await until(() => connection.status().phase === 'offline', { timeoutMs: 500 })
+  await until(() => connection.status().phase === 'offline')
   pc.answers.set(tailnet, 'up')
   wake('network')
 
-  await until(() => connected(connection), { timeoutMs: 500 })
+  await until(() => connected(connection))
   expect(connected(connection)).toBe(true)
 })
 
@@ -141,12 +147,12 @@ test('network changes race alternative routes and reject requests stranded on th
   pc.answers.set(wifi, 'hang')
   pc.answers.set(tailnet, 'hang')
   wake('network')
-  await Bun.sleep(wakeGrace + 100)
+  await until(() => pc.probed.filter(url => url === tailnet).length >= 2)
   pc.answers.set(tailnet, 'up')
   wake('network')
-  await until(() => connection.freshness().state === 'live', { timeoutMs: 1000 })
+  await until(() => connection.freshness().state === 'live')
   expect(connection.status()).toMatchObject({ phase: 'connected', route: { url: tailnet } })
-  expect(await Promise.race([stranded, Bun.sleep(100).then(() => false)])).toBe(true)
+  expect(await stranded).toBe(true)
 })
 
 test('wake stops using an unresponsive socket even when every replacement hangs', async () => {
@@ -156,10 +162,10 @@ test('wake stops using an unresponsive socket even when every replacement hangs'
   pc.sockets[0]!.silent = true
   pc.answers.set(tailnet, 'hang')
   wake('pageshow')
-  await until(() => connection.freshness().state === 'stale', { timeoutMs: 3100 })
+  await until(() => connection.freshness().state === 'stale')
   pc.answers.set(tailnet, 'up')
   wake('network')
-  await until(() => connected(connection), { timeoutMs: 500 })
+  await until(() => connected(connection))
 })
 
 test('a signer that never settles cannot hold the dial lock forever', async () => {

@@ -33,7 +33,10 @@ export default definePlugin({
     const store = await fileRouteStore(ctx.hostOptions.home, error => ctx.report(error))
     const set = createPeerSet(thisPc.signer, store)
     const { links, peers } = set
-    ctx.effect(() => links.close)
+    ctx.effect(() => async () => {
+      links.close()
+      await store.flush()
+    })
 
     const otherPcs = () => registry.list().filter(record => record.kind === 'pc' && record.id !== thisPc.id)
     const reconcile = () => {

@@ -17,9 +17,9 @@ const offer = (id: string, commit: string, time: number): UpdateState => ({
 })
 
 test('a moving release returns to confirmation and sends the replacement build ID only after approval', async () => {
-  const sand = await startSandbox('[features]\n\n[[plugins.replay.sources]]\nid = "replay"\nmodels = ["script"]\nreplies = []\n')
-  const browser = await chromium.launch()
+  const sand = await startSandbox('[features]\nthreads = false\n')
   try {
+    await using browser = await chromium.launch()
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true })
     let state = offer('bbb2222', 'feed123', 2)
     const builds: string[] = []
@@ -42,6 +42,7 @@ test('a moving release returns to confirmation and sends the replacement build I
     await page.waitForFunction(() => window.sand?.get({ id: 'deferredExtensions' }))
     await page.evaluate(() => window.sand.get<{ load(): Promise<void> }>({ id: 'deferredExtensions' })?.load())
     await page.waitForFunction(() => window.sand.get<Settings>({ id: 'settings' })?.pages().some(page => page.id === 'updates'))
+    await page.evaluate(() => window.sand.settled())
     await page.evaluate(() => window.sand.get<Settings>({ id: 'settings' })!.open('updates'))
     await page.getByText('Check now', { exact: true }).click()
     const update = page.getByText('Update 1 PC', { exact: true })
@@ -54,7 +55,6 @@ test('a moving release returns to confirmation and sends the replacement build I
     await page.getByText('Updated to Dev beef456').waitFor()
     expect(builds).toEqual(['bbb2222', 'ccc3333'])
   } finally {
-    await browser.close()
     await sand.stop()
   }
 }, 60_000)
