@@ -23,8 +23,14 @@ const byCost: Measure = spend => spend.cost
 
 const byTokens: Measure = spend => spend.tokens
 
-const measureOf = (periods: HourUsage[], accounts: string[]): Measure =>
-  periods.some(period => accounts.some(account => (period.accounts[account]?.cost ?? 0) > 0)) ? byCost : byTokens
+const measureOf = (periods: HourUsage[], accounts: string[]): Measure => {
+  for (const period of periods)
+    for (const account of accounts) {
+      const spend = period.accounts[account]
+      if (spend && spend.tokens > 0 && (spend.unpriced || spend.cost === 0)) return byTokens
+    }
+  return byCost
+}
 
 const recordOf = (periods: HourUsage[], accounts: string[], measure: Measure) => {
   const record: Hourly = new Map()
