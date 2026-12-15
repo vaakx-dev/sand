@@ -1,6 +1,6 @@
 import type { LLM } from '@sand/accounts/contract'
 import type { Sessions } from '@sand/chats/contract'
-import type { UsageOrigin, UsageQuery, UsageSummary } from '../contract'
+import type { UsageQuery, UsageSummary } from '../contract'
 import { isBilled } from '../contract/billed'
 import { emptyTotals } from '../records'
 import { accountBook } from './accounts'
@@ -11,7 +11,7 @@ import { projectBook } from './projects'
 import { addUsage } from './totals'
 import { type Turn, turnsOf } from './turns'
 
-export type UsageEntries = Pick<Sessions, 'list' | 'entriesOfType'>
+export type UsageEntries = Pick<Sessions, 'list' | 'usageSince'>
 
 export interface UsageSources {
   sessions: UsageEntries
@@ -19,15 +19,10 @@ export interface UsageSources {
   outside?: Turn[]
 }
 
-const turnsFrom = (sessions: UsageEntries, outside: Turn[], origin?: UsageOrigin) => {
-  switch (origin) {
-    case 'sand':
-      return turnsOf(sessions.entriesOfType('usage'))
-    case 'outside':
-      return outside
-    case undefined:
-      return [...turnsOf(sessions.entriesOfType('usage')), ...outside]
-  }
+const turnsFrom = (sessions: UsageEntries, outside: Turn[], { origin, since }: UsageQuery) => {
+  if (origin === 'outside') return outside
+  const sand = turnsOf(sessions.usageSince(since))
+  return origin === 'sand' ? sand : [...sand, ...outside]
 }
 
 export const summarize = ({ sessions, llm, outside = [] }: UsageSources, query: UsageQuery): UsageSummary => {
@@ -40,7 +35,7 @@ export const summarize = ({ sessions, llm, outside = [] }: UsageSources, query: 
   const projects = projectBook(infos)
   const total = emptyTotals()
 
-  for (const turn of turnsFrom(sessions, outside, query.origin)) {
+  for (const turn of turnsFrom(sessions, outside, query)) {
     if (turn.at < query.since) continue
     const id = identify(turn)
     const price = llm?.price?.(turn.model)

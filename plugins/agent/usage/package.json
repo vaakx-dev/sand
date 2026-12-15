@@ -14,6 +14,9 @@
     "summary": "The totals behind the usage page and sand usage",
     "cli": "./src/cli/index.ts"
   },
+  "devDependencies": {
+    "@sand/harness": "workspace:*"
+  },
   "dependencies": {
     "@sand/accounts": "workspace:*",
     "@sand/chats": "workspace:*",

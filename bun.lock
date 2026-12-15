@@ -951,6 +951,9 @@
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
       },
+      "devDependencies": {
+        "@sand/harness": "workspace:*",
+      },
     },
     "plugins/agent/usage-resume": {
       "name": "@sand/usage-resume",

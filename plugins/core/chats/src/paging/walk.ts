@@ -15,7 +15,7 @@ const walkSql = `with recursive walk(id, depth) as (
 )
 select e.id, e.parent, coalesce(e.size, length(e.data)) as size,
   e.type = 'message' and substr(e.data, 1, 20) like '{"role":"user"%' and instr(substr(e.data, 1, 200), '"tool_result"') = 0 as turn
-from walk join entries e on e.id = walk.id and e.session = $session
+from walk cross join entries e on e.id = walk.id and e.session = $session
 order by walk.depth`
 
 export const pathWalker = (db: Database) => {

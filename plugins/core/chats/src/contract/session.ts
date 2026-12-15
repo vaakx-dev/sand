@@ -101,6 +101,7 @@ export interface Sessions {
   require(id: string): Session
   list(): SessionSummary[]
   synced(since: string | null, active: string[]): SyncedSummaries
+  usageSince(since: number): Entry[]
   entriesOfType(type: string): Entry[]
   entriesIn(session: string, type: string, since?: number): Entry[]
 }

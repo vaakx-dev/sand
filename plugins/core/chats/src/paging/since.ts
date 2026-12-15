@@ -11,7 +11,11 @@ interface Cursor {
 
 type Params = { session: string; seq: number }
 
-const newer = 'e.session = $session and (e.seq > $seq or (e.seq is null and e.rowid > $seq))'
+const newer = `from (
+  select rowid as rid from entries where session = $session and seq is null and rowid > $seq
+  union all
+  select rowid from entries where session = $session and seq > $seq
+) delta cross join entries e on e.rowid = delta.rid`
 
 export const sinceReader = (db: Database) => {
   const walk = pathWalker(db)
@@ -19,12 +23,14 @@ export const sinceReader = (db: Database) => {
     'select id, coalesce(seq, rowid) as seq from entries where session = $session and id = $id',
   )
   const bySeq = db.query<Cursor, Params>(
-    'select id, coalesce(seq, rowid) as seq from entries where session = $session and (seq = $seq or (seq is null and rowid = $seq))',
+    `select id, rowid as seq from entries where session = $session and seq is null and rowid = $seq
+     union all
+     select id, seq from entries where session = $session and seq = $seq`,
   )
   const counted = db.query<{ count: number; bytes: number }, Params>(
-    `select count(*) as count, coalesce(sum(coalesce(e.size, length(e.data))), 0) as bytes from entries e where ${newer}`,
+    `select count(*) as count, coalesce(sum(coalesce(e.size, length(e.data))), 0) as bytes ${newer}`,
   )
-  const after = db.query<Row, Params>(`select ${entryColumns} from entries e where ${newer} order by coalesce(e.seq, e.rowid)`)
+  const after = db.query<Row, Params>(`select ${entryColumns} ${newer} order by seq`)
 
   return (session: string, head: string | null, from: number | string): Entry[] | undefined => {
     const cursor = typeof from === 'string' ? byId.get({ session, id: from }) : bySeq.get({ session, seq: from })
