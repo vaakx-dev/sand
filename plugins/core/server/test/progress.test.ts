@@ -1,11 +1,14 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, jest, test } from 'bun:test'
 import type { Session, ToolCallBlock } from '@sand/chats/contract'
 import { createProgressCoalescer } from '../src/stream/progress'
+
+afterEach(() => jest.useRealTimers())
 
 const sessionOf = (id: string) => ({ id }) as Session
 const callOf = (id: string): ToolCallBlock => ({ type: 'tool_call', id, name: 'shell', input: {} })
 
-test('rapid toolProgress chunks coalesce per session and callId', async () => {
+test('rapid toolProgress chunks coalesce per session and callId', () => {
+  jest.useFakeTimers()
   const sent: Array<{ session: string; call: string; text: string }> = []
   const progress = createProgressCoalescer(
     (call, text, session) => sent.push({ session: session.id, call: call.id, text }),
@@ -20,7 +23,7 @@ test('rapid toolProgress chunks coalesce per session and callId', async () => {
   progress.push(callOf('c1'), 'from b\n', b)
 
   expect(sent).toEqual([])
-  for (let start = Date.now(); sent.length < 3 && Date.now() - start < 200; ) await Bun.sleep(10)
+  jest.advanceTimersByTime(20)
 
   expect(sent).toEqual([
     { session: 'a', call: 'c1', text: 'line 1\nline 2\n' },

@@ -64,9 +64,11 @@ const waiting: (() => void)[] = []
 const slot = async () => {
   if (running >= together) await new Promise<void>(resolve => waiting.push(resolve))
   running++
-  return () => {
-    running--
-    waiting.shift()?.()
+  return {
+    [Symbol.dispose]() {
+      running--
+      waiting.shift()?.()
+    },
   }
 }
 
@@ -98,10 +100,10 @@ const shown = (page: Page) => page.evaluate(() => window.sand.get<Settings>({ id
 const shellState = (page: Page) => page.evaluate(() => window.sand.get<Shell>({ id: 'shell' })?.state())
 
 const visitAll = async (page: Page) => {
-  const ids = await page.evaluate(() => window.sand.get<Settings>({ id: 'settings' })?.pages().map(found => found.id) ?? [])
-  for (const id of ids) {
+  const pages = await page.evaluate(() => window.sand.get<Settings>({ id: 'settings' })?.pages().map(({ id, label }) => ({ id, label })) ?? [])
+  for (const { id, label } of pages) {
     await page.evaluate(found => window.sand.get<Settings>({ id: 'settings' })?.open(found), id)
-    await Bun.sleep(400)
+    await page.locator('[data-part="settings"]').getByRole('heading', { name: label, exact: true, level: 1 }).waitFor()
   }
   await page.evaluate(() => window.sand.get<Settings>({ id: 'settings' })?.close())
 }
@@ -112,47 +114,41 @@ for (const combo of combos)
   test.concurrent(
     combo.name,
     async () => {
-      const release = await slot()
-      const sand = await startSandbox(combo.off ? `[features]\n${chosen(combo.off).join('\n')}\n` : '')
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-      try {
-        const pairing = await context.newPage()
-        await pairing.goto(sand.url)
-        await settle(pairing)
-        await pairing.close()
+      using _capacity = await slot()
+      await using sand = await startSandbox(combo.off ? `[features]\n${chosen(combo.off).join('\n')}\n` : '')
+      await using context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+      const pairing = await context.newPage()
+      await pairing.goto(sand.url)
+      await settle(pairing)
+      await pairing.close()
 
-        const page = await context.newPage()
-        const errors: string[] = []
-        page.on('console', message => message.type() === 'error' && errors.push(message.text()))
-        page.on('pageerror', error => errors.push(error.message))
-        await page.goto(new URL('/', sand.url).href)
-        await settle(page)
+      const page = await context.newPage()
+      const errors: string[] = []
+      page.on('console', message => message.type() === 'error' && errors.push(message.text()))
+      page.on('pageerror', error => errors.push(error.message))
+      await page.goto(new URL('/', sand.url).href)
+      await settle(page)
 
-        const pages = await shown(page)
-        expect(await shellState(page)).toBe('wide')
-        for (const label of combo.pages ?? []) expect(pages).toContain(label)
-        for (const label of combo.absent ?? []) expect(pages).not.toContain(label)
-        if (combo.exact) expect(pages.toSorted()).toEqual(combo.pages?.toSorted() ?? [])
+      const pages = await shown(page)
+      expect(await shellState(page)).toBe('wide')
+      for (const label of combo.pages ?? []) expect(pages).toContain(label)
+      for (const label of combo.absent ?? []) expect(pages).not.toContain(label)
+      if (combo.exact) expect(pages.toSorted()).toEqual(combo.pages?.toSorted() ?? [])
 
-        await visitAll(page)
-        if (fillingShell.every(id => combo.off?.includes(id))) {
-          await page.getByText('No features are on.').waitFor()
-          await page.getByRole('button', { name: 'Settings' }).first().waitFor()
-          await page.setViewportSize({ width: 390, height: 844 })
-          await page.waitForFunction(() => window.sand.get<Shell>({ id: 'shell' })?.state() === 'phone')
-          await page.getByText('No features are on.').waitFor()
-          await page.getByRole('button', { name: 'Settings' }).first().waitFor()
-        } else expect(await page.getByText('No features are on.').count()).toBe(0)
-        await Bun.sleep(500)
+      await visitAll(page)
+      if (fillingShell.every(id => combo.off?.includes(id))) {
+        await page.getByText('No features are on.').waitFor()
+        await page.getByRole('button', { name: 'Settings' }).first().waitFor()
+        await page.setViewportSize({ width: 390, height: 844 })
+        await page.waitForFunction(() => window.sand.get<Shell>({ id: 'shell' })?.state() === 'phone')
+        await page.getByText('No features are on.').waitFor()
+        await page.getByRole('button', { name: 'Settings' }).first().waitFor()
+      } else expect(await page.getByText('No features are on.').count()).toBe(0)
+      await page.evaluate(() => window.sand.settled())
 
-        expect(await stuck(page)).toEqual([])
-        expect(errors).toEqual([])
-        expect(logProblems(await sand.log())).toEqual([])
-      } finally {
-        await context.close()
-        await sand.stop()
-        release()
-      }
+      expect(await stuck(page)).toEqual([])
+      expect(errors).toEqual([])
+      expect(logProblems(await sand.log())).toEqual([])
     },
     180_000,
   )
@@ -160,34 +156,28 @@ for (const combo of combos)
 test.concurrent(
   'turning a feature off reloads the page without errors from the old one',
   async () => {
-    const release = await slot()
-    const sand = await startSandbox(withModel)
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    try {
-      const page = await context.newPage()
-      const errors: string[] = []
-      page.on('console', message => message.type() === 'error' && errors.push(message.text()))
-      page.on('pageerror', error => errors.push(error.message))
-      await page.goto(sand.url)
-      await settle(page)
-      await page.evaluate(() => window.sand.get<Settings>({ id: 'settings' })?.open('features-core'))
-      await page.getByRole('switch', { name: 'Advanced controls', exact: true }).click()
-      expect(await page.evaluate(() => localStorage.getItem('sand.advanced'))).toBe('on')
-      await page.getByRole('switch', { name: 'Threads', exact: true }).click()
-      const reloaded = page.waitForEvent('load', { timeout: 60_000 })
-      await page.getByRole('button', { name: 'Turn off' }).click()
-      await reloaded
-      await settle(page)
+    using _capacity = await slot()
+    await using sand = await startSandbox(withModel)
+    await using context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    const errors: string[] = []
+    page.on('console', message => message.type() === 'error' && errors.push(message.text()))
+    page.on('pageerror', error => errors.push(error.message))
+    await page.goto(sand.url)
+    await settle(page)
+    await page.evaluate(() => window.sand.get<Settings>({ id: 'settings' })?.open('features-core'))
+    await page.getByRole('switch', { name: 'Advanced controls', exact: true }).click()
+    expect(await page.evaluate(() => localStorage.getItem('sand.advanced'))).toBe('on')
+    await page.getByRole('switch', { name: 'Threads', exact: true }).click()
+    const reloaded = page.waitForEvent('load', { timeout: 60_000 })
+    await page.getByRole('button', { name: 'Turn off' }).click()
+    await reloaded
+    await settle(page)
 
-      expect(await page.evaluate(() => window.sand.get<Advanced>({ id: 'advanced' })?.on())).toBe(true)
-      expect(await page.evaluate(() => window.sand.get<FeatureState>({ id: 'featureState' })?.on('threads'))).toBe(false)
-      expect(errors).toEqual([])
-      expect(logProblems(await sand.log())).toEqual([])
-    } finally {
-      await context.close()
-      await sand.stop()
-      release()
-    }
+    expect(await page.evaluate(() => window.sand.get<Advanced>({ id: 'advanced' })?.on())).toBe(true)
+    expect(await page.evaluate(() => window.sand.get<FeatureState>({ id: 'featureState' })?.on('threads'))).toBe(false)
+    expect(errors).toEqual([])
+    expect(logProblems(await sand.log())).toEqual([])
   },
   180_000,
 )

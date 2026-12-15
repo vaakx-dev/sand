@@ -24,16 +24,22 @@ const offline = `[plugins.features]\ncatalog = "${new URL('/sand-addons.json', e
 
 export const startSandbox = async (settings: string) => {
   const home = mkdtempSync(join(tmpdir(), 'sand-web-'))
-  await Bun.write(join(home, 'sandbox.toml'), offline + settings)
-  const out = await sand(home, 'sandbox')
-  rmSync(home, { recursive: true, force: true })
+  let out: string
+  try {
+    await Bun.write(join(home, 'sandbox.toml'), offline + settings)
+    out = await sand(home, 'sandbox')
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
   const box = printed(out, /throwaway sand \(pid \d+\) in (.+)$/m).replace(/^~(?=[\\/])/, homedir())
+  const stop = async () => {
+    await sand(box, 'stop')
+    rmSync(box, { recursive: true, force: true })
+  }
   return {
     url: printed(out, /open it paired: (\S+)/),
     log: () => Bun.file(join(box, 'server.log')).text(),
-    async stop() {
-      await sand(box, 'stop')
-      rmSync(box, { recursive: true, force: true })
-    },
+    stop,
+    [Symbol.asyncDispose]: stop,
   }
 }

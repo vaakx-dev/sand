@@ -72,13 +72,11 @@ test('handleReload bumps epoch, broadcasts reload event, fans out to peers toler
     },
   }
 
-  let restarted = 0
+  const restarted = Promise.withResolvers<void>()
   handleReload(hub, {
     epoch,
     peers: () => fakePeers as Peers,
-    restart: () => {
-      restarted++
-    },
+    restart: restarted.resolve,
     delayMs: 10,
     peerTimeoutMs: 500,
   })
@@ -97,8 +95,7 @@ test('handleReload bumps epoch, broadcasts reload event, fans out to peers toler
   expect(peerCalls).toEqual([{ request: hostReload.id, input: { peers: false }, timeout: 500 }])
   expect(broadcasts).toEqual([{ event: hostReloading, payload: { epoch: '1:boot-home' } }])
 
-  await Bun.sleep(25)
-  expect(restarted).toBe(1)
+  await restarted.promise
 })
 
 test('handleReload skips peer fan-out when invoked by a peer PC to prevent loops', async () => {
@@ -114,13 +111,11 @@ test('handleReload skips peer fan-out when invoked by a peer PC to prevent loops
     },
   }
 
-  let restarted = 0
+  const restarted = Promise.withResolvers<void>()
   handleReload(hub, {
     epoch,
     peers: () => fakePeers as Peers,
-    restart: () => {
-      restarted++
-    },
+    restart: restarted.resolve,
     delayMs: 10,
   })
 
@@ -130,6 +125,5 @@ test('handleReload skips peer fan-out when invoked by a peer PC to prevent loops
   expect(result).toEqual({ epoch: '1:boot-peer' })
   expect(fanOutCalls).toBe(0)
 
-  await Bun.sleep(25)
-  expect(restarted).toBe(1)
+  await restarted.promise
 })

@@ -10,10 +10,10 @@ import { createPeerSet, type PeerSet } from '../src/peer-set'
 import { fileRouteStore } from '../src/store/file'
 import { routeAnnouncer } from '../src/sync/announce'
 
-const cleanups: (() => void)[] = []
+const cleanups: (() => void | Promise<void>)[] = []
 
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0).reverse()) cleanup()
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
 const demoField = helloField<string>('demo')
@@ -110,7 +110,7 @@ test('an added route reaches a PC with no other route, stays out of the route st
   const { saved, store } = savingStore()
   const set = peerSet(store)
   set.links.sync([box.record])
-  await Bun.sleep(100)
+  expect(routeUrls(set, box.record.id)).toEqual([])
   expect(connected(set, box.record.id)).toBe(false)
 
   const dispose = set.links.addRoute(box.record.id, `${box.url}/ignored/path`)
@@ -159,6 +159,7 @@ test('a loopback route another PC announces gets dialed', async () => {
   const store = await fileRouteStore(home, error => {
     throw error
   })
+  cleanups.push(store.flush)
   const set = peerSet(store)
   set.links.sync([box.record])
 

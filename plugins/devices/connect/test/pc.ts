@@ -164,6 +164,7 @@ export const connectTo = (
 ) => {
   let wake: (cause: string) => void = () => {}
   let shown: Freshness['state'] | undefined
+  let change = Promise.withResolvers<void>()
   const connection: PcConnection = connect({
     target: { id: pcId, publicKey: pcKeys.publicKey },
     seeds: urls.map(url => directRoute(url, 'seed')!),
@@ -187,10 +188,15 @@ export const connectTo = (
     changed: () =>
       queueMicrotask(() => {
         shown = connection.freshness().state
+        change.resolve()
+        change = Promise.withResolvers<void>()
       }),
   })
   opened.push(connection)
-  return { connection, wake: (cause = 'visible') => wake(cause), shown: () => shown }
+  const when = async (ready: () => boolean) => {
+    while (!ready()) await change.promise
+  }
+  return { connection, when, wake: (cause = 'visible') => wake(cause), shown: () => shown }
 }
 
 export const connected = (connection: PcConnection) => connection.status().phase === 'connected'

@@ -1,11 +1,9 @@
 import { contextGet } from '@sand/compaction/contract'
 import { startSand, type Sand } from '@sand/harness'
-import type { Reply } from '@sand/replay/contract'
+import { until } from '@sand/harness/until'
 import { afterEach, expect, test } from 'bun:test'
 
 let sand: Sand
-
-const STEP_MS = 600
 
 afterEach(() => sand.stop())
 
@@ -33,22 +31,23 @@ test('the window the provider reports outranks the catalog, so a chat well insid
 
 test('a long first turn starts compacting at the threshold as soon as its first step reports the window, before the turn ends', async () => {
   const longAnswer = said('Reading the logs. '.repeat(6_000))
-  const slowDone: Reply = [{ type: 'wait', ms: STEP_MS }, said('Done.')]
+  const gate = Promise.withResolvers<string>()
   sand = await startSand([
     {
       id: 'long',
       models: ['m'],
-      replies: [[{ type: 'context', window: 100_000, used: 70_000 }, longAnswer, { type: 'call', name: 'echo', input: { word: 'pong' } }], slowDone, slowDone],
+      replies: [[{ type: 'context', window: 100_000, used: 70_000 }, longAnswer, { type: 'call', name: 'gate' }], [said('Summary.')], [said('Done.')]],
     },
   ])
   const chat = sand.chat('long/m')
-  const started = Date.now()
-
+  sand.tool('gate', () => gate.promise)
   const reply = sand.turns.run(chat, 'first')
-  while (!summarized('long')) await Bun.sleep(10)
-  const compactingAfterMs = Date.now() - started
-
-  expect(compactingAfterMs).toBeLessThan(STEP_MS)
+  try {
+    await until(() => summarized('long'))
+    expect(sand.turns.current(chat)).toBeDefined()
+  } finally {
+    gate.resolve('pong')
+  }
   expect(await reply).toMatchObject({ text: 'Done.' })
   expect(await sand.ask(contextGet, { session: chat.id })).toMatchObject({ window: 100_000, limit: 80_000 })
 })

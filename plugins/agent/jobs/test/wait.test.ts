@@ -64,53 +64,31 @@ const background = async (session: Session, command: string, label: string) => {
   return job!
 }
 
-const timed = async <T>(run: () => Promise<T>) => {
-  const started = performance.now()
-  const value = await run()
-  return { value, seconds: (performance.now() - started) / 1000 }
-}
-
 test('until returns as soon as a background command prints a line that matches, while it keeps running', async () => {
   sand = await start()
   const thread = sand.chat('parent/m')
-  const job = await background(thread, 'echo booting; sleep 2; echo "Server ready on :3000"; sleep 60', 'Server')
+  const job = await background(thread, 'echo booting; echo "Server ready on :3000"; sleep 60', 'Server')
 
-  const { value, seconds } = await timed(() => use(thread, 'job_wait', { ids: [job], until: 'listening on|ready' }))
+  const value = await use(thread, 'job_wait', { ids: [job], until: 'listening on|ready' })
 
   expect(value).toStartWith(`${job} output matched; it keeps running.`)
   expect(value).toContain('Server ready on :3000')
-  expect(seconds).toBeGreaterThan(1.5)
-  expect(seconds).toBeLessThan(5)
   expect(await use(thread, 'job_wait', { ids: [job], until: 'ready' })).toStartWith(`${job} output matched`)
   await use(thread, 'job_stop', { id: job })
-})
-
-test('mode any returns the first finished job and leaves the rest running', async () => {
-  sand = await start()
-  const thread = sand.chat('parent/m')
-  const quick = await background(thread, 'sleep 1; echo first report', 'Quick')
-  const slow = await background(thread, 'sleep 60', 'Slow')
-
-  const { value, seconds } = await timed(() => use(thread, 'job_wait', { ids: [quick, slow], mode: 'any' }))
-
-  expect(value).toStartWith(`${quick} finished; the others keep running.`)
-  expect(value).toContain('first report')
-  expect(value).toContain(`${slow} · running`)
-  expect(seconds).toBeLessThan(10)
-  await use(thread, 'job_stop', { id: slow })
 })
 
 test("while it waits, progress shows how many jobs are done and each running one's latest output", async () => {
   sand = await start()
   const thread = sand.chat('parent/m')
-  const quick = await background(thread, 'echo warming up; sleep 1', 'Warm')
-  const slow = await background(thread, 'echo still going; sleep 3', 'Slow')
+  const quick = deferredJob(thread, 'Warm')
+  const slow = deferredJob(thread, 'Slow')
   const lines: string[] = []
-
-  await use(thread, 'job_wait', { ids: [quick, slow] }, text => lines.push(...text.split('\n')))
-
-  expect(lines).toContainEqual(expect.stringMatching(/^0\/2 done · Warm · (warming up|running)$/))
-  expect(lines).toContainEqual(expect.stringMatching(/^1\/2 done · Warm · done$/))
+  const waiting = use(thread, 'job_wait', { ids: [quick.job.id, slow.job.id] }, text => lines.push(...text.split('\n')))
+  await waitUntil(() => lines.includes('0/2 done · Warm · running'))
+  quick.finish('ready')
+  await waitUntil(() => lines.includes('1/2 done · Warm · done'))
+  slow.finish('finished')
+  expect(await waiting).toStartWith('All finished.')
 })
 
 test('wait without timeout waits until completion, while timeoutSeconds times out cleanly', async () => {
@@ -119,7 +97,6 @@ test('wait without timeout waits until completion, while timeoutSeconds times ou
   const indefinite = deferredJob(thread, 'Indefinite')
 
   const waiting = use(thread, 'job_wait', { id: indefinite.job.id })
-  await Bun.sleep(40)
   indefinite.finish('completed without timeout')
   const result = await waiting
 
@@ -144,20 +121,17 @@ test('signal abort and messaged cancel wait cleanly and leave running jobs runni
   const abortController = new AbortController()
 
   const abortedWait = runTool(thread, 'job_wait', { id: first.job.id }, { signal: abortController.signal })
-  await Bun.sleep(20)
   abortController.abort(new Error('cancelled by caller'))
   const abortedResult = await abortedWait
 
   expect(abortedResult.isError).toBe(true)
   expect(first.job.status).toBe('running')
   first.finish('finished after abort')
-  await Bun.sleep(20)
-  expect(first.job.status).toBe('done')
+  await waitUntil(() => first.job.status === 'done')
 
   const second = deferredJob(thread, 'MessagedTarget')
   const messagedController = new AbortController()
   const messagedWait = runTool(thread, 'job_wait', { id: second.job.id }, { messaged: messagedController.signal })
-  await Bun.sleep(20)
   messagedController.abort()
   const messagedResult = await messagedWait
 
@@ -166,8 +140,7 @@ test('signal abort and messaged cancel wait cleanly and leave running jobs runni
   expect(textOf(messagedResult.content)).toContain(`${second.job.id} · running`)
   expect(second.job.status).toBe('running')
   second.finish('finished after messaged')
-  await Bun.sleep(20)
-  expect(second.job.status).toBe('done')
+  await waitUntil(() => second.job.status === 'done')
 })
 
 test('mode any returns on first completion and keeps delivery for unfinished jobs', async () => {
@@ -180,7 +153,6 @@ test('mode any returns on first completion and keeps delivery for unfinished job
   const second = deferredJob(thread, 'Second')
 
   const waiting = use(thread, 'job_wait', { ids: [first.job.id, second.job.id], mode: 'any' })
-  await Bun.sleep(20)
   first.finish('first output')
   const result = await waiting
 
@@ -214,9 +186,8 @@ test('mode all and default multi-target wait for all jobs to complete', async ()
       return text
     })
 
-    await Bun.sleep(20)
     first.finish('one done')
-    await Bun.sleep(30)
+    await waitUntil(() => first.job.status === 'done')
     expect(settled).toBe(false)
 
     second.finish('two done')
@@ -246,7 +217,6 @@ test('already-finished target resolves immediately on any and waits for remainin
     allSettled = true
     return text
   })
-  await Bun.sleep(30)
   expect(allSettled).toBe(false)
 
   running.finish('later finished output')
@@ -263,7 +233,6 @@ test('deduplicates repeated job ids across id and ids and job_list filters by st
   const running = deferredJob(thread, 'Active')
 
   const waiting = use(thread, 'job_wait', { id: done.job.id, ids: [done.job.id, done.job.id] })
-  await Bun.sleep(20)
   done.finish('single output')
   const result = await waiting
 

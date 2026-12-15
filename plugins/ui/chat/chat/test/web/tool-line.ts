@@ -53,11 +53,13 @@ const measure = (page: Page) =>
 test('a collapsed tool line on a phone gives its whole width to the label, and shows its actions once opened', async () => {
   const { context, page, line } = await openTool({ hasTouch: true })
   await page.setViewportSize({ width: 390, height: 844 })
-  await line.waitFor()
+  await line.scrollIntoViewIfNeeded()
+  await until(async () => (await measure(page)).spare === 0)
   expect(await measure(page)).toEqual({ spare: 0, actions: false })
 
   await line.tap()
-  await until(async () => (await measure(page)).actions)
+  await page.locator('button[aria-expanded="true"]', { hasText: pattern }).first().waitFor()
+  expect(await until(async () => (await measure(page)).actions)).toBe(true)
   await context.close()
 }, 60_000)
 

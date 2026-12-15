@@ -7,6 +7,7 @@ import { dirname } from 'node:path'
 import { readRoutes, routesFile } from './read'
 
 export interface PeerRouteStore extends RouteStore {
+  flush(): Promise<void>
   publish(pc: string, published: PublishedRoute[]): void
   keep(pcs: string[]): void
 }
@@ -33,6 +34,7 @@ export const fileRouteStore = async (home: string, failed: (error: unknown) => v
   }
 
   return {
+    flush: () => queue(async () => {}),
     load: pc => saved.get(pc),
     save: set,
     publish(pc, published) {

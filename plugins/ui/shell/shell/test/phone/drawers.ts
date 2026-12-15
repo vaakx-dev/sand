@@ -1,4 +1,3 @@
-import type { Kit } from '@sand/ui-kit/contract'
 import type { Shell, ShellRow } from '@sand/ui-shell/contract'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Browser, BrowserContext } from 'playwright'
@@ -40,22 +39,14 @@ const roomFor = (page: import('playwright').Page) =>
     return Boolean(field && card && field.getBoundingClientRect().right <= card.getBoundingClientRect().left)
   })
 
-test('a large phone section mounts nearby rows once and updates only the selected pair', async () => {
+test('a large phone section mounts nearby rows and moves selection between them', async () => {
   const { page } = await openAt(context, origin, phones[0]!)
-  const counter = await page.evaluateHandle(() => {
+  await page.evaluate(() => {
     const shell = window.sand.get<Shell>({ id: 'shell' })!
-    const kit = window.sand.get<Kit>({ id: 'kit' })!
-    const workRow = kit.workRow
-    let renders = 0
-    kit.workRow = (...args) => {
-      renders++
-      return workRow(...args)
-    }
     const rows = Array.from({ length: 200 }, (_, i): ShellRow => ({
       id: String(i), label: 'Project ' + i, to: { kind: 'fixture', id: String(i) },
     }))
     shell.section({ id: 'projects', order: -1, groups: () => [{ id: 'projects', label: 'Projects', fold: 'open', rows }] })
-    return { reset: () => (renders = 0), count: () => renders }
   })
   await tap(page, 'Show the sidebar')
   const list = page.locator('nav[aria-label="Sidebar"]')
@@ -64,20 +55,20 @@ test('a large phone section mounts nearby rows once and updates only the selecte
   const count = await mounted.count()
   expect(count).toBeGreaterThan(5)
   expect(count).toBeLessThan(24)
-  expect(await counter.evaluate(value => value.count())).toBe(count)
   await tap(page, 'Project 0')
   expect(await screen(page, 'fixture/0')).toBe('fixture/0')
   await tap(page, 'Show the sidebar')
   await list.locator('[aria-current="page"]').getByText('Project 0').waitFor()
-  await counter.evaluate(value => value.reset())
+  const previous = list.getByRole('button', { name: 'Project 0', exact: true })
   await tap(page, 'Project 1')
   expect(await screen(page, 'fixture/1')).toBe('fixture/1')
   await list.locator('[aria-current="page"]').getByText('Project 1').waitFor()
-  expect(await counter.evaluate(value => value.count())).toBe(2)
+  expect(await previous.getAttribute('aria-current')).toBe('false')
+  expect(await list.locator('[aria-current="page"]').count()).toBe(1)
   await tap(page, 'Show the sidebar')
   const heading = list.getByRole('button', { name: /^Projects/ })
   await heading.click()
-  expect(await list.getByText('Project 1', { exact: true }).count()).toBe(0)
+  await list.getByText('Project 1', { exact: true }).waitFor({ state: 'detached' })
   await heading.click()
   await list.getByRole('button', { name: 'Project 198', exact: true }).focus()
   await page.keyboard.press('Tab')

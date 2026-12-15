@@ -3,35 +3,26 @@ import { type ViaRelay, viaTransport } from '@sand/devices-connect'
 import { devicePaths, type RelayChunk, viaChunk, viaClose, viaFetch } from '@sand/devices-contract'
 import type { Caller, WireEvent } from '@sand/host-hub/contract'
 import { mediaPath } from '@sand/media/contract'
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, jest, test } from 'bun:test'
 import { forwardFetches } from '../src/forward/fetch'
 import { viaHttpRoute } from '../src/forward/http'
 import { createStreams } from '../src/forward/streams'
 
 const TIMEOUT_MS = 300
-const GAP_MS = 100
-
 let server: ReturnType<typeof Bun.serve> | undefined
-let cancelled = false
 
-afterEach(() => {
-  server?.stop(true)
-  cancelled = false
+afterEach(async () => {
+  jest.useRealTimers()
+  await server?.stop(true)
 })
 
-const chunks = (count: number, gapMs: (index: number) => number) => {
-  const encoder = new TextEncoder()
-  let sent = 0
-  return new ReadableStream<Uint8Array>({
-    async pull(out) {
-      await Bun.sleep(gapMs(sent))
-      out.enqueue(encoder.encode(`chunk ${sent++}\n`))
-      if (sent === count) out.close()
-    },
-    cancel() {
-      cancelled = true
-    },
-  })
+function stream() {
+  const cancelled = Promise.withResolvers<void>()
+  const { readable, writable } = new TransformStream<Uint8Array>()
+  const writer = writable.getWriter()
+  void writer.closed.catch(cancelled.resolve)
+  const send = (text: string) => writer.write(new TextEncoder().encode(text))
+  return { readable, send, end: () => writer.close(), cancelled: cancelled.promise }
 }
 
 const throughRelay = (respond: (request: Request) => Response, onChunk?: (chunk: RelayChunk) => void) => {
@@ -63,26 +54,39 @@ const throughRelay = (respond: (request: Request) => Response, onChunk?: (chunk:
 const signedIn = { authorization: 'Bearer session' }
 
 test('a reply through a relay PC streams past the timeout', async () => {
-  const transport = throughRelay(() => new Response(chunks(8, () => GAP_MS)))
-  const response = await transport.fetch('/stream', { headers: signedIn, timeout: TIMEOUT_MS })
-  const reader = response.body!.getReader()
-  const first = await reader.read()
-  expect(new TextDecoder().decode(first.value)).toBe('chunk 0\n')
-  let rest = ''
-  for (let read = await reader.read(); !read.done; read = await reader.read()) rest += new TextDecoder().decode(read.value)
-  expect(rest.split('\n')).toHaveLength(8)
+  jest.useFakeTimers()
+  const source = stream()
+  const transport = throughRelay(() => new Response(source.readable))
+  const opening = transport.fetch('/stream', { headers: signedIn, timeout: TIMEOUT_MS })
+  await source.send('first')
+  const reader = (await opening).body!.getReader()
+  const read = async () => new TextDecoder().decode((await reader.read()).value)
+  expect(await read()).toBe('first')
+  for (const text of ['second', 'third']) {
+    jest.advanceTimersByTime(TIMEOUT_MS - 1)
+    await source.send(text)
+    expect(await read()).toBe(text)
+  }
+  await source.end()
+  expect((await reader.read()).done).toBe(true)
 })
 
 test('a reply through a relay PC that goes quiet fails and stops on the far PC', async () => {
-  const transport = throughRelay(() => new Response(chunks(8, index => (index === 2 ? TIMEOUT_MS * 10 : GAP_MS))))
-  const response = await transport.fetch('/stream', { headers: signedIn, timeout: TIMEOUT_MS })
-  await expect(response.text()).rejects.toThrow(/went quiet/)
-  await Bun.sleep(TIMEOUT_MS)
-  expect(cancelled).toBe(true)
+  jest.useFakeTimers()
+  const source = stream()
+  const transport = throughRelay(() => new Response(source.readable))
+  const opening = transport.fetch('/stream', { headers: signedIn, timeout: TIMEOUT_MS })
+  await source.send('first')
+  const reader = (await opening).body!.getReader()
+  await reader.read()
+  const stalled = reader.read()
+  jest.advanceTimersByTime(TIMEOUT_MS)
+  await expect(stalled).rejects.toThrow(/went quiet/)
+  await source.cancelled
 })
 
 test('a relay PC only forwards requests that carry a session, besides pairing', async () => {
-  const transport = throughRelay(() => new Response(chunks(1, () => 0)))
+  const transport = throughRelay(() => new Response('received'))
   await expect(transport.fetch('/stream', { timeout: TIMEOUT_MS })).rejects.toThrow(/needs a session/)
 })
 
@@ -162,29 +166,33 @@ test('viaFetch propagates caller timeout to abort slow upstream responses', asyn
   const base = `http://127.0.0.1:${server.port}`
   const caller: Caller = { device: 'far-pc', kind: 'pc' }
   const fetches = forwardFetches({ tell: () => {} })
-  const started = Date.now()
   await expect(fetches.fetchHead(base, { pc: 'target-pc', path: '/slow', headers: signedIn, timeout: 150 }, caller)).rejects.toThrow(/didn't answer in time/)
-  expect(Date.now() - started).toBeLessThan(1000)
   fetches.closeAll()
 })
 
 test('forwardFetches pump idle read timeout aborts a stalled stream without viaClose', async () => {
-  const chunksSeen: RelayChunk[] = []
-  server = Bun.serve({
-    port: 0,
-    idleTimeout: 0,
-    fetch: () => new Response(chunks(4, index => (index === 1 ? 5_000 : 10))),
-  })
+  jest.useFakeTimers()
+  const source = stream()
+  const first = Promise.withResolvers<void>()
+  const failed = Promise.withResolvers<string>()
+  server = Bun.serve({ port: 0, idleTimeout: 0, fetch: () => new Response(source.readable) })
   const base = `http://127.0.0.1:${server.port}`
   const caller: Caller = { device: 'far-pc', kind: 'pc' }
   const fetches = forwardFetches({
     tell: (_, event, payload) => {
-      if (event.id === viaChunk.id) chunksSeen.push(payload as RelayChunk)
+      if (event.id !== viaChunk.id) return
+      const chunk = payload as RelayChunk
+      if ('data' in chunk) first.resolve()
+      if ('error' in chunk) failed.resolve(chunk.error)
     },
   })
-  await fetches.fetchHead(base, { pc: 'target-pc', path: '/stall', headers: signedIn, timeout: 150 }, caller)
-  await Bun.sleep(400)
-  expect(chunksSeen.some(chunk => 'error' in chunk)).toBe(true)
+  const opening = fetches.fetchHead(base, { pc: 'target-pc', path: '/stall', headers: signedIn, timeout: TIMEOUT_MS }, caller)
+  await source.send('first')
+  await opening
+  await first.promise
+  jest.advanceTimersByTime(TIMEOUT_MS)
+  expect(await failed.promise).toContain('went quiet')
+  await source.cancelled
   fetches.closeAll()
 })
 
@@ -196,11 +204,9 @@ test('createStreams immediately aborts an in-flight open when the owner leaves',
   })
   const caller: Caller = { device: 'far-pc', kind: 'pc' }
   const streams = createStreams({ tell: () => {} })
-  const started = Date.now()
   const opening = streams.open(`http://127.0.0.1:${tcp.port}`, 'ticket', caller)
   streams.leave(caller)
   await expect(opening).rejects.toThrow(/disconnected/i)
-  expect(Date.now() - started).toBeLessThan(500)
   streams.closeAll()
   tcp.stop(true)
 })

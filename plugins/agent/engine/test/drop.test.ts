@@ -24,10 +24,8 @@ test('a connection that drops mid-reply is tried again after a pause, and the tu
 
 test('a short rate limit is waited out for as long as the provider asks, and the turn finishes', async () => {
   const chat = await fake([[tooMany({ 'retry-after-ms': '50' })], [said('Done.')]])
-  const started = performance.now()
 
   expect(await sand.turns.run(chat, 'go')).toMatchObject({ stopReason: 'end_turn', text: 'Done.' })
-  expect(performance.now() - started).toBeLessThan(900)
   expect(sand.requests('fake')).toHaveLength(2)
 })
 

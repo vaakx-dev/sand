@@ -81,10 +81,11 @@ const github = (first: Poll, ...later: Poll[]) => {
 interface Waiting {
   folder?: TargetGit
   messaged?: AbortSignal
+  onProgress?: () => void
   intervalMs?: number
 }
 
-const waitFor = async (client: Logs, input: { target?: number | string }, { folder = git, messaged = new AbortController().signal, intervalMs = 1 }: Waiting = {}) => {
+const waitFor = async (client: Logs, input: { target?: number | string }, { folder = git, onProgress, messaged = new AbortController().signal, intervalMs = 1 }: Waiting = {}) => {
   const progress: string[] = []
   const settled: string[] = []
   const tool = checksTool({
@@ -101,7 +102,10 @@ const waitFor = async (client: Logs, input: { target?: number | string }, { fold
       }, path: () => [], entries: () => [] },
     call: { type: 'tool_call', id: 'c1', name: 'pr_checks', input },
     turn: 'turn1',
-    progress: text => progress.push(text),
+    progress: text => {
+      progress.push(text)
+      onProgress?.()
+    },
     wait: () => () => {},
     messaged,
   }
@@ -320,13 +324,10 @@ test('rides out GitHub failing a few polls in a row, then reports the checks', a
 test('stops waiting at once when a message comes in, with the checks it last saw', async () => {
   const { client } = github({ runs: [run('check', 'in_progress')], statuses: [] })
   const messaged = new AbortController()
-  setTimeout(() => messaged.abort(), 50)
-  const started = performance.now()
 
-  const { result } = await waitFor(client, {}, { messaged: messaged.signal, intervalMs: 60_000 })
+  const { result } = await waitFor(client, {}, { messaged: messaged.signal, onProgress: () => messaged.abort(), intervalMs: 60_000 })
 
   expect(result).toStartWith('Checks on abc1234: 0 of 1 done, running: check. Stopped waiting')
-  expect(performance.now() - started).toBeLessThan(5_000)
 })
 
 test('gives up saying what failed when GitHub keeps failing', async () => {

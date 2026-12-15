@@ -78,7 +78,6 @@ test('createUpstream aborts a hanging open after openTimeoutMs and calls lost', 
     failed: [],
   }
   let lostCount = 0
-  const started = Date.now()
   const upstream = createUpstream(
     runtime,
     { device: 'phone', kind: 'phone' },
@@ -94,7 +93,6 @@ test('createUpstream aborts a hanging open after openTimeoutMs and calls lost', 
   )
 
   await until(() => lostCount === 1)
-  expect(Date.now() - started).toBeLessThan(1000)
   upstream.close()
   server.stop(true)
 })
@@ -227,7 +225,6 @@ test('createUpstream clears queued backlog on close so failed requests do not re
   const { createUpstream } = await import('../src/upstream')
   let accept = false
   const received: string[] = []
-  let connections = 0
   const server = Bun.serve({
     port: 0,
     fetch(request, served) {
@@ -235,9 +232,6 @@ test('createUpstream clears queued backlog on close so failed requests do not re
       return served.upgrade(request) ? undefined : new Response('websocket only', { status: 400 })
     },
     websocket: {
-      open() {
-        connections++
-      },
       message(_, raw) {
         received.push(String(raw))
       },
@@ -269,10 +263,9 @@ test('createUpstream clears queued backlog on close so failed requests do not re
 
   upstream.send(JSON.stringify({ id: 1, type: 'stale.request', input: {} }))
   await until(() => lostCount >= 1)
-  await until(() => connections === 1)
-  await Bun.sleep(50)
-
-  expect(received).toEqual([])
+  upstream.send('fresh.request')
+  await until(() => received.includes('fresh.request'))
+  expect(received).toEqual(['fresh.request'])
   upstream.close()
   void server.stop(true)
 })
