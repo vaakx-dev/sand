@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { ImageBlock, Message, ToolResultContent } from '@sand/chats/contract'
 import type { ImageOptions, ImageSource } from '@sand/media/web/contract'
 import type { Threads } from '@sand/web-client/contract'
@@ -12,7 +13,7 @@ export interface Picture {
   name?: string | undefined
 }
 
-export type Draw = (picture: Picture, options: ImageOptions) => HTMLElement
+export type Draw = (picture: Picture, options: ImageOptions) => ReactNode
 
 const stored = (block: ImageBlock, sender: Sender): Picture => ({ source: { block }, sender, name: block.name })
 

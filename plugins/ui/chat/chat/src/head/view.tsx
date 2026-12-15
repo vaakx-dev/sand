@@ -1,5 +1,4 @@
 import { useSignal, type Pulse } from '@sand/reactive'
-import { DomNode } from '@sand/ui'
 import type { Shell } from '@sand/ui-shell/contract'
 import { menuTarget } from '@sand/web-client/web/contract'
 import { useMemo } from 'react'
@@ -40,10 +39,10 @@ export function Breadcrumb({ ctx, shell, view, changes, id }: HeadParts) {
       <h1 className="flex min-w-0 flex-1 truncate text-sm font-semibold text-neutral-100">
         <button ref={attachMenu} type="button" title={title} aria-haspopup="menu" className="group flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-sm">
           <span className="min-w-0 truncate">{title}</span>
-          <span className="inline-flex shrink-0 text-neutral-500 group-hover:text-neutral-100"><DomNode node={arrow} /></span>
+          <span className="inline-flex shrink-0 text-neutral-500 group-hover:text-neutral-100">{arrow}</span>
         </button>
       </h1>
-      <DomNode node={popup} />
+      {popup}
     </div>
   )
 }

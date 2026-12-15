@@ -8,18 +8,15 @@ import {
   untrack,
   type Lazy,
 } from '@sand/reactive'
-import { isDomNode, mountReact, type HybridContent } from '@sand/ui'
+import { stageRoot } from '@sand/web/contract'
 import type { ProjectShown } from '@sand/web-client/contract'
-import type { Child } from '@vaakx-dev/vrui'
 import { event, service, type Context, type Dispose } from 'drydock'
-import { createElement, type ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
+import { placeWithoutShell } from './places'
 
 export type ShellState = 'phone' | 'drawer' | 'wide'
 
 export type MaybeReactive<T> = T | (() => T) | { get(): T }
-export type ShellChild = HybridContent
-export type ShellElement = HTMLElement | ReactElement | null
-export type RowChild = Child
 
 export interface Route {
   kind: string
@@ -87,7 +84,7 @@ export type Fold = 'open' | 'closed'
 
 export interface RowPlace {
   label: string
-  mark?(): RowChild
+  mark?(): ReactNode
 }
 
 export interface Row {
@@ -95,12 +92,12 @@ export interface Row {
   label: string
   end?: string
   at?: number
-  lead?(): RowChild
-  detail?(): RowChild
+  lead?(): ReactNode
+  detail?(): ReactNode
   status?: Status
   quiet?: boolean
   place?: RowPlace
-  trail?(): RowChild
+  trail?(): ReactNode
 }
 
 export interface ShellRow extends Row {
@@ -128,18 +125,16 @@ export interface ShellSection {
 
 export type AsideKind = 'card' | 'panel' | 'drawer'
 
-export interface Aside<TView extends ShellElement = HTMLElement, THead extends ShellChild = RowChild> {
+export interface Aside {
   id: string
   kind: AsideKind
   label: string
   icon: string
   order?: number
   shows(route: Route): boolean
-  head?(route: () => Route): THead
-  render(route: () => Route): TView
+  head?(route: () => Route): ReactNode
+  render(route: () => Route): ReactNode
 }
-
-export type AnyAside = Aside<ShellElement, ShellChild>
 
 export interface SubjectProject extends Pick<ProjectShown, 'name' | 'icon'> {
   id: string
@@ -163,15 +158,15 @@ export type SubjectSource = (route: Route) => Subject | undefined
 
 export interface ScreenNav {
   label: string
-  render(): ShellElement
+  render(): ReactNode
 }
 
 export type BackTo = () => (() => void) | undefined
 
 export interface Screen {
-  head(): ShellChild
+  head(): ReactNode
   back?(): Route | undefined
-  main(): ShellElement
+  main(): ReactNode
   ready?(): boolean
   nav?: ScreenNav
   split?: boolean
@@ -198,9 +193,9 @@ export interface SheetSpec {
   size?: SheetSize
   closeButton?: false
   alert?: boolean
-  head?(close: () => void): ShellChild
-  body(close: () => void): ShellChild
-  foot?(close: () => void): ShellChild
+  head?(close: () => void): ReactNode
+  body(close: () => void): ReactNode
+  foot?(close: () => void): ReactNode
   onKeyDown?(event: KeyboardEvent): void
   onClose?(): void
 }
@@ -230,14 +225,14 @@ export interface Shell {
   requested(): Route
   state(): ShellState
   sheet(spec: SheetSpec): SheetHandle
-  aside<TView extends ShellElement = ShellElement, THead extends ShellChild = ShellChild>(spec: Aside<TView, THead>): Dispose
+  aside(spec: Aside): Dispose
   showAside(id: string, open: boolean): void
   asideOpen(id: string): boolean
   showChat(): void
   subject(source: SubjectSource): Dispose
   subjectOf(route: Route): Subject | undefined
-  row(row: () => ShellRow): HTMLElement
-  mount(where: Place, view: ShellElement, order?: number): Dispose
+  row(row: () => ShellRow): ReactElement
+  mount(where: Place, view: ReactNode, order?: number): Dispose
   swipe(way: Way): Swipe | undefined
 }
 
@@ -260,32 +255,14 @@ export type PagePart = keyof typeof pageParts
 export const shell = service<Shell>('shell')
 export const shellChange = event<(state: ShellState, route: Route) => void>('shell.change')
 
-const loose = (where: Place, view: ShellElement, order: number): Dispose => {
-  const host = document.getElementById('stage') ?? document.body
-  const wrapper = document.createElement('div')
-  wrapper.className = 'relative w-full max-h-96 shrink-0 overflow-auto'
-  wrapper.dataset.place = where
-  wrapper.style.order = String(Math.round(order * 10))
-  let unmountReact: (() => void) | undefined
-  if (isDomNode(view)) {
-    wrapper.appendChild(view)
-  } else {
-    unmountReact = mountReact(createElement('div', { style: { display: 'contents' } }, view), wrapper)
-  }
-  host.appendChild(wrapper)
-  return () => {
-    unmountReact?.()
-    wrapper.remove()
-  }
-}
-
-export const place = (ctx: Context, where: Place, view: ShellElement | (() => ShellElement), order = 0) =>
+export const place = (ctx: Context, where: Place, view: ReactNode | (() => ReactNode), order = 0) =>
   ctx.watch(shell, found => {
     if (!running(ctx)) return
     const { value, scope } = typeof view === 'function' ? collectScope(view) : { value: view, scope: [] }
-    const unmount = found ? found.mount(where, value, order) : loose(where, value, order)
+    const stage = ctx.get(stageRoot)
+    const unmount = found ? found.mount(where, value, order) : stage && placeWithoutShell(stage, where, value, order)
     return () => {
-      void unmount()
+      void unmount?.()
       disposeAll(scope)
     }
   })

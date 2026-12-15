@@ -1,37 +1,13 @@
 import { useComputed, useSignal, type Derive } from '@sand/reactive'
-import { DomBridge, DomNode, HybridNode, hasOpenLayer, useSandTheme } from '@sand/ui'
+import { hasOpenLayer, useSandTheme } from '@sand/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bar } from './bar'
-import type { AnyAside, SubjectProjects } from './contract'
+import type { Aside, SubjectProjects } from './contract'
 import { Z_STICKY } from './drawer'
 import { PANEL_WIDTH } from './layout'
 import type { AsideToggle, Model } from './model'
 
 type Surface = 'card' | 'panel'
-
-function KitIcon({ model, name, size }: { model: Model; name: string; size?: number | 'sm' }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const el = model.kit.icon(name, size)
-      container.appendChild(el)
-      return () => el.remove()
-    },
-    [model.kit, name, size],
-  )
-  return <DomBridge mount={mount} style={{ display: 'contents' }} />
-}
-
-function CloseBtn({ model, title, onClick }: { model: Model; title: string; onClick: () => void }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const btn = model.kit.closeButton({ title, onClick })
-      container.appendChild(btn)
-      return () => btn.remove()
-    },
-    [model.kit, title, onClick],
-  )
-  return <DomBridge mount={mount} style={{ display: 'contents' }} />
-}
 
 function AsideToggleButton({ model, spec }: { model: Model; spec: AsideToggle }) {
   const anchorRef = useRef<HTMLDivElement | null>(null)
@@ -60,7 +36,7 @@ function AsideToggleButton({ model, spec }: { model: Model; spec: AsideToggle })
       }}
       onClick={() => model.showAside(spec.id, !shown)}
     >
-      <KitIcon model={model} name={spec.icon} />
+      {model.kit.icon(spec.icon)}
     </button>
   )
 
@@ -86,69 +62,49 @@ export function AsideToggles({ model, asides }: { model: Model; asides: Derive<A
   )
 }
 
-function ProjectPickerBridge({ model, projects, surface }: { model: Model; projects: SubjectProjects; surface: Surface }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const { cardItem, choiceItem, dropdown, projectIcon, cardRule } = model.kit
-      const position = projects.list.findIndex(project => project.id === projects.picked.id) + 1
-      const picker = dropdown({
-        width: '100%',
-        trigger: press =>
-          cardItem(
-            {
-              ...press,
-              'aria-label': 'Project',
-              lead: projectIcon(projects.picked.name, projects.picked.icon),
-              end: `${position} of ${projects.list.length}`,
-              menu: true,
+function ProjectPicker({ model, projects, surface }: { model: Model; projects: SubjectProjects; surface: Surface }) {
+  const { cardItem, choiceItem, dropdown, projectIcon, cardRule } = model.kit
+  const position = projects.list.findIndex(project => project.id === projects.picked.id) + 1
+  const picker = dropdown({
+    width: '100%',
+    trigger: press =>
+      cardItem(
+        {
+          ...press,
+          'aria-label': 'Project',
+          lead: projectIcon(projects.picked.name, projects.picked.icon),
+          end: `${position} of ${projects.list.length}`,
+          menu: true,
+        },
+        projects.picked.name,
+      ),
+    items: close =>
+      projects.list.map(project => {
+        return choiceItem(
+          {
+            selected: project.id === projects.picked.id,
+            onClick: () => {
+              close()
+              projects.pick(project.id)
             },
-            projects.picked.name,
-          ),
-        items: close =>
-          projects.list.map(project => {
-            const spanEl = document.createElement('span')
-            spanEl.style.flex = '1'
-            spanEl.style.overflow = 'hidden'
-            spanEl.style.textOverflow = 'ellipsis'
-            spanEl.style.whiteSpace = 'nowrap'
-            spanEl.textContent = project.name
-            return choiceItem(
-              {
-                selected: project.id === projects.picked.id,
-                onClick: () => {
-                  close()
-                  projects.pick(project.id)
-                },
-              },
-              projectIcon(project.name, project.icon),
-              spanEl,
-            )
-          }),
-      })
-      container.appendChild(picker)
-      let rule: HTMLElement | undefined
-      if (surface === 'card') {
-        rule = cardRule()
-        container.appendChild(rule)
-      }
-      return () => {
-        picker.remove()
-        rule?.remove()
-      }
-    },
-    [model.kit, projects, surface],
-  )
-
+          },
+          projectIcon(project.name, project.icon),
+          <span className="flex-1 truncate">{project.name}</span>,
+        )
+      }),
+  })
   return (
-    <DomBridge
-      mount={mount}
+    <div
       style={{
         display: 'flex',
         flexShrink: 0,
         flexDirection: 'column',
         ...(surface === 'panel' ? { paddingLeft: 6, paddingRight: 6, paddingBottom: 4 } : {}),
       }}
-    />
+    >
+      {picker}
+      {surface === 'card' && cardRule()}
+    </div>
   )
 }
 
@@ -159,15 +115,14 @@ function ProjectRow({ model, surface }: { model: Model; surface: Surface }) {
   })
   const projects = key ? model.subjectOf(model.current.get())?.projects : undefined
   if (!projects) return null
-  return <ProjectPickerBridge key={key} model={model} projects={projects} surface={surface} />
+  return <ProjectPicker key={key} model={model} projects={projects} surface={surface} />
 }
 
-function AsideContent({ model, spec }: { model: Model; spec: AnyAside }) {
-  const content = useMemo(() => spec.render(() => model.current.get()), [model, spec])
-  return <HybridNode value={content} />
+function AsideContent({ model, spec }: { model: Model; spec: Aside }) {
+  return useMemo(() => spec.render(() => model.current.get()), [model, spec])
 }
 
-function AsideHead({ model, spec, surface }: { model: Model; spec: AnyAside; surface: Surface }) {
+function AsideHead({ model, spec, surface }: { model: Model; spec: Aside; surface: Surface }) {
   const { tokens } = useSandTheme()
   const headContent = useMemo(() => (spec.head ? spec.head(() => model.current.get()) : null), [model, spec])
   const close = useCallback(() => model.showAside(spec.id, false), [model, spec.id])
@@ -181,16 +136,16 @@ function AsideHead({ model, spec, surface }: { model: Model; spec: AnyAside; sur
             : { height: 40, paddingLeft: 6, paddingRight: 6 }
         }
       >
-        <div style={{ display: 'flex', minWidth: 0, flex: 1, alignItems: 'center', gap: 8 }}>
+        <div className="grid min-w-0 flex-1 grid-cols-1 items-center justify-items-center">
           {spec.head ? (
-            <HybridNode value={headContent} />
+            headContent
           ) : (
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 14, fontWeight: 600, color: tokens.color }}>
               {spec.label}
             </span>
           )}
         </div>
-        <CloseBtn model={model} title={`Close ${spec.label}`} onClick={close} />
+        {model.kit.closeButton({ title: `Close ${spec.label}`, onClick: close })}
       </Bar>
       <ProjectRow model={model} surface={surface} />
     </>
@@ -352,7 +307,7 @@ export function PhoneCard({ model }: { model: Model }) {
     if (!spec) return
     const close = () => model.showAside(spec.id, false)
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !model.kit.hasOpenLayer() && !hasOpenLayer()) close()
+      if (event.key === 'Escape' && !hasOpenLayer()) close()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
@@ -420,7 +375,7 @@ export function PhoneCard({ model }: { model: Model }) {
   )
 }
 
-export function AsideScreen({ model, spec }: { model: Model; spec: AnyAside }) {
+export function AsideScreen({ model, spec }: { model: Model; spec: Aside }) {
   return (
     <div aria-label={spec.label} data-part="aside" style={{ display: 'flex', minHeight: 0, minWidth: 0, flex: 1, flexDirection: 'column' }}>
       <AsideHead model={model} spec={spec} surface="panel" />
@@ -430,5 +385,3 @@ export function AsideScreen({ model, spec }: { model: Model; spec: AnyAside }) {
     </div>
   )
 }
-
-export { DomNode }

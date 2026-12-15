@@ -2,16 +2,14 @@ import type { Subject } from '@sand/ui-shell/contract'
 import { service, type Dispose } from 'drydock'
 import type { ReactNode } from 'react'
 
-export type PanelContent = HTMLElement | ReactNode
-
 export interface PanelTab {
   id: string
   label: string
   icon: string
   order: number
   shows(subject: Subject): boolean
-  head?(subject: () => Subject): PanelContent | undefined
-  render(subject: () => Subject): PanelContent
+  head?(subject: () => Subject): ReactNode
+  render(subject: () => Subject): ReactNode
 }
 
 export interface Panel {
@@ -26,7 +24,7 @@ export interface TasksSection {
   id: string
   order: number
   shows(subject: Subject): boolean
-  render(subject: () => Subject): PanelContent
+  render(subject: () => Subject): ReactNode
 }
 
 export interface TasksPanel {

@@ -1,5 +1,4 @@
 import { videoStream, actionButton, compactEmpty, emptyState, infoCard, overlayBox, streamStage, textField } from '@sand/device-screen/web'
-import { DomBridge } from '@sand/ui'
 import { useSignal } from '@sand/reactive'
 import { Fragment, useRef } from 'react'
 import type { UiNode } from '../contract'
@@ -64,7 +63,7 @@ function Empty({ store }: CanvasParts) {
 
 const deviceCanvas = (parts: CanvasParts) => {
   const { store, stream, compact } = parts
-  const { mount, boxOf, drawFrame, setImageUrl } = videoStream('Android device screen', () => stream.mode.get() === 'http')
+  const { surface, boxOf, drawFrame, setImageUrl } = videoStream('Android device screen', () => stream.mode.get() === 'http')
   let drag: DragOrigin | undefined
 
   const onPointerDown = (event: PointerEvent) => {
@@ -130,7 +129,6 @@ const deviceCanvas = (parts: CanvasParts) => {
       </div>
     )
   }
-  const surface = <DomBridge className="h-full w-full" mount={mount} />
   const overlay = compact ? null : <Overlay />
   const stage = streamStage({
     ariaLabel: 'Interactive Android device screen',

@@ -1,6 +1,6 @@
 import type { RoutineScheduleItem, ScheduleItem, WatchScheduleItem } from '@sand/agent-schedule/contract'
 import { errorMessage, oneLine } from '@sand/util'
-import { menuTarget, slot, Watch, When, Rows } from '@sand/web-client/web/contract'
+import { menuTarget, Watch, When, Rows } from '@sand/web-client/web/contract'
 import { derive, sig } from '@sand/reactive'
 import type { Parts } from './parts'
 
@@ -79,7 +79,7 @@ function scheduleRow(parts: Parts, item: () => ScheduleItem) {
           )}
         </Watch>
       </button>
-      {slot(menu.view())}
+      {menu.view()}
     </div>
   )
 }
@@ -115,13 +115,13 @@ function addRoutineForm(parts: Parts, agentId: string, done: () => void) {
 
   return (
     <div className="ui-panel flex flex-col gap-3 p-3">
-      {slot(kit.field({ label: 'Name' }, kit.textInput({ bindValue: name, maxLength: 60, placeholder: 'Morning check-in' })))}
-      {slot(kit.field({ label: 'Cron schedule' }, kit.textInput({ bindValue: repeat, placeholder: '0 9 * * 1-5' })))}
-      {slot(kit.field({ label: 'Instructions' }, kit.textArea({ bindValue: instructions, rows: 2, placeholder: 'Summarize what changed overnight.' })))}
+      {kit.field({ label: 'Name' }, kit.textInput({ bindValue: name, maxLength: 60, placeholder: 'Morning check-in' }))}
+      {kit.field({ label: 'Cron schedule' }, kit.textInput({ bindValue: repeat, placeholder: '0 9 * * 1-5' }))}
+      {kit.field({ label: 'Instructions' }, kit.textArea({ bindValue: instructions, rows: 2, placeholder: 'Summarize what changed overnight.' }))}
       <When source={() => Boolean(failure.get())}>{() => kit.errorText(() => failure.get())}</When>
       <div className="flex items-center justify-end gap-2">
-        {slot(kit.secondaryAction({ size: 'sm', onClick: done }, 'Cancel'))}
-        {slot(kit.primaryAction({ size: 'sm', disabled: () => !ready(), onClick: () => void submit() }, () => (saving.get() ? 'Adding…' : 'Add routine')))}
+        {kit.secondaryAction({ size: 'sm', onClick: done }, 'Cancel')}
+        {kit.primaryAction({ size: 'sm', disabled: () => !ready(), onClick: () => void submit() }, () => (saving.get() ? 'Adding…' : 'Add routine'))}
       </div>
     </div>
   )
@@ -136,7 +136,7 @@ function schedulesBlock(parts: Parts, agentId: string) {
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 items-center justify-between gap-2">
         <span className="ui-section-head text-neutral-400">{'Schedules & watches'}</span>
-        {slot(kit.secondaryAction({ size: 'sm', onClick: () => adding.update(open => !open) }, () => (adding.get() ? 'Close' : 'Add routine')))}
+        {kit.secondaryAction({ size: 'sm', onClick: () => adding.update(open => !open) }, () => (adding.get() ? 'Close' : 'Add routine'))}
       </div>
       <When source={adding}>{() => addRoutineForm(parts, agentId, () => adding.set(false))}</When>
       <When source={() => items.get().length > 0}>

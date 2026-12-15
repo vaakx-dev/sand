@@ -1,11 +1,8 @@
 import { wire, wireHello } from '@sand/devices-contract'
 import { markdown } from '@sand/markdown/contract'
 import { panel } from '@sand/panel/contract'
-import { sig } from '@sand/reactive'
-import type { SandThemeMode } from '@sand/ui'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
-import { type Theme, theme } from '@sand/ui-theme/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
 import {
@@ -35,16 +32,11 @@ const ADDON_EXTENSIONS = new Set(Object.values(formatAddons).flatMap(addon => ad
 
 const besideFile = (path: string, target: string) => (/^(?:[\\/~]|[a-z]:)/i.test(target) ? target : `${path.replace(/[^\\/]*$/, '')}${target}`)
 
-const modeOf = (found: Theme | undefined): SandThemeMode => (found?.mode === 'light' ? 'light' : 'dark')
-
 export default definePlugin({
   name: 'file-viewer-web',
   description: "Opens the files a thread mentions in the side panel's File tab with lazy format renderers for archives, documents, fonts, TIFF, notebooks, Office, PDF, and SQLite",
   inject: { wire, kit, panel, shell },
   apply(ctx) {
-    const themeMode = sig<SandThemeMode>(modeOf(ctx.get(theme)))
-    ctx.watch(theme, found => themeMode.set(modeOf(found)))
-
     const parts = { kit: ctx.kit, markdown: () => ctx.get(markdown) }
     const formats = formatRegistry(textFormat(parts))
     const files = openFiles((thread, mention) => ctx.wire.call(filesFind, { thread, mention }))
@@ -69,15 +61,15 @@ export default definePlugin({
         source: () => ctx.wire.call(filesStream, { path: file.path }),
         bytes: async () => (await blob()).bytes(),
         content: async () => (await blob()).text(),
-        link: (target, label) => (isFileTarget(target) ? linkFor(ctx.kit, label, target, () => open(thread, besideFile(file.path, target))) : undefined),
+        link: target => (isFileTarget(target) ? () => open(thread, besideFile(file.path, target)) : undefined),
       }
     }
 
     const viewer: FileViewer = {
       open,
       files: thread => ({
-        link: (target, label) => (isFileTarget(target) ? linkFor(ctx.kit, label, target, () => open(thread, target)) : undefined),
-        mention: (text, label) => (fileLike(text, ext => formats.known(ext) || ADDON_EXTENSIONS.has(ext)) ? linkFor(ctx.kit, [label], text, () => open(thread, text)) : undefined),
+        link: (target, label) => (isFileTarget(target) ? linkFor(label, target, () => open(thread, target)) : undefined),
+        mention: (text, label) => (fileLike(text, ext => formats.known(ext) || ADDON_EXTENSIONS.has(ext)) ? linkFor([label], text, () => open(thread, text)) : undefined),
       }),
       format: formats.add,
       render: file => <RenderedFile ctx={ctx} formats={formats} file={file} />,
@@ -140,7 +132,7 @@ export default definePlugin({
         shows: subject => Boolean(files.of(subject.session)),
         render: subject => (
           <FileTabView
-            parts={{ ctx, shell: ctx.shell, themeMode, formats, files, opened }}
+            parts={{ ctx, shell: ctx.shell, formats, files, opened }}
             where={{ thread: () => subject().session, cwd: () => subject().cwd }}
           />
         ),

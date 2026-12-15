@@ -1,6 +1,6 @@
 import type { UserContent } from '@sand/chats/contract'
 import type { Held } from '@sand/attachments/web/contract'
-import type { KeyVal } from '@sand/keyval'
+import type { KeyVal } from '@sand/util/keyval'
 import type { Draft, DraftStore } from '../contract'
 
 export interface Saved extends Omit<Draft, 'items'> {

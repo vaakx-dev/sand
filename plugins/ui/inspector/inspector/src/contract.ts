@@ -4,20 +4,18 @@ import type { ThreadUsage } from '@sand/usage/contract'
 import { service, type Dispose } from 'drydock'
 import type { ReactNode } from 'react'
 
-export type InspectorContent = HTMLElement | ReactNode
-
 export interface InspectorRow {
   id: string
   group: string
   order: number
   shows(subject: Subject): boolean
-  render(subject: () => Subject): InspectorContent
+  render(subject: () => Subject): ReactNode
 }
 
 export interface InspectorEditor {
   id: string
   shows(subject: Subject): boolean
-  render(subject: () => Subject, done: () => void): InspectorContent
+  render(subject: () => Subject, done: () => void): ReactNode
 }
 
 export type RunningCount = (subject: Subject) => number

@@ -1,4 +1,3 @@
-import { Control } from '../../../integrations/root'
 import { Fragment } from 'react'
 import type { Kit } from '@sand/ui-kit/contract'
 
@@ -68,7 +67,7 @@ export const usageTable = (kit: Kit, report: PcReport, { open, where, toggle }: 
     const expanded = open.has(entry.key)
     const line = (
       <>
-        <span className="flex w-3 shrink-0 text-neutral-500">{!!entry.parts.length && <Control build={() => kit.chevron(() => expanded, 12)} />}</span>
+        <span className="flex w-3 shrink-0 text-neutral-500">{!!entry.parts.length && kit.chevron(() => expanded, 12)}</span>
         {name(entry.title, entry.where, strong)}
         {figures(entry, entry.hot)}
       </>

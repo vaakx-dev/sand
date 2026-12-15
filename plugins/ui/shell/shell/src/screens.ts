@@ -1,21 +1,21 @@
 import { collectScope, derive, disposeAll, untrack } from '@sand/reactive'
-import { isDomNode } from '@sand/ui'
+import type { ReactNode } from 'react'
 import type { Dispose } from 'drydock'
 import { screenKey } from './address'
-import type { Route, RouteSpec, Screen, ScreenNav, ShellChild, ShellElement } from './contract'
+import type { Route, RouteSpec, Screen, ScreenNav } from './contract'
 
-type Title = (text: string | (() => string)) => ShellElement
+type Title = (text: string) => ReactNode
 
 export interface Nav {
   label: string
-  body: ShellElement
+  body: ReactNode
 }
 
 export interface Built {
   key: string
   spec: RouteSpec
-  head: ShellChild
-  main: ShellElement
+  head: ReactNode
+  main: ReactNode
   nav?: Nav
   back?: Screen['back']
   ready(): boolean
@@ -26,9 +26,8 @@ export interface Built {
 
 const navOf = ({ label, render }: ScreenNav): Nav => ({ label, body: render() })
 
-const headOf = (head: ShellChild, title: Title): ShellChild => {
+const headOf = (head: ReactNode, title: Title): ReactNode => {
   if (typeof head === 'string') return head ? title(head) : null
-  if (typeof head === 'function') return title(head as () => string)
   return head
 }
 
@@ -38,7 +37,6 @@ export const screenCache = (specFor: (kind: string) => RouteSpec | undefined, ro
   const drop = (entry: Built) => {
     built.delete(entry.key)
     disposeAll(entry.scope)
-    if (isDomNode(entry.main) && entry.main.parentNode) entry.main.parentNode.removeChild(entry.main)
   }
 
   const create = (key: string, spec: RouteSpec, first: Route): Built => {

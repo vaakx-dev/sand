@@ -1,7 +1,7 @@
-import { onIntent, useComputed } from '@sand/reactive'
-import { DomBridge, useSandTheme } from '@sand/ui'
+import { onIntent, useComputed, useSignal } from '@sand/reactive'
+import { useSandTheme } from '@sand/ui'
 import type { ContextMenu, HeadingAction } from '@sand/ui-kit/contract'
-import { useCallback, useMemo, type CSSProperties } from 'react'
+import { useMemo, type CSSProperties } from 'react'
 import type { Fold, GroupAction, MenuAction, NavItem, ShellGroup, ShellRow } from './contract'
 import type { Model } from './model'
 
@@ -19,21 +19,9 @@ const prefetch = (model: Model, item: NavItem) => (item.to ? model.prefetch(item
 
 const offscreenRow: CSSProperties = { contentVisibility: 'auto', containIntrinsicBlockSize: 'auto 44px' }
 
-function KitEl({ build, style }: { build: () => HTMLElement; style?: CSSProperties }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const el = build()
-      container.appendChild(el)
-      return () => el.remove()
-    },
-    [build],
-  )
-  return <DomBridge mount={mount} style={style ?? { display: 'contents' }} />
-}
-
 export function Brand({ model, phone }: { model: Model; phone: boolean }) {
   const { tokens } = useSandTheme()
-  const buildIcon = useCallback(() => model.kit.appIcon(18), [model.kit])
+  const icon = model.kit.appIcon(18)
   return (
     <div
       style={{
@@ -49,7 +37,7 @@ export function Brand({ model, phone }: { model: Model; phone: boolean }) {
         height: phone ? undefined : 40,
       }}
     >
-      <KitEl build={buildIcon} />
+      {icon}
       <span>sand</span>
     </div>
   )
@@ -67,8 +55,8 @@ function NavRowItem({ model, item, phone }: { model: Model; item: NavItem; phone
   const detail = useComputed(() => item.detail?.())
   const intent = useMemo(() => onIntent(() => prefetch(model, item)), [model, item])
 
-  const buildIcon = useCallback(() => model.kit.icon(item.icon), [model.kit, item.icon])
-  const buildShortcut = useCallback(() => (item.keys ? model.kit.shortcutHint(item.keys) : document.createElement('span')), [model.kit, item.keys])
+  const icon = model.kit.icon(item.icon)
+  const shortcut = !phone && item.keys ? model.kit.shortcutHint(item.keys) : null
 
   const look = item.look ?? 'row'
   const baseBtn: CSSProperties = {
@@ -113,7 +101,7 @@ function NavRowItem({ model, item, phone }: { model: Model; item: NavItem; phone
             {`· ${detail}`}
           </span>
         ) : null}
-        {!phone && item.keys ? <KitEl build={buildShortcut} /> : null}
+        {shortcut}
       </button>
     )
   }
@@ -134,12 +122,12 @@ function NavRowItem({ model, item, phone }: { model: Model; item: NavItem; phone
         {...handlers}
       >
         <span style={{ display: 'inline-flex', flexShrink: 0 }}>
-          <KitEl build={buildIcon} />
+          {icon}
         </span>
         <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 400 }}>
           {item.label}
         </span>
-        {!phone && item.keys ? <KitEl build={buildShortcut} /> : null}
+        {shortcut}
       </button>
     )
   }
@@ -158,7 +146,7 @@ function NavRowItem({ model, item, phone }: { model: Model; item: NavItem; phone
       {...handlers}
     >
       <span style={{ position: 'relative', display: 'inline-flex', flexShrink: 0, color: current ? tokens.color : tokens.colorMuted }}>
-        <KitEl build={buildIcon} />
+        {icon}
         {dot ? (
           <span
             style={{
@@ -174,7 +162,7 @@ function NavRowItem({ model, item, phone }: { model: Model; item: NavItem; phone
         ) : null}
       </span>
       <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
-      {!phone && item.keys ? <KitEl build={buildShortcut} /> : null}
+      {shortcut}
     </button>
   )
 }
@@ -186,7 +174,7 @@ function QuietNavItem({ model, item, phone }: { model: Model; item: NavItem; pho
     return Boolean(item.to && model.isCurrent(item.to))
   })
   const intent = useMemo(() => onIntent(() => prefetch(model, item)), [model, item])
-  const buildIcon = useCallback(() => model.kit.icon(item.icon), [model.kit, item.icon])
+  const icon = model.kit.icon(item.icon)
 
   return (
     <button
@@ -216,7 +204,7 @@ function QuietNavItem({ model, item, phone }: { model: Model; item: NavItem; pho
       onFocus={intent.onFocusIn}
     >
       <span style={{ display: 'inline-flex', flexShrink: 0, color: current ? tokens.color : tokens.colorMuted }}>
-        <KitEl build={buildIcon} />
+        {icon}
       </span>
       <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 400 }}>
         {item.label}
@@ -233,7 +221,7 @@ function FootButton({ model, item }: { model: Model; item: NavItem }) {
   })
   const dot = useComputed(() => item.dot?.() ?? false)
   const intent = useMemo(() => onIntent(() => prefetch(model, item)), [model, item])
-  const buildIcon = useCallback(() => model.kit.icon(item.icon, 16), [model.kit, item.icon])
+  const icon = model.kit.icon(item.icon, 16)
 
   return (
     <button
@@ -261,7 +249,7 @@ function FootButton({ model, item }: { model: Model; item: NavItem }) {
       onPointerEnter={intent.onPointerEnter}
       onFocus={intent.onFocusIn}
     >
-      <KitEl build={buildIcon} />
+      {icon}
       {dot ? (
         <span style={{ position: 'absolute', top: 4, right: 4, height: 8, width: 8, borderRadius: 9999, backgroundColor: tokens.accentBg }} />
       ) : null}
@@ -322,57 +310,37 @@ const itemMenu = (menu: ContextMenu, item: () => Menued, open: () => void) =>
     return actions?.length ? { title: item().label, actions } : undefined
   }, open)
 
-function WorkRowBridge({ model, menu, row, look }: { model: Model; menu: ContextMenu; row: () => ShellRow; look: RowLook }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const { workRow, rowBody } = model.kit
-      const current = () => model.isCurrent(row().to)
-      const target = itemMenu(menu, row, () => model.open(row().to))
-      const el = workRow(
-        {
-          current,
-          large: look.phone,
-          ...target,
-          onPointerDown: event => {
-            model.prefetch(row().to)
-            target.onPointerDown?.(event)
-          },
-        },
-        rowBody(row as () => ShellRow, { large: look.phone }),
-      )
-      container.appendChild(el)
-      return () => el.remove()
-    },
-    [model, menu, row, look.phone],
-  )
-
-  return <DomBridge mount={mount} style={look.phone ? { display: 'contents' } : offscreenRow} />
-}
-
-export const singleRow = (model: Model, row: () => ShellRow): HTMLElement => {
-  const host = document.createElement('div')
-  host.style.display = 'contents'
-  const menu = model.kit.contextMenu()
+function WorkRow({ model, menu, row, look }: { model: Model; menu: ContextMenu; row: () => ShellRow; look: RowLook }) {
   const { workRow, rowBody } = model.kit
   const current = () => model.isCurrent(row().to)
   const target = itemMenu(menu, row, () => model.open(row().to))
-  const large = model.phone.get()
   const el = workRow(
     {
       current,
-      large,
+      large: look.phone,
       ...target,
       onPointerDown: event => {
         model.prefetch(row().to)
         target.onPointerDown?.(event)
       },
     },
-    rowBody(row as () => ShellRow, { large }),
+    rowBody(row, { large: look.phone }),
   )
-  host.appendChild(el)
-  host.appendChild(menu.view())
-  return host
+  return look.phone ? el : <div style={offscreenRow}>{el}</div>
 }
+
+function SingleRow({ model, row }: { model: Model; row: () => ShellRow }) {
+  const menu = useMemo(() => model.kit.contextMenu(), [model.kit])
+  const phone = useSignal(model.phone)
+  return (
+    <>
+      <WorkRow model={model} menu={menu} row={row} look={{ phone }} />
+      {menu.view()}
+    </>
+  )
+}
+
+export const singleRow = (model: Model, row: () => ShellRow) => <SingleRow model={model} row={row} />
 
 const workingCount = (rows: ShellRow[]) => rows.filter(row => row.status === 'running').length
 
@@ -437,8 +405,8 @@ function FoldHeading({
   const { tokens } = useSandTheme()
   const open = useComputed(() => model.foldOpen(groupKey, fold))
   const iconName = group.icon?.(open)
-  const buildMark = useCallback(() => (iconName ? model.kit.icon(iconName, 'sm') : document.createElement('span')), [model.kit, iconName])
-  const buildChevron = useCallback(() => model.kit.icon(open ? 'down' : 'right', 'sm'), [model.kit, open])
+  const mark = iconName ? model.kit.icon(iconName, 'sm') : null
+  const chevron = model.kit.icon(open ? 'down' : 'right', 'sm')
   const working = open ? 0 : workingCount(group.rows)
 
   return (
@@ -471,7 +439,7 @@ function FoldHeading({
     >
       {iconName ? (
         <span style={{ display: 'inline-flex', flexShrink: 0 }}>
-          <KitEl build={buildMark} />
+          {mark}
         </span>
       ) : null}
       <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{group.label}</span>
@@ -480,7 +448,7 @@ function FoldHeading({
       </span>
       <WorkingBadge count={working} />
       <span style={{ marginLeft: 'auto', display: 'inline-flex' }}>
-        <KitEl build={buildChevron} />
+        {chevron}
       </span>
     </button>
   )
@@ -489,8 +457,8 @@ function FoldHeading({
 function FolderView({ model, menu, folder, look }: { model: Model; menu: ContextMenu; folder: RowFolder; look: RowLook }) {
   const { tokens } = useSandTheme()
   const open = useComputed(() => model.folderOpen(folder.key))
-  const buildFolderIcon = useCallback(() => model.kit.icon(open ? 'folder-open' : 'folder', 'sm'), [model.kit, open])
-  const buildChevron = useCallback(() => model.kit.icon(open ? 'down' : 'right', 'sm'), [model.kit, open])
+  const folderIcon = model.kit.icon(open ? 'folder-open' : 'folder', 'sm')
+  const chevron = model.kit.icon(open ? 'down' : 'right', 'sm')
   const working = open ? 0 : workingCount(folder.rows)
 
   return (
@@ -519,7 +487,7 @@ function FolderView({ model, menu, folder, look }: { model: Model; menu: Context
         onClick={() => model.toggleFolder(folder.key)}
       >
         <span style={{ display: 'inline-flex', flexShrink: 0 }}>
-          <KitEl build={buildFolderIcon} />
+          {folderIcon}
         </span>
         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{folder.name}</span>
         <span className="ui-metric" style={{ color: tokens.colorMuted }}>
@@ -527,13 +495,13 @@ function FolderView({ model, menu, folder, look }: { model: Model; menu: Context
         </span>
         <WorkingBadge count={working} />
         <span style={{ marginLeft: 'auto', display: 'inline-flex' }}>
-          <KitEl build={buildChevron} />
+          {chevron}
         </span>
       </button>
       {open ? (
         <div className="ui-rail-list" style={{ display: 'flex', flexDirection: 'column', paddingLeft: 12 }}>
           {folder.rows.map(row => (
-            <WorkRowBridge key={row.id} model={model} menu={menu} row={() => row} look={look} />
+            <WorkRow key={row.id} model={model} menu={menu} row={() => row} look={look} />
           ))}
         </div>
       ) : null}
@@ -552,15 +520,14 @@ function PlainGroupHeading({ model, menu, group }: { model: Model; menu: Context
     }
   }, [group, menu])
 
-  const buildHeading = useCallback(() => model.kit.groupHeading(group.label, action), [model.kit, group.label, action])
-  return <KitEl build={buildHeading} />
+  return model.kit.groupHeading(group.label, action)
 }
 
 function FoldActionRow({ model, menu, group }: { model: Model; menu: ContextMenu; group: ShellGroup }) {
   const { tokens } = useSandTheme()
   const raw = group.action
   if (!raw) return null
-  const buildIcon = useCallback(() => model.kit.icon(raw.icon), [model.kit, raw.icon])
+  const icon = model.kit.icon(raw.icon)
 
   return (
     <button
@@ -585,7 +552,7 @@ function FoldActionRow({ model, menu, group }: { model: Model; menu: ContextMenu
       onClick={event => ('menu' in raw ? menu.openBelow(event.nativeEvent, () => ({ title: group.label, actions: raw.menu() })) : raw.run())}
     >
       <span style={{ display: 'inline-flex', flexShrink: 0 }}>
-        <KitEl build={buildIcon} />
+        {icon}
       </span>
       <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left' }}>
         {raw.label}
@@ -609,7 +576,7 @@ function GroupView({ model, menu, listed, look }: { model: Model; menu: ContextM
       )}
       <div className="ui-rail-list" style={{ display: 'flex', flexDirection: 'column' }}>
         {partitioned.loose.map(row => (
-          <WorkRowBridge key={row.id} model={model} menu={menu} row={() => row} look={look} />
+          <WorkRow key={row.id} model={model} menu={menu} row={() => row} look={look} />
         ))}
       </div>
       {partitioned.folders.length > 0 ? (

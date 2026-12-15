@@ -1,6 +1,6 @@
 import type { OutgoingJoin } from '@sand/devices-contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
-import { reactView, DeviceRow } from '@sand/device-screen/web'
+import { DeviceRow } from '@sand/device-screen/web'
 import { useSignal, useComputed } from '@sand/reactive'
 import { Button } from '@sand/ui'
 import { useEffect, useState } from 'react'
@@ -75,5 +75,5 @@ export const joinOfferSheet = (ui: Ui, dismiss: () => void, close: () => void): 
       </div>
     )
   }
-  return { label: 'Join your other PCs', closeButton: false, body: () => reactView(<OfferBody />), onClose: close }
+  return { label: 'Join your other PCs', closeButton: false, body: () => <OfferBody />, onClose: close }
 }

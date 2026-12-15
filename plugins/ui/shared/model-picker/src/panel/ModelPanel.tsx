@@ -1,26 +1,14 @@
 import type { ModelInfo, SourceInfo } from '@sand/accounts/contract'
 import { useComputed, useSignal } from '@sand/reactive'
-import { DomBridge, EmptyState, HybridNode, Input, Switch, mountReact, useSandTheme } from '@sand/ui'
+import { EmptyState, Input, Switch, useSandTheme } from '@sand/ui'
 import { foldText } from '@sand/util'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef } from 'react'
 import type { PanelOptions, PickerTarget } from '../contract'
 import type { Picker } from '../deps'
 import { favouritesOf, sourceName } from '../models'
 import { readScene, type Scene } from './scene'
 import { sourceDetail, sourceTitle } from './source'
 import { FAVOURITES, goTo, openView, type View } from './view'
-
-function KitEl({ build }: { build: () => HTMLElement }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const el = build()
-      container.appendChild(el)
-      return () => el.remove()
-    },
-    [build],
-  )
-  return <DomBridge mount={mount} style={{ display: 'contents' }} />
-}
 
 const findModels = (scene: Scene, rawQuery: string) => {
   const words = foldText(rawQuery).split(/\s+/).filter(Boolean)
@@ -44,7 +32,7 @@ function RailButton({
 }: {
   id: string
   title: string
-  glyph: () => HTMLElement
+  glyph: ReactNode
   selected: boolean
   dim?: boolean
   fresh?: boolean
@@ -78,7 +66,7 @@ function RailButton({
       }}
       onClick={onSelect}
     >
-      <KitEl build={glyph} />
+      {glyph}
       {fresh ? (
         <span style={{ position: 'absolute', top: 4, right: 4, width: 6, height: 6, borderRadius: 9999, backgroundColor: tokens.accentBg }} />
       ) : null}
@@ -91,7 +79,6 @@ function SourceRail({ scene, view }: { scene: Scene; view: View }) {
   const at = useSignal(view.at)
   const local = scene.sources.filter(source => !source.via)
   const remote = scene.sources.filter(source => source.via)
-  const starGlyph = useCallback(() => scene.kit.icon('star', 'md'), [scene.kit])
 
   return (
     <div
@@ -111,7 +98,7 @@ function SourceRail({ scene, view }: { scene: Scene; view: View }) {
       <RailButton
         id={FAVOURITES}
         title="Favourites"
-        glyph={starGlyph}
+        glyph={scene.kit.icon('star', 'md')}
         selected={!query && at === FAVOURITES}
         onSelect={() => goTo(view, FAVOURITES)}
       />
@@ -123,7 +110,7 @@ function SourceRail({ scene, view }: { scene: Scene; view: View }) {
             key={source.id}
             id={source.id}
             title={sourceTitle(source, offline)}
-            glyph={() => scene.kit.modelLogo(source.provider, 16)}
+            glyph={scene.kit.modelLogo(source.provider, 16)}
             selected={!query && at === source.id}
             dim={offline}
             fresh={source.fresh > 0}
@@ -139,7 +126,7 @@ function SourceRail({ scene, view }: { scene: Scene; view: View }) {
             key={source.id}
             id={source.id}
             title={sourceTitle(source, offline)}
-            glyph={() => scene.kit.modelLogo(source.provider, 16)}
+            glyph={scene.kit.modelLogo(source.provider, 16)}
             selected={!query && at === source.id}
             dim={offline}
             fresh={source.fresh > 0}
@@ -157,7 +144,6 @@ function ModelRow({ scene, model, showSource }: { scene: Scene; model: ModelInfo
   const offline = scene.offline(src)
   const chosen = scene.shown.model === model.id
   const badge = scene.target.badge?.(model)
-  const buildLogo = useCallback(() => scene.kit.modelLogo(model.provider, 14), [scene.kit, model.provider])
 
   return (
     <button
@@ -186,7 +172,7 @@ function ModelRow({ scene, model, showSource }: { scene: Scene; model: ModelInfo
     >
       {showSource ? (
         <span style={{ display: 'inline-flex', flexShrink: 0 }}>
-          <KitEl build={buildLogo} />
+          {scene.kit.modelLogo(model.provider, 14)}
         </span>
       ) : null}
       <div style={{ display: 'flex', minWidth: 0, flex: 1, flexDirection: 'column', gap: 1 }}>
@@ -199,7 +185,7 @@ function ModelRow({ scene, model, showSource }: { scene: Scene; model: ModelInfo
           </span>
         ) : null}
       </div>
-      {badge ? <HybridNode value={badge} /> : null}
+      {badge}
       {chosen ? (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={tokens.color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M20 6 9 17l-5-5" />
@@ -360,7 +346,6 @@ export function ModelPanelView({
     () => `${picker.changes.version.get()}:${picker.pcs.key()}:${JSON.stringify(target.shown())}:${target.key?.() ?? ''}`,
   )
   const scene = useMemo(() => readScene(picker, target, view, close), [picker, target, view, close, sceneKey])
-  const menuEl = useCallback(() => view.menu.view(), [view.menu])
 
   const pickFirst = () => {
     if (!scene) return
@@ -405,17 +390,14 @@ export function ModelPanelView({
               onCheckedChange={next => scene.target.set({ speed: next ? 'fast' : 'normal' })}
             />
           </div>
-          {target.extra ? <HybridNode value={target.extra()} /> : null}
+          {target.extra?.()}
         </div>
       ) : null}
-      <KitEl build={menuEl} />
+      {view.menu.view()}
     </div>
   )
 }
 
-export const modelPanel = (picker: Picker, target: PickerTarget, close: () => void, { flash = false }: PanelOptions = {}): HTMLElement => {
-  const host = document.createElement('div')
-  host.style.display = 'contents'
-  mountReact(<ModelPanelView picker={picker} target={target} close={close} flash={flash} />, host, { withProvider: false })
-  return host
-}
+export const modelPanel = (picker: Picker, target: PickerTarget, close: () => void, { flash = false }: PanelOptions = {}) => (
+  <ModelPanelView picker={picker} target={target} close={close} flash={flash} />
+)

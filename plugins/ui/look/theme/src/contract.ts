@@ -1,19 +1,16 @@
-import { theme as resolvePalette, type ColorMode, type ColorThemeInput } from '@vaakx-dev/vrui'
+import type { sandDarkPalette, SandThemeMode } from '@sand/ui/theme'
 import { service } from 'drydock'
 
 export { sandDarkPalette as sandPalette, sandLightPalette } from '@sand/ui/theme'
 
-export type ThemeRole = 'accent' | 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'orange' | 'sky' | 'violet'
-
-export type ThemePalette = ColorThemeInput & Record<ThemeRole, ColorThemeInput[string]>
+export type ThemeRole = keyof typeof sandDarkPalette
+export type ThemePalette = Record<ThemeRole, Record<keyof typeof sandDarkPalette.neutral, string>>
 
 export interface Theme {
   palette: ThemePalette
-  mode: ColorMode
+  mode: SandThemeMode
   page: string
 }
-
-export const themeColors = (palette: ThemePalette) => resolvePalette(palette).colors
 
 export const theme = service<Theme>('theme')
 

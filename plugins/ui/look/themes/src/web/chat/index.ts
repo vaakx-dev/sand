@@ -1,5 +1,4 @@
 import { toolViews, transcript, type ToolRenderer, type ToolView, type ToolViews } from '@sand/transcript/contract'
-import { kit } from '@sand/ui-kit/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
 import { themeTrialEntry, type ThemeTrialEntry } from '../../contract'
@@ -30,7 +29,6 @@ export const themeChat = (model: ThemeModel) =>
   definePlugin({
     name: 'themes-chat',
     description: 'Shows a theme an agent tried in its chat, with desktop and phone screenshots and Keep or Undo',
-    inject: { kit },
     apply(ctx) {
       ctx.watch(toolViews, views =>
         views
@@ -38,7 +36,7 @@ export const themeChat = (model: ThemeModel) =>
               found
                 ? joinDisposers(
                     found.tool('theme', themeView(views)),
-                    found.entry(themeTrialEntry, (entry, thread) => trialCard(ctx.kit, views, model, entry.data as ThemeTrialEntry, thread)),
+                    found.entry(themeTrialEntry, (entry, thread) => trialCard(views, model, entry.data as ThemeTrialEntry, thread)),
                   )
                 : undefined,
             )

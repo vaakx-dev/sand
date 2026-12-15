@@ -16,39 +16,7 @@ export function listen<E extends Event = Event>(
   return scoped(once(() => target.removeEventListener(type, listener, options)))
 }
 
-export function onTarget<E extends Event = Event>(
-  _owner: Node,
-  target: EventTarget,
-  type: string,
-  handler: (event: E) => void,
-  options?: boolean | AddEventListenerOptions,
-): () => void {
-  return listen(target, type, handler, options)
-}
-
-export function onWindow<E extends Event = Event>(
-  owner: Node,
-  type: string,
-  handler: (event: E) => void,
-  options?: boolean | AddEventListenerOptions,
-): () => void {
-  return onTarget(owner, host(), type, handler, options)
-}
-
-export function onDocument<E extends Event = Event>(
-  owner: Node,
-  type: string,
-  handler: (event: E) => void,
-  options?: boolean | AddEventListenerOptions,
-): () => void {
-  return onTarget(owner, document, type, handler, options)
-}
-
-export function onResize(owner: Node, handler: EventListener, options?: boolean | AddEventListenerOptions): () => void {
-  return onWindow(owner, 'resize', handler, options)
-}
-
-export function onTimeout(fn: () => void, ms?: number, _owner?: Node): () => void {
+export function onTimeout(fn: () => void, ms?: number): () => void {
   const env = host()
   let id: number | undefined
   const dispose = scoped(
@@ -63,13 +31,13 @@ export function onTimeout(fn: () => void, ms?: number, _owner?: Node): () => voi
   return dispose
 }
 
-export function onInterval(fn: () => void, ms?: number, _owner?: Node): () => void {
+export function onInterval(fn: () => void, ms?: number): () => void {
   const env = host()
   const id = env.setInterval(fn, ms)
   return scoped(once(() => env.clearInterval(id)))
 }
 
-export function onRaf(fn: FrameRequestCallback, _owner?: Node): () => void {
+export function onRaf(fn: FrameRequestCallback): () => void {
   const env = host()
   if (typeof env.requestAnimationFrame !== 'function') {
     return onTimeout(() => fn(performance.now()), 16)
@@ -87,9 +55,9 @@ export function onRaf(fn: FrameRequestCallback, _owner?: Node): () => void {
   return dispose
 }
 
-export function onIdle(fn: () => void, owner?: Node): () => void {
+export function onIdle(fn: () => void): () => void {
   const env = host()
-  if (typeof env.requestIdleCallback !== 'function') return onTimeout(fn, IDLE_FALLBACK_MS, owner)
+  if (typeof env.requestIdleCallback !== 'function') return onTimeout(fn, IDLE_FALLBACK_MS)
   let id: number | undefined
   const dispose = scoped(
     once(() => {

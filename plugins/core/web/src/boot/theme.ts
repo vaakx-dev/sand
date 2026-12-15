@@ -1,7 +1,6 @@
 import { collectScope, onRaf, type Sig } from '@sand/reactive'
-import { setActiveThemeMode, type SandThemeMode } from '@sand/ui'
-import { type Theme, theme as themeService } from '@sand/ui-theme/contract'
-import { mount, theme } from '@vaakx-dev/vrui'
+import type { SandThemeMode } from '@sand/ui'
+import { sandLightPalette, sandPalette, type Theme, theme as themeService } from '@sand/ui-theme/contract'
 import { type Context, inspector } from 'drydock'
 import { systemBars } from '../contract'
 
@@ -97,6 +96,27 @@ const report = (ctx: Context, error: unknown) => {
   console.error(`[${provider}]`, error)
 }
 
+const applyPalette = ({ palette, mode, page }: Theme) => {
+  const root = document.documentElement
+  const classes = page.split(/\s+/).filter(name => name && !document.body.classList.contains(name))
+  const defaults: Record<string, Record<string, string>> = mode === 'light' ? sandLightPalette : sandPalette
+  const properties: string[] = []
+  root.dataset.sandTheme = mode
+  document.body.classList.add(...classes)
+  for (const [role, shades] of Object.entries(palette)) {
+    for (const [shade, value] of Object.entries(shades)) {
+      if (defaults[role]?.[shade] === value) continue
+      const property = `--sand-color-${role}-${shade}`
+      root.style.setProperty(property, value)
+      properties.push(property)
+    }
+  }
+  return () => {
+    for (const property of properties) root.style.removeProperty(property)
+    document.body.classList.remove(...classes)
+  }
+}
+
 const paintPage = (ctx: Context, themeMode?: Sig<SandThemeMode>) => {
   let baseBackground: string | undefined
   let currentMode: Theme['mode'] | undefined
@@ -159,12 +179,10 @@ const paintPage = (ctx: Context, themeMode?: Sig<SandThemeMode>) => {
   return ctx.watch(themeService, current => {
     if (!current) return
     try {
-      const colors = theme(current.palette)
-      baseBackground = colors.colors.neutral?.['900']
+      baseBackground = current.palette.neutral[900]
       currentMode = current.mode
       themeMode?.set(current.mode)
-      setActiveThemeMode(current.mode)
-      const unmount = mount(document.body, { theme: colors, mode: current.mode, class: current.page })
+      const unmount = applyPalette(current)
       sync()
       return unmount
     } catch (error) {

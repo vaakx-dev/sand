@@ -1,4 +1,4 @@
-import { Rows, reactView, Watch } from '@sand/web-client/web/contract'
+import { Rows, Watch } from '@sand/web-client/web/contract'
 import { settingMark } from '@sand/settings/contract'
 import type { Choice, Kit } from '@sand/ui-kit/contract'
 import type { GroupState, ToolLoad } from '../contract'
@@ -35,16 +35,13 @@ const groupRow = ({ segmented, settingsRow }: Kit, group: Sig<GroupState>, choos
 const groupRows = (kit: Kit, groups: Sig<GroupState[] | undefined>, choose: Choose) =>
   kit.settingsSection(
     settingMark(groupsItem.id),
-    reactView(
-      <Rows<GroupState> items={groups.map(value => value ?? [])} identify={group => group.name}>
-        {group => groupRow(kit, group, choose)}
-      </Rows>,
-    ),
+    <Rows<GroupState> items={groups.map(value => value ?? [])} identify={group => group.name}>
+      {group => groupRow(kit, group, choose)}
+    </Rows>,
   )
 
-export const toolsPage = (kit: Kit, groups: Sig<GroupState[] | undefined>, choose: Choose, onMount?: () => (() => void) | void) =>
-  reactView(
-    <div className="flex flex-col gap-6" ref={node => (node ? onMount?.() : undefined)}>
-      <Watch source={groups.map(value => value === undefined)}>{loading => (loading ? kit.loadingState() : groupRows(kit, groups, choose))}</Watch>
-    </div>,
-  )
+export const toolsPage = (kit: Kit, groups: Sig<GroupState[] | undefined>, choose: Choose, onMount?: () => (() => void) | void) => (
+  <div className="flex flex-col gap-6" ref={node => (node ? onMount?.() : undefined)}>
+    <Watch source={groups.map(value => value === undefined)}>{loading => (loading ? kit.loadingState() : groupRows(kit, groups, choose))}</Watch>
+  </div>
+)

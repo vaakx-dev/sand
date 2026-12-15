@@ -1,6 +1,6 @@
 import type { SourceInfo } from '@sand/accounts/contract'
 import { ago } from '@sand/util'
-import { slot } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { clock, sig } from '@sand/reactive'
 import type { Page } from '../page'
 
@@ -21,9 +21,9 @@ const refreshLine = (page: Page, source: () => SourceInfo) => {
   }
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
-      <span className="text-xs text-neutral-500">{slot(() => checkedText(source().checked, now.get()))}</span>
-      <div className="min-w-0 flex-1">{slot(errorText(() => source().error ?? ''))}</div>
-      {slot(quietButton({ size: 'sm', disabled: () => busy.get(), onClick: () => void refresh() }, icon('reload', 14), () => (busy.get() ? 'Checking…' : 'Check now')))}
+      <span className="text-xs text-neutral-500">{<Watch source={() => checkedText(source().checked, now.get())}>{value => value}</Watch>}</span>
+      <div className="min-w-0 flex-1">{errorText(() => source().error ?? '')}</div>
+      {quietButton({ size: 'sm', disabled: () => busy.get(), onClick: () => void refresh() }, icon('reload', 14), () => (busy.get() ? 'Checking…' : 'Check now'))}
     </div>
   )
 }
@@ -33,20 +33,18 @@ export const optionsSection = (page: Page, source: () => SourceInfo) => {
   const show = () => source().newModels === 'show'
   return (
     <div className="flex flex-col gap-2">
-      {slot(
-        settingsSection(
-          {},
-          settingsRow(
-            { title: 'Show new models automatically' },
-            toggleSwitch({
-              on: show,
-              'aria-label': 'Show new models automatically',
-              onClick: () => void page.run(() => page.catalog.showNew(source().id, !show())),
-            }),
-          ),
+      {settingsSection(
+        {},
+        settingsRow(
+          { title: 'Show new models automatically' },
+          toggleSwitch({
+            on: show,
+            'aria-label': 'Show new models automatically',
+            onClick: () => void page.run(() => page.catalog.showNew(source().id, !show())),
+          }),
         ),
       )}
-      {slot(refreshLine(page, source))}
+      {refreshLine(page, source)}
     </div>
   )
 }

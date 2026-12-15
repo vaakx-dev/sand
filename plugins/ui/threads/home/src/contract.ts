@@ -1,6 +1,7 @@
 import { pcHello } from '@sand/devices-contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import type { MenuAction, RowChild, ShellRow } from '@sand/ui-shell/contract'
+import type { ReactNode } from 'react'
+import type { MenuAction, ShellRow } from '@sand/ui-shell/contract'
 import { threadChange, type DraftTarget, type Thread, type Threads } from '@sand/web-client/contract'
 import { sig, untrack } from '@sand/reactive'
 import { service, type Context, type Dispose } from 'drydock'
@@ -14,7 +15,7 @@ export interface RowThread {
 export interface RowPart {
   id: string
   order?: number
-  render(thread: RowThread): RowChild
+  render(thread: RowThread): ReactNode
 }
 
 export interface ThreadRows {

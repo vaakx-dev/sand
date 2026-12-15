@@ -1,4 +1,4 @@
-import { reactView, Watch, slot } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import type { ImageBlock } from '@sand/chats/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { useCallback } from 'react'
@@ -34,7 +34,7 @@ function useClasses(value: ImageOptions['class']) {
 function Placeholder({ kit, source, options }: { kit: Kit; source: ImageSource; options: ImageOptions }) {
   const size = 'block' in source ? sizeOf(source.block) : undefined
   const className = useClasses(options.class)
-  return size ? <div className={className} style={boxStyle(size, options.maxHeight)} /> : slot(kit.loadingState({ flush: true }))
+  return size ? <div className={className} style={boxStyle(size, options.maxHeight)} /> : kit.loadingState({ flush: true })
 }
 
 function Picture({ source, link, options, broke }: { source: ImageSource; link: Link; options: ImageOptions; broke: () => void }) {
@@ -70,18 +70,7 @@ function Picture({ source, link, options, broke }: { source: ImageSource; link: 
 }
 
 function Video({ link, options, broke }: { link: Link; options: VideoOptions; broke: () => void }) {
-  return (
-    <video
-      {...options.props}
-      className={useClasses(options.class)}
-      src={link.src}
-      controls
-      playsInline
-      preload="metadata"
-      title={options.title}
-      onError={broke}
-    />
-  )
+  return <video {...options.props} className={useClasses(options.class)} src={link.src} controls playsInline preload="metadata" title={options.title} onError={broke} />
 }
 
 const signedState = (signer: Signer, source: SignSource, thread: string | undefined, directUrl?: string) => {
@@ -126,27 +115,26 @@ export const createImages = (kit: Kit, signer: Signer): MediaView => ({
   image(source, thread, options = {}) {
     const directUrl = 'src' in source && unsigned.test(source.src) ? source.src : undefined
     const { shown, broke, retry } = signedState(signer, source, thread, directUrl)
-    return reactView(
+    return (
       <Watch source={shown}>
         {state => {
           if (state.kind === 'failed') return kit.errorState({ text: 'Image unavailable', retry })
           if (state.kind === 'signing') return <Placeholder kit={kit} source={source} options={options} />
           return <Picture source={source} link={state.link} options={options} broke={broke} />
         }}
-      </Watch>,
+      </Watch>
     )
   },
   video(source: VideoSource, thread, options = {}) {
     const { shown, broke, retry } = signedState(signer, { video: source }, thread)
-    return reactView(
+    return (
       <Watch source={shown}>
         {state => {
           if (state.kind === 'failed') return kit.errorState({ text: 'Video unavailable', retry })
-          if (state.kind === 'signing')
-            return reactView(<div className="flex h-40 w-64 items-center justify-center bg-neutral-950">{slot(kit.loadingState({ flush: true }))}</div>)
+          if (state.kind === 'signing') return <div className="flex h-40 w-64 items-center justify-center bg-neutral-950">{kit.loadingState({ flush: true })}</div>
           return <Video link={state.link} options={options} broke={broke} />
         }}
-      </Watch>,
+      </Watch>
     )
   },
 })

@@ -1,4 +1,3 @@
-import { Control, Surface } from './integrations/root'
 import { sig, useSignal, type Sig } from '@sand/reactive'
 import type { ReactNode } from 'react'
 import { Row } from '@sand/ui'
@@ -163,7 +162,7 @@ function Notes({ value }: { value: Sig<string> }) {
 }
 function Failure({ failure, kit }: { failure: Sig<string | undefined>; kit: Kit }) {
   const text = useSignal(failure)
-  return text ? <Control build={() => kit.errorText(text)} /> : null
+  return text ? kit.errorText(text) : null
 }
 const keepDuration = (fields: Fields) => {
   const startOf = () => fromInputs(fields.startDate.get(), fields.startTime.get())
@@ -206,74 +205,54 @@ export const formSheet = (kit: Kit, parts: FormParts): SheetSpec => {
     title: event ? 'Edit event' : 'New event',
 
     body: close => (
-      <Surface>
-        <>
-          <Input value={fields.title} label="Title" submit={() => save(close)} />
-          <Control
-            build={() =>
-              kit.settingsRow(
-                { title: 'All day' },
-                kit.toggleSwitch({ on: () => fields.allDay.get(), 'aria-label': 'All day', onClick: () => fields.allDay.update(on => !on) }),
-              )
-            }
-          />
-          {field('Starts', <Moment fields={fields} date={fields.startDate} time={fields.startTime} changed={keepDuration(fields)} />)}
-          {field('Ends', <Moment fields={fields} date={fields.endDate} time={fields.endTime} />)}
-          {field(
-            'Repeats',
-            <Control
-              build={() =>
-                kit.segmented(
-                  choices,
-                  () => fields.repeat.get(),
-                  value => fields.repeat.set(value),
-                  { label: 'Repeats' },
-                )
-              }
-            />,
+      <>
+        <Input value={fields.title} label="Title" submit={() => save(close)} />
+        {kit.settingsRow(
+          { title: 'All day' },
+          kit.toggleSwitch({ on: () => fields.allDay.get(), 'aria-label': 'All day', onClick: () => fields.allDay.update(on => !on) }),
+        )}
+        {field('Starts', <Moment fields={fields} date={fields.startDate} time={fields.startTime} changed={keepDuration(fields)} />)}
+        {field('Ends', <Moment fields={fields} date={fields.endDate} time={fields.endTime} />)}
+        {field(
+          'Repeats',
+          kit.segmented(
+            choices,
+            () => fields.repeat.get(),
+            value => fields.repeat.set(value),
+            { label: 'Repeats' },
+          ),
+        )}
+        <Input value={fields.location} label="Location" />
+        <Notes value={fields.notes} />
+        {!event &&
+          parts.calendars.length > 1 &&
+          field(
+            'Calendar',
+            kit.segmented(
+              parts.calendars.map(one => ({ value: one.id, label: one.name })),
+              () => calendar.get(),
+              value => calendar.set(value),
+              { label: 'Calendar' },
+            ),
           )}
-          <Input value={fields.location} label="Location" />
-          <Notes value={fields.notes} />
-          {!event &&
-            parts.calendars.length > 1 &&
-            field(
-              'Calendar',
-              <Control
-                build={() =>
-                  kit.segmented(
-                    parts.calendars.map(one => ({ value: one.id, label: one.name })),
-                    () => calendar.get(),
-                    value => calendar.set(value),
-                    { label: 'Calendar' },
-                  )
-                }
-              />,
-            )}
-          {repeating &&
-            field(
-              'Change',
-              <Control
-                build={() =>
-                  kit.segmented(
-                    scopeChoices,
-                    () => scope.get(),
-                    value => scope.set(value),
-                    { label: 'Change' },
-                  )
-                }
-              />,
-            )}
-          <Failure failure={failure} kit={kit} />
-        </>
-      </Surface>
+        {repeating &&
+          field(
+            'Change',
+            kit.segmented(
+              scopeChoices,
+              () => scope.get(),
+              value => scope.set(value),
+              { label: 'Change' },
+            ),
+          )}
+        <Failure failure={failure} kit={kit} />
+      </>
     ),
     foot: close => (
-      <Surface>
-        <>
-          <Control build={() => kit.quietButton({ onClick: close }, 'Cancel')} />
-          <Control build={() => kit.primaryAction({ disabled: () => !valid() || saving.get(), onClick: () => save(close) }, 'Save')} />
-        </>
-      </Surface>
+      <>
+        {kit.quietButton({ onClick: close }, 'Cancel')}
+        {kit.primaryAction({ disabled: () => !valid() || saving.get(), onClick: () => save(close) }, 'Save')}
+      </>
     ),
   }
 }

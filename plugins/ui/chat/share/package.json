@@ -13,7 +13,6 @@
     "@sand/agents": "workspace:*",
     "@sand/composer": "workspace:*",
     "@sand/devices-contract": "workspace:*",
-    "@sand/keyval": "workspace:*",
     "@sand/reactive": "workspace:*",
     "@sand/threads-home": "workspace:*",
     "@sand/toasts": "workspace:*",
@@ -22,7 +21,6 @@
     "@sand/util": "workspace:*",
     "@sand/web": "workspace:*",
     "@sand/web-client": "workspace:*",
-    "@sand/ui": "workspace:*",
     "react": "^19.3.1",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   }

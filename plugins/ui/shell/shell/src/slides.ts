@@ -1,6 +1,6 @@
 import { derive, effect, untrack, type Derive, type Sig } from '@sand/reactive'
 import { Slide } from '@sand/ui'
-import type { AnyAside, ShellState } from './contract'
+import type { Aside, ShellState } from './contract'
 import type { Layers } from './layer'
 import { SIDE_WIDTH } from './layout'
 
@@ -11,14 +11,14 @@ interface SlideParts {
   width: Sig<number>
   phone: Derive<boolean>
   state: Derive<ShellState>
-  shownAsides: Derive<AnyAside[]>
-  pendingCovers: Derive<AnyAside[]>
+  shownAsides: Derive<Aside[]>
+  pendingCovers: Derive<Aside[]>
   loadingCover: Sig<string | undefined>
 }
 
 const extent = (open: boolean) => (open ? 1 : 0)
 
-const axisOf = (spec: AnyAside): Axis => (spec.kind === 'drawer' ? 'y' : 'x')
+const axisOf = (spec: Aside): Axis => (spec.kind === 'drawer' ? 'y' : 'x')
 
 const drawerSlide = ({ layers, width, phone, state }: SlideParts) => {
   const drawerOpen = derive(() => state.get() !== 'wide' && layers.inDrawer.get())
@@ -73,7 +73,7 @@ const coverSlides = ({ layers, phone, shownAsides, pendingCovers, loadingCover }
     shown.set(id, made)
     return made
   }
-  const sliding = (stack: AnyAside[]) => (spec: AnyAside) => !stack.includes(spec) && coverShown(spec.id).get()
+  const sliding = (stack: Aside[]) => (spec: Aside) => !stack.includes(spec) && coverShown(spec.id).get()
   effect(() => {
     const ids = coverIds.get()
     untrack(() => {

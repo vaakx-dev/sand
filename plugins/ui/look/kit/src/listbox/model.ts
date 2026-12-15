@@ -1,6 +1,6 @@
-import { sig, untrack, type KeyMap } from '@vaakx-dev/vrui'
+import { sig, untrack, type KeyMap } from '@sand/reactive'
 
-export interface ListboxOptions {
+interface ListboxOptions {
   count(): number
   choose(index: number): void
   start?: number

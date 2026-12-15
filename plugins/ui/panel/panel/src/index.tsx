@@ -9,10 +9,8 @@ import { markdown, type Markdown } from '@sand/markdown/contract'
 import { hasMemory } from '@sand/memory/contract'
 import { pulse, sig, type Sig, stored, untrack, wireValues } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
-import type { SandThemeMode } from '@sand/ui'
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Subject } from '@sand/ui-shell/contract'
-import { type Theme, theme } from '@sand/ui-theme/contract'
 import { byOrder } from '@sand/util'
 import { agents, savedFolders, threads } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'
@@ -28,11 +26,10 @@ import { panel, type PanelTab, tasksPanel, type TasksSection } from './contract'
 import { LogbookTabView } from './logbook/logbook-tab'
 import { MemoryTabView } from './memory/memory-tab'
 import { agentMemories } from './memory/store'
-import { mountPanelBody, mountPanelHead, type PanelParts } from './panel-view'
+import { PanelBody, PanelHead, type PanelParts } from './panel-view'
 import { createCommandsModel } from './plan/commands'
 import { PlanTabView } from './plan/plan-tab'
 
-const modeOf = (found: Theme | undefined): SandThemeMode => (found?.mode === 'light' ? 'light' : 'dark')
 
 const normalizePath = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
 
@@ -60,8 +57,6 @@ export default definePlugin({
   description: "A full-height panel at a chat's right with Tasks, Changes, Agents, Memory, Logbook, and plugin-contributed tabs",
   inject: { kit, shell, wire },
   apply(ctx) {
-    const themeMode = sig<SandThemeMode>(modeOf(ctx.get(theme)))
-    ctx.watch(theme, found => themeMode.set(modeOf(found)))
 
     const features = sig<FeatureState | undefined>(undefined)
     ctx.watch(featureState, found => features.set(found))
@@ -250,7 +245,6 @@ export default definePlugin({
     const parts: PanelParts = {
       kit: ctx.kit,
       shell: ctx.shell,
-      themeMode,
       shownTabs,
       activeOf,
       pick: tabId => picked.set(tabId),
@@ -267,8 +261,8 @@ export default definePlugin({
           const subject = ctx.shell.subjectOf(route)
           return subject ? shownTabs(subject).length > 0 : false
         },
-        head: route => mountPanelHead(parts, route),
-        render: route => mountPanelBody(parts, route),
+        head: route => <PanelHead parts={parts} route={route} />,
+        render: route => <PanelBody parts={parts} route={route} />,
       }),
     )
 

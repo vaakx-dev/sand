@@ -1,4 +1,3 @@
-import { reactView } from '@sand/device-screen/web'
 import { listen } from '@sand/reactive'
 import { Button, Input } from '@sand/ui'
 import { shell } from '@sand/ui-shell/contract'
@@ -54,7 +53,7 @@ export const askSheet = (ctx: Context) => (prompt: SshPrompt, signal: AbortSigna
       look: 'bare',
       size: 'sm',
       title: 'SSH',
-      body: () => [reactView(<Prompt prompt={prompt} answer={answer} />)],
+      body: () => [<Prompt prompt={prompt} answer={answer} />],
       onClose: close,
     })
     const unlisten = listen(signal, 'abort', close, { once: true })

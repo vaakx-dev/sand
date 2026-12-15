@@ -1,4 +1,3 @@
-import { Control } from './integrations/root'
 import { useRef } from 'react'
 import type { Kit } from '@sand/ui-kit/contract'
 
@@ -54,13 +53,13 @@ export function Head({ kit, model, parts }: { kit: Kit; model: CalendarModel; pa
   const picker = useRef<HTMLInputElement>(null)
   return (
     <>
-      <Control build={() => viewMenu(kit, model, parts, () => picker.current?.click())} />
+      {viewMenu(kit, model, parts, () => picker.current?.click())}
       <span className="flex shrink-0 items-center">
-        <Control build={() => kit.iconButton({ title: 'Earlier', 'aria-label': 'Earlier', onClick: model.earlier }, kit.icon('left'))} />
-        <Control build={() => kit.quietButton({ onClick: model.today }, 'Today')} />
-        <Control build={() => kit.iconButton({ title: 'Later', 'aria-label': 'Later', onClick: model.later }, kit.icon('right'))} />
+        {kit.iconButton({ title: 'Earlier', 'aria-label': 'Earlier', onClick: model.earlier }, kit.icon('left'))}
+        {kit.quietButton({ onClick: model.today }, 'Today')}
+        {kit.iconButton({ title: 'Later', 'aria-label': 'Later', onClick: model.later }, kit.icon('right'))}
       </span>
-      <Control build={() => kit.iconButton({ title: 'New event', 'aria-label': 'New event', onClick: parts.add }, kit.icon('plus'))} />
+      {kit.iconButton({ title: 'New event', 'aria-label': 'New event', onClick: parts.add }, kit.icon('plus'))}
       <input
         type="file"
         accept=".ics,text/calendar"

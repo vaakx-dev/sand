@@ -1,4 +1,4 @@
-import { slot } from '@sand/web-client/web/contract'
+import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import type { MediaView } from '@sand/media/web/contract'
@@ -38,7 +38,7 @@ function fakeContext() {
   let onMediaView: ((found: MediaView | undefined) => void) | undefined
   const ctx = {
     kit: {
-      metaLine: (text: string) => document.createTextNode(text),
+      metaLine: (text: string) => text,
     },
     watch: (_role: unknown, listener: (found: MediaView | undefined) => void) => {
       onMediaView = listener
@@ -57,7 +57,7 @@ test('replyImage mounts both placeholder and loaded image states', () => {
   const images = chatImages(ctx)
   const host = document.createElement('div')
   const root = createRoot(host)
-  flushSync(() => root.render(slot(images.replyImage('thread-1')('https://example.com/photo.png', 'Sample photo'))))
+  flushSync(() => root.render(images.replyImage('thread-1')('https://example.com/photo.png', 'Sample photo')))
 
   const box = host.firstElementChild
   expect(box).not.toBeNull()
@@ -66,13 +66,8 @@ test('replyImage mounts both placeholder and loaded image states', () => {
 
   flushSync(() =>
     setMediaView({
-      image: (_source, _thread, options) => {
-        const element = document.createElement('img')
-        element.src = 'https://example.com/photo.png'
-        element.alt = options?.alt ?? ''
-        return element
-      },
-      video: () => document.createElement('div'),
+      image: (_source, _thread, options) => createElement('img', { src: 'https://example.com/photo.png', alt: options?.alt ?? '' }),
+      video: () => null,
       remember: () => {},
     }),
   )

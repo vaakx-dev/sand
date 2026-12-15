@@ -73,7 +73,6 @@ test('classifies heavy build/test/typecheck commands without catching light comm
   expect(heavyCommand('bun test plugins/agent/shell')).toBe(true)
   expect(heavyCommand('bunx tsc --noEmit')).toBe(true)
   expect(heavyCommand('bunx tsrs --noEmit --singleThreaded')).toBe(true)
-  expect(heavyCommand('bun --bun vrui-check')).toBe(true)
   expect(heavyCommand('cargo build --release')).toBe(true)
   expect(heavyCommand('bun run check')).toBe(true)
   expect(heavyCommand('git status -sb')).toBe(false)
@@ -117,7 +116,7 @@ test('acquireHeavy shares the heavy limit with foreground commands and skips lig
   light()
 
   const fg = await slots.acquire('bunx tsrs --noEmit', signal)
-  const bg = await slots.acquireHeavy('bun --bun vrui-check', signal)
+  const bg = await slots.acquireHeavy('bun run check', signal)
 
   let queuedStarted = false
   const queued = slots.acquireHeavy('bun test plugins/agent/shell', signal, msg => notices.push(msg)).then(release => {
@@ -135,4 +134,3 @@ test('acquireHeavy shares the heavy limit with foreground commands and skips lig
   bg()
   releaseQueued()
 })
-

@@ -2,9 +2,9 @@ import type { ContextLink, ContextRecord } from '@sand/chats/contract'
 import type { Markdown, NodeOptions } from '@sand/markdown/contract'
 import type { FileOpener, Item, MediaImage, MediaVideo, RendererRegistry, Row, Surface } from '../contract'
 import { selectingIn, type Kit } from '@sand/ui-kit/contract'
-import { slot, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { media, sig } from '@sand/reactive'
-import type { HybridContent as Child } from '@sand/ui'
+import type { ReactNode as Child } from 'react'
 
 export interface RowContext extends Surface {
   kit: Kit
@@ -56,8 +56,8 @@ export const actionRow = ({ shownOnTouch, space, class: extra }: ActionRowProps,
         .join(' ')
     }
   >
-    {look => <div className={look}>{slot(children)}</div>}
+    {look => <div className={look}>{children}</div>}
   </Watch>
 )
 
-export const workFrame = (...children: Child[]) => <div className="chat-row flex flex-col">{slot(children)}</div>
+export const workFrame = (...children: Child[]) => <div className="chat-row flex flex-col">{children}</div>

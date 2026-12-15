@@ -1,5 +1,4 @@
 import { listen, onMedia } from '@sand/reactive'
-import { DomNode } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import { place } from '@sand/ui-shell/contract'
 import { joinDisposers } from '@sand/util'
@@ -75,7 +74,7 @@ function ReplyBubble({ kit, quote }: { kit: Kit; quote: Quote }) {
       }}
       onClick={reply}
     >
-      <span className="inline-flex text-neutral-400"><DomNode node={icon} /></span>
+      <span className="inline-flex text-neutral-400">{icon}</span>
       Quote in reply
     </button>
   )

@@ -18,7 +18,7 @@ const description = "Read, set or reset sand's one theme on every device. Read f
 
 const scenesGuide = Object.fromEntries(sceneIds.map(id => [id, sceneNames[id]]))
 
-const cssGuide = { parts: Object.fromEntries(Object.entries(pageParts).map(([name, about]) => [`[data-part="${name}"]`, about])), colors: 'CSS variables like var(--vrui-color-accent-500)' }
+const cssGuide = { parts: Object.fromEntries(Object.entries(pageParts).map(([name, about]) => [`[data-part="${name}"]`, about])), colors: 'CSS variables like var(--sand-color-accent-500)' }
 
 const shown = ({ theme, trial }: ThemeState) => ({
   theme: theme ?? "sand's own look",

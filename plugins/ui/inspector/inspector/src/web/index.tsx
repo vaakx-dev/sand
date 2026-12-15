@@ -4,9 +4,7 @@ import { unanswered } from '@sand/host-hub/contract'
 import { modelButton, modelTargets } from '@sand/model-panel/contract'
 import { pulse, sig, stored, wireValues } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
-import type { SandThemeMode } from '@sand/ui'
 import { shell, type Subject } from '@sand/ui-shell/contract'
-import { type Theme, theme } from '@sand/ui-theme/contract'
 import type { ThreadUsage } from '@sand/usage/contract'
 import { byOrder } from '@sand/util'
 import { threadChange, threads, threadsChange } from '@sand/web-client/contract'
@@ -22,10 +20,8 @@ import {
   usageThread,
   usageThreadChange,
 } from '../contract'
-import { flushSync } from 'react-dom'
-import { type InspectorParts, mountInspectorBody, mountInspectorHead, PcRow, ContextRow, EditorRow, UsageRow } from './inspector-view'
+import { type InspectorParts, InspectorBody, InspectorHead, PcRow, ContextRow, EditorRow, UsageRow } from './inspector-view'
 
-const modeOf = (found: Theme | undefined): SandThemeMode => (found?.mode === 'light' ? 'light' : 'dark')
 
 const loopback = (host: string) => host === 'localhost' || host === '[::1]' || host.startsWith('127.')
 
@@ -34,8 +30,6 @@ export default definePlugin({
   description: "A small card at a chat's top right with rows for model, PC/folder, editor, context meter, thread usage, and plugin-contributed details",
   inject: { shell },
   apply(ctx) {
-    const themeMode = sig<SandThemeMode>(modeOf(ctx.get(theme)))
-    ctx.watch(theme, found => themeMode.set(modeOf(found)))
 
     const features = sig<FeatureState | undefined>(undefined)
     ctx.watch(featureState, found => features.set(found))
@@ -190,31 +184,16 @@ export default definePlugin({
       }),
     )
 
-    const sync = typeof ResizeObserver === 'undefined' ? flushSync : (fn: () => void) => fn()
     const parts: InspectorParts = {
       shell: ctx.shell,
-      themeMode,
       shownRows,
       editorFor,
       isEditing,
       runningTotal,
-      startEdit: session => sync(() => editingFor.set(session)),
-      stopEdit: () => sync(() => editingFor.set(undefined)),
+      startEdit: session => editingFor.set(session),
+      stopEdit: () => editingFor.set(undefined),
     }
 
-    const mounted = new Set<() => void>()
-    const trackMount = (dispose: () => void) => {
-      const stop = () => {
-        mounted.delete(stop)
-        dispose()
-      }
-      mounted.add(stop)
-    }
-    ctx.effect(() => async () => {
-      for (const stop of [...mounted]) sync(stop)
-      mounted.clear()
-      await new Promise<void>(resolve => setTimeout(resolve, 0))
-    })
 
     ctx.effect(() =>
       ctx.shell.aside({
@@ -223,12 +202,12 @@ export default definePlugin({
         label: 'Details',
         icon: 'info',
         order: 10,
-        head: route => mountInspectorHead(parts, route, trackMount),
+        head: route => <InspectorHead parts={parts} route={route} />,
         shows: route => {
           const subject = ctx.shell.subjectOf(route)
           return subject !== undefined && (shownRows(subject).length > 0 || editorFor(subject) !== undefined)
         },
-        render: route => mountInspectorBody(parts, route, trackMount),
+        render: route => <InspectorBody parts={parts} route={route} />,
       }),
     )
 

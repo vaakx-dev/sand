@@ -1,8 +1,8 @@
-import { reactView, slot, menuTarget } from '@sand/web-client/web/contract'
+import { menuTarget } from '@sand/web-client/web/contract'
 import type { MediaView } from '@sand/media/web/contract'
 import type { ContextMenu, Kit, MenuSpec } from '@sand/ui-kit/contract'
 import { bytes, isArchiveName, uuid } from '@sand/util'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactElement } from 'react'
 import { useComputed } from '@sand/reactive'
 import { contentName, type HeldItems, type Held, type Upload } from './contract'
 import { formatVideoDuration, isVideoFile } from './video'
@@ -20,7 +20,8 @@ export interface ViewParts {
   kit: Kit
   media: MediaView | undefined
   tray: Tray
-  connect(host: HTMLElement): void
+  pickers: ReactElement
+  startUploads(): () => void
 }
 
 type Look = { kind: 'idle' } | { kind: 'busy'; sent: number } | { kind: 'failed'; error: string; retry: boolean }
@@ -113,12 +114,12 @@ function LocalPreview({ file, kit }: { file: File; kit: Kit }) {
       />
       {broken ? (
         <span className="absolute inset-0 flex items-center justify-center bg-neutral-800 text-neutral-400" data-part="video-fallback">
-          {slot(kit.icon('video', 'md'))}
+          {kit.icon('video', 'md')}
         </span>
       ) : (
         <span className="pointer-events-none absolute inset-0 flex items-center justify-center" data-part="video-play">
           <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-neutral-950/75 pl-px text-neutral-100">
-            {slot(kit.icon('play', 12, true))}
+            {kit.icon('play', 12, true)}
           </span>
         </span>
       )}
@@ -152,20 +153,18 @@ function Attachment({ parts, item, menu }: { parts: ViewParts; item: Held; menu:
       item instanceof File ? (
         <LocalPreview file={item} kit={kit} />
       ) : media && item.type === 'image' ? (
-        slot(media.image({ block: item }, tray.thread(), { class: thumbClass, alt: nameOf(item) }))
+        media.image({ block: item }, tray.thread(), { class: thumbClass, alt: nameOf(item) })
       ) : null,
     [kit, media, tray, item],
   )
   const close = useMemo(
     () =>
-      slot(
-        kit.closeButton({
-          title: 'Remove',
-          size: 'sm',
-          ...(thumb ? { class: 'absolute top-1 right-1 bg-neutral-900/60' } : { surface: 'raised' }),
-          onClick: () => tray.remove(item),
-        }),
-      ),
+      kit.closeButton({
+        title: 'Remove',
+        size: 'sm',
+        ...(thumb ? { class: 'absolute top-1 right-1 bg-neutral-900/60' } : { surface: 'raised' }),
+        onClick: () => tray.remove(item),
+      }),
     [kit, tray, item, thumb],
   )
   const progress = <ProgressBar item={item} look={look} />
@@ -179,9 +178,9 @@ function Attachment({ parts, item, menu }: { parts: ViewParts; item: Held; menu:
         {picture}
         {failed &&
           (look.retry ? (
-            slot(kit.plainButton({ class: coverClass, title: look.error + '. Retry', onClick: retryOf(tray, item) }, kit.icon('retry', 'md')))
+            kit.plainButton({ class: coverClass, title: look.error + '. Retry', onClick: retryOf(tray, item) }, kit.icon('retry', 'md'))
           ) : (
-            <span className={coverClass}>{slot(kit.icon('alert', 'md'))}</span>
+            <span className={coverClass}>{kit.icon('alert', 'md')}</span>
           ))}
         {close}
         {progress}
@@ -190,14 +189,12 @@ function Attachment({ parts, item, menu }: { parts: ViewParts; item: Held; menu:
   const kind = failed ? 'failed' : isPdf(item) ? 'pdf' : isArchiveName(nameOf(item)) ? 'archive' : 'file'
   return (
     <div ref={target} className="relative flex min-h-8 items-center gap-2 text-sm text-neutral-100">
-      <span className={failed ? 'inline-flex shrink-0 text-danger-400' : 'inline-flex shrink-0 text-neutral-400'}>
-        {slot(kit.icon(icons[kind], 'md'))}
-      </span>
+      <span className={failed ? 'inline-flex shrink-0 text-danger-400' : 'inline-flex shrink-0 text-neutral-400'}>{kit.icon(icons[kind], 'md')}</span>
       <span className="min-w-0 flex-1 truncate">{nameOf(item)}</span>
       <span className={['max-w-1/2 shrink-0 truncate text-xs tabular-nums', failed ? 'text-danger-400' : 'text-neutral-500'].join(' ')}>
         {statusOf(tray, item, look)}
       </span>
-      {failed && look.retry && slot(kit.linkButton({ class: 'shrink-0 text-xs', onClick: retryOf(tray, item) }, 'Retry'))}
+      {failed && look.retry && kit.linkButton({ class: 'shrink-0 text-xs', onClick: retryOf(tray, item) }, 'Retry')}
       {close}
       {progress}
     </div>
@@ -205,9 +202,10 @@ function Attachment({ parts, item, menu }: { parts: ViewParts; item: Held; menu:
 }
 
 function ShelfView({ parts }: { parts: ViewParts }) {
+  useLayoutEffect(parts.startUploads, [parts])
   const held = useComputed(() => parts.tray.items.get())
   const menu = useMemo(() => parts.kit.contextMenu(), [parts])
-  const layer = useMemo(() => slot(menu.view()), [menu])
+  const layer = useMemo(() => menu.view(), [menu])
   const keys = useMemo(() => new WeakMap<Held, string>(), [])
   const render = (item: Held) => {
     if (!keys.has(item)) keys.set(item, uuid())
@@ -218,6 +216,7 @@ function ShelfView({ parts }: { parts: ViewParts }) {
   const files = held.filter(item => !thumbed(item))
   return (
     <div className="flex flex-col gap-2" hidden={!held.length}>
+      {parts.pickers}
       {thumbs.length > 0 && <div className="flex flex-wrap gap-2">{thumbs.map(render)}</div>}
       {files.length > 0 && <div className="flex flex-col">{files.map(render)}</div>}
       {layer}
@@ -225,5 +224,4 @@ function ShelfView({ parts }: { parts: ViewParts }) {
   )
 }
 
-export const shelfView = (parts: ViewParts) =>
-  reactView(<ShelfView parts={parts} />, { when: () => parts.tray.items.get().length > 0, connect: parts.connect })
+export const shelfView = (parts: ViewParts) => <ShelfView parts={parts} />

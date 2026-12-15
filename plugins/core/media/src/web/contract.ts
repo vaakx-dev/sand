@@ -40,8 +40,8 @@ export interface VideoOptions {
 }
 
 export interface MediaView {
-  image(source: ImageSource, thread: string | undefined, options?: ImageOptions): HTMLElement
-  video(source: VideoSource, thread: string | undefined, options?: VideoOptions): HTMLElement
+  image(source: ImageSource, thread: string | undefined, options?: ImageOptions): React.ReactNode
+  video(source: VideoSource, thread: string | undefined, options?: VideoOptions): React.ReactNode
   remember(hash: string, blob: Blob): void
 }
 

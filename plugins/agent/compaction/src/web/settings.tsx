@@ -1,4 +1,4 @@
-import { reactView, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { wire, wireHello } from '@sand/devices-contract'
 import { settings } from '@sand/settings/contract'
 import { toastsOf } from '@sand/toasts/contract'
@@ -26,29 +26,28 @@ const ROWS: Row[] = [
 
 const percent = (share: number) => `${Math.round(share * 100)}%`
 
-const idlePage = (kit: Kit, shares: Sig<IdleShares | undefined>, choose: (next: IdleShares) => void) =>
-  reactView(
-    <Watch source={shares}>
-      {current =>
-        kit.settingsSection(
-          {},
-          ...ROWS.map(({ kind, title, detail }) =>
-            kit.settingsRow(
-              { title, detail },
-              kit.segmented(
-                idleShareChoices.map(value => ({ value, label: percent(value) })),
-                current?.[kind],
-                value => {
-                  if (current) choose({ ...current, [kind]: value })
-                },
-                { label: title },
-              ),
+const idlePage = (kit: Kit, shares: Sig<IdleShares | undefined>, choose: (next: IdleShares) => void) => (
+  <Watch source={shares}>
+    {current =>
+      kit.settingsSection(
+        {},
+        ...ROWS.map(({ kind, title, detail }) =>
+          kit.settingsRow(
+            { title, detail },
+            kit.segmented(
+              idleShareChoices.map(value => ({ value, label: percent(value) })),
+              current?.[kind],
+              value => {
+                if (current) choose({ ...current, [kind]: value })
+              },
+              { label: title },
             ),
           ),
-        )
-      }
-    </Watch>,
-  )
+        ),
+      )
+    }
+  </Watch>
+)
 
 export const idleSettings = (ctx: SettingsContext) => {
   const shares = sig<IdleShares | undefined>(undefined)

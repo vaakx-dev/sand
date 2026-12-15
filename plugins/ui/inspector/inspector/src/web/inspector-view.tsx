@@ -1,17 +1,15 @@
 import type { ContextTone, ContextUsage } from '@sand/compaction/contract'
-import { collectScope, derive, disposeAll, registerInScope, type ReadableSignal, useSignal } from '@sand/reactive'
-import { Button, DomBridge, Icon, IconButton, mountReact, Popover, SandThemeProvider, type SandThemeMode, useSandTheme } from '@sand/ui'
+import { collectScope, disposeAll, useComputed } from '@sand/reactive'
+import { Button, Icon, IconButton, Popover, useSandTheme } from '@sand/ui'
 import type { Route, Shell, Subject } from '@sand/ui-shell/contract'
 import { type ThreadModel, type ThreadUsage, tokensOf, usageCost } from '@sand/usage/contract'
 import { tildeHome, tokens } from '@sand/util'
 import { ArrowLeft, Check, ChevronDown, ChevronRight, ExternalLink, Monitor, Pencil } from 'lucide'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
-import type { Editor, InspectorContent, InspectorEditor, InspectorRow } from '../contract'
+import type { Editor, InspectorEditor, InspectorRow } from '../contract'
 
 export interface InspectorParts {
   shell: Shell
-  themeMode: ReadableSignal<SandThemeMode>
   shownRows(subject: Subject): InspectorRow[]
   editorFor(subject: Subject | undefined): InspectorEditor | undefined
   isEditing(subject: Subject | undefined): boolean
@@ -22,40 +20,6 @@ export interface InspectorParts {
 
 const GROUP_TITLES: Record<string, string> = {
   place: 'Session',
-}
-
-const FLEX_STYLE_ID = 'sand-inspector-react-flex'
-
-function ensureFlexStyle() {
-  if (typeof document === 'undefined' || document.getElementById(FLEX_STYLE_ID)) return
-  const style = document.createElement('style')
-  style.id = FLEX_STYLE_ID
-  style.textContent =
-    '[data-sand-inspector-root] [data-sand-theme]{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;width:100%}[data-sand-inspector-head] [data-sand-theme]{display:flex;align-items:center;flex:1;min-width:0;width:100%}'
-  document.head.appendChild(style)
-}
-
-function isDomNode(value: unknown): value is Node {
-  return typeof Node !== 'undefined' && value instanceof Node
-}
-
-function LegacyNode({ node }: { node: Node }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      container.replaceChildren(node)
-      return () => {
-        if (node.parentNode === container) container.removeChild(node)
-      }
-    },
-    [node],
-  )
-  return <DomBridge mount={mount} style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }} />
-}
-
-function renderContent(content: InspectorContent): ReactNode {
-  if (content === null || content === undefined || typeof content === 'boolean') return null
-  if (isDomNode(content)) return <LegacyNode node={content} />
-  return content as ReactNode
 }
 
 function CardFold({
@@ -109,7 +73,7 @@ function CardFold({
 
 export function PcRow({ nameOf, subject }: { nameOf(device: string): string; subject: () => Subject }) {
   const { tokens: theme } = useSandTheme()
-  const { current, name } = useDerived(() => {
+  const { current, name } = useComputed(() => {
     const current = subject()
     return { current, name: nameOf(current.device) }
   })
@@ -164,8 +128,8 @@ export function EditorRow({
 }) {
   const { tokens: theme } = useSandTheme()
   const [open, setOpen] = useState(false)
-  const list = useDerived(editors)
-  const active = useDerived(current)
+  const list = useComputed(editors)
+  const active = useComputed(current)
 
   return (
     <Popover
@@ -248,7 +212,7 @@ const percent = (size: number, whole: number) => `${whole ? (size / whole) * 100
 
 export function ContextRow({ usageOf, subject }: { usageOf(subject: Subject): ContextUsage | undefined; subject: () => Subject }) {
   const { tokens: theme } = useSandTheme()
-  const usage = useDerived(() => usageOf(subject()) ?? emptyUsage)
+  const usage = useComputed(() => usageOf(subject()) ?? emptyUsage)
   const scale = usage.window ?? usage.used
   const freeText = usage.window ? tokens(Math.max(0, usage.window - usage.used)) : 'Unknown'
   const limitText = usage.limit ? `Compacts at ${tokens(usage.limit)}` : 'Compacts when the model says it is full'
@@ -327,7 +291,7 @@ const modelName = ({ label, subagents }: ThreadModel) => (subagents ? `${label},
 
 export function UsageRow({ usageOf, subject }: { usageOf(subject: Subject): ThreadUsage | undefined; subject: () => Subject }) {
   const { tokens: theme } = useSandTheme()
-  const usage = useDerived(() => usageOf(subject()))
+  const usage = useComputed(() => usageOf(subject()))
 
   if (!usage) return null
 
@@ -381,17 +345,8 @@ export function UsageRow({ usageOf, subject }: { usageOf(subject: Subject): Thre
 }
 
 export function InspectorHead({ parts, route }: { parts: InspectorParts; route: () => Route }) {
-  const mode = useSignal(parts.themeMode)
-  return (
-    <SandThemeProvider mode={mode}>
-      <InspectorHeadInner parts={parts} route={route} />
-    </SandThemeProvider>
-  )
-}
-
-function InspectorHeadInner({ parts, route }: { parts: InspectorParts; route: () => Route }) {
   const { tokens: theme } = useSandTheme()
-  const { subject, editing, running, canEdit } = useDerived(() => {
+  const { subject, editing, running, canEdit } = useComputed(() => {
     const subject = parts.shell.subjectOf(route())
     return { subject, editing: parts.isEditing(subject), running: parts.runningTotal(subject), canEdit: Boolean(parts.editorFor(subject)) }
   })
@@ -439,39 +394,22 @@ function InspectorHeadInner({ parts, route }: { parts: InspectorParts; route: ()
   )
 }
 
-export function InspectorBody({ parts, route }: { parts: InspectorParts; route: () => Route }) {
-  const mode = useSignal(parts.themeMode)
-  return (
-    <SandThemeProvider mode={mode}>
-      <InspectorBodyInner parts={parts} route={route} />
-    </SandThemeProvider>
-  )
-}
-
-function useDerived<T>(fn: () => T): T {
-  const fnRef = useRef(fn)
-  fnRef.current = fn
-  const derived = useMemo(() => derive(() => fnRef.current()), [])
-  useEffect(() => () => derived.dispose(), [derived])
-  return useSignal(derived)
-}
-
 function InspectorRowSlot({ row, subject }: { row: InspectorRow; subject: () => Subject }) {
   const subjectRef = useRef(subject)
   subjectRef.current = subject
   const stable = useCallback(() => subjectRef.current(), [])
   const rendered = useMemo(() => collectScope(() => row.render(stable)), [row, stable])
   useEffect(() => () => disposeAll(rendered.scope), [rendered])
-  return <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>{renderContent(rendered.value)}</div>
+  return <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>{rendered.value}</div>
 }
 
-function InspectorBodyInner({ parts, route }: { parts: InspectorParts; route: () => Route }) {
+export function InspectorBody({ parts, route }: { parts: InspectorParts; route: () => Route }) {
   const { tokens: theme } = useSandTheme()
-  const { subject, editing } = useDerived(() => {
+  const { subject, editing } = useComputed(() => {
     const subject = parts.shell.subjectOf(route())
     return { subject, editing: parts.isEditing(subject) }
   })
-  const shown = useDerived(() => {
+  const shown = useComputed(() => {
     const current = parts.shell.subjectOf(route())
     return current ? parts.shownRows(current) : []
   })
@@ -483,7 +421,7 @@ function InspectorBodyInner({ parts, route }: { parts: InspectorParts; route: ()
   if (editing) {
     const activeEditor = parts.editorFor(subject)
     if (activeEditor) {
-      return <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>{renderContent(activeEditor.render(stableSubject, parts.stopEdit))}</div>
+      return <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>{activeEditor.render(stableSubject, parts.stopEdit)}</div>
     }
   }
 
@@ -512,34 +450,4 @@ function InspectorBodyInner({ parts, route }: { parts: InspectorParts; route: ()
       })}
     </div>
   )
-}
-
-const sync = typeof ResizeObserver === 'undefined' ? flushSync : (fn: () => void) => fn()
-
-export const mountInspectorHead = (parts: InspectorParts, route: () => Route, track?: (dispose: () => void) => void): HTMLElement => {
-  ensureFlexStyle()
-  const host = document.createElement('div')
-  host.setAttribute('data-sand-inspector-head', '')
-  host.style.cssText = 'display:flex;min-width:0;flex:1;align-items:center'
-  let unmount: () => void = () => {}
-  sync(() => {
-    unmount = mountReact(<InspectorHead parts={parts} route={route} />, host, { withProvider: false })
-  })
-  registerInScope(unmount)
-  track?.(unmount)
-  return host
-}
-
-export const mountInspectorBody = (parts: InspectorParts, route: () => Route, track?: (dispose: () => void) => void): HTMLElement => {
-  ensureFlexStyle()
-  const host = document.createElement('div')
-  host.setAttribute('data-sand-inspector-root', '')
-  host.style.cssText = 'display:flex;min-height:0;min-width:0;flex:1;flex-direction:column;overflow-y:auto;overscroll-behavior:contain'
-  let unmount: () => void = () => {}
-  sync(() => {
-    unmount = mountReact(<InspectorBody parts={parts} route={route} />, host, { withProvider: false })
-  })
-  registerInScope(unmount)
-  track?.(unmount)
-  return host
 }

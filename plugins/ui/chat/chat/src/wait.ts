@@ -1,10 +1,11 @@
+import type { ReactNode } from 'react'
 import type { Thread } from '@sand/web-client/contract'
 import { sig } from '@sand/reactive'
 import type { WaitLine, WaitLines } from './contract'
 
 export interface ShownWait {
   key: string
-  render(): HTMLElement
+  render(): ReactNode
 }
 
 export const createWaitLines = (): WaitLines => {

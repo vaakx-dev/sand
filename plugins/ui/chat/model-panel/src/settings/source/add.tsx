@@ -1,4 +1,4 @@
-import { reactView, slot, When } from '@sand/web-client/web/contract'
+import { When } from '@sand/web-client/web/contract'
 import type { ModelInfo } from '@sand/accounts/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { errorMessage } from '@sand/util'
@@ -28,20 +28,16 @@ export const addRow = (kit: Kit, catalog: Catalog, added: (model: ModelInfo) => 
 
   return sectionRow(
     { class: 'flex-col items-stretch py-3' },
-    reactView(
-      <div className="flex items-center gap-2">
-        {slot(
-          textInput({
-            placeholder: 'Add by model id',
-            'aria-label': 'Model id',
-            bindValue: name,
-            onInput: () => error.set(''),
-            onKeyDown: keys({ Enter: () => void add() }),
-          }),
-        )}
-        {slot(secondaryAction({ disabled: () => !ready(), onClick: () => void add() }, 'Add'))}
-      </div>,
-    ),
-    reactView(<When source={() => !!error.get()}>{() => errorText(() => error.get())}</When>),
+    <div className="flex items-center gap-2">
+      {textInput({
+        placeholder: 'Add by model id',
+        'aria-label': 'Model id',
+        bindValue: name,
+        onInput: () => error.set(''),
+        onKeyDown: keys({ Enter: () => void add() }),
+      })}
+      {secondaryAction({ disabled: () => !ready(), onClick: () => void add() }, 'Add')}
+    </div>,
+    <When source={() => !!error.get()}>{() => errorText(() => error.get())}</When>,
   )
 }

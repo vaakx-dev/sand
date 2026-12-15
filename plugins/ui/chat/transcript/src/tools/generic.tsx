@@ -1,7 +1,6 @@
 import { head, tildeHome } from '@sand/util'
 import type { ToolRenderer, ToolView } from '../contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import { slot } from '@sand/web-client/web/contract'
 import { resultText } from '../items/results'
 import { toolLabel } from './label'
 
@@ -48,8 +47,8 @@ export const genericRenderer = (kit: Kit, name: string): Required<ToolRenderer> 
   copy: toolLabel,
   body: tool => (
     <div className="flex flex-col gap-2">
-      {slot(section(kit, tildeHome(tool.call.malformed ?? inputText(tool.call.input))))}
-      {slot(resultSection(kit, tool))}
+      {section(kit, tildeHome(tool.call.malformed ?? inputText(tool.call.input)))}
+      {resultSection(kit, tool)}
     </div>
   ),
   actions: () => [],

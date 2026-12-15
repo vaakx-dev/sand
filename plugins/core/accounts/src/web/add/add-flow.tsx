@@ -1,4 +1,4 @@
-import { Watch, reactView } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import type { Kit, Surface } from '@sand/ui-kit/contract'
 import { derive, sig, untrack } from '@sand/reactive'
 import type { LoginAccount, ServerDraft } from '../../contract'
@@ -89,7 +89,7 @@ export const addFlow = (control: LoginControl, done: () => void) => {
     go,
     back,
     cancel: flow.cancel,
-    view: (kit: Kit, surface: Surface) => reactView(<Watch source={bodyKey}>{() => body(kit, surface)}</Watch>),
+    view: (kit: Kit, surface: Surface) => <Watch source={bodyKey}>{() => body(kit, surface)}</Watch>,
   }
 }
 

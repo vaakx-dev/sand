@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react'
 import type { Derive } from '@sand/reactive'
 import type { AddedProject } from '../../contract'
 
@@ -9,6 +10,6 @@ export interface Action {
 }
 
 export interface Step {
-  body: HTMLElement
+  body: ReactElement
   action?: Derive<Action>
 }

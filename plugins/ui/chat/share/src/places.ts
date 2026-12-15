@@ -4,14 +4,14 @@ import { listedThread } from '@sand/threads-home/contract'
 import type { FaceState } from '@sand/ui-kit/contract'
 import type { ShellRow } from '@sand/ui-shell/contract'
 import type { Thread } from '@sand/web-client/contract'
-import type { HybridContent } from '@sand/ui'
+import type { ReactNode } from 'react'
 import type { ShareContext } from './context'
 
 interface Place {
   id: string
   label: string
   meta: string
-  lead(): HybridContent
+  lead(): ReactNode
   open(): Destination
 }
 

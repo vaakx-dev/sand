@@ -35,6 +35,7 @@
     "@sand/server": "workspace:*",
     "@sand/settings": "workspace:*",
     "@sand/transfers": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",

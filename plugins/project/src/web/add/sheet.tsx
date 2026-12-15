@@ -1,4 +1,4 @@
-import { When, Watch, reactView } from '@sand/web-client/web/contract'
+import { When, Watch } from '@sand/web-client/web/contract'
 import type { PcView } from '@sand/devices-contract'
 import { sshMachines, type SshHost } from '@sand/devices-ssh/contract'
 import { derive, sig, type Derive, type Pulse } from '@sand/reactive'
@@ -13,7 +13,8 @@ import { folderStep } from './folder/step'
 import { pcsStep } from './pcs'
 import type { Action, Step } from './run'
 
-type Place = { kind: 'pcs' } | { kind: 'connect'; host: SshHost } | { kind: 'folder'; device: string } | { kind: 'bring'; device: string; project: string }
+type Place =
+  { kind: 'pcs' } | { kind: 'connect'; host: SshHost } | { kind: 'folder'; device: string } | { kind: 'bring'; device: string; project: string }
 
 const holds = (ctx: ProjectsContext, project: string, device: string) =>
   Boolean(ctx.projects.get(project)?.locations.some(entry => entry.device === device))
@@ -105,7 +106,7 @@ const body = (ctx: ProjectsContext, changes: Pulse, model: AddModel, close: () =
   const submit = (event: React.KeyboardEvent) => {
     if (event.key === 'Enter' && event.target instanceof HTMLInputElement) void model.finish(close)
   }
-  return reactView(
+  return (
     <div className="flex flex-col gap-4" onKeyDown={submit}>
       <When source={() => Boolean(model.failure.get())}>{() => ctx.kit.errorText(() => model.failure.get())}</When>
       <Watch source={model.place}>
@@ -115,7 +116,7 @@ const body = (ctx: ProjectsContext, changes: Pulse, model: AddModel, close: () =
           return step.body
         }}
       </Watch>
-    </div>,
+    </div>
   )
 }
 
@@ -124,10 +125,10 @@ const foot = (ctx: ProjectsContext, model: AddModel, close: () => void) => {
   const button = (action: Derive<Action>) =>
     primaryAction(
       { disabled: () => model.busy.get() || !action.get().run, onClick: () => void model.finish(close) },
-      reactView(<When source={model.busy}>{() => spinner()}</When>),
+      <When source={model.busy}>{() => spinner()}</When>,
       () => (model.busy.get() ? (action.get().busy ?? action.get().label) : action.get().label),
     )
-  return reactView(<Watch source={model.action}>{action => (action ? button(action) : null)}</Watch>)
+  return <Watch source={model.action}>{action => (action ? button(action) : null)}</Watch>
 }
 
 export const addSheet = (ctx: ProjectsContext, changes: Pulse, options: ProjectAddOptions = {}): SheetSpec => {

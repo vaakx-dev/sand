@@ -1,7 +1,0 @@
-export { editing, onSelection, selectingIn } from './busy'
-export { alongWay, direction } from './direction'
-export { fromSystemEdge } from './edge'
-export { follow } from './follow'
-export { canScrollToward } from './scroll'
-export { Slide } from './slide'
-export { zoomGesture, type Point, type Points, type WheelUse, type ZoomChange, type ZoomOptions, type ZoomTarget } from './zoom'

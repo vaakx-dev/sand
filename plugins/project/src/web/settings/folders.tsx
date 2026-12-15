@@ -1,4 +1,4 @@
-import { Rows, reactView, Watch } from '@sand/web-client/web/contract'
+import { Rows, Watch } from '@sand/web-client/web/contract'
 import type { SavedFolder } from '@sand/folders/contract'
 import { picker } from '@sand/picker/contract'
 import { derive, type Pulse } from '@sand/reactive'
@@ -18,7 +18,11 @@ function heading(folders: SavedFolder[]) {
 function addButton(ctx: ProjectsContext) {
   if (!ctx.get(picker)) return null
   const { icon, quietButton } = ctx.kit
-  return quietButton({ size: 'sm', 'aria-label': 'Add saved folder', onClick: () => void addSavedFolder(ctx).catch(() => {}) }, icon('plus', 'sm'), 'Add')
+  return quietButton(
+    { size: 'sm', 'aria-label': 'Add saved folder', onClick: () => void addSavedFolder(ctx).catch(() => {}) },
+    icon('plus', 'sm'),
+    'Add',
+  )
 }
 
 function emptyRows(ctx: ProjectsContext) {
@@ -39,12 +43,10 @@ function foldersSection(ctx: ProjectsContext, menu: ContextMenu, changes: Pulse)
   })
   return ctx.kit.settingsSection(
     { ...settingMark(foldersItem.id), title: () => heading(folders.get()), action: addButton(ctx) },
-    reactView(
-      <Rows items={folders} identify={folder => rowKey(ctx, folder)}>
-        {folder => folderRow(ctx, menu, folder.get())}
-      </Rows>,
-    ),
-    reactView(<Watch source={folders.map(list => list.length === 0)}>{empty => (empty ? emptyRows(ctx) : null)}</Watch>),
+    <Rows items={folders} identify={folder => rowKey(ctx, folder)}>
+      {folder => folderRow(ctx, menu, folder.get())}
+    </Rows>,
+    <Watch source={folders.map(list => list.length === 0)}>{empty => (empty ? emptyRows(ctx) : null)}</Watch>,
   )
 }
 

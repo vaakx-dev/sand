@@ -1,3 +1,4 @@
+import { createElement } from 'react'
 import type { Shelves } from '@sand/attachments/web/contract'
 import type { Prompt, UserContent } from '@sand/chats/contract'
 import { sig } from '@sand/reactive'
@@ -54,8 +55,8 @@ const slowUploads = () => {
       rejected: () => false,
       pick: () => {},
       paste: () => false,
-      view: () => document.createElement('div'),
-      drops: () => document.createElement('div'),
+      view: () => createElement('div'),
+      drops: () => createElement('div'),
     }),
     content: () => {
       const upload = Promise.withResolvers<UserContent[]>()

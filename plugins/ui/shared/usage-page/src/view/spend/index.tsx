@@ -1,5 +1,4 @@
 import { useSignal } from '@sand/reactive'
-import { Control } from '../../integrations/root'
 import { Chooser } from '../chooser'
 import type { Props } from '../page'
 import type { Kit } from '@sand/ui-kit/contract'
@@ -48,10 +47,10 @@ export function SpendSection({ kit, model, usage }: Props & { usage: Merged }) {
     'Spend',
     <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
       {pcs.length > 1 && <Chooser kit={kit} options={[all, ...options]} selected={selected} title="Show spend from" choice={model.pc} right />}
-      <Control build={() => periodPicker(kit, model)} />
+      {periodPicker(kit, model)}
     </div>,
     <div className="flex w-full sm:w-auto">
-      <Control build={() => originPicker(kit, model)} />
+      {originPicker(kit, model)}
     </div>,
     usage.total.turns ? (
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-4">
@@ -65,7 +64,7 @@ export function SpendSection({ kit, model, usage }: Props & { usage: Merged }) {
         </div>
       </div>
     ) : (
-      <Control build={() => kit.emptyState({ text: 'No usage in this range.' })} />
+      kit.emptyState({ text: 'No usage in this range.' })
     ),
   )
 }

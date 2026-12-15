@@ -1,4 +1,4 @@
-import { reactView, slot, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { errorMessage } from '@sand/util'
 import { settingMark } from '@sand/settings/contract'
@@ -35,21 +35,19 @@ const voicePage = (kit: Kit, model: VoiceModel, openAccounts: () => void) => {
 
   return (
     <div className="flex flex-col gap-8">
-      {slot(
-        kit.pageSection(
-          { title: 'Speech to text', reset: { changed: () => saved.get() !== 'off', run: () => void choose('off') }, ...settingMark('voice-speech') },
-          kit.choiceList(
-            [
-              { value: 'off' as const, label: 'Off (default)' },
-              { value: 'local' as const, label: 'This PC', mark: reactView(<span className="text-xs text-neutral-500">{'Free · private'}</span>) },
-              { value: 'cloud' as const, label: 'A cloud service', mark: reactView(<span className="text-xs text-neutral-500">OpenAI key</span>) },
-            ],
-            () => active.get(),
-            destination => void choose(destination),
-            'Speech to text',
-          ),
-          kit.errorText(() => error.get()),
+      {kit.pageSection(
+        { title: 'Speech to text', reset: { changed: () => saved.get() !== 'off', run: () => void choose('off') }, ...settingMark('voice-speech') },
+        kit.choiceList(
+          [
+            { value: 'off' as const, label: 'Off (default)' },
+            { value: 'local' as const, label: 'This PC', mark: <span className="text-xs text-neutral-500">{'Free · private'}</span> },
+            { value: 'cloud' as const, label: 'A cloud service', mark: <span className="text-xs text-neutral-500">OpenAI key</span> },
+          ],
+          () => active.get(),
+          destination => void choose(destination),
+          'Speech to text',
         ),
+        kit.errorText(() => error.get()),
       )}
       <Watch source={active}>{details}</Watch>
     </div>

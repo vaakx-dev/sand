@@ -1,4 +1,4 @@
-import { Watch, reactView } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { derive } from '@sand/reactive'
 import type { LoginRemoteAccount, LoginState } from '../contract'
@@ -6,8 +6,7 @@ import { accountLogo, howText, presence } from './names'
 import { onPlan } from './plan'
 import type { LoginControl } from './state'
 
-const ownHere = (state: LoginState, account: LoginRemoteAccount) =>
-  account.kind !== 'server' && state.accounts.some(local => local.id === account.id && local.signedIn)
+const ownHere = (state: LoginState, account: LoginRemoteAccount) => account.kind !== 'server' && state.accounts.some(local => local.id === account.id && local.signedIn)
 
 const detail = (state: LoginState, account: LoginRemoteAccount) =>
   [howText(account), `on ${account.pc}`, ownHere(state, account) && 'this PC uses its own'].filter(Boolean).join(' · ')
@@ -23,7 +22,7 @@ const problems = (state: LoginState) => state.pcs.flatMap(pc => (pc.error && !pc
 
 export const remoteSection = (kit: Kit, control: LoginControl) => {
   const { errorState, settingsSection } = kit
-  return reactView(
+  return (
     <Watch
       source={derive(() => {
         const state = control.state.get()
@@ -40,6 +39,6 @@ export const remoteSection = (kit: Kit, control: LoginControl) => {
           problems(state).map(problem => errorState({ text: problem })),
         )
       }}
-    </Watch>,
+    </Watch>
   )
 }

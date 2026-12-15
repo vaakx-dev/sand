@@ -3,7 +3,6 @@ import type { FaceState, IconName, Kit } from '@sand/ui-kit/contract'
 import type { Status } from '@sand/ui-shell/contract'
 import { plural } from '@sand/util'
 import type { Thread } from '@sand/web-client/contract'
-import { slot } from '@sand/web-client/web/contract'
 
 const agentRoute = 'bot'
 
@@ -48,9 +47,7 @@ function childStarts(agent: AgentSummary) {
 }
 
 function working(agent: AgentSummary) {
-  return (
-    agent.status === 'working' || (agent.activeSubagents ?? 0) > 0 || (agent.activeJobs ?? 0) > 0 || (agent.activeDescendants ?? 0) > 0 || workingChildren(agent).length > 0
-  )
+  return agent.status === 'working' || (agent.activeSubagents ?? 0) > 0 || (agent.activeJobs ?? 0) > 0 || (agent.activeDescendants ?? 0) > 0 || workingChildren(agent).length > 0
 }
 
 function workingSince(agent: AgentSummary) {
@@ -96,15 +93,15 @@ function activityChips(agent: AgentSummary): ActivityChip[] {
 
 function activityChipView(kit: Kit, chip: ActivityChip): React.ReactElement {
   return (
-    <span className="ui-pill ui-metric inline-flex shrink-0 items-center gap-1 bg-neutral-800 px-1.5 py-px text-xs leading-none whitespace-nowrap text-neutral-400">
-      {slot(kit.icon(chip.icon, 'xs'))}
-      {slot(chip.label)}
+    <span key={chip.kind} className="ui-pill ui-metric inline-flex shrink-0 items-center gap-1 bg-neutral-800 px-1.5 py-px text-xs leading-none whitespace-nowrap text-neutral-400">
+      {kit.icon(chip.icon, 'xs')}
+      {chip.label}
     </span>
   )
 }
 
 function activityChipsView(kit: Kit, chips: ActivityChip[]): React.ReactElement {
-  return <span className="inline-flex min-w-0 flex-wrap items-center gap-1">{slot(chips.map(chip => activityChipView(kit, chip)))}</span>
+  return <span className="inline-flex min-w-0 flex-wrap items-center gap-1">{chips.map(chip => activityChipView(kit, chip))}</span>
 }
 
 function statusLine(agent: AgentSummary) {

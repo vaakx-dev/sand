@@ -1,7 +1,7 @@
-import { DomNode } from '@sand/ui'
+import type { ReactNode } from 'react'
 import type { Kit } from '@sand/ui-kit/contract'
-import { When, slot, Watch } from '@sand/web-client/web/contract'
-import { effect, listen, scoped, sig, untrack, type Sig } from '@sand/reactive'
+import { When, Watch } from '@sand/web-client/web/contract'
+import { effect, listen, scoped, sig, untrack, useSignal, type Sig } from '@sand/reactive'
 import type { Completion } from '../complete/model'
 import type { Records } from '../records'
 import type { DrawChip } from './chips/widget'
@@ -17,7 +17,7 @@ export interface EditorKeys {
 export interface EditorParts {
   kit: Kit
   text: Sig<string>
-  hint: () => HTMLElement
+  hint: () => ReactNode
   keys: EditorKeys
   typed(): void
   completion: Completion
@@ -42,8 +42,11 @@ const heldText = (field: HTMLElement) => field.textContent.replace(BROWSER_END_B
 
 const STACKED = { gridArea: '1 / 1' }
 
+function Widgets({ editor }: { editor: Mounted }) {
+  return useSignal(editor.portals)
+}
+
 export const createEditor = (parts: EditorParts) => {
-  const editorHint = parts.hint()
   const mounted = sig<Mounted | undefined>(undefined)
   const made = () => untrack(() => mounted.get())
   const early = sig('')
@@ -53,16 +56,18 @@ export const createEditor = (parts: EditorParts) => {
     if (editor.dom.isConnected) request()
     else pendingFocus = request
   }
-  const attach = (node: HTMLDivElement | null) => {
+  const attach = (editor: Mounted) => (node: HTMLDivElement | null) => {
     if (!node) return
+    node.append(editor.dom)
     pendingFocus?.()
     pendingFocus = undefined
+    return () => editor.dom.remove()
   }
 
   const mount = (module: Module) => {
     const existing = made()
     if (existing) return existing
-    const editor = untrack(() => module.mountEditor({ ...parts, hint: () => editorHint }, parts.text.get()))
+    const editor = untrack(() => module.mountEditor(parts, parts.text.get()))
     const typed = untrack(() => early.get())
     mounted.set(editor)
     if (typed) editor.insert(typed)
@@ -99,7 +104,7 @@ export const createEditor = (parts: EditorParts) => {
       <When source={() => !early.get()}>
         {() => (
           <span className="pointer-events-none text-neutral-500" style={STACKED}>
-            {slot(parts.hint())}
+            {parts.hint()}
           </span>
         )}
       </When>
@@ -110,8 +115,8 @@ export const createEditor = (parts: EditorParts) => {
       <Watch source={mounted}>
         {editor =>
           editor ? (
-            <div className="contents" ref={attach}>
-              <DomNode node={editor.dom} />
+            <div className="contents" ref={attach(editor)}>
+              <Widgets editor={editor} />
             </div>
           ) : (
             standIn

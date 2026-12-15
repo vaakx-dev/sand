@@ -1,5 +1,5 @@
 import type { Kit } from '@sand/ui-kit/contract'
-import { slot, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { derive } from '@sand/reactive'
 import type { PlusEntry } from '../contract'
 import type { Plus } from './entries'
@@ -30,8 +30,8 @@ export const awayChip = (kit: Kit, { entries }: Plus) => {
 
   const chip = (list: PlusEntry[]) => (
     <span className="flex h-6 min-w-0 items-center gap-1 text-neutral-500">
-      {slot(list.flatMap(part))}
-      {slot(plainButton({ title: resetTitle, 'aria-label': resetTitle, class: 'ui-pill inline-flex shrink-0 p-px hover:text-neutral-100', onClick: reset }, icon('x', 'xs')))}
+      {list.flatMap(part)}
+      {plainButton({ title: resetTitle, 'aria-label': resetTitle, class: 'ui-pill inline-flex shrink-0 p-px hover:text-neutral-100', onClick: reset }, icon('x', 'xs'))}
     </span>
   )
 

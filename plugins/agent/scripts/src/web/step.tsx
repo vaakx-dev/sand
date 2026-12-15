@@ -1,4 +1,3 @@
-import { slot, reactView } from '@sand/web-client/web/contract'
 import { plural } from '@sand/util'
 import type { ToolRenderer, ToolView, ToolViews } from '@sand/transcript/contract'
 import type { Kit } from '@sand/ui-kit/contract'
@@ -29,14 +28,16 @@ const scriptStep = ({ kit, views, run }: StepParts): ToolRenderer => {
       return count ? plural(count, 'call') : ''
     },
     copy: codeOf,
-    body: tool =>
-      reactView(
-        <div className="flex min-w-0 flex-col gap-2">
-          {slot(codeView(kit, codeOf(tool)))}
-          {slot(views.steps(derive(() => callViews(run(tool))), tool.thread))}
-          {slot(outputView(views, tool))}
-        </div>,
-      ),
+    body: tool => (
+      <div className="flex min-w-0 flex-col gap-2">
+        {codeView(kit, codeOf(tool))}
+        {views.steps(
+          derive(() => callViews(run(tool))),
+          tool.thread,
+        )}
+        {outputView(views, tool)}
+      </div>
+    ),
   }
 }
 

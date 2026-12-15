@@ -1,24 +1,12 @@
 import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react-dom'
 import { useComputed } from '@sand/reactive'
-import { DomBridge, dismissible, mountReact, useSandTheme } from '@sand/ui'
+import { dismissible, useSandTheme } from '@sand/ui'
 import { whenAddressSettled } from '@sand/web-client/contract'
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ButtonOptions, PickerTarget } from './contract'
 import type { Picker } from './deps'
 import { ModelPanelView } from './panel/ModelPanel'
-
-function ProviderLogo({ picker, provider }: { picker: Picker; provider: string | undefined }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const el = picker.ctx.kit.modelLogo(provider, 16)
-      container.appendChild(el)
-      return () => el.remove()
-    },
-    [picker.ctx.kit, provider],
-  )
-  return <DomBridge mount={mount} style={{ display: 'contents' }} />
-}
 
 function PickerButtonView({
   picker,
@@ -110,7 +98,7 @@ function PickerButtonView({
         onClick={() => setOpen(prev => !prev)}
       >
         <span style={{ display: 'inline-flex', flexShrink: 0 }}>
-          <ProviderLogo picker={picker} provider={model?.provider} />
+          {picker.ctx.kit.modelLogo(model?.provider, 16)}
         </span>
         <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{text}</span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={tokens.colorMuted} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -146,9 +134,6 @@ function PickerButtonView({
   )
 }
 
-export const pickerButton = (picker: Picker, target: PickerTarget, options: ButtonOptions): HTMLElement => {
-  const host = document.createElement('div')
-  host.style.display = 'contents'
-  mountReact(<PickerButtonView picker={picker} target={target} options={options} />, host)
-  return host
-}
+export const pickerButton = (picker: Picker, target: PickerTarget, options: ButtonOptions) => (
+  <PickerButtonView picker={picker} target={target} options={options} />
+)

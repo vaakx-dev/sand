@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react'
 import { wire } from '@sand/devices-contract'
 import { settings } from '@sand/settings/contract'
 import { definePlugin } from 'drydock'
@@ -9,7 +10,7 @@ export default definePlugin({
   description: 'Connections page in settings: connect and disconnect accounts at other services, like calendars',
   inject: { wire },
   apply(ctx) {
-    let loaded: Promise<() => HTMLElement> | undefined
+    let loaded: Promise<() => ReactElement> | undefined
     const body = () => (loaded ??= import('./page').then(({ openConnectionsPage }) => openConnectionsPage(ctx)))
     ctx.watch(settings, found => found?.page({ id: 'connections', label: 'Connections', icon: 'link', group: 'accounts', order: 28, items: ITEMS, body }))
   },

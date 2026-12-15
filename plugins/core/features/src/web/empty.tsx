@@ -1,4 +1,4 @@
-import { When, reactView } from '@sand/web-client/web/contract'
+import { When } from '@sand/web-client/web/contract'
 import { settings } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
@@ -11,8 +11,7 @@ const emptyRoute = 'empty'
 
 export const CORE = 'features-core'
 
-const emptyView = ({ emptyState, pageBody }: Kit, open: () => void) =>
-  pageBody({}, emptyState({ text: 'No features are on.', action: { label: 'Choose features', run: open } }))
+const emptyView = ({ emptyState, pageBody }: Kit, open: () => void) => pageBody({}, emptyState({ text: 'No features are on.', action: { label: 'Choose features', run: open } }))
 
 export const emptyHome = (ctx: Context, kit: Kit, store: FeatureStore) => {
   const open = () => ctx.get(settings)?.open(CORE)
@@ -24,13 +23,11 @@ export const emptyHome = (ctx: Context, kit: Kit, store: FeatureStore) => {
       lands: true,
       render: () => ({
         head: () => '',
-        main: () =>
-          reactView(
-            <div className="flex min-h-0 flex-1 flex-col">
-              <When source={bare}>{() => emptyView(kit, open)}</When>
-            </div>,
-            { when: bare },
-          ),
+        main: () => (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <When source={bare}>{() => emptyView(kit, open)}</When>
+          </div>
+        ),
       }),
     }),
   )

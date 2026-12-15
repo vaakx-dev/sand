@@ -32,7 +32,6 @@
     "@sand/threads-home": "workspace:*",
     "@sand/toasts": "workspace:*",
     "@sand/transcript": "workspace:*",
-    "@sand/ui": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",

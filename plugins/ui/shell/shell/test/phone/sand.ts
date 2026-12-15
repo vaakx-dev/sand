@@ -15,7 +15,7 @@ const settings = [
   ...unloaded.map(id => `[plugins.${id}]\nenabled = false\n`),
 ].join('\n')
 
-const fixture = { name: 'shell-fixture', type: 'module', sand: { web: './index.ts' } }
+const fixture = { name: 'shell-fixture', type: 'module', sand: { web: './index.tsx' } }
 
 const sand = async (home: string, ...args: string[]) => {
   const run = Bun.spawn([process.execPath, main, '--home', home, ...args], { stdout: 'pipe', stderr: 'pipe' })
@@ -35,7 +35,7 @@ export const startSandbox = async () => {
   const plugin = join(home, 'plugins', 'shell-fixture')
   mkdirSync(plugin, { recursive: true })
   await Bun.write(join(plugin, 'package.json'), JSON.stringify(fixture))
-  await Bun.write(join(plugin, 'index.ts'), Bun.file(join(import.meta.dir, 'fixture.ts')))
+  await Bun.write(join(plugin, 'index.tsx'), Bun.file(join(import.meta.dir, 'fixture.tsx')))
   await Bun.write(join(home, 'sandbox.toml'), settings)
   const out = await sand(home, 'sandbox')
   const box = printed(out, /throwaway sand \(pid \d+\) in (.+)$/m)

@@ -1,4 +1,3 @@
-import { slot, reactView } from '@sand/web-client/web/contract'
 import type { Wire } from '@sand/devices-contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import type { Kit } from '@sand/ui-kit/contract'
@@ -24,9 +23,14 @@ export const createModeState = (wire: Wire, place: () => Place | undefined, repo
       () => state.set(undefined),
     )
   }
-  const connect = () => {
-    effect(load)
-    effect(() => wire.on(modeWire, load, { from: 'all' }))
+  const connect = (node: HTMLDivElement | null) => {
+    if (!node) return
+    const stop = effect(load)
+    const off = wire.on(modeWire, load, { from: 'all' })
+    return () => {
+      stop()
+      off()
+    }
   }
   const choose = (mode: Mode) => {
     const found = place()
@@ -49,25 +53,22 @@ export const modeRow = (kit: Kit, control: ModeControl) => {
     run: () => control.choose(mode),
   })
   const open = (event: MouseEvent) => menu.openBelow(event, () => ({ title: 'Permissions', actions: modes.map(action) }))
-  return reactView(
-    <div>
-      {slot(
-        kit.cardItem(
-          {
-            lead: kit.icon('shield', 'sm'),
-            end: () => {
-              const value = control.state.get()
-              return value ? shownMode(value) : ''
-            },
-            menu: true,
-            'aria-haspopup': 'menu',
-            onClick: open,
+  return (
+    <div ref={control.connect}>
+      {kit.cardItem(
+        {
+          lead: kit.icon('shield', 'sm'),
+          end: () => {
+            const value = control.state.get()
+            return value ? shownMode(value) : ''
           },
-          'Permissions',
-        ),
+          menu: true,
+          'aria-haspopup': 'menu',
+          onClick: open,
+        },
+        'Permissions',
       )}
-      {slot(menu.view())}
-    </div>,
-    { connect: control.connect },
+      {menu.view()}
+    </div>
   )
 }

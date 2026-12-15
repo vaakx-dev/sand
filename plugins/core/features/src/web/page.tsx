@@ -1,4 +1,4 @@
-import { When, slot, reactView, Watch } from '@sand/web-client/web/contract'
+import { When, Watch } from '@sand/web-client/web/contract'
 import { settingMark } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { derive, media } from '@sand/reactive'
@@ -49,14 +49,12 @@ const picturedFirst = (addons: Addon[]) => addons.toSorted((a, b) => Number(!cov
 
 const cards = ({ kit, store, links }: Shown, available: Addon[]) => {
   const wide = media('(min-width: 640px)')
-  return reactView(
+  return (
     <Watch source={wide}>
       {large => (
-        <div className={large ? 'grid gap-3 grid-cols-2' : 'grid gap-3 grid-cols-1'}>
-          {slot(picturedFirst(available).map(addon => addonCard(kit, store, addon, links.open)))}
-        </div>
+        <div className={large ? 'grid gap-3 grid-cols-2' : 'grid gap-3 grid-cols-1'}>{picturedFirst(available).map(addon => addonCard(kit, store, addon, links.open))}</div>
       )}
-    </Watch>,
+    </Watch>
   )
 }
 
@@ -69,9 +67,7 @@ const addonSections = (shown: Shown, found: Addon[], note: string | undefined) =
   const available = addons.filter(addon => addon.status === 'available')
   return [
     installed.length ? settingsSection({ title: 'Installed' }, ...installed.flatMap(addon => installedRows(shown, addon, own))) : null,
-    available.length || note
-      ? settingsSection({ ...settingMark(availableItem.id), title: 'Available', note }, available.length ? cards(shown, available) : null)
-      : null,
+    available.length || note ? settingsSection({ ...settingMark(availableItem.id), title: 'Available', note }, available.length ? cards(shown, available) : null) : null,
   ]
 }
 
@@ -92,18 +88,18 @@ const everything = (shown: Shown) => {
 
 const featuresPage = (kit: Kit, store: FeatureStore, links: AddonLinks) => {
   const state = derive(() => ({ choice: store.choice.get(), query: store.query.get().trim() }))
-  return reactView(
+  return (
     <div className="flex flex-col gap-6">
-      <div className="flex">{slot(kit.searchField({ placeholder: 'Search add-ons', 'aria-label': 'Search add-ons', bindValue: store.query }))}</div>
+      <div className="flex">{kit.searchField({ placeholder: 'Search add-ons', 'aria-label': 'Search add-ons', bindValue: store.query })}</div>
       <When source={() => Boolean(store.error.get())}>{() => kit.errorText(() => store.error.get())}</When>
       <Watch source={state}>
         {({ choice, query }) => {
           if (!choice) return kit.loadingState()
           const shown = { kit, store, links, choice }
-          return <div className="contents">{slot(query ? searchResults(shown, query) : everything(shown))}</div>
+          return <div className="contents">{query ? searchResults(shown, query) : everything(shown)}</div>
         }}
       </Watch>
-    </div>,
+    </div>
   )
 }
 

@@ -1,7 +1,7 @@
 import type { MenuAction } from '@sand/ui-shell/contract'
 import type { IconName, Kit, MenuSpec } from '@sand/ui-kit/contract'
 import { oneLine } from '@sand/util'
-import { reactView, slot, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { derive } from '@sand/reactive'
 import type { Model } from '../model'
 
@@ -60,27 +60,25 @@ export const sendControl = (kit: Kit, model: Model, actions: () => MenuAction[],
   const context = contextMenu()
   return (
     <span className="ml-1 inline-flex h-8 shrink-0 items-center touch:h-10">
-      {slot(
-        roundButton(
-          {
-            title: () => titleOf(model, look.get()),
-            'aria-label': () => (look.get() === 'off' ? titles.off : titleOf(model, look.get())),
-            'aria-disabled': () => String(look.get() === 'off'),
-            class: () => tones[look.get()],
-            ...context.target(
-              ({ touch }) => {
-                const found = touch && !model.empty.get() ? aside() : undefined
-                if (!found) return menuOf(model, actions)
-                found()
-                return undefined
-              },
-              () => void model.send(),
-            ),
-          },
-          reactView(<Watch source={look}>{value => icon(icons[value], 14, value === 'stop')}</Watch>),
-        ),
+      {roundButton(
+        {
+          title: () => titleOf(model, look.get()),
+          'aria-label': () => (look.get() === 'off' ? titles.off : titleOf(model, look.get())),
+          'aria-disabled': () => String(look.get() === 'off'),
+          class: () => tones[look.get()],
+          ...context.target(
+            ({ touch }) => {
+              const found = touch && !model.empty.get() ? aside() : undefined
+              if (!found) return menuOf(model, actions)
+              found()
+              return undefined
+            },
+            () => void model.send(),
+          ),
+        },
+        <Watch source={look}>{value => icon(icons[value], 14, value === 'stop')}</Watch>,
       )}
-      {slot(context.view())}
+      {context.view()}
     </span>
   )
 }

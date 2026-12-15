@@ -1,4 +1,4 @@
-import { Watch, reactView } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { wire } from '@sand/devices-contract'
 import { folderFacts, threadRows } from '@sand/threads-home/contract'
 import { kit } from '@sand/ui-kit/contract'
@@ -17,10 +17,7 @@ export default definePlugin({
       rows?.part({
         id: 'pulls',
         order: 20,
-        render: thread =>
-          reactView(<Watch source={() => pulls.get(thread)}>{found => pullsView(ctx.kit, found ?? [])}</Watch>, {
-            when: () => Boolean(pulls.get(thread)?.length),
-          }),
+        render: thread => <Watch source={() => pulls.get(thread)}>{found => pullsView(ctx.kit, found ?? [])}</Watch>,
       }),
     )
   },

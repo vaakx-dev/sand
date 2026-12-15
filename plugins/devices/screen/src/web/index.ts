@@ -1,5 +1,4 @@
 export { DeviceSection, DeviceRow } from './settings'
-export { reactView } from './integrations/host'
 export { actionButton, infoCard, textField, toggleButton, ToolIcon } from './controls'
 export { Drawer, LogRow, CrashCard, toolsBody, toolsCard } from './drawer'
 export { PipFrame } from './pip'

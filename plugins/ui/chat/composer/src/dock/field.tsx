@@ -2,7 +2,7 @@ import { hasFiles, type PickSource } from '@sand/attachments/web/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import { drawChip } from '@sand/context/contract'
 import { errorMessage } from '@sand/util'
-import { Watch, slot } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { derive, listen, media, onTimeout, sig } from '@sand/reactive'
 import type { ComposerContext } from '../context'
 import { createCompletion } from '../complete/model'
@@ -178,7 +178,7 @@ export const field = ({ ctx, model, slots, plus, actions, typed, placeholder, as
                 <Watch source={() => !model.attached.get().length}>
                   {hiddenNow => (
                     <div className="pr-2 pb-3" hidden={hiddenNow}>
-                      {slot(shelf.view())}
+                      {shelf.view()}
                     </div>
                   )}
                 </Watch>
@@ -186,17 +186,17 @@ export const field = ({ ctx, model, slots, plus, actions, typed, placeholder, as
             }
           </Watch>
           <div className="min-w-0 flex-1 cursor-text pr-2" onMouseDown={focusText}>
-            {slot(editor.node)}
+            {editor.node}
           </div>
           <div className="-ml-2 mt-4 flex min-w-0 items-center gap-1">
-            {slot(plusView(ctx.kit, plus, { choose, attachable: () => Boolean(model.shelf.get()?.attachable()), touch: () => coarse.get() }))}
-            {slot(slots.host('start', 'flex min-w-0 shrink items-center gap-1', here))}
+            {plusView(ctx.kit, plus, { choose, attachable: () => Boolean(model.shelf.get()?.attachable()), touch: () => coarse.get() })}
+            {slots.host('start', 'flex min-w-0 shrink items-center gap-1', here)}
             <span className="hidden min-w-2 flex-1 truncate px-1 text-xs text-neutral-500 sm:block" aria-hidden="true">
-              {slot(() => (model.empty.get() ? shortcuts(model.triggers.list.get()) : ''))}
+              {<Watch source={() => (model.empty.get() ? shortcuts(model.triggers.list.get()) : '')}>{value => value}</Watch>}
             </span>
             <span className="flex-1 sm:hidden" aria-hidden="true" />
-            {slot(slots.host('end', 'flex min-w-0 shrink items-center gap-1', here))}
-            {slot(sendControl(ctx.kit, model, actions, () => (asides.ready() ? () => void asides.run(model) : undefined)))}
+            {slots.host('end', 'flex min-w-0 shrink items-center gap-1', here)}
+            {sendControl(ctx.kit, model, actions, () => (asides.ready() ? () => void asides.run(model) : undefined))}
           </div>
         </div>
       )}

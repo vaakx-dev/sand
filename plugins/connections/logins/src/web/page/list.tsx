@@ -1,5 +1,5 @@
 import { settingMark } from '@sand/settings/contract'
-import { DeviceSection, reactView } from '@sand/device-screen/web'
+import { DeviceSection } from '@sand/device-screen/web'
 import { useSignal } from '@sand/reactive'
 import { Icon } from '@sand/ui'
 import { Globe, KeyRound, ChevronRight } from 'lucide'
@@ -16,7 +16,9 @@ const counted = (count: number, one: string) => (count ? `${count} ${one}${count
 
 const summaryOf = (login: Login) => {
   const users = [counted(login.bots.length, 'bot'), counted(login.threads.length, 'thread')].filter(Boolean).join(', ')
-  return [login.site ?? 'Key', `in ${placeOf(login.source)}`, users || 'No one can use it yet', login.ask ? 'asks every time' : ''].filter(Boolean).join(' · ')
+  return [login.site ?? 'Key', `in ${placeOf(login.source)}`, users || 'No one can use it yet', login.ask ? 'asks every time' : '']
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function List(parts: ListParts) {
@@ -43,4 +45,4 @@ function List(parts: ListParts) {
     </div>
   )
 }
-export const listPage = (parts: ListParts) => reactView(<List {...parts} />)
+export const listPage = (parts: ListParts) => <List {...parts} />

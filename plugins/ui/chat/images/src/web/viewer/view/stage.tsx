@@ -1,7 +1,6 @@
 import type { Point, ZoomControl } from '@sand/ui-kit/contract'
 import type { Draw, Picture } from '../gallery'
 import { sig } from '@sand/reactive'
-import { DomNode } from '@sand/ui'
 import { useState } from 'react'
 
 const swipeDistance = 60
@@ -90,7 +89,7 @@ export function ViewerStage(parts: StageParts) {
     <div data-image-stage="" className="flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden px-4 pb-2 md:px-16" onMouseDown={event => {
       if (event.target === event.currentTarget) parts.close()
     }}>
-      <DomNode node={picture} />
+      {picture}
     </div>
   )
 }

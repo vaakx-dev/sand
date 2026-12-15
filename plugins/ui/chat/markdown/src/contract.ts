@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { service, type Dispose } from 'drydock'
 
 export interface StreamingCode {
@@ -12,7 +13,7 @@ export interface SettledMarkdown {
   code?: StreamingCode
 }
 
-export type MarkdownImage = (src: string, alt: string) => Node | undefined
+export type MarkdownImage = (src: string, alt: string) => ReactNode
 
 export type MarkdownSize = 'reading' | 'compact'
 
@@ -38,7 +39,7 @@ export const markdown = service<Markdown>('markdown')
 
 export interface LinkScheme {
   scheme: string
-  render(target: string, label: (Node | string)[]): Node
+  render(target: string, label: (Node | string)[]): ReactNode
 }
 
 export interface MarkdownLinks {
@@ -49,7 +50,7 @@ export const markdownLinks = service<MarkdownLinks>('markdownLinks')
 
 export interface CodeRenderer {
   language: string
-  render(code: string): Node
+  render(code: string): ReactNode
 }
 
 export interface MarkdownCode {

@@ -1,7 +1,7 @@
 import type { ModelInfo } from '@sand/accounts/contract'
 import type { EffectiveSettings, SessionSettings, SettingsPatch } from '@sand/model/contract'
 import type { MenuSpec } from '@sand/ui-kit/contract'
-import type { Child } from '@vaakx-dev/vrui'
+import type { ReactNode } from 'react'
 import { service } from 'drydock'
 
 export * from './models'
@@ -12,8 +12,8 @@ export interface PickerTarget {
   shown(): Picked | undefined
   set(patch: SettingsPatch): void
   key?(): string
-  badge?(model: ModelInfo): Child
-  extra?(): Child
+  badge?(model: ModelInfo): ReactNode
+  extra?(): ReactNode
 }
 
 export interface PanelOptions {
@@ -41,8 +41,8 @@ export interface ModelCatalog {
 }
 
 export interface ModelPicker {
-  panel(target: PickerTarget, close: () => void, options?: PanelOptions): Child
-  button(target: PickerTarget, options: ButtonOptions): HTMLElement
+  panel(target: PickerTarget, close: () => void, options?: PanelOptions): ReactNode
+  button(target: PickerTarget, options: ButtonOptions): ReactNode
   resolve(settings: SessionSettings): Picked
   online(pc: string): boolean | undefined
   menu(input: ModelMenuInput): MenuSpec

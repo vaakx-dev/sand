@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { follow } from '../src/gesture/follow'
-import { Slide } from '../src/gesture/slide'
+import { followDrag as follow, Slide } from '@sand/ui'
 
 const FRAME_MS = 16
 

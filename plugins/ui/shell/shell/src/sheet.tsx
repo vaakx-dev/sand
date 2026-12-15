@@ -1,5 +1,5 @@
 import { useComputed, useSignal } from '@sand/reactive'
-import { HybridNode, dismissible, useSandTheme } from '@sand/ui'
+import { dismissible, useSandTheme } from '@sand/ui'
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { SheetSize, SheetSpec } from './contract'
 import { Z_DIALOG } from './drawer'
@@ -87,11 +87,11 @@ function SheetHeadRow({ spec, close }: { spec: SheetSpec; close: () => void }) {
       ) : null}
       {title === undefined ? (
         <div style={{ display: 'flex', minWidth: 0, flex: 1, alignItems: 'center', gap: 8 }}>
-          <HybridNode value={headContent} />
+          {headContent}
         </div>
       ) : spec.head ? (
         <div style={{ display: 'flex', flexShrink: 0, alignItems: 'center', gap: 8 }}>
-          <HybridNode value={headContent} />
+          {headContent}
         </div>
       ) : null}
       {closes ? (
@@ -263,9 +263,9 @@ function SheetItem({ model, spec }: { model: Model; spec: SheetSpec }) {
 
         {look === 'list' || look === 'search' ? (
           <>
-            {headContent ? <HybridNode value={headContent} /> : null}
+            {headContent}
             <div id={bodyId} style={{ display: 'flex', minHeight: 0, flex: 1, flexDirection: 'column' }}>
-              <HybridNode value={bodyContent} />
+              {bodyContent}
             </div>
           </>
         ) : (
@@ -287,7 +287,7 @@ function SheetItem({ model, spec }: { model: Model; spec: SheetSpec }) {
                     paddingTop: spec.title === undefined && !spec.head && !spec.back && spec.closeButton === false ? 16 : 0,
                   }}
                 >
-                  <HybridNode value={bodyContent} />
+                  {bodyContent}
                 </div>
                 {footContent ? (
                   <div
@@ -301,13 +301,13 @@ function SheetItem({ model, spec }: { model: Model; spec: SheetSpec }) {
                       padding: '12px 16px',
                     }}
                   >
-                    <HybridNode value={footContent} />
+                    {footContent}
                   </div>
                 ) : null}
               </>
             ) : (
               <div id={bodyId} style={{ display: 'flex', minHeight: 0, flex: 1, flexDirection: 'column' }}>
-                <HybridNode value={bodyContent} />
+                {bodyContent}
               </div>
             )}
           </>

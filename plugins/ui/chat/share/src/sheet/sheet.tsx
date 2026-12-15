@@ -1,6 +1,5 @@
 import type { Message } from '@sand/composer/contract'
 import { useSignal, type Pulse } from '@sand/reactive'
-import { DomNode, HybridNode } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
 import type { Shared } from '@sand/web/contract'
@@ -25,12 +24,12 @@ function PlaceRow({ kit, place, choose, at }: { kit: Kit; place: Place; choose(p
   const age = useMemo(() => at !== undefined && kit.age(at), [kit, at])
   return (
     <button type="button" className="ui-row group flex min-h-8 w-full min-w-0 cursor-pointer items-center gap-3 px-2 py-1 text-left text-sm transition-colors hover:bg-neutral-800 touch:min-h-12" onClick={() => choose(place)}>
-      <span className="inline-flex shrink-0 items-center justify-center text-neutral-400" style={{ width: 26, height: 26 }}><HybridNode value={lead} /></span>
+      <span className="inline-flex shrink-0 items-center justify-center text-neutral-400" style={{ width: 26, height: 26 }}>{lead}</span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="min-w-0 truncate text-sm font-medium text-neutral-200">{place.label}</span>
         {place.meta && <span className="min-w-0 truncate text-xs text-neutral-500">{place.meta}</span>}
       </span>
-      <HybridNode value={age} />
+      {age}
     </button>
   )
 }
@@ -53,7 +52,7 @@ function ShareBody({ ctx, changes, shared, close }: SheetParts & { close(): void
       <Previews kit={kit} shared={shared} />
       <input ref={note} autoComplete="off" spellCheck={false} placeholder="Add a message (optional)" aria-label="Add a message" className="ui-input h-8 w-full min-w-0 px-3 text-sm text-neutral-100 outline-none placeholder:text-neutral-500 touch:min-h-8 touch:text-base" />
       <label className="ui-input flex h-8 min-w-0 flex-1 items-center gap-2 px-3 text-neutral-500 touch:min-h-8">
-        <DomNode node={search} />
+        {search}
         <input enterKeyHint="search" autoComplete="off" spellCheck={false} placeholder="Search bots and threads" aria-label="Search bots and threads" value={query} onChange={event => setQuery(event.currentTarget.value)} className="min-w-0 flex-1 bg-transparent text-base text-neutral-100 outline-none placeholder:text-neutral-500 md:text-sm touch:text-base" />
       </label>
       <div className="-mx-2 flex flex-col">

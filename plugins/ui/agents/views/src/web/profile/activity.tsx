@@ -4,9 +4,9 @@ import type { Jobs, WireJob } from '@sand/jobs/contract'
 import type { Subject } from '@sand/ui-shell/contract'
 import { plural } from '@sand/util'
 import { threadRouteKind } from '@sand/web-client/contract'
-import { slot, Rows } from '@sand/web-client/web/contract'
+import { Rows, Watch } from '@sand/web-client/web/contract'
 import { derive, onInterval, sig, type Sig } from '@sand/reactive'
-import type { HybridContent as Child } from '@sand/ui'
+import type { ReactNode as Child } from 'react'
 import type { Parts } from '../parts'
 import { agentName } from '../work'
 
@@ -217,12 +217,12 @@ function activityRow({ lead, title, meta, trailing, metaTone = 'text' }: Activit
   const metaClass = metaTone === 'metric' ? 'ui-metric truncate text-xs text-neutral-400' : 'truncate text-xs text-neutral-400'
   return (
     <div className="flex min-w-0 items-center gap-2 px-2 py-1.5">
-      {slot(lead)}
+      {lead}
       <div className="flex min-w-0 flex-1 flex-col gap-px">
-        <span className="truncate text-sm font-medium text-neutral-100">{slot(title)}</span>
-        <span className={metaClass}>{slot(meta)}</span>
+        <span className="truncate text-sm font-medium text-neutral-100"><Watch source={title}>{value => value}</Watch></span>
+        <span className={metaClass}><Watch source={meta}>{value => value}</Watch></span>
       </div>
-      {slot(trailing)}
+      {trailing}
     </div>
   )
 }
@@ -232,13 +232,13 @@ function serverRow(deps: ActivityDeps, item: Sig<RunningServer>) {
   const open = () => deps.servers()?.open(item.get().server)
   const stop = () => deps.servers()?.stop(item.get().server)
   return activityRow({
-    lead: <span className="inline-flex shrink-0 text-neutral-400">{slot(kit.icon('globe', 'sm'))}</span>,
+    lead: <span className="inline-flex shrink-0 text-neutral-400">{kit.icon('globe', 'sm')}</span>,
     title: () => item.get().title,
     meta: () => `Owner: ${item.get().ownerName}${item.get().detail ? ` · ${item.get().detail}` : ''}`,
     trailing: (
       <div className="flex shrink-0 items-center gap-1">
-        {slot(kit.iconButton({ size: 'sm', title: 'Open', 'aria-label': () => `Open ${item.get().title}`, onClick: open }, kit.icon('external', 'sm')))}
-        {slot(kit.iconButton({ size: 'sm', title: 'Stop', 'aria-label': () => `Stop ${item.get().title}`, onClick: stop }, kit.icon('stop', 'sm')))}
+        {kit.iconButton({ size: 'sm', title: 'Open', 'aria-label': () => `Open ${item.get().title}`, onClick: open }, kit.icon('external', 'sm'))}
+        {kit.iconButton({ size: 'sm', title: 'Stop', 'aria-label': () => `Stop ${item.get().title}`, onClick: stop }, kit.icon('stop', 'sm'))}
       </div>
     ),
   })
@@ -248,7 +248,7 @@ function jobRow(deps: ActivityDeps, item: Sig<RunningJob>, now: Sig<number>) {
   const { kit } = deps.parts.ctx
   const stop = () => void deps.parts.toasts.attempt(`Couldn’t stop ${item.get().title}`, () => deps.jobs()?.cancel(item.get().job.id) ?? Promise.resolve())
   return activityRow({
-    lead: <span className="inline-flex shrink-0 text-neutral-400">{slot(kit.icon('term', 'sm'))}</span>,
+    lead: <span className="inline-flex shrink-0 text-neutral-400">{kit.icon('term', 'sm')}</span>,
     title: () => item.get().title,
     meta: () => `Owner: ${item.get().ownerName} · ${formatElapsed(now.get() - item.get().job.started)}`,
     metaTone: 'metric',
@@ -265,7 +265,7 @@ function runningActivityView(deps: ActivityDeps, subject: () => Subject) {
 
   return (
     <div className="flex min-w-0 flex-col" ref={node => (node ? onInterval(() => now.set(Date.now()), 5_000) : undefined)}>
-      {slot(kit.cardCaption('Running servers & jobs'))}
+      {kit.cardCaption('Running servers & jobs')}
       <div className="ui-divider-list flex min-w-0 flex-col">
         <div className="contents">
           <Rows items={servers} identify={entry => `${entry.server.device}:${entry.server.port}:${entry.server.pid}`}>
@@ -286,7 +286,7 @@ function activeAgentRow(parts: Parts, item: Sig<ActiveAgentItem>) {
   const { kit, shell } = parts.ctx
   const open = () => shell.open({ kind: threadRouteKind, id: item.get().id })
   return activityRow({
-    lead: <span className="inline-flex shrink-0 text-neutral-400">{slot(kit.icon('sparkles', 'sm'))}</span>,
+    lead: <span className="inline-flex shrink-0 text-neutral-400">{kit.icon('sparkles', 'sm')}</span>,
     title: () => item.get().name,
     meta: () => item.get().statusText,
     trailing: kit.secondaryAction({ size: 'sm', 'aria-label': () => `Open ${item.get().name}`, onClick: open }, 'Open'),
@@ -297,7 +297,7 @@ function activeAgentsView(deps: ActivityDeps, subject: () => Subject) {
   const agents = derive(() => deps.read(subject()).activeAgents)
   return (
     <div className="flex min-w-0 flex-col">
-      {slot(deps.parts.ctx.kit.cardCaption('Active agents'))}
+      {deps.parts.ctx.kit.cardCaption('Active agents')}
       <div className="ui-divider-list flex min-w-0 flex-col">
         <Rows items={agents} identify={agent => agent.id}>
           {agent => activeAgentRow(deps.parts, agent)}

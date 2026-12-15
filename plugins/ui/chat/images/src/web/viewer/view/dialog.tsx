@@ -1,5 +1,4 @@
 import { useSignal } from '@sand/reactive'
-import { DomNode } from '@sand/ui'
 import type { SheetSpec } from '@sand/ui-shell/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { useMemo } from 'react'
@@ -30,7 +29,7 @@ function FlipButton({ kit, model, by }: Pick<GalleryProps, 'kit' | 'model'> & { 
         onClick={() => model.step(by)}
         className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-neutral-800 text-neutral-400 shadow-lg transition-colors hover:bg-neutral-700 hover:text-neutral-100 disabled:pointer-events-none disabled:text-neutral-500"
       >
-        <DomNode node={icon} />
+        {icon}
       </button>
     </div>
   )

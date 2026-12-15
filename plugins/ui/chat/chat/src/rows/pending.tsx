@@ -5,7 +5,6 @@ import type { Sending } from '@sand/composer/contract'
 import { outbox, type Outbox, type OutboxItem, type Thread } from '@sand/web-client/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import { type Entry, promptContent, userParts } from '@sand/chats/contract'
-import { slot } from '@sand/web-client/web/contract'
 import type { Item, Row, Rows } from '@sand/transcript/contract'
 import type { ChatContext } from '../context'
 
@@ -66,8 +65,8 @@ const note = (ctx: ChatContext, caption: string | (() => string), inline: MenuAc
   const { linkButton, metaLine } = ctx.kit
   return (
     <div className="flex min-w-0 items-center gap-3 px-1">
-      {slot(metaLine(caption))}
-      {slot(inline.map(action => linkButton({ class: 'text-xs', onClick: () => void action.run() }, action.label)))}
+      {metaLine(caption)}
+      {inline.map(action => linkButton({ class: 'text-xs', onClick: () => void action.run() }, action.label))}
     </div>
   )
 }

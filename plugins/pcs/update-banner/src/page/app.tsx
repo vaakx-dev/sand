@@ -1,4 +1,4 @@
-import { When, reactView } from '@sand/web-client/web/contract'
+import { When } from '@sand/web-client/web/contract'
 import { settingMark } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { AppUpdate } from '../app/update'
@@ -23,11 +23,11 @@ const appSection = (kit: Kit, update: AppUpdate) => {
     { ...settingMark(appItem.id), title: 'This app' },
     settingsRow(
       { title: () => appTitle(update), detail: () => appDetail(update) },
-      reactView(
-        <When source={() => !!update.offer.get()}>{() => primaryAction({ size: 'sm', disabled: downloading, onClick: update.start }, 'Update app')}</When>,
-      ),
+      <When source={() => !!update.offer.get()}>
+        {() => primaryAction({ size: 'sm', disabled: downloading, onClick: update.start }, 'Update app')}
+      </When>,
     ),
-    reactView(<When source={() => !!failure(update)}>{() => errorState({ text: () => failure(update) })}</When>),
+    <When source={() => !!failure(update)}>{() => errorState({ text: () => failure(update) })}</When>,
   )
 }
 

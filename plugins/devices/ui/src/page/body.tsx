@@ -1,4 +1,4 @@
-import { DeviceRow, DeviceSection, reactView } from '@sand/device-screen/web'
+import { DeviceRow, DeviceSection } from '@sand/device-screen/web'
 import type { DeviceRecord } from '@sand/devices-contract'
 import { featureState } from '@sand/features/contract'
 import { useSignal, useComputed } from '@sand/reactive'
@@ -94,5 +94,5 @@ function Devices({ ui }: { ui: Ui }) {
 }
 export const devicesPage = (ui: Ui) => {
   ui.data.refresh()
-  return reactView(<Devices ui={ui} />)
+  return <Devices ui={ui} />
 }

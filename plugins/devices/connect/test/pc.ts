@@ -144,7 +144,7 @@ export const fakePc = () => {
     resumes.clear()
   }
 
-  return { transport, sockets, answers, probed, asked, pc, restart }
+  return { id: pcId, transport, sockets, answers, probed, asked, pc, restart }
 }
 
 const opened: PcConnection[] = []

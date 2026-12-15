@@ -1,5 +1,5 @@
 import { effect, untrack, useComputed, useSignal, type Derive, type Lazy } from '@sand/reactive'
-import { HybridNode, useSandTheme } from '@sand/ui'
+import { useSandTheme } from '@sand/ui'
 import { useEffect, useMemo, useRef } from 'react'
 import { settingAttribute, type SettingsBody, type SettingsPage } from './contract'
 import { whenFound } from './integrations/appear'
@@ -28,8 +28,7 @@ const flash = (row: Element, color: string) => {
 
 function LazyBody({ loads, load }: { loads: PageLoads; load: Lazy<SettingsBody> }) {
   const body = useComputed(() => loads.value(load))
-  const rendered = useMemo(() => body?.() ?? null, [body])
-  return <HybridNode value={rendered} />
+  return useMemo(() => body?.() ?? null, [body])
 }
 
 export function SettingsPageView({ store, loads, page }: PageParts) {

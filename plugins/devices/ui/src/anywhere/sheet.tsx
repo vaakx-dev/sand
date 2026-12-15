@@ -1,7 +1,7 @@
 import { pairHandoff } from '@sand/devices-contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
 import { errorMessage } from '@sand/util'
-import { reactView } from '@sand/device-screen/web'
+
 import { sig, useSignal, useComputed } from '@sand/reactive'
 import { Button } from '@sand/ui'
 import type { Ui } from '../ui'
@@ -58,8 +58,8 @@ export const anywhereSheet = (ui: Ui, close: () => void): SheetSpec => {
     label: 'Use this phone from anywhere',
     title: 'Use this phone from anywhere',
     size: 'sm',
-    body: () => reactView(<Body />),
-    foot: () => reactView(<Foot />),
+    body: () => <Body />,
+    foot: () => <Foot />,
     onClose: close,
   }
 }

@@ -1,4 +1,4 @@
-import { keyval } from '@sand/keyval'
+import { keyval } from '@sand/util/keyval'
 import { TRANSFER_LIFETIME_MS, type Resumable } from '@sand/transfers/contract'
 
 interface Kept {

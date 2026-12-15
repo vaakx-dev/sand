@@ -1,4 +1,4 @@
-import type { HybridContent } from '@sand/ui'
+import type { ReactNode } from 'react'
 import { byOrder } from '@sand/util'
 import type { ComposerSlot, ComposerView, SlotView } from '../contract'
 import { Rows, Watch } from '@sand/web-client/web/contract'
@@ -25,7 +25,7 @@ export const createSlots = (shared?: { entries: { get(): Entry[] } }) => {
 
   const empty = (where: ComposerSlot) => entries.map(all => !all.some(entry => entry.where === where))
 
-  const host = (where: ComposerSlot, className: string, here: ComposerView, wrap = (node: HybridContent) => node) => (
+  const host = (where: ComposerSlot, className: string, here: ComposerView, wrap = (node: ReactNode) => node) => (
     <Watch source={empty(where)}>
       {hiddenNow => (
         <div className={className} hidden={hiddenNow}>

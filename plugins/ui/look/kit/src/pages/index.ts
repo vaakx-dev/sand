@@ -15,7 +15,7 @@ export default definePlugin({
     const script = join(ctx.paths.home, 'kit', 'page.js')
     writePageScript(script).catch(error => ctx.report(error))
     ctx.watch(skillsService, skills =>
-      skills?.register(skillDir, { script, kit: join(root, 'src', 'kit.ts'), example: join(root, 'test', 'gallery', 'page.ts'), plugins: join(root, '..', '..', '..') }),
+      skills?.register(skillDir, { script, kit: join(root, 'src', 'kit.ts'), example: join(root, 'test', 'gallery', 'page.tsx'), plugins: join(root, '..', '..', '..') }),
     )
   },
 })

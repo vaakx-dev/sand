@@ -12,7 +12,6 @@ import {
   ContextMenu,
   direction,
   dismissible,
-  DomBridge,
   EmptyState,
   FaceMark,
   fromSystemEdge,
@@ -23,7 +22,6 @@ import {
   ListRow,
   MOTION_EASE,
   MOTION_MS,
-  mountReact,
   Popover,
   reportScrollIntent,
   Row,
@@ -153,7 +151,7 @@ test('core monochrome kit components render and handle interactions', async () =
     root.render(<Harness />)
   })
 
-  expect(container.querySelector('[data-sand-theme="dark"]')).not.toBeNull()
+  expect((container.firstElementChild as HTMLElement).style.colorScheme).toBe('dark')
   expect(container.textContent).toContain('Save')
   expect(container.textContent).toContain('Workspace')
   expect(container.textContent).toContain('Running')
@@ -177,59 +175,6 @@ test('core monochrome kit components render and handle interactions', async () =
     expandBtn.click()
   })
   expect<string>(detent).toBe('full')
-})
-
-test('DomBridge mounts imperative DOM inside React and runs cleanup on unmount', async () => {
-  let mounted = 0
-  let disposed = 0
-
-  const mount = (el: HTMLDivElement) => {
-    mounted++
-    const child = document.createElement('span')
-    child.textContent = 'imperative-node'
-    el.appendChild(child)
-    return () => {
-      disposed++
-    }
-  }
-
-  await act(async () => {
-    root.render(<DomBridge mount={mount} data-testid="bridge" />)
-  })
-
-  expect(mounted).toBe(1)
-  expect(disposed).toBe(0)
-  expect(container.querySelector('[data-testid="bridge"]')?.textContent).toBe('imperative-node')
-
-  await act(async () => {
-    root.render(null)
-  })
-
-  expect(disposed).toBe(1)
-})
-
-test('mountReact mounts and cleanly unmounts a React subtree inside a legacy DOM container', async () => {
-  const host = document.createElement('div')
-  document.body.appendChild(host)
-
-  let dispose: (() => void) | undefined
-  await act(async () => {
-    dispose = mountReact(
-      <Button variant="primary">Mounted</Button>,
-      host,
-      { theme: 'light' },
-    )
-  })
-
-  expect(host.querySelector('[data-sand-theme="light"]')).not.toBeNull()
-  expect(host.textContent).toContain('Mounted')
-
-  await act(async () => {
-    dispose?.()
-  })
-
-  expect(host.textContent).toBe('')
-  host.remove()
 })
 
 test('gesture, scroll-intent, and layer-stack utilities behave correctly', () => {

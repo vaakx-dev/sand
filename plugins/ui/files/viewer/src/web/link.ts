@@ -1,8 +1,21 @@
-import type { Kit } from '@sand/ui-kit/contract'
+import type { MarkdownFiles } from '@sand/markdown/contract'
+import type { OpenFile } from '../contract'
 
-const LOOK = 'inline cursor-pointer rounded-md underline hover:text-neutral-400'
+export function linkFor(label: (Node | string)[], mention: string, open: () => void) {
+  const link = document.createElement('button')
+  link.type = 'button'
+  link.className = 'inline cursor-pointer rounded-md underline hover:text-neutral-400'
+  link.title = `Open ${mention}`
+  link.dataset.file = mention
+  link.addEventListener('click', open)
+  link.append(...label)
+  return link
+}
 
-const linkFor = (kit: Kit, label: (Node | string)[], mention: string, open: () => void) =>
-  kit.plainButton({ class: LOOK, title: `Open ${mention}`, 'data-file': mention, onClick: open }, ...label)
-
-export { linkFor }
+export const markdownLinks = (file: OpenFile): MarkdownFiles => ({
+  link(target, label) {
+    const open = file.link(target)
+    return open ? linkFor(label, target, open) : undefined
+  },
+  mention: () => undefined,
+})

@@ -1,8 +1,8 @@
 import type { SavedFolder } from '@sand/folders/contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
-import { slot, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { sig } from '@sand/reactive'
-import type { HybridContent as Child } from '@sand/ui'
+import type { ReactNode as Child } from 'react'
 import type { CreateOptions, Parts } from '../parts'
 import { folderChecklist } from '../profile/folders'
 
@@ -14,8 +14,8 @@ function sectionField(heading: Child, control: Child) {
   const Tag = labelable(control) ? 'label' : 'div'
   return (
     <Tag className="flex min-w-0 flex-col gap-2">
-      <span className="ui-section-head text-neutral-400">{slot(heading)}</span>
-      {slot(control)}
+      <span className="ui-section-head text-neutral-400">{heading}</span>
+      {control}
     </Tag>
   )
 }
@@ -55,39 +55,35 @@ function newBotSheet(parts: Parts, options?: CreateOptions): SheetSpec {
     title: 'New bot',
     body: () => (
       <div className="flex flex-col gap-5 pt-2">
-        {slot(
-          sectionField(
-            'What should it take care of?',
-            kit.textArea({
-              bindValue: work,
-              rows: 3,
-              maxLength: 20_000,
-              placeholder: 'Plan my week and keep my inbox tidy.',
-              onMount: node => node.focus(),
-            }),
-          ),
+        {sectionField(
+          'What should it take care of?',
+          kit.textArea({
+            bindValue: work,
+            rows: 3,
+            maxLength: 20_000,
+            placeholder: 'Plan my week and keep my inbox tidy.',
+            onMount: node => node.focus(),
+          }),
         )}
-        {slot(sectionField('Name', kit.textInput({ bindValue: name, maxLength: 60, placeholder: 'Optional' })))}
+        {sectionField('Name', kit.textInput({ bindValue: name, maxLength: 60, placeholder: 'Optional' }))}
         <div className="sm:hidden">
-          {slot(
-            kit.quietButton(
-              {
-                size: 'md',
-                surface: 'group',
-                class: 'w-full justify-between touch:h-10',
-                'aria-expanded': () => String(moreOpen.get()),
-                onClick: moreOpen.toggle(),
-              },
-              'More options',
-              kit.chevron(() => moreOpen.get()),
-            ),
+          {kit.quietButton(
+            {
+              size: 'md',
+              surface: 'group',
+              class: 'w-full justify-between touch:h-10',
+              'aria-expanded': () => String(moreOpen.get()),
+              onClick: moreOpen.toggle(),
+            },
+            'More options',
+            kit.chevron(() => moreOpen.get()),
           )}
         </div>
         <Watch source={() => [moreOpen.get() ? 'flex' : 'hidden sm:flex', 'flex-col gap-5']}>
           {look => (
             <div className={look.filter(Boolean).join(' ')}>
-              {slot(sectionField('Sidebar folder', kit.textInput({ bindValue: group, maxLength: 60, placeholder: 'Optional' })))}
-              {slot(sectionField('Saved folders', folderChecklist(parts, { selected: () => folders.get(), toggle: toggleFolder, onAdded: onAddedFolder })))}
+              {sectionField('Sidebar folder', kit.textInput({ bindValue: group, maxLength: 60, placeholder: 'Optional' }))}
+              {sectionField('Saved folders', folderChecklist(parts, { selected: () => folders.get(), toggle: toggleFolder, onAdded: onAddedFolder }))}
             </div>
           )}
         </Watch>

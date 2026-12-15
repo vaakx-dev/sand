@@ -11,7 +11,6 @@ import {
   prevent,
   preventThen,
   read,
-  registerReactiveBridge,
   scoped,
   sig,
   stored,
@@ -190,19 +189,4 @@ test('keys, prevent, and preventThen handle DOM events', () => {
   })(fakeEvent)
   expect(stopped).toBe(true)
   expect(called).toBe(3)
-})
-
-test('registerReactiveBridge receives track, notify, and dispose callbacks', () => {
-  const events: string[] = []
-  const stop = registerReactiveBridge({
-    track: () => events.push('track'),
-    notify: () => events.push('notify'),
-    dispose: () => events.push('dispose'),
-  })
-  const value = sig(1)
-  value.get()
-  value.set(2)
-  value.dispose()
-  stop()
-  expect(events).toEqual(['track', 'notify', 'dispose'])
 })

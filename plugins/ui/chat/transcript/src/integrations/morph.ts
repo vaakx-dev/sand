@@ -14,7 +14,9 @@ export const morph = (parent: Node, next: Node[], offset = 0): Node[] => {
       if (old.nodeValue !== node.nodeValue) old.nodeValue = node.nodeValue
       return []
     }
-    if (sameShell(old, node)) return morph(old, [...node.childNodes])
+    if ('proseKey' in node && 'proseKey' in old) {
+      if (node.proseKey === old.proseKey) return []
+    } else if (sameShell(old, node)) return morph(old, [...node.childNodes])
     parent.replaceChild(node, old)
     return [node]
   })

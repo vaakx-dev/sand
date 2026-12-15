@@ -64,7 +64,6 @@ function PhoneFrameItem({ model, frame }: { model: Model; frame: Frame }) {
 }
 
 export function PhoneView({ model }: { model: Model }) {
-  const viewRef = useRef<HTMLDivElement | null>(null)
   const framesRef = useRef<HTMLDivElement | null>(null)
   const [frames, setFrames] = useState<Frame[]>(() => untrack(() => model.frames.get()))
 
@@ -89,7 +88,7 @@ export function PhoneView({ model }: { model: Model }) {
     })
   }, [model])
 
-  useDismissDrawer(model, viewRef)
+  useDismissDrawer(model)
 
   useEffect(() => {
     const framesEl = framesRef.current
@@ -101,7 +100,6 @@ export function PhoneView({ model }: { model: Model }) {
 
   return (
     <div
-      ref={viewRef}
       style={{ position: 'relative', display: 'flex', minHeight: 0, minWidth: 0, flex: 1, flexDirection: 'column', overflow: 'clip' }}
     >
       <div

@@ -9,6 +9,7 @@ import { quote } from './quotes/commands'
 import { added, quoteState } from './quotes/field'
 import { quoteKeys } from './quotes/keys'
 import { quoteWidgets } from './quotes/widget'
+import { editorWidgets, widgets } from './widgets'
 import { theme } from './theme'
 import type { EditorKeys, EditorParts } from './view'
 
@@ -27,9 +28,11 @@ const completionWatch = ({ completion }: EditorParts) => [
 
 const keyHandlers = ({ keydown, keyup, paste, drop }: EditorKeys) => Prec.high(EditorView.domEventHandlers({ keydown, keyup, paste, drop }))
 
-const extensionsOf = (parts: EditorParts) => {
-  const hint = parts.hint()
+const extensionsOf = (parts: EditorParts, content: ReturnType<typeof editorWidgets>) => {
+  const hint = document.createElement('span')
+  content.add(hint, parts.hint())
   return [
+    widgets.of(content),
     history(),
     keymap.of([{ key: 'Enter', run: insertNewline, shift: insertNewline }, ...standardKeymap, ...historyKeymap]),
     EditorView.lineWrapping,
@@ -51,7 +54,8 @@ const extensionsOf = (parts: EditorParts) => {
 }
 
 export const mountEditor = (parts: EditorParts, doc: string) => {
-  const extensions = extensionsOf(parts)
+  const content = editorWidgets()
+  const extensions = extensionsOf(parts, content)
   const view = new EditorView({ state: EditorState.create({ doc, extensions, selection: { anchor: doc.length } }) })
 
   const show = (value: string) => {
@@ -88,6 +92,7 @@ export const mountEditor = (parts: EditorParts, doc: string) => {
 
   return {
     dom: view.dom,
+    portals: content.portals,
     show,
     focus: () => view.focus(),
     focusEnd,

@@ -23,13 +23,13 @@ class Resizes {
 }
 
 let followEnd: typeof import('../src/scroll/follow').followEnd
-let reportScrollIntent: typeof import('../src/scroll/intent').reportScrollIntent
+let reportScrollIntent: typeof import('@sand/ui').reportScrollIntent
 
 beforeAll(async () => {
   performance.now = () => 0
   Object.assign(globalThis, { document, Node: window.Node, CustomEvent: window.CustomEvent, CSS: { supports: () => true }, ResizeObserver: Resizes })
   followEnd = (await import('../src/scroll/follow')).followEnd
-  reportScrollIntent = (await import('../src/scroll/intent')).reportScrollIntent
+  reportScrollIntent = (await import('@sand/ui')).reportScrollIntent
 })
 afterAll(() => {
   performance.now = realNow

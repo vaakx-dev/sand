@@ -11,8 +11,8 @@ Include the kit script in the body, then build the page with it:
 <body>
 <script src="{{script}}"></script>
 <script>
-  const { kit, vrui } = sandKit
-  vrui.mount(
+  const { kit, mount } = sandKit
+  mount(
     document.body,
     kit.pageSection(
       { title: 'Accounts', action: kit.secondaryAction({ size: 'sm' }, 'Add') },
@@ -24,7 +24,7 @@ Include the kit script in the body, then build the page with it:
 ```
 
 - `kit` holds every component sand's screens draw with. `{{kit}}` lists them, and the files it imports give their props.
-- `{{example}}` builds each component with sample props. Start from it.
-- `vrui` holds the element factories (`div`, `span`, `section` and the rest) and `mount`. Lay components out with the utility classes sand's screens use, like `flex flex-col gap-3`.
+- `{{example}}` builds a gallery with sample props. Start from it.
+- Use `sandKit.React.createElement` for ordinary HTML. Lay components out with the utility classes sand's screens use, like `flex flex-col gap-3`.
 - Take a screen's structure, copy and classes from the code that draws it, under `{{plugins}}`.
 - Colours follow the reader's theme. Add no stylesheet and no theme variables of your own.

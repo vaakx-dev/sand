@@ -1,18 +1,14 @@
-import { slot } from '@sand/web-client/web/contract'
-import { sig } from '@sand/reactive'
+import { flushSync } from 'react-dom'
 import { mount } from './mount'
+import { sig } from '@sand/reactive'
 import type { AgentSummary } from '@sand/agents/contract'
 import type { ClientDevServer, DevServerTarget, DevServers } from '@sand/dev-servers/contract'
-import { inspector, type Inspector } from '@sand/inspector/contract'
+import type { Inspector } from '@sand/inspector/contract'
 import type { Jobs, WireJob } from '@sand/jobs/contract'
-import { kit as kitService } from '@sand/ui-kit/contract'
-import { shell, type Aside, type Route, type Shell, type Subject } from '@sand/ui-shell/contract'
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import type { Aside, Route, Shell, Subject } from '@sand/ui-shell/contract'
+import { beforeAll, expect, test } from 'bun:test'
 import { createApp } from 'drydock'
-import { parseHTML } from 'linkedom'
 import type { Parts } from '../src/web/parts'
-
-const { document, window } = parseHTML('<html><body></body></html>')
 
 let collectActivity: typeof import('../src/web/profile/activity').collectActivity
 let runningActivityView: typeof import('../src/web/profile/activity').runningActivityView
@@ -21,48 +17,12 @@ let kit: typeof import('../../../look/kit/src/kit').kit
 let inspectorPlugin: typeof import('../../../inspector/inspector/src/index').default
 
 beforeAll(async () => {
-  Object.assign(globalThis, {
-    document,
-    window,
-    customElements: window.customElements,
-    Node: window.Node,
-    Element: window.Element,
-    HTMLElement: window.HTMLElement,
-    HTMLInputElement: window.HTMLInputElement,
-    HTMLTextAreaElement: window.HTMLTextAreaElement,
-    HTMLSelectElement: window.HTMLSelectElement,
-    SVGElement: window.SVGElement,
-    DocumentFragment: window.DocumentFragment,
-    Comment: window.Comment,
-    Text: window.Text,
-  })
   kit = (await import('../../../look/kit/src/kit')).kit
   inspectorPlugin = (await import('../../../inspector/inspector/src/index')).default
   const activity = await import('../src/web/profile/activity')
   collectActivity = activity.collectActivity
   runningActivityView = activity.runningActivityView
   agentEditor = (await import('../src/web/profile/details')).agentEditor
-})
-
-afterAll(async () => {
-  await new Promise<void>(resolve => setImmediate(resolve))
-  for (const name of [
-    'document',
-    'customElements',
-    'window',
-    'Node',
-    'Element',
-    'HTMLElement',
-    'HTMLInputElement',
-    'HTMLTextAreaElement',
-    'HTMLSelectElement',
-    'SVGElement',
-    'DocumentFragment',
-    'Comment',
-    'Text',
-  ]) {
-    Reflect.deleteProperty(globalThis, name)
-  }
 })
 
 function makeAgent(overrides: Partial<AgentSummary> & Pick<AgentSummary, 'id' | 'role' | 'name'>): AgentSummary {
@@ -241,8 +201,9 @@ test('agentEditor saves edited fields and invokes done callback', async () => {
   const nameInput = host.querySelector('input[aria-label="Name"]') as HTMLInputElement | null
   expect(nameInput?.value).toBe('Acme App')
   if (nameInput) {
-    nameInput.value = 'Acme Platform'
-    nameInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+    nameInput.type = 'text'
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(nameInput, 'Acme Platform')
+    flushSync(() => nameInput.dispatchEvent(new window.Event('input', { bubbles: true })))
   }
 
   const saveButton = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Save')
@@ -255,6 +216,9 @@ test('agentEditor saves edited fields and invokes done callback', async () => {
 })
 
 test('inspector toggles between default Details view and Edit view with live running count', async () => {
+  const { inspector } = await import('@sand/inspector/contract')
+  const { kit: kitService } = await import('@sand/ui-kit/contract')
+  const { shell } = await import('@sand/ui-shell/contract')
   const app = createApp()
   let registeredAside: Aside | undefined
   const subject: Subject = { session: 'bot-1', device: 'pc-1' }
@@ -286,13 +250,13 @@ test('inspector toggles between default Details view and Edit view with live run
   api.editor({
     id: 'agent-edit',
     shows: () => true,
-    render: (_subject, done) => <>Edit form fields{slot(kit.primaryAction({ onClick: done }, 'Done Editing'))}</>,
+    render: (_subject, done) => <>Edit form fields{kit.primaryAction({ onClick: done }, 'Done Editing')}</>,
   })
 
   const host = mount(
     <>
-      {slot(registeredAside!.head!(() => route))}
-      {slot(registeredAside!.render(() => route))}
+      {registeredAside!.head!(() => route)}
+      {registeredAside!.render(() => route)}
     </>,
   )
 
@@ -303,7 +267,7 @@ test('inspector toggles between default Details view and Edit view with live run
 
   const editButton = host.querySelector('button[aria-label="Edit"]') as HTMLButtonElement | null
   expect(editButton).not.toBeNull()
-  editButton?.click()
+  flushSync(() => editButton?.click())
 
   expect(host.textContent).toContain('Edit form fields')
   expect(host.textContent).not.toContain('Session info row')
@@ -311,15 +275,15 @@ test('inspector toggles between default Details view and Edit view with live run
 
   const backButton = host.querySelector('button[title="Back to Details"]') as HTMLButtonElement | null
   expect(backButton).not.toBeNull()
-  backButton?.click()
+  flushSync(() => backButton?.click())
 
   expect(host.textContent).toContain('Session info row')
   expect(host.textContent).not.toContain('Edit form fields')
 
   const editButtonAgain = host.querySelector('button[aria-label="Edit"]') as HTMLButtonElement | null
-  editButtonAgain?.click()
+  flushSync(() => editButtonAgain?.click())
   const doneButton = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Done Editing')
-  doneButton?.click()
+  flushSync(() => doneButton?.click())
 
   expect(host.textContent).toContain('Session info row')
   expect(host.textContent).not.toContain('Edit form fields')

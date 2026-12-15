@@ -1,7 +1,6 @@
 import { mount } from './mount'
 import type { AgentChildSummary, AgentSummary } from '@sand/agents/contract'
 import { expect, test } from 'bun:test'
-import { parseHTML } from 'linkedom'
 import { activityChips, activityChipsView, botStatus, faceStateOf, statusLine, working, workingSince } from '../src/web/work'
 
 function child(extra: Partial<AgentChildSummary> = {}): AgentChildSummary {
@@ -175,18 +174,6 @@ test('activityChips lists only active subagents and background jobs without stat
   expect(activityChips(agent({ status: 'working' }))).toEqual([])
   expect(activityChips(agent())).toEqual([])
 
-  const { document, window } = parseHTML('<html><body></body></html>')
-  Object.assign(globalThis, {
-    document,
-    window,
-    Node: window.Node,
-    Element: window.Element,
-    HTMLElement: window.HTMLElement,
-    SVGElement: window.SVGElement,
-    DocumentFragment: window.DocumentFragment,
-    Comment: window.Comment,
-    Text: window.Text,
-  })
   const { kit } = await import('../../../look/kit/src/kit')
   const host = mount(activityChipsView(kit, activityChips(mixed)))
   const view = host.firstElementChild!

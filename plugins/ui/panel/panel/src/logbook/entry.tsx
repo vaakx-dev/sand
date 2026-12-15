@@ -1,11 +1,11 @@
 import type { Wire } from '@sand/devices-contract'
 import { detailsLimit, logbookChange, logbookRemove, titleLimit, type Entry } from '@sand/logbook/contract'
 import type { Markdown } from '@sand/markdown/contract'
-import { Button, DomBridge, Icon, IconButton, Input, TextArea, useSandTheme } from '@sand/ui'
+import { Button, Icon, IconButton, Input, TextArea, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import { errorMessage } from '@sand/util'
 import { Pencil, Trash2 } from 'lucide'
-import { type FormEvent, useCallback, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { linkSource } from './links'
 
 export interface FolderChoice {
@@ -36,25 +36,11 @@ const tagsOf = (text: string) =>
     .filter(Boolean)
 
 function MarkdownNodes({ markdown, text }: { markdown: Markdown; text: string }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      container.replaceChildren(...markdown.nodes(text))
-      return () => container.replaceChildren()
-    },
-    [markdown, text],
-  )
-  return <DomBridge mount={mount} style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, overflowWrap: 'anywhere' }} />
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, overflowWrap: 'anywhere' }} ref={node => node?.replaceChildren(...markdown.nodes(text))} />
 }
 
 function InlineLink({ markdown, source }: { markdown: Markdown; source: string }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      container.replaceChildren(...markdown.inline(source))
-      return () => container.replaceChildren()
-    },
-    [markdown, source],
-  )
-  return <DomBridge mount={mount} style={{ display: 'inline-flex', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }} />
+  return <div style={{ display: 'inline-flex', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }} ref={node => node?.replaceChildren(...markdown.inline(source))} />
 }
 
 function EditForm({ parts, entry, onClose }: { parts: LogbookEntryParts; entry: Entry; onClose: () => void }) {

@@ -1,5 +1,4 @@
 import { Children, type ReactNode } from 'react'
-import { Control } from '../../../integrations/root'
 import type { PcView } from '@sand/devices-contract'
 import type { Kit } from '@sand/ui-kit/contract'
 
@@ -78,7 +77,7 @@ export const failedRow = (kit: Kit, pc: PcView, failed: number, retry: () => voi
     <span className="ui-status-dot shrink-0 bg-neutral-100" />,
     <span className="font-semibold text-neutral-200">{pc.name}</span>,
     <span className="ui-metric text-xs text-neutral-400">{`Not answering since ${clockTime(failed)}`}</span>,
-    <Control build={() => kit.linkButton({ class: 'ml-auto text-xs', onClick: retry }, 'Retry')} />,
+    kit.linkButton({ class: 'ml-auto text-xs', onClick: retry }, 'Retry'),
   )
 
 export const offRow = (kit: Kit, pc: PcView) =>
@@ -90,7 +89,7 @@ export const offRow = (kit: Kit, pc: PcView) =>
     pc.seen ? (
       <span className="ui-metric ml-auto flex items-center gap-1.5 text-xs">
         {'last seen'}
-        <Control build={() => kit.age(pc.seen!)} />
+        {kit.age(pc.seen!)}
       </span>
     ) : null,
   )

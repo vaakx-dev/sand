@@ -1,3 +1,4 @@
+import { createElement } from 'react'
 import type { SheetSpec } from '@sand/ui-shell/contract'
 import type { Point, ZoomChange, ZoomTarget } from '@sand/ui-kit/contract'
 import { keys, sig } from '@sand/reactive'
@@ -48,12 +49,17 @@ export const expandedPage = (ctx: FrameContext, data: HtmlRenderEntry, html: str
     resize: next => size.set({ width: columnWidth, height: pageHeightWithin(next) }),
   })
 
+  const attach = (node: HTMLDivElement | null) => {
+    if (!node) return
+    node.replaceChildren(frame)
+    return connection.listen()
+  }
   return {
     label: `Full screen ${data.title}`,
     look: 'viewer',
     onKeyDown: keys(zoom.control.shortcuts),
     title: data.title,
     head: () => kit.zoomControls(zoom.control),
-    body: () => kit.zoomStage(zoom, { onMount: connection.listen }, frame),
+    body: () => kit.zoomStage(zoom, {}, createElement('div', { className: 'contents', ref: attach })),
   }
 }

@@ -1,4 +1,4 @@
-import { DeviceRow, reactView } from '@sand/device-screen/web'
+import { DeviceRow } from '@sand/device-screen/web'
 import { collectScope, disposeAll, useSignal, useComputed } from '@sand/reactive'
 import type { SheetSpec } from '@sand/ui-shell/contract'
 import { useEffect, useState } from 'react'
@@ -33,7 +33,10 @@ export const detailsSheet = (ui: Ui, pc: string, close: () => void): SheetSpec =
     }, [settings, online])
     const text = view ? statusWords(view, ui.data.nameOf, ui.device(), now) : 'Not one of your PCs any more'
     const words = online ? `Connected · ${text}` : text
-    const detail = [platformWords(view?.platform ?? record?.platform), record && `added ${dateWords(record.added)} by ${ui.data.nameOf(record.addedBy)}`]
+    const detail = [
+      platformWords(view?.platform ?? record?.platform),
+      record && `added ${dateWords(record.added)} by ${ui.data.nameOf(record.addedBy)}`,
+    ]
       .filter(Boolean)
       .join(' · ')
     return (
@@ -50,5 +53,5 @@ export const detailsSheet = (ui: Ui, pc: string, close: () => void): SheetSpec =
       </>
     )
   }
-  return { label: name, title: name, body: () => reactView(<Details />), onClose: close }
+  return { label: name, title: name, body: () => <Details />, onClose: close }
 }

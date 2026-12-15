@@ -1,5 +1,4 @@
 import { useSignal } from '@sand/reactive'
-import { DomNode } from '@sand/ui'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import type { Draw, Picture, Sender } from '../gallery'
 import type { ViewerModel } from './model'
@@ -37,7 +36,7 @@ function Thumb({ model, draw, image, index }: StripProps & Numbered) {
   }, [active])
   return (
     <button type="button" ref={button} aria-label={image.name ?? `Image ${index + 1}`} aria-current={active} className={`h-12 shrink-0 cursor-pointer overflow-hidden rounded-md transition-opacity ${active ? '' : 'opacity-50 hover:opacity-80'}`} onClick={() => model.go(index)}>
-      <DomNode node={picture} />
+      {picture}
     </button>
   )
 }

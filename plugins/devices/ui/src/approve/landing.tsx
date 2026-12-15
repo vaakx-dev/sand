@@ -1,6 +1,6 @@
 import type { JoinRequest } from '@sand/devices-contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
-import { reactView } from '@sand/device-screen/web'
+
 import { useSignal } from '@sand/reactive'
 import { Button } from '@sand/ui'
 import { useState } from 'react'
@@ -54,5 +54,5 @@ export const approveLanding = (ui: Ui, id: string, close: () => void): SheetSpec
     if (error) return <ErrorLine text={`Couldn’t load the request: ${error}`} retry={pending.refresh} />
     return <Empty>{loaded ? 'This request has ended. Ask the other device to try again.' : 'Loading…'}</Empty>
   }
-  return { label: 'Allow a new device', size: 'sm', alert: true, body: () => reactView(<Landing />), onClose: close }
+  return { label: 'Allow a new device', size: 'sm', alert: true, body: () => <Landing />, onClose: close }
 }

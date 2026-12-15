@@ -1,4 +1,4 @@
-import { slot, reactView, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import type { PcView } from '@sand/devices-contract'
 import { derive, sig, type Derive, type Pulse, type Sig } from '@sand/reactive'
 import { bytes, tildeHome } from '@sand/util'
@@ -99,45 +99,43 @@ const actionOf = (ctx: ProjectsContext, form: BringForm): Action => {
 const fileRows = (ctx: ProjectsContext, form: BringForm, files: LocalFile[], truncated: boolean) => {
   const { checkRow, metaLine, sectionHeading } = ctx.kit
   const count = () => `${form.ticked.get().size} of ${files.length}${truncated ? '+' : ''}`
-  return reactView(
+  return (
     <div className="flex flex-col gap-1">
       <div className="flex items-baseline gap-2">
-        <div className="min-w-0 flex-1">{slot(sectionHeading('Local files to copy'))}</div>
-        {slot(metaLine(count))}
+        <div className="min-w-0 flex-1">{sectionHeading('Local files to copy')}</div>
+        {metaLine(count)}
       </div>
       <div className="flex flex-col">
-        {slot(
-          files.map(file =>
-            checkRow({
-              surface: 'raised',
-              touch: true,
-              title: file.path,
-              trail: bytes(file.size),
-              checked: () => form.ticked.get().has(file.path),
-              onToggle: () => form.toggle(file.path),
-            }),
-          ),
+        {files.map(file =>
+          checkRow({
+            surface: 'raised',
+            touch: true,
+            title: file.path,
+            trail: bytes(file.size),
+            checked: () => form.ticked.get().has(file.path),
+            onToggle: () => form.toggle(file.path),
+          }),
         )}
       </div>
-    </div>,
+    </div>
   )
 }
 
-const filesView = (ctx: ProjectsContext, form: BringForm) =>
-  reactView(
-    <Watch source={form.files}>
-      {loaded => {
-        if (!loaded) return null
-        if (loaded.state === 'loading') return ctx.kit.sheetText('Looking for local files git ignores…')
-        if (loaded.state === 'failed') return ctx.kit.errorText(`Couldn’t list the local files (${loaded.error}).`)
-        const { files, truncated } = loaded.value
-        return files.length ? fileRows(ctx, form, files, truncated) : null
-      }}
-    </Watch>,
-  )
+const filesView = (ctx: ProjectsContext, form: BringForm) => (
+  <Watch source={form.files}>
+    {loaded => {
+      if (!loaded) return null
+      if (loaded.state === 'loading') return ctx.kit.sheetText('Looking for local files git ignores…')
+      if (loaded.state === 'failed') return ctx.kit.errorText(`Couldn’t list the local files (${loaded.error}).`)
+      const { files, truncated } = loaded.value
+      return files.length ? fileRows(ctx, form, files, truncated) : null
+    }}
+  </Watch>
+)
 
-const sourceLine = (ctx: ProjectsContext, source: Derive<ProjectEntry | undefined>) =>
-  reactView(<Watch source={source}>{from => (from ? ctx.kit.sheetText(`From ${ctx.pcs.name(from.device)}, ${tildeHome(from.path)}`) : null)}</Watch>)
+const sourceLine = (ctx: ProjectsContext, source: Derive<ProjectEntry | undefined>) => (
+  <Watch source={source}>{from => (from ? ctx.kit.sheetText(`From ${ctx.pcs.name(from.device)}, ${tildeHome(from.path)}`) : null)}</Watch>
+)
 
 const howChoice = (ctx: ProjectsContext, how: Sig<How>, remote: string | undefined) =>
   remote
@@ -154,30 +152,26 @@ export const bringStep = (ctx: ProjectsContext, changes: Pulse, pc: PcView, grou
   const form = bringForm(ctx, changes, pc, group)
   const problem = derive(() => blocked(form))
   return {
-    body: reactView(
+    body: (
       <div className="flex flex-col gap-4">
-        {slot(
-          sourceLine(
-            ctx,
-            derive(() => form.source.get()),
-          ),
+        {sourceLine(
+          ctx,
+          derive(() => form.source.get()),
         )}
-        {slot(howChoice(ctx, form.how, group.remote))}
+        {howChoice(ctx, form.how, group.remote)}
         <div className="flex flex-col gap-2">
-          {slot(
-            textInput({
-              bindValue: form.path,
-              class: 'font-mono',
-              'aria-label': `New folder on ${pc.name}`,
-              placeholder: 'Folder path',
-              spellcheck: false,
-              autocomplete: 'off',
-            }),
-          )}
+          {textInput({
+            bindValue: form.path,
+            class: 'font-mono',
+            'aria-label': `New folder on ${pc.name}`,
+            placeholder: 'Folder path',
+            spellcheck: false,
+            autocomplete: 'off',
+          })}
           <Watch source={problem}>{text => (text ? errorText(tildeHome(text)) : null)}</Watch>
         </div>
-        {slot(filesView(ctx, form))}
-      </div>,
+        {filesView(ctx, form)}
+      </div>
     ),
     action: derive(() => actionOf(ctx, form)),
   }

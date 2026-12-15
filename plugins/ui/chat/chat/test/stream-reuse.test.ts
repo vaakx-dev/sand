@@ -60,7 +60,7 @@ test('RowCache reuses unchanged Row wrappers during streaming frames', () => {
     rows: {
       item: (item: Item): Row[] => {
         innerBuilds++
-        return [{ key: item.key, data: item, view: () => ({} as HTMLElement) }]
+        return [{ key: item.key, data: item, view: () => null }]
       },
     },
   } as unknown as TurnContext

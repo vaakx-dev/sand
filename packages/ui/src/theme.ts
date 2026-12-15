@@ -1,4 +1,4 @@
-export const colorVar = (role: keyof typeof sandDarkPalette, shade: keyof typeof sandDarkPalette.neutral) => `var(--vrui-color-${role}-${shade})`
+export const colorVar = (role: keyof typeof sandDarkPalette, shade: keyof typeof sandDarkPalette.neutral) => `var(--sand-color-${role}-${shade})`
 
 export type SandThemeMode = 'dark' | 'light'
 

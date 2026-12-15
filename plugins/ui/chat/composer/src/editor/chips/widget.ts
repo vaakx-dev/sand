@@ -3,11 +3,11 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, typ
 import { contextLinks, type ContextRecord } from '@sand/chats/contract'
 import type { ChipLink } from '@sand/context/contract'
 import { collectScope, disposeAll, effect, type Disposer } from '@sand/reactive'
+import type { ReactNode } from 'react'
+import { drawWidget, removeWidget } from '../widgets'
 import type { Records } from '../../records'
 
-export type DrawChip = (link: ChipLink, record?: ContextRecord) => HTMLElement
-
-const owned = new WeakMap<HTMLElement, Disposer>()
+export type DrawChip = (link: ChipLink, record?: ContextRecord) => ReactNode
 
 const refresh = StateEffect.define<null>()
 
@@ -25,15 +25,12 @@ class ChipWidget extends WidgetType {
     return other.record === this.record && kind === this.link.kind && id === this.link.id && label === this.link.label
   }
 
-  toDOM() {
-    const { value: node, scope } = collectScope(() => this.draw(this.link, this.record))
-    owned.set(node, () => disposeAll(scope))
-    return node
+  toDOM(view: EditorView) {
+    return drawWidget(view, 'span', () => this.draw(this.link, this.record))
   }
 
-  override destroy(node: HTMLElement) {
-    owned.get(node)?.()
-    owned.delete(node)
+  override destroy(host: HTMLElement) {
+    removeWidget(host)
   }
 }
 

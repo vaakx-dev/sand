@@ -1,3 +1,4 @@
+import { dismissible } from '@sand/ui'
 import { effect, untrack, useComputed } from '@sand/reactive'
 import { useEffect, useRef, type CSSProperties, type RefObject } from 'react'
 import type { Model } from './model'
@@ -86,13 +87,9 @@ export function Scrim({ model }: { model: Model }) {
   )
 }
 
-export function useDismissDrawer(model: Model, ref: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const node = ref.current
-    if (!node) return
-    return effect(() => {
-      if (!model.drawerOpen.get()) return
-      return untrack(() => model.kit.dismissible(node, () => model.setDrawer(false), { overlay: false }))
-    })
-  }, [model, ref])
+export function useDismissDrawer(model: Model) {
+  useEffect(() => effect(() => {
+    if (!model.drawerOpen.get()) return
+    return untrack(() => dismissible(() => model.setDrawer(false), { overlay: false }))
+  }), [model])
 }

@@ -1,4 +1,4 @@
-import { element } from '../integrations/dom'
+import { element, embed } from '../integrations/dom'
 import { codeBlock } from '../code/block'
 import type { Scope } from '../scope'
 import { closingIn, mathOpener } from './delimiters'
@@ -6,7 +6,7 @@ import { closingIn, mathOpener } from './delimiters'
 const punctuation = /^[.,;:!?]*$/
 
 const unreadable = ({ kit }: Scope, tex: string, error: string) =>
-  element('div', 'prose-block flex flex-col gap-1', [codeBlock(kit, tex, 'math'), kit.errorText(`Couldn't show this formula. ${error}`)])
+  element('div', 'prose-block flex flex-col gap-1', [codeBlock(kit, tex, 'math'), embed(kit.errorText(`Couldn't show this formula. ${error}`), error)])
 
 export const displayMath = (scope: Scope, tex: string) => {
   const shown = scope.math?.display(tex)

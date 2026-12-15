@@ -1,4 +1,4 @@
-import { When, type DomContent as Child, slot, reactView, Watch, Rows } from '@sand/web-client/web/contract'
+import { When, Watch, Rows } from '@sand/web-client/web/contract'
 import type { AgentSummary } from '@sand/agents/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { tildeHome } from '@sand/util'
@@ -44,7 +44,7 @@ const ruleWhere = ({ title }: Rule) => title
 
 const withDefault = (label: string, isDefault: boolean) => (isDefault ? `${label} (default)` : label)
 
-const oneLine = (text: Child) => reactView(<span className="block truncate">{slot(text)}</span>)
+const oneLine = (text: () => string) => <Watch source={text}>{value => <span className="block truncate">{value}</span>}</Watch>
 
 const deadlineRow = ({ kit, setDeadline }: PageParts, settings: Sig<PermissionSettings | undefined>) => {
   const minutes = () => settings.get()?.deadlineMinutes
@@ -89,27 +89,24 @@ const ruleRow = ({ kit, removeRule }: PageParts, rule: Sig<Rule>) =>
     ),
   )
 
-const decisionFull = ({ summary, reason }: Decision) =>
-  reactView(
-    <div className="flex min-w-0 flex-col gap-1 pb-3 text-sm wrap-anywhere text-neutral-400">
-      <span className="font-mono text-neutral-100">{tildeHome(summary)}</span>
-      {slot(reason ? <span>{slot(reason)}</span> : null)}
-    </div>,
-  )
+const decisionFull = ({ summary, reason }: Decision) => (
+  <div className="flex min-w-0 flex-col gap-1 pb-3 text-sm wrap-anywhere text-neutral-400">
+    <span className="font-mono text-neutral-100">{tildeHome(summary)}</span>
+    {reason ? <span>{reason}</span> : null}
+  </div>
+)
 
 const decisionRow = ({ kit }: PageParts, decision: Sig<Decision>) => {
   const open = sig(false)
-  return reactView(
+  return (
     <div className="flex min-w-0 flex-col">
-      {slot(
-        kit.settingsRow({
-          title: oneLine(() => `${decision.get().tool}: ${tildeHome(decision.get().summary)}`),
-          detail: oneLine(() => decisionDetail(decision.get())),
-          onOpen: () => open.set(!open.get()),
-        }),
-      )}
+      {kit.settingsRow({
+        title: oneLine(() => `${decision.get().tool}: ${tildeHome(decision.get().summary)}`),
+        detail: oneLine(() => decisionDetail(decision.get())),
+        onOpen: () => open.set(!open.get()),
+      })}
       <When source={open}>{() => decisionFull(decision.get())}</When>
-    </div>,
+    </div>
   )
 }
 
@@ -118,53 +115,44 @@ const loaded = (parts: PageParts, settings: Sig<PermissionSettings | undefined>)
   const bots = derive(() => parts.bots())
   const rules = derive(() => settings.get()?.rules ?? [])
   const decisions = derive(() => settings.get()?.decisions ?? [])
-  return reactView(
+  return (
     <div className="flex flex-col gap-6">
-      {slot(kit.settingsSection({}, deadlineRow(parts, settings)))}
+      {kit.settingsSection({}, deadlineRow(parts, settings))}
       <When source={() => bots.get().length > 0}>
         {() =>
           kit.settingsSection(
             { ...settingMark(ITEMS.bots.id), title: 'Bots' },
-            reactView(
-              <Rows items={bots} identify={bot => bot.id}>
-                {bot => botRow(parts, settings, bot)}
-              </Rows>,
-            ),
+            <Rows items={bots} identify={bot => bot.id}>
+              {bot => botRow(parts, settings, bot)}
+            </Rows>,
           )
         }
       </When>
-      {slot(
-        kit.settingsSection(
-          { ...settingMark(ITEMS.rules.id), title: ITEMS.rules.label },
-          reactView(
-            <Rows items={rules} identify={rule => rule.id}>
-              {rule => ruleRow(parts, rule)}
-            </Rows>,
-          ),
-          reactView(<When source={() => !rules.get().length}>{() => kit.emptyState({ text: 'None' })}</When>),
-        ),
+      {kit.settingsSection(
+        { ...settingMark(ITEMS.rules.id), title: ITEMS.rules.label },
+        <Rows items={rules} identify={rule => rule.id}>
+          {rule => ruleRow(parts, rule)}
+        </Rows>,
+        <When source={() => !rules.get().length}>{() => kit.emptyState({ text: 'None' })}</When>,
       )}
       <When source={() => decisions.get().length > 0}>
         {() =>
           kit.settingsSection(
             { ...settingMark(ITEMS.decisions.id), title: ITEMS.decisions.label },
-            reactView(
-              <Rows items={decisions} identify={decision => decision.id}>
-                {decision => decisionRow(parts, decision)}
-              </Rows>,
-            ),
+            <Rows items={decisions} identify={decision => decision.id}>
+              {decision => decisionRow(parts, decision)}
+            </Rows>,
           )
         }
       </When>
-    </div>,
+    </div>
   )
 }
 
-export const permissionsPage = (parts: PageParts) =>
-  reactView(
-    <div className="flex flex-col gap-6">
-      <Watch source={parts.settings.map(value => value === undefined)}>
-        {loading => (loading ? parts.kit.loadingState() : loaded(parts, parts.settings))}
-      </Watch>
-    </div>,
-  )
+export const permissionsPage = (parts: PageParts) => (
+  <div className="flex flex-col gap-6">
+    <Watch source={parts.settings.map(value => value === undefined)}>
+      {loading => (loading ? parts.kit.loadingState() : loaded(parts, parts.settings))}
+    </Watch>
+  </div>
+)

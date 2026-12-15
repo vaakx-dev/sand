@@ -1,4 +1,4 @@
-import { DeviceSection, reactView } from '@sand/device-screen/web'
+import { DeviceSection } from '@sand/device-screen/web'
 import type { DeviceRecord } from '@sand/devices-contract'
 import { sig, useSignal, useComputed } from '@sand/reactive'
 import { Button, Icon, ListRow } from '@sand/ui'
@@ -16,7 +16,12 @@ import { whenJoined } from './joining'
 import { Link } from './link'
 import { Phone } from './phone'
 
-const titles: Record<AddStep, string> = { list: 'Add', phone: 'Add a phone or browser', install: 'Install sand on a new PC', link: 'Use a link instead' }
+const titles: Record<AddStep, string> = {
+  list: 'Add',
+  phone: 'Add a phone or browser',
+  install: 'Install sand on a new PC',
+  link: 'Use a link instead',
+}
 
 export const addSheet = (ui: Ui, start: AddStep, close: () => void): SheetSpec => {
   const view = sig<AddView>(start)
@@ -93,12 +98,11 @@ export const addSheet = (ui: Ui, start: AddStep, close: () => void): SheetSpec =
       const step = view.get()
       return typeof step === 'string' && step !== 'list' ? () => go('list') : undefined
     },
-    body: () =>
-      reactView(
-        <SheetBody>
-          <Add />
-        </SheetBody>,
-      ),
+    body: () => (
+      <SheetBody>
+        <Add />
+      </SheetBody>
+    ),
     onClose: close,
   }
 }

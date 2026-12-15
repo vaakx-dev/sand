@@ -1,5 +1,3 @@
-import { bridgeCollectScope } from './bridge'
-
 export type Disposer = () => void
 
 export type ScopedValue<T> = {
@@ -43,10 +41,7 @@ export function disposeAll(disposers: Iterable<Disposer>): void {
 export function collectScope<T>(fn: () => T): ScopedValue<T> {
   enterScope()
   try {
-    const bridged = bridgeCollectScope(fn)
-    const scope = exitScope()
-    scope.push(bridged.dispose)
-    return { value: bridged.value, scope }
+    return { value: fn(), scope: exitScope() }
   } catch (error) {
     const errors = [error]
     try {

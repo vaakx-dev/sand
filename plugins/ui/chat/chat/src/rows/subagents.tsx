@@ -2,7 +2,7 @@ import type { Row } from '@sand/transcript/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { plural } from '@sand/util'
 import type { Thread, Threads } from '@sand/web-client/contract'
-import { Watch, slot } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 
 interface WaitingSummary {
   running: number
@@ -48,7 +48,7 @@ const waitingRow = (kit: Kit, summary: WaitingSummary, openDetails: () => void):
       <span className="inline-flex w-3 shrink-0 justify-center">
         <Watch source={() => data.get().waiting > 0}>{needs => (needs ? kit.dot('warning') : kit.spinner('xs'))}</Watch>
       </span>
-      <span className="min-w-0 truncate">{slot(() => waitingLabel(data.get()))}</span>
+      <span className="min-w-0 truncate">{<Watch source={() => waitingLabel(data.get())}>{value => value}</Watch>}</span>
     </button>
   ),
 })

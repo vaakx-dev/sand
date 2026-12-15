@@ -1,4 +1,4 @@
-import { Watch, reactView, Rows, slot } from '@sand/web-client/web/contract'
+import { Watch, Rows } from '@sand/web-client/web/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { exactTime, plural } from '@sand/util'
 import { derive, sig, untrack, type Sig } from '@sand/reactive'
@@ -50,30 +50,24 @@ export const chooseBody = (kit: Kit, fleet: Fleet, close: () => void) => {
   }
   const whatsNew = () =>
     changes.get().length ? settingsSection({ title: "What's new", action: metaLine(published) }, changesRow(kit, changes.get(), 'raised')) : null
-  return reactView(
+  return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {slot(
-        sheetBody(
-          {},
-          reactView(<Watch source={changes.map(list => list.map(change => change.commit).join())}>{whatsNew}</Watch>),
-          settingsSection(
-            { title: 'PCs' },
-            reactView(
-              <Rows items={fleet.pcs} identify={pc => pc.key}>
-                {row => pcChoice(kit, row, fleet, selected)}
-              </Rows>,
-            ),
-          ),
+      {sheetBody(
+        {},
+        <Watch source={changes.map(list => list.map(change => change.commit).join())}>{whatsNew}</Watch>,
+        settingsSection(
+          { title: 'PCs' },
+          <Rows items={fleet.pcs} identify={pc => pc.key}>
+            {row => pcChoice(kit, row, fleet, selected)}
+          </Rows>,
         ),
       )}
-      {slot(
-        sheetFoot(
-          secondaryAction({ onClick: later }, 'Later'),
-          primaryAction({ disabled: () => !chosen.get().length, onClick: () => void fleet.update(chosen.get().map(pc => pc.key)) }, () =>
-            chosen.get().length ? `Update ${plural(chosen.get().length, 'PC')}` : 'Choose a PC',
-          ),
+      {sheetFoot(
+        secondaryAction({ onClick: later }, 'Later'),
+        primaryAction({ disabled: () => !chosen.get().length, onClick: () => void fleet.update(chosen.get().map(pc => pc.key)) }, () =>
+          chosen.get().length ? `Update ${plural(chosen.get().length, 'PC')}` : 'Choose a PC',
         ),
       )}
-    </div>,
+    </div>
   )
 }

@@ -1,4 +1,4 @@
-import { DeviceRow, reactView } from '@sand/device-screen/web'
+import { DeviceRow } from '@sand/device-screen/web'
 import type { Sig } from '@sand/reactive'
 import { Button, Input, Switch } from '@sand/ui'
 import { useState } from 'react'
@@ -6,7 +6,8 @@ import { askDecline, secretSave, type AskStatus, type SecretRequest } from '../.
 import { useTask } from '../task'
 import { AskCard, CardHead, type CardContext, type Target } from './ask'
 
-const savedNote = 'Saved encrypted as a login, which you can manage in Settings → Logins. It never shows in the chat, and agents use it without seeing it.'
+const savedNote =
+  'Saved encrypted as a login, which you can manage in Settings → Logins. It never shows in the chat, and agents use it without seeing it.'
 const onceNote = 'Used once, then forgotten: it is never saved and never shows in the chat, and the agent uses it without seeing it.'
 
 function Secret({ ctx, target, request }: { ctx: CardContext; target: Target; request: SecretRequest }) {
@@ -70,9 +71,9 @@ function Secret({ ctx, target, request }: { ctx: CardContext; target: Target; re
 }
 export const secretCard = (ctx: CardContext, answer: Sig<AskStatus | undefined>, session: string, request: SecretRequest) => {
   const target = { session, id: request.id }
-  return reactView(
+  return (
     <AskCard {...{ ctx, answer, target }} glyph="key" label={request.title} reason={request.reason}>
       <Secret {...{ ctx, target, request }} />
-    </AskCard>,
+    </AskCard>
   )
 }

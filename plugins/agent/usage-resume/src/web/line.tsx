@@ -1,4 +1,4 @@
-import { When, reactView, slot } from '@sand/web-client/web/contract'
+import { Watch, When } from '@sand/web-client/web/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { sig } from '@sand/reactive'
 import type { Alternative } from '../contract'
@@ -30,7 +30,7 @@ const switchButton = ({ linkButton }: Kit, { alternative, switchTo }: LineParts)
     offered.set(undefined)
     if (chosen) void switchTo(chosen)
   }
-  return reactView(
+  return (
     <When source={() => offered.get() !== undefined}>
       {() =>
         linkButton(
@@ -38,18 +38,18 @@ const switchButton = ({ linkButton }: Kit, { alternative, switchTo }: LineParts)
           () => `Continue on ${offered.get()?.account ?? ''}`,
         )
       }
-    </When>,
+    </When>
   )
 }
 
 export const limitLine = (kit: Kit, parts: LineParts) => {
   const { markerLine, linkButton } = kit
   const { resetsAt, planned, cancel } = parts
-  if (!resetsAt) return markerLine({ icon: 'clock', tone: 'warning' }, reactView(<span>{slot(UNKNOWN)}</span>), switchButton(kit, parts))
+  if (!resetsAt) return markerLine({ icon: 'clock', tone: 'warning' }, <span>{UNKNOWN}</span>, switchButton(kit, parts))
   return markerLine(
     { icon: 'clock', tone: 'warning' },
-    reactView(<span>{slot(() => lineText(resetsAt, planned()))}</span>),
+    <Watch source={planned}>{value => <span>{lineText(resetsAt, value)}</span>}</Watch>,
     switchButton(kit, parts),
-    reactView(<When source={planned}>{() => linkButton({ class: 'text-xs', onClick: cancel }, 'Cancel')}</When>),
+    <When source={planned}>{() => linkButton({ class: 'text-xs', onClick: cancel }, 'Cancel')}</When>,
   )
 }

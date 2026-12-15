@@ -1,29 +1,16 @@
-import { derive, registerInScope, type ReadableSignal, useComputed, useSignal } from '@sand/reactive'
-import { DomBridge, Icon, type LucideIconNode, mountReact, SandThemeProvider, type SandThemeMode, useSandTheme } from '@sand/ui'
+import { useComputed } from '@sand/reactive'
+import { Icon, type LucideIconNode, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Route, Shell, Subject } from '@sand/ui-shell/contract'
 import { BookOpen, Brain, FileDiff, ListChecks, Monitor, Smartphone, Users } from 'lucide'
-import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
-import type { PanelContent, PanelTab } from './contract'
+import type { PanelTab } from './contract'
 
 export interface PanelParts {
   kit: Kit
   shell: Shell
-  themeMode: ReadableSignal<SandThemeMode>
   shownTabs(subject: Subject): PanelTab[]
   activeOf(subject: Subject): PanelTab | undefined
   pick(tabId: string): void
-}
-
-const FLEX_STYLE_ID = 'sand-panel-react-flex'
-
-function ensureFlexStyle() {
-  if (typeof document === 'undefined' || document.getElementById(FLEX_STYLE_ID)) return
-  const style = document.createElement('style')
-  style.id = FLEX_STYLE_ID
-  style.textContent =
-    '[data-sand-panel-root] [data-sand-theme]{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;width:100%;height:100%}[data-sand-panel-head] [data-sand-theme]{display:flex;align-items:center;flex:1;min-width:0;width:100%}'
-  document.head.appendChild(style)
 }
 
 const ICON_MAP: Record<string, LucideIconNode> = {
@@ -38,71 +25,23 @@ const ICON_MAP: Record<string, LucideIconNode> = {
   screen: Monitor,
 }
 
-export function isDomNode(value: unknown): value is Node {
-  return typeof Node !== 'undefined' && value instanceof Node
-}
-
-export function LegacyDomView({ node }: { node: Node }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      container.replaceChildren(node)
-      return () => {
-        if (node.parentNode === container) container.removeChild(node)
-      }
-    },
-    [node],
-  )
-  return <DomBridge mount={mount} style={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, flex: 1 }} />
-}
-
-export function renderPanelContent(content: PanelContent): ReactNode {
-  if (content === null || content === undefined || typeof content === 'boolean') return null
-  if (isDomNode(content)) return <LegacyDomView node={content} />
-  return content as ReactNode
-}
-
 function TabIcon({ kit, name }: { kit: Kit; name: string }) {
   const lucideNode = ICON_MAP[name]
   if (lucideNode) return <Icon node={lucideNode} size={16} />
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const el = kit.icon(name)
-      container.replaceChildren(el)
-      return () => container.replaceChildren()
-    },
-    [kit, name],
-  )
-  return <DomBridge mount={mount} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} />
+  return kit.icon(name)
 }
 
 const subjectKey = (subject: Subject | undefined) => (subject ? [subject.session, subject.device, subject.cwd ?? ''].join('|') : '')
 
 export function PanelHead({ parts, route }: { parts: PanelParts; route: () => Route }) {
-  const mode = useSignal(parts.themeMode)
-  return (
-    <SandThemeProvider mode={mode}>
-      <PanelHeadInner parts={parts} route={route} />
-    </SandThemeProvider>
-  )
-}
-
-function useDerived<T>(fn: () => T): T {
-  const fnRef = useRef(fn)
-  fnRef.current = fn
-  const derived = useMemo(() => derive(() => fnRef.current()), [])
-  useEffect(() => () => derived.dispose(), [derived])
-  return useSignal(derived)
-}
-
-function PanelHeadInner({ parts, route }: { parts: PanelParts; route: () => Route }) {
   const { tokens } = useSandTheme()
-  const subject = useDerived(() => parts.shell.subjectOf(route()))
+  const subject = useComputed(() => parts.shell.subjectOf(route()))
   const phone = useComputed(() => parts.shell.state() === 'phone')
-  const shown = useDerived(() => {
+  const shown = useComputed(() => {
     const s = parts.shell.subjectOf(route())
     return s ? parts.shownTabs(s) : []
   })
-  const active = useDerived(() => {
+  const active = useComputed(() => {
     const s = parts.shell.subjectOf(route())
     return s ? parts.activeOf(s) : undefined
   })
@@ -112,7 +51,7 @@ function PanelHeadInner({ parts, route }: { parts: PanelParts; route: () => Rout
   const stableSubject = () => parts.shell.subjectOf(route()) ?? subject
   const custom = active?.head?.(stableSubject)
   if (custom !== undefined && custom !== null) {
-    return <div style={{ display: 'flex', minWidth: 0, flex: 1, alignItems: 'center' }}>{renderPanelContent(custom)}</div>
+    return <div style={{ display: 'flex', minWidth: 0, flex: 1, alignItems: 'center' }}>{custom}</div>
   }
 
   if (shown.length === 1) {
@@ -186,17 +125,8 @@ function PanelHeadInner({ parts, route }: { parts: PanelParts; route: () => Rout
 }
 
 export function PanelBody({ parts, route }: { parts: PanelParts; route: () => Route }) {
-  const mode = useSignal(parts.themeMode)
-  return (
-    <SandThemeProvider mode={mode}>
-      <PanelBodyInner parts={parts} route={route} />
-    </SandThemeProvider>
-  )
-}
-
-function PanelBodyInner({ parts, route }: { parts: PanelParts; route: () => Route }) {
-  const subject = useDerived(() => parts.shell.subjectOf(route()))
-  const active = useDerived(() => {
+  const subject = useComputed(() => parts.shell.subjectOf(route()))
+  const active = useComputed(() => {
     const s = parts.shell.subjectOf(route())
     return s ? parts.activeOf(s) : undefined
   })
@@ -216,27 +146,7 @@ function PanelBodyInner({ parts, route }: { parts: PanelParts; route: () => Rout
         overflowY: 'auto',
       }}
     >
-      {renderPanelContent(active.render(stableSubject))}
+      {active.render(stableSubject)}
     </div>
   )
-}
-
-export const mountPanelHead = (parts: PanelParts, route: () => Route): HTMLElement => {
-  ensureFlexStyle()
-  const host = document.createElement('div')
-  host.setAttribute('data-sand-panel-head', '')
-  host.style.cssText = 'display:flex;min-width:0;flex:1;align-items:center'
-  const unmount = mountReact(<PanelHead parts={parts} route={route} />, host, { withProvider: false })
-  registerInScope(unmount)
-  return host
-}
-
-export const mountPanelBody = (parts: PanelParts, route: () => Route): HTMLElement => {
-  ensureFlexStyle()
-  const host = document.createElement('div')
-  host.setAttribute('data-sand-panel-root', '')
-  host.style.cssText = 'display:flex;min-height:0;min-width:0;flex:1;flex-direction:column;width:100%;height:100%'
-  const unmount = mountReact(<PanelBody parts={parts} route={route} />, host, { withProvider: false })
-  registerInScope(unmount)
-  return host
 }

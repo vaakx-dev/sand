@@ -1,4 +1,4 @@
-import { When, Rows, reactView } from '@sand/web-client/web/contract'
+import { When, Rows } from '@sand/web-client/web/contract'
 import type { VersionTarget } from '@sand/host-plugin-versions/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { derive, sig, type Sig } from '@sand/reactive'
@@ -15,18 +15,16 @@ const targetRow = (kit: Kit, source: VersionsSource, target: Sig<VersionTarget>)
 export const historySections = (kit: Kit, source: VersionsSource) => {
   const { settingsSection } = kit
   const removed = derive(() => source.targets.get().filter(target => !target.exists))
-  return reactView(
+  return (
     <When source={() => removed.get().length > 0}>
       {() =>
         settingsSection(
           { title: 'Removed plugins' },
-          reactView(
-            <Rows items={removed} identify={target => target.key}>
-              {target => targetRow(kit, source, target)}
-            </Rows>,
-          ),
+          <Rows items={removed} identify={target => target.key}>
+            {target => targetRow(kit, source, target)}
+          </Rows>,
         )
       }
-    </When>,
+    </When>
   )
 }

@@ -1,4 +1,3 @@
-import { slot } from '@sand/web-client/web/contract'
-import type { HybridContent as Child } from '@sand/ui'
+import type { ReactNode as Child } from 'react'
 
-export const bannerRow = (...children: Child[]) => <div className="pb-2">{slot(children)}</div>
+export const bannerRow = (...children: Child[]) => <div className="pb-2">{children}</div>

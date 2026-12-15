@@ -1,5 +1,4 @@
 import { imageStream, actionButton, compactEmpty, emptyState, infoCard, overlayBox, streamStage } from '@sand/device-screen/web'
-import { DomBridge } from '@sand/ui'
 import { useSignal } from '@sand/reactive'
 import { Fragment } from 'react'
 import type { IosEnv, IosUiNode } from '../contract'
@@ -90,7 +89,7 @@ function Empty({ store }: CanvasParts) {
 
 function simulatorCanvas(parts: CanvasParts) {
   const { store, stream, compact } = parts
-  const { mount, boxOf, setImageUrl } = imageStream('iOS Simulator screen')
+  const { surface, boxOf, setImageUrl } = imageStream('iOS Simulator screen')
   let drag: DragOrigin | undefined
 
   function onPointerDown(event: PointerEvent) {
@@ -146,7 +145,6 @@ function simulatorCanvas(parts: CanvasParts) {
       </div>
     )
   }
-  const surface = <DomBridge className="h-full w-full" mount={mount} />
   const overlay = compact ? null : <Overlay />
   const stage = streamStage({
     ariaLabel: 'iOS Simulator live screen',

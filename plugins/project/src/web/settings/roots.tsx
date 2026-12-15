@@ -1,4 +1,4 @@
-import { Watch, reactView, Rows } from '@sand/web-client/web/contract'
+import { Watch, Rows } from '@sand/web-client/web/contract'
 import type { PcView } from '@sand/devices-contract'
 import { derive, keys, sig, type Pulse, type Sig } from '@sand/reactive'
 import { settingMark } from '@sand/settings/contract'
@@ -40,10 +40,10 @@ function rootRow(ctx: ProjectsContext, pc: Sig<PcView>, several: () => boolean) 
   const online = pc.map(current => current.online)
   return settingsRow(
     {
-      lead: reactView(
+      lead: (
         <Watch<false | 'success' | 'neutral'> source={derive(() => several() && (online.get() ? 'success' : 'neutral'))}>
           {tone => (tone ? dot(tone) : null)}
-        </Watch>,
+        </Watch>
       ),
       title: () => pc.get().name,
       detail: () => {
@@ -62,11 +62,9 @@ function rootsSection(ctx: ProjectsContext, changes: Pulse) {
   const several = () => pcs.get().length > 1
   return settingsSection(
     { ...settingMark(rootItem.id), title: rootItem.label },
-    reactView(
-      <Rows<PcView> items={derive(() => pcs.get())} identify={pc => pc.id}>
-        {pc => rootRow(ctx, pc, several)}
-      </Rows>,
-    ),
+    <Rows<PcView> items={derive(() => pcs.get())} identify={pc => pc.id}>
+      {pc => rootRow(ctx, pc, several)}
+    </Rows>,
   )
 }
 

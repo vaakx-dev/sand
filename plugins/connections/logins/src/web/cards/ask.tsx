@@ -2,7 +2,7 @@ import type { AnswerBook } from './answers'
 import { afterTyping } from '@sand/composer/contract'
 import { pcHello, type wire as wireService } from '@sand/devices-contract'
 import { joinDisposers } from '@sand/util'
-import { reactView } from '@sand/device-screen/web'
+
 import { useSignal, type Sig } from '@sand/reactive'
 import { Icon } from '@sand/ui'
 import { KeyRound, Shield, Globe } from 'lucide'
@@ -33,7 +33,7 @@ function Answer({ book, answer }: { book: AnswerBook; answer: AskAnswer }) {
   }, [book, answer])
   return null
 }
-export const recordAnswer = (book: AnswerBook, answer: AskAnswer) => reactView(<Answer book={book} answer={answer} />)
+export const recordAnswer = (book: AnswerBook, answer: AskAnswer) => <Answer book={book} answer={answer} />
 
 const icons = { key: KeyRound, shield: Shield, globe: Globe }
 interface Head {

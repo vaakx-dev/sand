@@ -2,7 +2,7 @@ import type { Wire } from '@sand/devices-contract'
 import { settingMark } from '@sand/settings/contract'
 import type { Toasts } from '@sand/toasts/contract'
 import { type Sig, useSignal } from '@sand/reactive'
-import { DeviceRow, DeviceSection, reactView } from '@sand/device-screen/web'
+import { DeviceRow, DeviceSection } from '@sand/device-screen/web'
 import { Switch } from '@sand/ui'
 import { useState } from 'react'
 import { type MomentKind, momentKinds, moments, notifyMoment } from '../contract'
@@ -77,4 +77,4 @@ function Notifications({ page }: { page: PageDeps }) {
   )
 }
 
-export const notificationsPage = (page: PageDeps) => reactView(<Notifications page={page} />)
+export const notificationsPage = (page: PageDeps) => <Notifications page={page} />

@@ -1,7 +1,7 @@
 import { promptOf } from '@sand/attachments/contract'
 import { stored, type Held, type Progress, type Shelves } from '@sand/attachments/web/contract'
 import type { UserContent } from '@sand/chats/contract'
-import type { KeyVal } from '@sand/keyval'
+import type { KeyVal } from '@sand/util/keyval'
 import { bytes, errorMessage } from '@sand/util'
 import { derive, effect, onTimeout, sig, untrack, type Sig } from '@sand/reactive'
 import type { Destination, Sending } from '../contract'

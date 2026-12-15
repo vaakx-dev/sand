@@ -1,7 +1,7 @@
-import { type Theme, type ThemeRole, themeColors } from '@sand/ui-theme/contract'
+import type { Theme, ThemeRole } from '@sand/ui-theme/contract'
 import type { MermaidConfig } from 'mermaid'
 
-type Shade = keyof ReturnType<typeof themeColors>[string]
+type Shade = `${keyof Theme['palette']['neutral']}`
 
 const SERIES: ThemeRole[] = ['info', 'success', 'warning', 'violet', 'danger', 'sky', 'orange', 'accent']
 
@@ -27,8 +27,7 @@ const SECURE = [
 const numbered = (prefix: string, values: (string | undefined)[], start = 0) => Object.fromEntries(values.map((value, index) => [`${prefix}${index + start}`, value]))
 
 const variables = ({ palette }: Theme, fontFamily: string) => {
-  const colors = themeColors(palette)
-  const color = (role: ThemeRole, shade: Shade) => colors[role]?.[shade]
+  const color = (role: ThemeRole, shade: Shade) => palette[role][shade]
   const neutral = (shade: Shade) => color('neutral', shade)
   const series = SERIES.map(role => color(role, SERIES_SHADE))
   const seriesText = SERIES.map(() => neutral('50'))

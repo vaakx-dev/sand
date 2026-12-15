@@ -1,7 +1,6 @@
 import { exactTime } from '@sand/util'
 import { effect, useSignal } from '@sand/reactive'
 import { useEffect, useState } from 'react'
-import { Control } from '../integrations/root'
 import { lastChecked } from '../data/pool'
 import { agoText } from '../format'
 import { Meta } from './section'
@@ -28,14 +27,10 @@ export function Refresh({ kit, model }: Props) {
       <span className="ui-section-meta ui-metric hidden shrink-0 text-neutral-500 sm:inline" title={at ? exactTime(at) : ''}>
         <Meta>{text}</Meta>
       </span>
-      <Control
-        build={() =>
-          kit.iconButton(
-            { 'aria-label': label, title: label, disabled: () => model.busy.get() || model.checking.get(), onClick: model.reload },
-            waiting ? kit.spinner('md') : kit.icon('reload', 'md'),
-          )
-        }
-      />
+      {kit.iconButton(
+        { 'aria-label': label, title: label, disabled: () => model.busy.get() || model.checking.get(), onClick: model.reload },
+        waiting ? kit.spinner('md') : kit.icon('reload', 'md'),
+      )}
     </div>
   )
 }

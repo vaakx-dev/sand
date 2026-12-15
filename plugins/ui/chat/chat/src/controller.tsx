@@ -6,7 +6,7 @@ import { shell } from '@sand/ui-shell/contract'
 import { errorMessage, joinDisposers } from '@sand/util'
 import { modelsChange, outboxChange, threadChange, threadsChange, type Thread } from '@sand/web-client/contract'
 import { collectScope, derive, disposeAll, effect, onRaf, sig, untrack } from '@sand/reactive'
-import { slot as renderSlot, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { createRef } from 'react'
 import { flushSync } from 'react-dom'
 import { branchLists } from './branches'
@@ -85,10 +85,10 @@ export const chatController = (ctx: ChatContext, id: string) => {
     edge.scrolled()
     if (!follow.pinned()) edge.pump()
   }
-  const fade = kit.dockFade()
+  const fade = createRef<HTMLDivElement>()
   const scrollRef = createRef<HTMLDivElement>()
   const list = createRef<HTMLDivElement>()
-  const jumpControl = sig<HTMLElement | undefined>(undefined)
+  const jumpControl = sig<React.ReactNode>(undefined)
   let root: HTMLDivElement
   let scroller: HTMLDivElement
   let follow: ReturnType<typeof followEnd>
@@ -101,7 +101,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     scroller = scrollRef.current!
     const { scope } = collectScope(() => {
       follow = followEnd(scroller, list.current!)
-      follow.watch(fade)
+      follow.watch(fade.current!)
       edge.watch(scroller)
       jumpControl.set(jumpButton(follow.away, follow.toEnd))
     })
@@ -468,14 +468,14 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const content = (
     <div ref={mount} className="relative flex min-h-0 flex-1 flex-col">
       <div ref={scrollRef} data-part="transcript" className="relative z-0 min-h-0 flex-1 overflow-auto overscroll-contain" onScroll={onScroll}>
-        {renderSlot(kit.topFade())}
-        {renderSlot(edge.sentinel)}
+        {kit.topFade()}
+        <div className="anchor-none" ref={edge.sentinel} />
         {slot.node}
         {threadColumn(kit, view, list, node => follow.watch(node))}
-        {renderSlot(fade)}
+        {kit.dockFade(fade)}
       </div>
       <Watch source={jumpControl}>{control => control}</Watch>
-      {renderSlot(menu.view())}
+      {menu.view()}
     </div>
   )
   return {

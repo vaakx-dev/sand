@@ -1,4 +1,4 @@
-import { type DomContent as Child, slot, reactView } from '@sand/web-client/web/contract'
+import type { ReactNode as Child } from 'react'
 import type { Kit, Surface } from '@sand/ui-kit/contract'
 import { clock, keys, sig, untrack, type Sig } from '@sand/reactive'
 import { loginFinish, type LoginAccount, type LoginPending } from '../../contract'
@@ -24,14 +24,13 @@ export const phaseOf = (account: LoginAccount | undefined): Phase => {
   return account?.error ? 'error' : 'starting'
 }
 
-const step = ({ countMark, secondaryText }: Kit, number: number, text: string, ...extra: Child[]) =>
-  reactView(
-    <div className="flex items-center gap-3">
-      {slot(countMark(number))}
-      <div className="min-w-0 flex-1">{slot(secondaryText(text))}</div>
-      {slot(extra)}
-    </div>,
-  )
+const step = ({ countMark, secondaryText }: Kit, number: number, text: string, ...extra: Child[]) => (
+  <div className="flex items-center gap-3">
+    {countMark(number)}
+    <div className="min-w-0 flex-1">{secondaryText(text)}</div>
+    {extra}
+  </div>
+)
 
 const conflictView = ({ banner, primaryAction, secondaryAction, sheetStep }: Kit, account: LoginAccount, actionsFor: SignInActions, busy: Busy) => {
   const pc = account.conflict?.pc ?? 'Another PC'
@@ -46,15 +45,7 @@ const conflictView = ({ banner, primaryAction, secondaryAction, sheetStep }: Kit
   )
 }
 
-const pasteView = (
-  kit: Kit,
-  kind: string,
-  account: () => LoginAccount | undefined,
-  pending: Paste,
-  control: LoginControl,
-  busy: Busy,
-  surface: Surface,
-) => {
+const pasteView = (kit: Kit, kind: string, account: () => LoginAccount | undefined, pending: Paste, control: LoginControl, busy: Busy, surface: Surface) => {
   const { copyButton, primaryAction, sheetStep, textInput } = kit
   const code = sig('')
   const ready = () => !busy.get() && !!code.get().trim()
@@ -92,12 +83,10 @@ const deviceView = (kit: Kit, pending: Device) => {
   return sheetStep([
     sheetText('Open the link on any device and enter this code.'),
     deviceCode(pending.code),
-    reactView(
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {slot(openLink(kit, pending.url))}
-        {slot(waitingLine(countdown(pending.expires)))}
-      </div>,
-    ),
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      {openLink(kit, pending.url)}
+      {waitingLine(countdown(pending.expires))}
+    </div>,
   ])
 }
 
@@ -105,12 +94,10 @@ const browserView = (kit: Kit, account: LoginAccount, url: string) => {
   const { sheetStep, sheetText, waitingLine } = kit
   return sheetStep([
     sheetText(`Finish signing in to ${account.app?.name ?? planName(account)} in your browser. This page updates by itself when you're done.`),
-    reactView(
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {slot(openLink(kit, url))}
-        {slot(waitingLine('Waiting…'))}
-      </div>,
-    ),
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      {openLink(kit, url)}
+      {waitingLine('Waiting…')}
+    </div>,
   ])
 }
 

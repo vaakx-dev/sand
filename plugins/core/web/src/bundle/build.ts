@@ -1,4 +1,3 @@
-import type { SandThemeMode } from '@sand/ui'
 import type { BuildArtifact, BuildMetafile, BuildOutput } from 'bun'
 import { basename, join } from 'node:path'
 import type { Extension } from '../extensions/discover'
@@ -6,8 +5,6 @@ import { cacheKey, readCachedBundle, writeCachedBundle, type BundleCacheOptions 
 import { createEncodedCache, type EncodedCache } from './compress'
 import { stylesheet } from './styles'
 import { deferredSource, manifestSource, virtualModules } from './virtual'
-
-type _BundledThemeMode = SandThemeMode
 
 interface Asset {
   type: string
@@ -32,7 +29,6 @@ const COMPILE_ON_LOAD = '//# allFunctionsCalledOnLoad'
 
 const shared = (extensions: Extension[], modules: Modules) => ({
   drydock: Bun.resolveSync('drydock/browser', import.meta.dir),
-  '@vaakx-dev/vrui': Bun.resolveSync('@vaakx-dev/vrui', import.meta.dir),
   zod: Bun.resolveSync('zod', import.meta.dir),
   react: Bun.resolveSync('react', import.meta.dir),
   'react-dom': Bun.resolveSync('react-dom', import.meta.dir),
@@ -143,4 +139,4 @@ const bundle = async (extensions: Extension[], modules: Modules, cache?: BundleC
   return built
 }
 
-export { ASSETS, bundle, extensionProblem, shared as sharedModules, type Asset, type Bundle, type BundleCacheOptions, type Modules, type _BundledThemeMode }
+export { ASSETS, bundle, extensionProblem, shared as sharedModules, type Asset, type Bundle, type BundleCacheOptions, type Modules }

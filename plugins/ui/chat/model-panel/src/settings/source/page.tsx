@@ -1,5 +1,5 @@
 import type { SourceInfo } from '@sand/accounts/contract'
-import { slot, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { accountsAction } from '../accounts'
 import type { Page } from '../page'
 import { createCatalog } from './catalog'
@@ -12,8 +12,8 @@ const body = (page: Page, first: SourceInfo, latest: () => SourceInfo) => {
   const filter = createFilter(first, catalog)
   return (
     <div className="flex flex-col gap-6">
-      {slot(modelsSection(page.ctx.kit, first, catalog, filter))}
-      {slot(optionsSection(page, latest))}
+      {modelsSection(page.ctx.kit, first, catalog, filter)}
+      {optionsSection(page, latest)}
     </div>
   )
 }

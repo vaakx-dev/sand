@@ -1,4 +1,4 @@
-import { resizeObserver } from '@vaakx-dev/vrui'
+import { resizeObserver } from '@sand/reactive'
 import { nativeAnchoring } from './end'
 
 const heightOf = (entry: ResizeObserverEntry) => entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height

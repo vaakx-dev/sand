@@ -1,4 +1,4 @@
-import { slot, reactView } from '@sand/web-client/web/contract'
+import { Fragment } from 'react'
 import type { ToolRenderer, ToolView, ToolViews } from '@sand/transcript/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { isRecord, tildeHome } from '@sand/util'
@@ -52,17 +52,18 @@ const diffRows = (before: string, after: string, start: number | undefined): Row
   ]
 }
 
-const rowView = ({ kind, number, text }: Row) => [
-  reactView(<span className={['pr-2 pl-3 text-right select-none', tones[kind]].filter(Boolean).join(' ')}>{slot(number ?? marks[kind])}</span>),
-  reactView(<span className={['pr-3 whitespace-pre-wrap wrap-anywhere', tones[kind]].filter(Boolean).join(' ')}>{slot(text || ' ')}</span>),
-]
+const rowView = ({ kind, number, text }: Row, index: number) => (
+  <Fragment key={index}>
+    <span className={['pr-2 pl-3 text-right select-none', tones[kind]].filter(Boolean).join(' ')}>{number ?? marks[kind]}</span>
+    <span className={['pr-3 whitespace-pre-wrap wrap-anywhere', tones[kind]].filter(Boolean).join(' ')}>{text || ' '}</span>
+  </Fragment>
+)
 
-const pathView = (path: string, first: boolean) =>
-  reactView(
-    <span className={['px-3 pb-1 text-neutral-200', !first && 'pt-3'].filter(Boolean).join(' ')} style={{ gridColumn: '1 / -1' }}>
-      {tildeHome(path)}
-    </span>,
-  )
+const pathView = (path: string, first: boolean) => (
+  <span className={['px-3 pb-1 text-neutral-200', !first && 'pt-3'].filter(Boolean).join(' ')} style={{ gridColumn: '1 / -1' }}>
+    {tildeHome(path)}
+  </span>
+)
 
 const changeInputs = (input: unknown): unknown[] => {
   if (!isRecord(input)) return []
@@ -83,7 +84,6 @@ export const editRenderer = ({ fold }: Kit, { errorBody, field, resultText }: To
     changes(tool)
       .flatMap(change => change.rows)
       .filter(row => row.kind === kind).length
-  const titledView = ({ path, rows }: Change, index: number) => [pathView(path, index === 0), ...rows.flatMap(rowView)]
   return {
     icon: 'pencil',
     verb: 'Edited',
@@ -98,11 +98,14 @@ export const editRenderer = ({ fold }: Kit, { errorBody, field, resultText }: To
       const lines = shown.reduce((total, change) => total + change.rows.length + (titled ? 1 : 0), 0)
       return fold(
         { lines },
-        reactView(
-          <div className="grid overflow-hidden rounded-lg bg-neutral-800 py-2 font-mono text-xs" style={{ gridTemplateColumns: 'auto 1fr' }}>
-            {slot(titled ? shown.flatMap(titledView) : shown.flatMap(change => change.rows.flatMap(rowView)))}
-          </div>,
-        ),
+        <div className="grid overflow-hidden rounded-lg bg-neutral-800 py-2 font-mono text-xs" style={{ gridTemplateColumns: 'auto 1fr' }}>
+          {shown.map(({ path, rows }, index) => (
+            <Fragment key={index}>
+              {titled && pathView(path, index === 0)}
+              {rows.map(rowView)}
+            </Fragment>
+          ))}
+        </div>,
       )
     },
   }

@@ -1,8 +1,9 @@
-import { effect, onTimeout, read, sig, untrack, type MaybeReactive } from '@vaakx-dev/vrui'
+import type { Value } from '../live'
+import { effect, onTimeout, read, sig, untrack } from '@sand/reactive'
 
 const delayMs = 400
 
-export const delayed = (active: MaybeReactive<boolean>) => {
+export const delayed = (active: Value<boolean>) => {
   const shown = sig(false)
   let since = 0
   effect(() => {

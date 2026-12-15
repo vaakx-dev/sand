@@ -6,15 +6,15 @@ You need Bun and git. Clone this repository, run `bun install` in it, and then r
 
 ## Run the checks
 
-Run `bun run check` before you push. It type-checks every package and plugin, then runs `vrui-check` on the web UI code. CI runs the same check on every push.
+Run `bun run check` before you push. It type-checks every package and plugin, checks dependencies and runs the test suite. CI runs the same check on every push.
 
 ## Style a web extension
 
 The web build scans all browser chunks, including lazy views and installed add-ons, for complete utility names. Choose between literals such as `active ? 'bg-neutral-700' : 'bg-neutral-900'` rather than building names from fragments. For classes supplied only by data, safelist them with `@source inline("...")` in `plugins/core/web/src/bundle/utilities.css`. Use `touch:`, `dark:` and `sm:` variants for input, theme and viewport changes.
 
-## Change VRUI or drydock
+## Change drydock
 
-sand installs [VRUI](https://github.com/vaakx-dev/vrui) and [drydock](https://github.com/vaakx-dev/drydock) from GitHub, pinned to release tags in each `package.json`. To change one of them, change it in its own repository and release a new version there. Then move the tag in sand's `package.json` files and run `bun install`.
+sand installs [drydock](https://github.com/vaakx-dev/drydock) from GitHub, pinned to release tags in each `package.json`. Make changes in its own repository and release a new version there. Then move the tag in sand's `package.json` files and run `bun install`.
 
 ## Release a version
 

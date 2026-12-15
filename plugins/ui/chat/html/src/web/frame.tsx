@@ -4,7 +4,7 @@ import { shell, type SheetHandle } from '@sand/ui-shell/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { joinDisposers } from '@sand/util'
 import { htmlPage, type HtmlRenderEntry } from '../contract'
-import { slot, Watch, When } from '@sand/web-client/web/contract'
+import { Watch, When } from '@sand/web-client/web/contract'
 import { hostPath } from '../page/protocol'
 import type { FrameContext } from './context'
 import { expandedPage } from './expand'
@@ -14,7 +14,7 @@ import { connectPage } from './page'
 
 const expandButton = ({ floatButton, icon }: Kit, open: () => void) => (
   <div className="absolute top-2 right-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100">
-    {slot(floatButton({ size: 'sm', title: 'Open full screen', 'aria-label': 'Open full screen', onClick: open }, icon('expand', 'sm')))}
+    {floatButton({ size: 'sm', title: 'Open full screen', 'aria-label': 'Open full screen', onClick: open }, icon('expand', 'sm'))}
   </div>
 )
 
@@ -45,14 +45,15 @@ const framedPage = (ctx: FrameContext, thread: string, data: HtmlRenderEntry, re
     frame.src = hostPath
   }
   const attach = (node: HTMLDivElement | null) => (node ? joinDisposers(connection.listen(), ctx.on(pcHello, retry)) : undefined)
+  const place = (host: HTMLDivElement | null) => host?.replaceChildren(frame)
   const box = (
     <div className="h-full w-full" ref={attach}>
-      <Watch source={() => status.get() === 'failed'}>{failed => <div className={failed ? 'invisible h-full' : 'h-full'}>{slot(frame)}</div>}</Watch>
+      <Watch source={() => status.get() === 'failed'}>{failed => <div className={failed ? 'invisible h-full' : 'h-full'} ref={place} />}</Watch>
       <Watch source={status}>
         {state => {
           if (state === 'ready') return null
-          if (state === 'loading') return <div className="pointer-events-none absolute inset-0 flex items-center justify-center">{slot(kit.loadingState())}</div>
-          return <div className="absolute inset-0 flex items-center justify-center">{slot(kit.errorState({ text: `Couldn't load ${data.title}`, retry }))}</div>
+          if (state === 'loading') return <div className="pointer-events-none absolute inset-0 flex items-center justify-center">{kit.loadingState()}</div>
+          return <div className="absolute inset-0 flex items-center justify-center">{kit.errorState({ text: `Couldn't load ${data.title}`, retry })}</div>
         }}
       </Watch>
     </div>

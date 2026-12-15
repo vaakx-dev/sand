@@ -1,16 +1,11 @@
-export { registerReactiveBridge, type ReactiveBridge } from './bridge'
 export {
   intersectionObserver,
   listen,
-  onDocument,
   onIdle,
   onInterval,
   onMedia,
   onRaf,
-  onResize,
-  onTarget,
   onTimeout,
-  onWindow,
   resizeObserver,
   type MediaHandler,
 } from './browser'

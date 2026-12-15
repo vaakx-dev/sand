@@ -1,6 +1,6 @@
 import type { Markdown } from '@sand/markdown/contract'
 
-export type Highlight = (code: string) => (string | Node)[]
+export type Highlight = (code: string) => ReturnType<Markdown['highlight']>
 
 const languageOf = (path: string) => {
   const name = path.slice(path.lastIndexOf('/') + 1)

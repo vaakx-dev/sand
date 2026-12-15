@@ -1,4 +1,3 @@
-import { slot, reactView } from '@sand/web-client/web/contract'
 import { capital } from '@sand/util'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { AccountKind, LoginApp, LoginMethod, LoginSignIn } from '../contract'
@@ -30,10 +29,9 @@ export const removeLabel = (account: { kind: AccountKind; app?: LoginApp; added:
   return account.kind === 'server' ? 'Remove' : 'Sign out'
 }
 
-export const presence = ({ dot, metaLine }: Kit, online: boolean) =>
-  reactView(
-    <span className="flex items-center gap-2">
-      {slot(dot(online ? 'success' : 'neutral'))}
-      {slot(metaLine(online ? 'Ready' : 'Offline'))}
-    </span>,
-  )
+export const presence = ({ dot, metaLine }: Kit, online: boolean) => (
+  <span className="flex items-center gap-2">
+    {dot(online ? 'success' : 'neutral')}
+    {metaLine(online ? 'Ready' : 'Offline')}
+  </span>
+)

@@ -1,6 +1,6 @@
 import { derive, sig, stored, type Derive, type Sig } from '@sand/reactive'
 import { screenKey } from './address'
-import type { AnyAside, AsideKind, Route, ShellState } from './contract'
+import type { Aside, AsideKind, Route, ShellState } from './contract'
 import type { Built } from './screens'
 
 interface LayoutParts {
@@ -9,7 +9,7 @@ interface LayoutParts {
   phone: Derive<boolean>
   current: Derive<Route>
   screen: () => Built | undefined
-  shownAsides: Derive<AnyAside[]>
+  shownAsides: Derive<Aside[]>
   hasPendingCard?: Derive<boolean>
 }
 
@@ -51,7 +51,7 @@ const shellLayout = ({ width, height, phone, current, screen, shownAsides, hasPe
   const setCardOpen = (show: boolean) => (floats.get() ? cardsOpen : popsOpen).update(all => ({ ...all, [threadKey.get()]: show }))
 
   const opened: Record<AsideKind, typeof openCard> = { card: openCard, panel: openPanel, drawer: openDrawer }
-  const openFor = (spec: Pick<AnyAside, 'id' | 'kind'>) => (spec.kind === 'card' && !floats.get() ? openPop : opened[spec.kind])
+  const openFor = (spec: Pick<Aside, 'id' | 'kind'>) => (spec.kind === 'card' && !floats.get() ? openPop : opened[spec.kind])
 
   return {
     state,
@@ -65,8 +65,8 @@ const shellLayout = ({ width, height, phone, current, screen, shownAsides, hasPe
       const id = picked.card.get()
       return Boolean(hasPendingCard?.get() && (id === null || id === 'inspector'))
     }),
-    shownOnDesk: (spec: Pick<AnyAside, 'id' | 'kind'>) => openFor(spec).get()?.id === spec.id,
-    showOnDesk(spec: AnyAside, show: boolean) {
+    shownOnDesk: (spec: Pick<Aside, 'id' | 'kind'>) => openFor(spec).get()?.id === spec.id,
+    showOnDesk(spec: Aside, show: boolean) {
       if (spec.kind === 'card') return setCardOpen(show)
       picked[spec.kind].set(show ? spec.id : '')
     },

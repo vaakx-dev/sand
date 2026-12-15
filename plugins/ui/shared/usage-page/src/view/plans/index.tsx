@@ -1,7 +1,6 @@
 import { plural } from '@sand/util'
 import { useSignal } from '@sand/reactive'
 import { useState, Fragment } from 'react'
-import { Control } from '../../integrations/root'
 import type { Props } from '../page'
 import type { Gauge } from '../../data/gauges'
 import type { Plan } from '../../data/pool'
@@ -45,19 +44,15 @@ function PlanBlock({ kit, model, plan }: { plan: Plan } & Props) {
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1">
         <span className="flex items-center gap-2">
-          <Control build={() => kit.modelLogo(plan.provider, 16)} />
+          {kit.modelLogo(plan.provider, 16)}
           <RowName>{plan.label}</RowName>
         </span>
         {pooled(plan) ? (
-          <Control
-            build={() =>
-              kit.quietButton(
-                { size: 'sm', surface: 'group', 'aria-expanded': String(open), onClick: () => setOpen(!open) },
-                placesOf(plan),
-                kit.chevron(() => open),
-              )
-            }
-          />
+          kit.quietButton(
+            { size: 'sm', surface: 'group', 'aria-expanded': String(open), onClick: () => setOpen(!open) },
+            placesOf(plan),
+            kit.chevron(() => open),
+          )
         ) : (
           <span className="ui-section-meta text-neutral-500">{soleLine(plan.accounts)}</span>
         )}
@@ -78,7 +73,7 @@ export function PlansSection({ kit, model }: Props) {
   return usageSection(
     'Plans',
     null,
-    !plans.length && <Control build={() => kit.emptyState({ text: 'No plans signed in.' })} />,
+    !plans.length && kit.emptyState({ text: 'No plans signed in.' }),
     <div className="flex flex-col gap-5">
       {plans.map(plan => (
         <PlanBlock key={plan.kind} kit={kit} model={model} plan={plan} />

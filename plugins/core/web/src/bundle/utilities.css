@@ -5,7 +5,6 @@ html { -webkit-tap-highlight-color: transparent; }
 button, input, select, textarea { font: inherit; color: inherit; background: none; text-align: inherit; }
 svg { display: block; }
 [hidden]:where(:not([hidden=until-found])) { display: none !important; }
-sand-device-view, sand-device-view [data-sand-theme] { display: contents; }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
     animation-duration: 1ms !important;
@@ -21,7 +20,7 @@ sand-device-view, sand-device-view [data-sand-theme] { display: contents; }
 @custom-variant lg { @media (width >= theme(--breakpoint-lg)) { :root & { @slot; } } }
 @custom-variant xl { @media (width >= theme(--breakpoint-xl)) { :root & { @slot; } } }
 @custom-variant 2xl { @media (width >= theme(--breakpoint-2xl)) { :root & { @slot; } } }
-@custom-variant dark (&:where([data-vrui-mode=dark], [data-vrui-mode=dark] *, [data-sand-theme=dark], [data-sand-theme=dark] *));
+@custom-variant dark (&:where([data-sand-theme=dark], [data-sand-theme=dark] *));
 @custom-variant focus-visible-within (&:is(:focus-visible, :has(:focus-visible)));
 @utility px-safe { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 @utility py-safe { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
