@@ -1,5 +1,5 @@
 import { onRaf, sig } from '@sand/reactive'
-import { anchorOf, atEnd, shiftBy, toAnchor, toEnd, type Anchor } from './end'
+import { anchorOf, atEnd, leftEnd, shiftBy, toAnchor, toEnd, type Anchor } from './end'
 import { scrollIntent } from '@sand/ui'
 import { rowSizes } from './sizes'
 
@@ -46,9 +46,16 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     })
   }
 
-  const raisedByUser = () => intent.raising() && scroller.scrollTop < top
-
-  const following = () => !raisedByUser() && (pinned || atEnd(scroller))
+  const scrolled = () => {
+    const position = scroller.scrollTop
+    if (position < top && intent.raising()) return keep(false)
+    if (pinned && position < top && leftEnd(scroller, top)) {
+      intent.onLateRelay(() => {
+        if (pinned && !paused) keep(false, position - scroller.scrollTop)
+      })
+    }
+    keep(pinned || atEnd(scroller))
+  }
 
   const backToPlace = () => {
     if (pinned || !anchor?.row.isConnected) return keep(true)
@@ -64,7 +71,7 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
       shift => keep(pinned, shift),
       () => !pinned,
     ),
-    scrolled: () => keep(following()),
+    scrolled,
     moved: (kept?: Anchor) => settle(pinned, kept),
     intend: intent.intend,
     toEnd: () => keep(true),
