@@ -48,7 +48,7 @@ test('beta.10 bots keep their existing conversation, folder and settings after a
     budget real, projects text not null default '[]', folder_id text);
     create table bot_folders (id text primary key, name text not null, created integer not null);
     insert into bot_folders values ('team', 'Navigation', 1);
-    insert into bots values ('a', 'Harbor', 'H', 'blue', 'none', 1, 2, 1, 10, '["charts"]', 'team');
+    insert into bots values ('a', 'Harbor', 'H', 'sky', 'none', 1, 2, 1, 10, '["charts"]', 'team');
     insert into chats (id, created, cwd, kind, head) values ('a', 1, 'bots/a', 'bot', 'last');`)
   const root = makeTempDir('sand-bot-upgrade-')
   migrateAgents(ledger, root)
@@ -58,6 +58,20 @@ test('beta.10 bots keep their existing conversation, folder and settings after a
   records.save({ ...records.get('a')!, name: 'Beacon' })
   migrateAgents(ledger, root)
   expect(records.get('a')?.name).toBe('Beacon')
+})
+
+test('project conversations from the split registry remain available as bots', () => {
+  using db = new Database(':memory:', { strict: true })
+  const ledger = createLedger(db)
+  seedChatsTables(db)
+  db.exec(`create table project_agents (id text primary key, project_id text not null, role text not null, name text not null,
+    domain text not null default '', parent_id text, paused integer not null default 0, budget real, turns_per_hour integer,
+    turns_per_day integer, tokens_per_hour integer, tokens_per_day integer, created integer not null, updated integer not null);
+    insert into project_agents (id, project_id, role, name, turns_per_day, created, updated) values ('p', 'charts', 'lead', 'Pilot', 4, 1, 2);
+    insert into chats (id, created, cwd, kind, head) values ('p', 1, 'charts', 'project', 'last');`)
+  migrateAgents(ledger, makeTempDir('sand-project-upgrade-'))
+  expect(createRecords(db).get('p')).toMatchObject({ role: 'bot', name: 'Pilot', turnsPerDay: 4, folders: ['charts'], cwd: 'charts' })
+  expect(db.query('select kind, head from chats').get()).toEqual({ kind: 'agent', head: 'last' })
 })
 
 function seedOptionalTables(db: Database): void {
