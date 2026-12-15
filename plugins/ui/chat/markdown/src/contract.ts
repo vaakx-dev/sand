@@ -25,6 +25,7 @@ export interface MarkdownFiles {
 }
 
 export interface NodeOptions {
+  loadCode?(language: string): Promise<void> | undefined
   image?: MarkdownImage
   files?: MarkdownFiles
   size?: MarkdownSize

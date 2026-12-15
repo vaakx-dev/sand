@@ -181,7 +181,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     const drawn = rowCache.resolve(history.slice(folded, bounds), context)
     view.rowEntries = drawn.map(({ entry }) => entry)
     view.spacers = history.spacers
-    view.more.set(ctx.threads.older(thread.id))
+    view.more = ctx.threads.older(thread.id)
     view.branches.follow(thread)
     view.rows.set([
       ...drawn.map(({ row }) => row),
@@ -233,7 +233,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const updateWindow = () => {
     const thread = shownThread()
     const rows = list.current
-    if (!thread || !rows || settling || view.restore) return
+    if (!thread || !rows || view.restore) return
     const height = scroller.clientHeight
     if (!height) return
     const pinned = follow.pinned()
@@ -317,8 +317,6 @@ export const chatController = (ctx: ChatContext, id: string) => {
 
   let lastPaint = 0
   let queued: (() => void) | undefined
-  let queuedPump: (() => void) | undefined
-  let settling = false
   let look: ChatLook = {}
   let lastSnapshot: unknown[] | undefined
   let lastPartsVersion = untrack(() => parts.version.get())
@@ -366,35 +364,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const unqueue = () => {
     queued?.()
     queued = undefined
-    queuedPump?.()
-    queuedPump = undefined
-    settling = false
-  }
-
-  const schedulePump = (afterPaint = false) => {
-    if (afterPaint) {
-      queuedPump?.()
-      queuedPump = undefined
-      settling = true
-      queuedPump = collectScope(() =>
-        onRaf(() => {
-          queuedPump = collectScope(() =>
-            onRaf(() => {
-              queuedPump = undefined
-              settling = false
-              edge.pump()
-            }),
-          ).value
-        }),
-      ).value
-      return
-    }
-    queuedPump ??= collectScope(() =>
-      onRaf(() => {
-        queuedPump = undefined
-        edge.pump()
-      }),
-    ).value
+    edge.cancel()
   }
 
   const render = (): void => {
@@ -416,15 +386,16 @@ export const chatController = (ctx: ChatContext, id: string) => {
     view.visible.set(true)
     try {
       if (tail && history.full && list.current) measure(list.current)
-      if (tail) paint(thread, view, history.atEnd && !history.full ? undefined : 'latest')
-      else anchored(() => paint(thread, view))
+      if (!tail) view.restore ??= follow.hold()
+      const reset = tail && (!history.atEnd || history.full)
+      paint(thread, view, reset ? 'latest' : undefined)
     } catch (error) {
       console.error(`Failed to render thread ${id}`, error)
       const message = errorMessage(error)
       return showSlot(`render:${message}`, () => failed(kit, message, () => render()))
     }
     if (tail) follow.scheduleEnd()
-    schedulePump(tail && !wasShowing)
+    edge.pump()
   }
 
   const scheduleRender = () => {
@@ -501,7 +472,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     const unchanged = showing() && lastSnapshot && sameKey(lastSnapshot, snapshotOf(ctx.threads.get(id)))
     if (unchanged) {
       if (follow.pinned()) follow.scheduleEnd()
-      schedulePump()
+      edge.pump()
       return
     }
     render()

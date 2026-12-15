@@ -10,10 +10,15 @@ export const topEdge = (update: () => void) => {
     })).value
   }
 
-  const watch = (scroller: HTMLElement) => {
-    resizeObserver(scroller, pump)
-    scoped(() => pending?.())
+  const cancel = () => {
+    pending?.()
+    pending = undefined
   }
 
-  return { watch, pump }
+  const watch = (scroller: HTMLElement) => {
+    resizeObserver(scroller, pump)
+    scoped(cancel)
+  }
+
+  return { watch, pump, cancel }
 }

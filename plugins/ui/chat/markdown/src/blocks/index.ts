@@ -19,6 +19,17 @@ type Parser = (lines: string[], start: number, scope: Scope) => Block | undefine
 
 const titled = (level: number, content: string, scope: Scope) => heading(level, inline(content, scope), scope.size)
 
+const finishedCode = (scope: Scope, language: string, code: string) => {
+  const renderer = scope.code(language)
+  if (renderer) return renderedCode(renderer, code)
+  const fallback = codeBlock(scope.codeView, code, language)
+  void scope.loadCode?.(language.toLowerCase())?.then(() => {
+    const loaded = scope.code(language)
+    if (loaded && fallback.isConnected) fallback.replaceWith(renderedCode(loaded, code))
+  })
+  return fallback
+}
+
 const fenced: Parser = (lines, start, scope) => {
   const open = fence.exec(lines[start]!)
   if (!open) return undefined
@@ -41,8 +52,7 @@ const fenced: Parser = (lines, start, scope) => {
     }
     return { node: streamingCodeBlock(scope.codeView, code, language), next }
   }
-  const renderer = scope.code(language)
-  return { node: renderer ? renderedCode(renderer, code) : codeBlock(scope.codeView, code, language), next, closed: index < lines.length }
+  return { node: finishedCode(scope, language, code), next, closed: index < lines.length }
 }
 
 const atxHeading: Parser = (lines, start, scope) => {

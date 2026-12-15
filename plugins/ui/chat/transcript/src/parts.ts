@@ -48,7 +48,11 @@ export const createParts = (ctx: TranscriptContext, registry: RendererRegistry, 
         open,
         media: images.image,
         video: images.video,
-        prose: { image: images.replyImage(surface.conversation), files: replyFiles(ctx, surface.conversation) },
+        prose: {
+          image: images.replyImage(surface.conversation),
+          files: replyFiles(ctx, surface.conversation),
+          loadCode: language => language === 'mermaid' ? ctx.get(deferredExtensions)?.load('chat') : undefined,
+        },
         fileOpener: fileOpener(ctx, surface.conversation),
       }
       return {

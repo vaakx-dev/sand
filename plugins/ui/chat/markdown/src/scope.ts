@@ -3,7 +3,7 @@ import type { MathRenderer } from '@sand/math/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Refs } from './blocks/refs'
 import type { FindCode } from './code/renderers'
-import type { MarkdownFiles, MarkdownImage, MarkdownSize } from './contract'
+import type { NodeOptions } from './contract'
 import type { FindScheme } from './schemes'
 
 export interface Renderers {
@@ -14,11 +14,8 @@ export interface Renderers {
   code: FindCode
 }
 
-export interface Scope extends Renderers {
+export interface Scope extends Renderers, NodeOptions {
   refs: Refs
-  image?: MarkdownImage
-  files?: MarkdownFiles
-  size?: MarkdownSize
   streaming?: boolean
 }
 
