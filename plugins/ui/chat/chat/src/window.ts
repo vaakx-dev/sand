@@ -1,5 +1,5 @@
 const INITIAL_ROWS = 2
-const STEP = 2
+const STEP = 4
 const RETAIN = 8
 const LIMIT = 40
 const PREFETCH_SCREENS = 3
@@ -24,6 +24,10 @@ class HistoryWindow {
 
   get full() {
     return this.end - this.start >= LIMIT
+  }
+
+  get hasOlder() {
+    return this.start > 0
   }
 
   get nearStart() {
@@ -58,10 +62,6 @@ class HistoryWindow {
     return { start: Math.max(0, index - STEP), end: Math.min(this.keys.length, index + STEP + 1) }
   }
 
-  private latest(): Bounds {
-    return { start: Math.max(0, this.keys.length - RETAIN), end: this.keys.length }
-  }
-
   shift({ above, below, height }: Viewport): Bounds | undefined {
     if (this.full && above + below <= 0) return
     const margin = this.full ? Math.min(height * PREFETCH_SCREENS, (above + below) / 3) : height * PREFETCH_SCREENS
@@ -90,16 +90,20 @@ class HistoryWindow {
   }
 
   slice<T extends { key: string }>(items: T[], move?: Bounds | 'latest'): T[] {
-    const first = this.keys[this.start]
-    const last = this.keys[this.end - 1]
-    const tail = this.atEnd
+    const target = move === 'latest' ? undefined : move
+    const first = this.keys[target?.start ?? this.start]
+    const last = this.keys[(target?.end ?? this.end) - 1]
+    const tail = target ? target.end === this.keys.length : this.atEnd
     this.keys = items.map(item => item.key)
-    const bounds = move === 'latest' ? this.latest() : move
     const start = first ? this.keys.indexOf(first) : -1
     const end = !tail && last ? this.keys.indexOf(last) + 1 : items.length
-    this.start = bounds?.start ?? (start < 0 ? Math.max(0, items.length - INITIAL_ROWS) : start)
+    this.start = start < 0 ? Math.max(0, items.length - INITIAL_ROWS) : start
     const available = end > this.start ? end : items.length
-    this.end = bounds?.end ?? Math.min(available, this.start + LIMIT)
+    this.end = Math.min(available, this.start + LIMIT)
+    if (move === 'latest') {
+      this.start = Math.max(0, items.length - RETAIN)
+      this.end = items.length
+    }
     return items.slice(this.start, this.end)
   }
 }

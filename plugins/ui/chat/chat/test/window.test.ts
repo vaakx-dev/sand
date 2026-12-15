@@ -36,3 +36,13 @@ test('paging and new replies leave a middle slice on its original messages', () 
   expect(history.slice(messages)).toEqual(shown)
   expect(history.slice(messages, 'latest').at(-1)).toBe(messages.at(-1))
 })
+
+test('a page arriving between the viewport read and the next paint does not shift the requested rows', () => {
+  const history = new HistoryWindow()
+  const loaded = messages.slice(200)
+  const previous = history.slice(loaded)
+  const bounds = history.shift({ above: 0, below: 800, height: 800 })
+  const next = history.slice(messages, bounds)
+  expect(next.length).toBeGreaterThan(previous.length)
+  expect(next.slice(-previous.length)).toEqual(previous)
+})

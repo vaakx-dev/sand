@@ -237,12 +237,13 @@ export const chatController = (ctx: ChatContext, id: string) => {
     const height = scroller.clientHeight
     if (!height) return
     const pinned = follow.pinned()
+    if (pinned && history.atEnd && scroller.scrollHeight >= screensAtEnd * height) return
     const viewport = scroller.getBoundingClientRect()
     const box = rows.getBoundingClientRect()
-    if (pinned && history.atEnd && box.height >= screensAtEnd * height) return
     const above = viewport.top - box.top
     const below = box.bottom - viewport.bottom
-    if (history.nearStart && ctx.threads.older(id)) void ctx.threads.page(id)
+    const needsPage = pinned ? !history.hasOlder && scroller.scrollHeight <= height : history.nearStart
+    if (needsPage && ctx.threads.older(id)) void ctx.threads.page(id)
     const bounds = pinned && !history.atEnd ? 'latest' : history.shift({ above, below, height })
     if (!bounds) return
     const selection = document.getSelection()
