@@ -2246,6 +2246,10 @@
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
         "react": "^19.3.1",
       },
+      "devDependencies": {
+        "@sand/harness": "workspace:*",
+        "playwright": "^1.64.1",
+      },
     },
     "plugins/project": {
       "name": "@sand/project",

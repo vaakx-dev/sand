@@ -156,9 +156,11 @@ export const createUpdater = (deps: UpdaterDeps, store: UpdateStore): Updater =>
     if (!installed) throw new Error(sourceFolder)
     if (busy() || claiming) return snapshot()
     return claim(async () => {
-      if (latest?.build.id !== build || stale()) await check()
+      if (checking || checkError || phase === 'failed' || latest?.build.id !== build || stale()) await check()
+      if (checkError) throw new Error(checkError)
       const release = latest
-      if (!release || release.build.id !== build) throw new Error('that build is no longer the newest on GitHub; check again')
+      if (!release) throw new Error('No update is available on this channel')
+      if (release.build.id !== build) throw new Error(`This PC found ${release.name} (build ${release.build.id}) on ${release.channel} instead. Review the latest update.`)
       if (release.build.id === current?.id) throw new Error('this PC already runs that build')
       if (busy()) return snapshot()
       begin(release, false)

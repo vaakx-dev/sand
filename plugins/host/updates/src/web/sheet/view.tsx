@@ -10,7 +10,7 @@ import { progressBody } from './progress'
 type Mode = 'run' | 'choose' | 'none'
 
 const modeOf = (fleet: Fleet): Mode => {
-  if (fleet.run.get()) return 'run'
+  if (fleet.run.get() && !fleet.review.get()) return 'run'
   return fleet.target.get() ? 'choose' : 'none'
 }
 

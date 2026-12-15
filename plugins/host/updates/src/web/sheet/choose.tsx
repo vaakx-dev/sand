@@ -32,7 +32,7 @@ const pcChoice = (kit: Kit, row: Sig<PcView>, fleet: Fleet, selected: Sig<Set<st
 
 export const chooseBody = (kit: Kit, fleet: Fleet, close: () => void) => {
   const { metaLine, primaryAction, secondaryAction, settingsSection, sheetBody, sheetFoot } = kit
-  const selected = sig(new Set(untrack(() => fleet.pending.get().map(pc => pc.key))))
+  const selected = sig(new Set(untrack(() => fleet.review.get() ?? fleet.pending.get().map(pc => pc.key))))
   const chosen = derive(() => fleet.pcs.get().filter(pc => canUpdate(pc.status) && selected.get().has(pc.key)))
   const changes = derive(() =>
     changesFor(

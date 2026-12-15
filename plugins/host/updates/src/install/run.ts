@@ -92,6 +92,7 @@ export const createInstaller = (deps: UpdaterDeps, progress: InstallProgress) =>
       const bytes = await deps.download(release)
       progress.step('installing', ticket)
       const prepared = await deps.prepare(bytes, force)
+      if (prepared.build.id !== release.build.id) throw new Error('The download changed during the update. Check for updates again.')
       await deps.checkLoads(prepared.root, prepared.bunPath)
       const changed = await needsRestart(prepared, force)
       await switchBuild(prepared, release, ticket)

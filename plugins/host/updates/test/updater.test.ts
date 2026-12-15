@@ -44,10 +44,12 @@ function harness(findImpl?: (channel: UpdateChannel) => Promise<GithubRelease>) 
   let findCalls = 0
   const announced: { channel: UpdateChannel; release: GithubRelease }[] = []
   const states: UpdateState[] = []
+  const home = '/tmp/sand-test-home'
+  const root = `${home}/app/${CURRENT.id}`
   const deps: UpdaterDeps = {
-    home: '/tmp/sand-test-home',
-    hostRoot: '/tmp/sand-src',
-    app: { root: () => '/tmp/sand-src', main: () => '/tmp/sand-src/main.ts', use: () => {} },
+    home,
+    hostRoot: root,
+    app: { root: () => root, main: () => `${root}/main.ts`, use: () => {} },
     runtimes: { swap: async () => true, live: () => [] },
     current: async () => CURRENT,
     find: async channel => {
@@ -75,6 +77,26 @@ function harness(findImpl?: (channel: UpdateChannel) => Promise<GithubRelease>) 
   const updater = createUpdater(deps, fakeStore('dev'))
   return { updater, findCalls: () => findCalls, announced, states }
 }
+
+test.each(['dev', 'nightly', 'release'] as const)('apply joins an in-flight %s check and never installs a replacement without approval', async channel => {
+  const next = { ...MANIFEST, name: 'Next', build: { ...MANIFEST.build, id: 'ccc3333', time: MANIFEST.build.time + 1 } }
+  let manifest = MANIFEST
+  const { updater, states } = harness(async channel => releaseFromManifest(channel, manifest))
+  await updater.setChannel(channel)
+  manifest = next
+  const checking = updater.check()
+  await expect(updater.apply(MANIFEST.build.id)).rejects.toThrow('Next (build ccc3333)')
+  await checking
+  expect(states.some(state => state.phase === 'downloading')).toBe(false)
+  expect((await updater.apply(next.build.id)).phase).toBe('downloading')
+})
+
+test('a failed lookup reports the real failure rather than claiming the requested build moved', async () => {
+  const { updater } = harness(async () => {
+    throw new Error('GitHub did not answer')
+  })
+  await expect(updater.apply(MANIFEST.build.id)).rejects.toThrow('GitHub did not answer')
+})
 
 test('heard with a release manifest adopts the release without triggering a duplicate remote fetch or re-announcing', async () => {
   const { updater, findCalls, announced, states } = harness()

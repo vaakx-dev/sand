@@ -21,13 +21,14 @@ const runDetail = (row: Sig<RunRow>) => (
 
 const runRow = (kit: Kit, row: Sig<RunRow>, fleet: Fleet) => {
   const { settingsRow, stepMark } = kit
+  const retry = row.map(current => fleet.run.get()?.build === fleet.target.get()?.build.id ? runActionKind(current.status) : undefined)
   return settingsRow(
     {
       lead: <Watch source={row.map(current => stepState(current.status))}>{stepMark}</Watch>,
       title: () => row.get().pc?.name ?? 'PC',
       detail: runDetail(row),
     },
-    <Watch<ActionKind | undefined> source={row.map(current => runActionKind(current.status))}>
+    <Watch<ActionKind | undefined> source={retry}>
       {kind => (kind ? actionButton(kit, fleetAction(fleet, row.get().key, kind)) : null)}
     </Watch>,
   )
