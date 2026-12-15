@@ -49,9 +49,6 @@ export function Rows<T>({
 export function menuTarget(
   handlers: {
     onPointerDown(event: PointerEvent): void
-    onPointerMove(event: PointerEvent): void
-    onPointerUp(event: PointerEvent): void
-    onPointerCancel(event: PointerEvent): void
     onContextMenu(event: MouseEvent): void
     onClick(event: MouseEvent): void
     onSelectStart?(event: Event): void
@@ -71,9 +68,6 @@ export function menuTarget(
         { signal: controller.signal },
       )
     on('pointerdown', handlers.onPointerDown, stop)
-    on('pointermove', handlers.onPointerMove)
-    on('pointerup', handlers.onPointerUp)
-    on('pointercancel', handlers.onPointerCancel)
     on('contextmenu', handlers.onContextMenu, stop)
     on('click', handlers.onClick)
     if (handlers.onSelectStart) on('selectstart', handlers.onSelectStart)

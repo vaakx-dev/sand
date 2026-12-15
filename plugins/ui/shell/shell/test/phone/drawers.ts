@@ -2,7 +2,7 @@ import type { Shell } from '@sand/ui-shell/contract'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Browser, BrowserContext } from 'playwright'
 import { startSandbox } from './sand'
-import { drawer, openAt, screen, state, swipe, tap, touchBrowser, until, type Phone } from './touch'
+import { drag, drawer, finger, openAt, phones, screen, state, swipe, tap, touchBrowser, until, type Phone } from './touch'
 
 const tablet = { width: 736, height: 900 }
 
@@ -38,6 +38,70 @@ const roomFor = (page: import('playwright').Page) =>
     const card = document.querySelector('div[aria-label="Fixture details"]')
     return Boolean(field && card && field.getBoundingClientRect().right <= card.getBoundingClientRect().left)
   })
+
+test('scrolling and stopping the phone sidebar never select a row or open its menu', async () => {
+  const phone = await openAt(context, origin, phones[1]!)
+  const { page } = phone
+  const hand = finger(phone)
+  await page.evaluate(() => {
+    const shell = window.sand.get<Shell>({ id: 'shell' })!
+    const rows = Array.from({ length: 60 }, (_, i) => ({
+      id: String(i),
+      label: `Bot ${i}`,
+      to: { kind: 'fixture', id: 'plain' },
+      menu: () => [{ id: 'details', label: 'Details', run: () => shell.open({ kind: 'fixture', id: 'chat' }) }],
+    }))
+    shell.section({ id: 'bots', groups: () => [{ id: 'bots', label: 'Bots', rows }] })
+  })
+  await tap(page, 'Show the sidebar')
+  const list = page.locator('nav[aria-label="Sidebar"] .overflow-y-auto')
+  const menu = page.locator('[data-menu-layer]')
+  await list.getByText('Bot 0', { exact: true }).tap({ trial: true })
+  await drag(phone, [180, 470], [125, 180], { holdMs: 120 })
+  expect(await list.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
+  const untouched = async () => {
+    expect(await menu.count()).toBe(0)
+    expect(await screen(page)).toBe('fixture-start')
+    expect(await drawer(page)).toBe(true)
+  }
+  await untouched()
+  await drag(phone, [180, 470], [180, 250], flick)
+  await page.touchscreen.tap(160, 310)
+  await untouched()
+  const row = list.getByText('Bot 12', { exact: true })
+  await row.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  const y = await row.evaluate(node => node.getBoundingClientRect().y + 8)
+  const scroll = () => list.evaluate(node => new Promise<void>(resolve => {
+    node.addEventListener('scroll', () => resolve(), { once: true })
+    node.scrollBy(0, -4)
+  }))
+  await Bun.sleep(300)
+  await hand.down(160, y)
+  await scroll()
+  await Bun.sleep(600)
+  await untouched()
+  await hand.up()
+  await untouched()
+  await scroll()
+  await page.touchscreen.tap(160, y)
+  await untouched()
+  await scroll()
+  await hand.down(160, y)
+  await row.dispatchEvent('contextmenu', { pointerType: 'touch' })
+  await Bun.sleep(600)
+  await untouched()
+  await hand.up()
+  await untouched()
+  await Bun.sleep(300)
+  await hand.down(160, y)
+  await menu.getByText('Details').waitFor({ timeout: 2000 })
+  await hand.up()
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'hidden' })
+  await page.touchscreen.tap(160, y)
+  expect(await screen(page, 'fixture/plain')).toBe('fixture/plain')
+  await page.close()
+})
 
 describe('at 736 wide', () => {
   let phone: Phone

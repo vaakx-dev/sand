@@ -72,6 +72,7 @@ export {
   fromSystemEdge,
   onSelection,
   selectingIn,
+  watchSwipes,
   type Direction,
   type Way,
 } from './utils/gesture'
