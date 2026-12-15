@@ -1,6 +1,6 @@
 import type { KeyVal } from '@sand/util/keyval'
 import { draftStarted, type DraftTarget } from '@sand/web-client/contract'
-import { effect, onTimeout, untrack } from '@sand/reactive'
+import { batch, effect, onTimeout, untrack } from '@sand/reactive'
 import type { ComposerContext } from '../context'
 import type { DraftStore, Drafts } from '../contract'
 import type { Model } from '../model'
@@ -24,7 +24,7 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
   const listed = createListed(ctx)
   const started = new Map<string, string>()
   let key = keyOf(ctx, ctx.threads.current()?.id)
-  let ready = false
+  let state: 'loading' | 'ready' | 'edited' = 'loading'
 
   ctx.on(draftStarted, (draft, thread) => void started.set(draft, thread))
 
@@ -40,7 +40,7 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
   }
 
   const keep = (leaving = false) => {
-    if (!key || !ready) return
+    if (!key || state === 'loading') return
     const saved = model.draft()
     publish(saved, leaving)
     store.save(key.id, { ...saved, target: key.target, updated: listed.updated(key.id) ?? Date.now() })
@@ -57,9 +57,9 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
 
   const restore = async (next: Key) => {
     const saved = await loaded(next)
-    if (!saved || next !== key) return
+    if (!saved || next !== key || state === 'edited') return
+    state = 'ready'
     if (!isBlank(saved) && model.empty.get()) model.fill(saved)
-    ready = true
   }
 
   const retarget = (next: Key | undefined) => {
@@ -72,7 +72,7 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
 
   const settle = (first: Key) => {
     key = first
-    ready = true
+    state = 'edited'
     keep()
   }
 
@@ -87,8 +87,8 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
     }
     keep(true)
     key = next
-    ready = false
-    model.reset()
+    state = 'loading'
+    batch(model.reset)
     switched()
     if (next) void restore(next)
   }
@@ -100,7 +100,9 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
   effect(() => {
     const saved = model.draft()
     model.uploaded(saved.items)
-    if (!ready) return
+    if (!key) return
+    if (isBlank(saved) && state !== 'edited') return
+    state = 'edited'
     untrack(() => publish(saved, false))
     return onTimeout(() => keep(), 300)
   })
