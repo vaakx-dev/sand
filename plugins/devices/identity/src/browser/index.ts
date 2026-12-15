@@ -1,6 +1,6 @@
 import type { KeyPair } from '@sand/devices-contract'
 import { deviceIdOf, generateKeyPair, isKeyPair } from '../keys'
-import { readStored, writeStored } from './integrations/storage'
+import { readStored, writeStored } from '@sand/util/storage'
 
 export const browserIdentityKey = 'sand.identity'
 

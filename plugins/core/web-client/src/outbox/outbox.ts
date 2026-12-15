@@ -2,7 +2,7 @@ import { isPcUnavailable } from '@sand/devices-contract'
 import type { SendResult } from '@sand/engine/contract'
 import { errorMessage } from '@sand/util'
 import type { Outbox, OutboxItem } from '../contract'
-import { after } from '../detached'
+import { wait } from '../detached'
 import type { Link } from './link'
 
 export interface OutboxSaved {
@@ -23,8 +23,6 @@ type Outcome = 'sent' | 'unanswered' | { error: string }
 const attempts = 4
 const retryDelay = 2_000
 const hubUnanswered = new Set(['The sand runtime stopped', 'sand is not running a runtime right now'])
-
-const wait = (ms: number) => new Promise<void>(resolve => after(ms, resolve))
 
 const unanswered = (error: unknown) =>
   isPcUnavailable(error) || (error instanceof Error && (error.name === 'TimedOut' || hubUnanswered.has(error.message)))

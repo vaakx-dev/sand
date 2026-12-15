@@ -56,5 +56,3 @@ export const requestsData = (ctx: UiContext) => {
     },
   }
 }
-
-export type RequestsData = ReturnType<typeof requestsData>

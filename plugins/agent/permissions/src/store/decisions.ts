@@ -95,5 +95,3 @@ export const createDecisions = (db: Database) => {
     prune: (before: number) => void pruned.run({ before }),
   }
 }
-
-export type DecisionStore = ReturnType<typeof createDecisions>

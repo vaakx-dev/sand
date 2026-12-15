@@ -2,7 +2,8 @@ import { imageStream, actionButton, compactEmpty, emptyState, infoCard, overlayB
 import { useSignal } from '@sand/reactive'
 import { Fragment } from 'react'
 import type { IosEnv, IosUiNode } from '../contract'
-import { exceedsTapSlop, keyToControlAction, pointerFinishAction, toDevicePoint, wheelToControlAction, type DragOrigin } from './input'
+import { screenInput } from '@sand/device-screen/input'
+import { keyToControlAction } from './input'
 import type { IosStore } from './store'
 import type { StreamController } from './stream'
 
@@ -90,50 +91,6 @@ function Empty({ store }: CanvasParts) {
 function simulatorCanvas(parts: CanvasParts) {
   const { store, stream, compact } = parts
   const { surface, boxOf, setImageUrl } = imageStream('iOS Simulator screen')
-  let drag: DragOrigin | undefined
-
-  function onPointerDown(event: PointerEvent) {
-    if (event.button !== 0) return
-    const target = event.currentTarget as HTMLElement
-    target.focus()
-    target.setPointerCapture?.(event.pointerId)
-    const point = toDevicePoint(event.clientX, event.clientY, boxOf(), stream.size.get())
-    if (!point) return
-    drag = { clientX: event.clientX, clientY: event.clientY, point, startedAt: performance.now(), moved: false }
-  }
-
-  function onPointerMove(event: PointerEvent) {
-    if (!drag) return
-    if (!drag.moved && exceedsTapSlop(drag, event.clientX, event.clientY)) drag.moved = true
-  }
-
-  function onPointerUp(event: PointerEvent) {
-    if (!drag) return
-    const origin = drag
-    drag = undefined
-    const point = toDevicePoint(event.clientX, event.clientY, boxOf(), stream.size.get()) ?? origin.point
-    void stream.sendControl(pointerFinishAction(origin, point, performance.now()))
-  }
-
-  function onWheel(event: WheelEvent) {
-    event.preventDefault()
-    const action = wheelToControlAction(event, boxOf(), stream.size.get())
-    if (action) void stream.sendControl(action)
-  }
-
-  function onKeyDown(event: KeyboardEvent) {
-    const action = keyToControlAction(event)
-    if (!action) return
-    event.preventDefault()
-    void stream.sendControl(action)
-  }
-
-  function onPaste(event: ClipboardEvent) {
-    const text = event.clipboardData?.getData('text')
-    if (!text) return
-    event.preventDefault()
-    void stream.sendControl({ type: 'text', text })
-  }
 
   function Overlay() {
     const enabled = useSignal(store.overlayEnabled)
@@ -149,33 +106,10 @@ function simulatorCanvas(parts: CanvasParts) {
   const stage = streamStage({
     ariaLabel: 'iOS Simulator live screen',
     compact,
-    size: () => stream.size.get(),
-    connecting: () => stream.mode.get() === 'connecting',
-    hasError: () => stream.mode.get() === 'error',
-    errorText: () => stream.error.get() ?? 'Stream unavailable',
-    onRetry: () => {
-      const udid = store.selectedUdid.get()
-      if (udid) void stream.start(udid)
-    },
-    warning: () => stream.warning.get(),
-    onDismissWarning: () => stream.clearWarning(),
-    badgeText: () => {
-      const mode = stream.mode.get()
-      if (mode === 'ws') return 'WS'
-      if (mode === 'http') return 'HTTP'
-      return undefined
-    },
+    ...stream.stageStatus(() => store.selectedUdid.get()),
     surface,
     overlay,
-    onPointerDown,
-    onPointerMove,
-    onPointerUp,
-    onPointerCancel: () => {
-      drag = undefined
-    },
-    onWheel,
-    onKeyDown,
-    onPaste,
+    ...screenInput(boxOf, stream, keyToControlAction),
   })
 
   function View() {

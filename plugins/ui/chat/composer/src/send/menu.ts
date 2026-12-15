@@ -12,5 +12,3 @@ export const createSendMenu = () => {
     actions: () => actions.get(),
   }
 }
-
-export type SendMenu = ReturnType<typeof createSendMenu>

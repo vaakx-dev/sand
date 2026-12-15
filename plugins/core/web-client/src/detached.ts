@@ -3,6 +3,8 @@ import type { Context } from 'drydock'
 
 export const after = (ms: number, run: () => void) => collectScope(() => onTimeout(run, ms)).value
 
+export const wait = (ms: number) => new Promise<void>(resolve => after(ms, resolve))
+
 export const every = (ms: number, run: () => void) => collectScope(() => onInterval(run, ms)).value
 
 export const nextFrame = (run: () => void) => collectScope(() => onRaf(run)).value

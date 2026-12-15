@@ -92,5 +92,3 @@ export const addFlow = (control: LoginControl, done: () => void) => {
     view: (kit: Kit, surface: Surface) => <Watch source={bodyKey}>{() => body(kit, surface)}</Watch>,
   }
 }
-
-export type AddFlow = ReturnType<typeof addFlow>

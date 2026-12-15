@@ -58,5 +58,3 @@ const names = (group: Group) => [...Object.keys(group.colors ?? {}), ...Object.k
 
 export const tokenTable = () =>
   ['| Variables | Use |', '|---|---|', ...groups.map(group => `| ${names(group).map(name => `\`${name}\``).join(', ')} | ${group.use} |`)].join('\n')
-
-export const tokenNames = () => groups.flatMap(names)

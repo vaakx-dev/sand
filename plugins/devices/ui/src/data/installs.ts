@@ -38,5 +38,3 @@ export const installsData = (ctx: UiContext) => {
     dismiss: (id: string) => dismissed.update(all => new Set([...all, id])),
   }
 }
-
-export type InstallsData = ReturnType<typeof installsData>

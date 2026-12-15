@@ -24,8 +24,6 @@
     "@sand/host-hub": "workspace:*",
     "@sand/inspector": "workspace:*",
     "@sand/jobs": "workspace:*",
-    "@sand/model": "workspace:*",
-    "@sand/model-picker": "workspace:*",
     "@sand/palette": "workspace:*",
     "@sand/panel": "workspace:*",
     "@sand/reactive": "workspace:*",

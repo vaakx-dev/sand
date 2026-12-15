@@ -64,5 +64,3 @@ export const pullModel = (ctx: Context, wire: Wire) => {
     },
   }
 }
-
-export type PullModel = ReturnType<typeof pullModel>

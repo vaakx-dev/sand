@@ -13,9 +13,10 @@ import {
   type StreamSession,
 } from '../src/contract'
 import { NAL_IDR, NAL_PPS, NAL_SLICE, NAL_SPS, codecFromSps, createH264Decoder, splitAnnexB } from '../src/web/h264'
-import { exceedsTapSlop, fittedRect, keyToControlAction, pointerFinishAction, toDevicePoint, wheelToControlAction } from '../src/web/input'
+import { keyToControlAction } from '../src/web/input'
 import { createAndroidStore, filterLogs, formatCrashForChat, isAndroidFileList } from '../src/web/store'
-import { pickCandidateUrl, shouldUseWebCodecs } from '../src/web/stream'
+import { pickCandidateUrl } from '@sand/device-screen/stream'
+import { shouldUseWebCodecs } from '../src/web/stream'
 
 const SPS_NAL = new Uint8Array([0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0xe0, 0x1e])
 const PPS_NAL = new Uint8Array([0x00, 0x00, 0x01, 0x68, 0xce, 0x38, 0x80])
@@ -119,51 +120,10 @@ describe('android web stream transport selection', () => {
   })
 })
 
-describe('android web input mapping', () => {
-  const box = { left: 100, top: 50, width: 400, height: 400 }
-  const device = { width: 1000, height: 2000 }
-
-  test('maps pointer coordinates inside pillarboxed canvas and clamps out-of-bounds clicks', () => {
-    const fitted = fittedRect(box, device)
-    expect(fitted).toEqual({ left: 200, top: 50, width: 200, height: 400 })
-    expect(toDevicePoint(300, 250, box, device)).toEqual({ x: 500, y: 1000, width: 1000, height: 2000 })
-    expect(toDevicePoint(120, 10, box, device)).toEqual({ x: 0, y: 0, width: 1000, height: 2000 })
-  })
-
-  test('distinguishes tap from swipe using slop threshold', () => {
-    const startPoint = { x: 200, y: 400, width: 1000, height: 2000 }
-    const origin = { clientX: 240, clientY: 130, point: startPoint, startedAt: 1000, moved: false }
-    expect(exceedsTapSlop(origin, 244, 133)).toBe(false)
-    expect(exceedsTapSlop(origin, 255, 130)).toBe(true)
-
-    expect(pointerFinishAction(origin, startPoint, 1080)).toEqual({ type: 'tap', ...startPoint })
-    const movedOrigin = { ...origin, moved: true }
-    expect(pointerFinishAction(movedOrigin, { x: 200, y: 900, width: 1000, height: 2000 }, 1220)).toEqual({
-      type: 'swipe',
-      x1: 200,
-      y1: 400,
-      x2: 200,
-      y2: 900,
-      width: 1000,
-      height: 2000,
-      durationMs: 220,
-    })
-  })
-
-  test('maps keyboard and wheel events to control actions', () => {
-    expect(keyToControlAction({ key: 'Enter', ctrlKey: false, metaKey: false, altKey: false })).toEqual({ type: 'key', key: 'enter' })
-    expect(keyToControlAction({ key: 'a', ctrlKey: false, metaKey: false, altKey: false })).toEqual({ type: 'text', text: 'a' })
-    expect(keyToControlAction({ key: 'c', ctrlKey: true, metaKey: false, altKey: false })).toBeUndefined()
-    expect(wheelToControlAction({ clientX: 300, clientY: 250, deltaX: 0, deltaY: 100 }, box, device)).toEqual({
-      type: 'scroll',
-      x: 500,
-      y: 1000,
-      width: 1000,
-      height: 2000,
-      dx: -0,
-      dy: -4,
-    })
-  })
+test('maps keyboard events to control actions', () => {
+  expect(keyToControlAction({ key: 'Enter', ctrlKey: false, metaKey: false, altKey: false })).toEqual({ type: 'key', key: 'enter' })
+  expect(keyToControlAction({ key: 'a', ctrlKey: false, metaKey: false, altKey: false })).toEqual({ type: 'text', text: 'a' })
+  expect(keyToControlAction({ key: 'c', ctrlKey: true, metaKey: false, altKey: false })).toBeUndefined()
 })
 
 describe('android web store helpers and state', () => {

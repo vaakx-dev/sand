@@ -1,7 +1,7 @@
 import type { ResumeStore, SavedResume } from '@sand/devices-contract'
 import { isRecord } from '@sand/util'
 import { isSavedResume } from '../resume/valid'
-import { readStored, writeStored } from './integrations/storage'
+import { readStored, writeStored } from '@sand/util/storage'
 
 export const browserResumeKey = 'sand.resume'
 

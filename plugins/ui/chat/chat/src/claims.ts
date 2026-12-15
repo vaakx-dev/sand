@@ -32,5 +32,3 @@ export const claims = () => {
     }
   }
 }
-
-export type Claims = ReturnType<typeof claims>

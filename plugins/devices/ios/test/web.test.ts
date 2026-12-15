@@ -12,9 +12,9 @@ import {
   type IosLogEntry,
   type IosStreamSession,
 } from '../src/contract'
-import { exceedsTapSlop, fittedRect, keyToControlAction, pointerFinishAction, toDevicePoint, wheelToControlAction } from '../src/web/input'
+import { keyToControlAction } from '../src/web/input'
 import { createIosStore, filterLogs, formatCrashForChat, isIosFileList, parsePushPayload } from '../src/web/store'
-import { pickCandidateUrl, shouldUseWebSocket } from '../src/web/stream'
+import { pickCandidateUrl, shouldUseWebSocket } from '@sand/device-screen/stream'
 
 describe('iOS web stream transport selection', () => {
   const session: IosStreamSession = {
@@ -39,50 +39,11 @@ describe('iOS web stream transport selection', () => {
   })
 })
 
-describe('iOS web input mapping', () => {
-  const box = { left: 100, top: 50, width: 400, height: 400 }
-  const device = { width: 400, height: 800 }
-
-  test('maps pointer coordinates inside pillarboxed viewport and clamps out-of-bounds clicks', () => {
-    expect(fittedRect(box, device)).toEqual({ left: 200, top: 50, width: 200, height: 400 })
-    expect(toDevicePoint(300, 250, box, device)).toEqual({ x: 200, y: 400, width: 400, height: 800 })
-    expect(toDevicePoint(120, 10, box, device)).toEqual({ x: 0, y: 0, width: 400, height: 800 })
-  })
-
-  test('distinguishes tap from swipe using slop threshold', () => {
-    const startPoint = { x: 100, y: 200, width: 400, height: 800 }
-    const origin = { clientX: 240, clientY: 130, point: startPoint, startedAt: 1000, moved: false }
-    expect(exceedsTapSlop(origin, 244, 133)).toBe(false)
-    expect(exceedsTapSlop(origin, 255, 130)).toBe(true)
-
-    expect(pointerFinishAction(origin, startPoint, 1080)).toEqual({ type: 'tap', ...startPoint })
-    expect(pointerFinishAction({ ...origin, moved: true }, { x: 100, y: 500, width: 400, height: 800 }, 1220)).toEqual({
-      type: 'swipe',
-      x1: 100,
-      y1: 200,
-      x2: 100,
-      y2: 500,
-      width: 400,
-      height: 800,
-      durationMs: 220,
-    })
-  })
-
-  test('maps keyboard, arrow keys, and wheel events to control actions', () => {
-    expect(keyToControlAction({ key: 'Enter', ctrlKey: false, metaKey: false, altKey: false })).toEqual({ type: 'key', key: 'enter' })
-    expect(keyToControlAction({ key: 'ArrowUp', ctrlKey: false, metaKey: false, altKey: false })).toEqual({ type: 'key', key: 'up' })
-    expect(keyToControlAction({ key: 'x', ctrlKey: false, metaKey: false, altKey: false })).toEqual({ type: 'text', text: 'x' })
-    expect(keyToControlAction({ key: 'v', ctrlKey: false, metaKey: true, altKey: false })).toBeUndefined()
-    expect(wheelToControlAction({ clientX: 300, clientY: 250, deltaX: 0, deltaY: 100 }, box, device)).toEqual({
-      type: 'scroll',
-      x: 200,
-      y: 400,
-      width: 400,
-      height: 800,
-      dx: -0,
-      dy: -4,
-    })
-  })
+test('maps keyboard events to control actions', () => {
+  expect(keyToControlAction({ key: 'Enter', ctrlKey: false, metaKey: false, altKey: false })).toEqual({ type: 'key', key: 'enter' })
+  expect(keyToControlAction({ key: 'ArrowUp', ctrlKey: false, metaKey: false, altKey: false })).toEqual({ type: 'key', key: 'up' })
+  expect(keyToControlAction({ key: 'x', ctrlKey: false, metaKey: false, altKey: false })).toEqual({ type: 'text', text: 'x' })
+  expect(keyToControlAction({ key: 'v', ctrlKey: false, metaKey: true, altKey: false })).toBeUndefined()
 })
 
 describe('iOS web store helpers and state', () => {
