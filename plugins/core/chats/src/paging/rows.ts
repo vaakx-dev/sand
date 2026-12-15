@@ -34,11 +34,11 @@ export const rowsById = (db: Database) => {
 
 export const sessionRowsById = (db: Database) => {
   const query = db.query<Row, { session: string; ids: string }>(
-    `select ${entryColumns} from entries e where e.session = $session and e.id in (select value from json_each($ids))`,
+    `select ${entryColumns} from json_each($ids) ids cross join entries e on e.id = ids.value and e.session = $session`,
   )
   return (session: string, ids: string[]) => {
     if (!ids.length) return []
-    const found = new Map(query.all({ session, ids: JSON.stringify(ids) }).map(row => [row.id, parseRow(row)]))
+    const found = new Map(query.all({ session, ids: JSON.stringify([...new Set(ids)]) }).map(row => [row.id, parseRow(row)]))
     return ids.flatMap(id => found.get(id) ?? [])
   }
 }

@@ -21,7 +21,7 @@ const changed = Promise.withResolvers<void>()
 
 const outside = new OutsideTurns({ llm, native: () => ({ natives: () => new Set(['ran-in-sand']) }), changed: changed.resolve })
 
-const summary = summaryHandler({ sessions: { list: () => [], entriesOfType: () => [sandEntry] }, llm, outside })
+const summary = summaryHandler({ sessions: { list: () => [], usageSince: () => [sandEntry] }, llm, outside })
 
 const inputFor = (origin?: UsageOrigin) => summary({ since: 1_000, bucket: 'day', zone: 'UTC', ...(origin && { origin }) }).total.usage.input
 

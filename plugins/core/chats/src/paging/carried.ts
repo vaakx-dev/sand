@@ -4,21 +4,23 @@ import { entryColumns, parseRow, type Row } from './rows'
 
 const maxDepth = 10_000
 
-const ancestors = (seed: string) => `with recursive walk(id, depth) as (
-  ${seed}
+const carriedSql = `with recursive walk(id, depth) as (
+  select parent, 0 from entries where id = $before and session = $session
   union all
   select e.parent, walk.depth + 1 from walk join entries e on e.id = walk.id where e.parent is not null and walk.depth < ${maxDepth}
 )
-select ${entryColumns} from walk join entries e on e.id = walk.id and e.session = $session`
-
-const carriedSql = `${ancestors('select parent, 0 from entries where id = $before and session = $session')}
+select ${entryColumns} from walk join entries e on e.id = walk.id and e.session = $session
 where e.type in (select value from json_each($types))
 order by walk.depth`
 
-const latestSql = `${ancestors('select $head, 0')}
-where e.type = $type
-order by walk.depth
-limit 1`
+const latestSql = `with recursive walk(id, parent, matched, depth) as (
+  select null, $head, 0, -1 where exists (select 1 from entries where session = $session and type = $type)
+  union all
+  select e.id, e.parent, e.session = $session and e.type = $type, walk.depth + 1
+  from walk cross join entries e on e.id = walk.parent
+  where not walk.matched and walk.depth < ${maxDepth}
+)
+select ${entryColumns} from walk cross join entries e on e.id = walk.id where walk.matched`
 
 export const carriedReader = (db: Database) => {
   const query = db.query<Row, { session: string; before: string; types: string }>(carriedSql)
