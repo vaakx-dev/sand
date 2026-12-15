@@ -234,15 +234,18 @@ for (const { name, options } of sizes) {
     }, 30_000)
 
     test('a chat read above comes back on the same message after leaving', async () => {
-      await scrollTo(page, 1500)
-      const before = await settled(page)
-      await away(page, () => growRowsAbove(page))
-      await until(async () => (await place(page)).anchor === before.anchor)
-      expect(await settled(page)).toEqual({ ...before, fromEnd: expect.any(Number) })
+      await using reader = await page.context().newPage()
+      await reader.goto(thread)
+      await reader.getByText(`Reply ${reply} paragraph ${streamedParagraphs}`).waitFor({ state: 'attached' })
+      expect((await settled(reader)).fromEnd).toBeLessThanOrEqual(2)
+      await scrollTo(reader, 1500)
+      const before = await settled(reader)
+      await away(reader, () => growRowsAbove(reader))
+      await until(async () => (await place(reader)).anchor === before.anchor)
+      expect(await settled(reader)).toEqual({ ...before, fromEnd: expect.any(Number) })
     }, 30_000)
 
     test('growing the composer keeps the latest message above it and the jump button clear', async () => {
-      await page.getByRole('button', { name: 'Jump to latest' }).click()
       expect((await settled(page)).fromEnd).toBeLessThanOrEqual(2)
       const measure = () =>
         page.evaluate(() => {
