@@ -32,7 +32,7 @@ function failure(error: unknown, timeout: number) {
 async function send(url: string, timeout: number, headers: Record<string, string>, limiter?: GitHubRateLimiter) {
   limiter?.check()
   const response = await fetch(url, {
-    headers: { 'user-agent': 'sand', ...headers },
+    headers: { 'user-agent': 'sand', 'cache-control': 'no-cache', ...headers },
     signal: AbortSignal.timeout(timeout),
     redirect: 'follow',
   })

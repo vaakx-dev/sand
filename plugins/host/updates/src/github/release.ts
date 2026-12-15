@@ -134,41 +134,36 @@ async function buildRelease(channel: UpdateChannel, release: ApiRelease): Promis
 }
 
 class ReleaseFinder {
-  private readonly manifests = new EtagCache<unknown>()
+  private readonly manifests = new EtagCache<GithubRelease>()
   private readonly api = new RepoApi()
-  private readonly releases = new Map<UpdateChannel, GithubRelease>()
+  private readonly apiReleases = new Map<UpdateChannel, GithubRelease>()
 
   private async findStatic(channel: UpdateChannel): Promise<GithubRelease | undefined> {
-    const response = await this.manifests.get(manifestUrl(channel), STAMP_TIMEOUT, res => res.json())
-    if (response.status === 'not-found') return undefined
-    if (response.status === 'not-modified') {
-      const cached = this.releases.get(channel)
-      if (cached) return cached
-    }
-    const manifest = parseReleaseManifest(response.value)
-    if (!manifest) throw new GithubError(`${releaseAsset} of ${channel} is not a sand release manifest`)
-    const built = releaseFromManifest(channel, manifest)
-    this.releases.set(channel, built)
-    return built
+    const response = await this.manifests.get(manifestUrl(channel), STAMP_TIMEOUT, async res => {
+      const manifest = parseReleaseManifest(await res.json())
+      if (!manifest) throw new GithubError(`${releaseAsset} of ${channel} is not a sand release manifest`)
+      return releaseFromManifest(channel, manifest)
+    })
+    return response.status === 'not-found' ? undefined : response.value
   }
 
   private async pick(channel: UpdateChannel): Promise<PickedRelease> {
     if (channel !== 'release') {
       const response = await this.api.tag(channel)
       if (response.status === 'not-found' || response.value.draft) {
-        this.releases.delete(channel)
+        this.apiReleases.delete(channel)
         throw new GithubError(`there is no ${channel} build of sand on GitHub yet`)
       }
       return { status: response.status, release: response.value }
     }
     const response = await this.api.releases()
     if (response.status === 'not-found') {
-      this.releases.delete(channel)
+      this.apiReleases.delete(channel)
       throw new GithubError(`GitHub has no repository ${REPO}`)
     }
     const release = newestTagged(response.value)
     if (!release) {
-      this.releases.delete(channel)
+      this.apiReleases.delete(channel)
       throw new GithubError(`there is no sand release on GitHub yet`)
     }
     return { status: response.status, release }
@@ -177,12 +172,12 @@ class ReleaseFinder {
   private async findFromApi(channel: UpdateChannel): Promise<GithubRelease> {
     const picked = await this.pick(channel)
     if (picked.status === 'not-modified') {
-      const cached = this.releases.get(channel)
+      const cached = this.apiReleases.get(channel)
       if (cached) return cached
     }
-    this.releases.delete(channel)
+    this.apiReleases.delete(channel)
     const built = await buildRelease(channel, picked.release)
-    this.releases.set(channel, built)
+    this.apiReleases.set(channel, built)
     return built
   }
 

@@ -109,6 +109,7 @@ test('static manifest caches ETag and reuses the release on 304 without reparsin
   let calls = 0
   mockFetch((url, headers) => {
     expect(isManifestUrl(url)).toBe(true)
+    expect(headers.get('cache-control')).toBe('no-cache')
     calls++
     const sent = headers.get('if-none-match')
     ifNoneMatch.push(sent)
@@ -126,6 +127,20 @@ test('static manifest caches ETag and reuses the release on 304 without reparsin
   expect(second).toEqual(first)
   expect(third.tag).toBe('v1.3.0')
   expect(third.build.id).toBe('def5678')
+})
+
+test('an API 304 reuses its own stamp, not a different build from an intervening static check', async () => {
+  let checks = 0
+  mockFetch((url, headers) => {
+    if (isManifestUrl(url)) return ++checks === 2 ? Response.json(manifest()) : new Response(null, { status: 404 })
+    if (url === NEXT_STAMP_URL) return Response.json(nextStamp)
+    if (headers.has('if-none-match')) return new Response(null, { status: 304 })
+    return Response.json([release([], 'v1.3.0', NEXT_STAMP_URL)], { headers: { etag: '"api-1"' } })
+  })
+  const finder = new ReleaseFinder()
+  expect((await finder.find('release')).build.id).toBe(nextStamp.id)
+  expect((await finder.find('release')).build.id).toBe(stamp.id)
+  expect((await finder.find('release')).build.id).toBe(nextStamp.id)
 })
 
 test('a malformed static manifest rejects instead of silently falling back', async () => {

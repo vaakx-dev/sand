@@ -91,6 +91,13 @@ export const createFleet = (ctx: Context<{ wire: typeof wire; pcs: typeof pcs }>
 
   const runFinished = derive(() => Boolean(run.get()) && runRows.get().every(row => isSettled(row.status)))
 
+  const review = derive(() => {
+    const release = target.get()
+    if (!release || release.build.id === run.get()?.build || !runFinished.get()) return
+    const failed = runRows.get().filter(row => row.status.kind === 'failed' && row.pc && canUpdate(row.pc.status))
+    if (failed.length) return failed.map(row => row.key)
+  })
+
   const seen = new Set<string>()
   const refresh = () => {
     for (const pc of pcs.get()) {
@@ -130,13 +137,13 @@ export const createFleet = (ctx: Context<{ wire: typeof wire; pcs: typeof pcs }>
     busy.set(false)
   }
 
-  const applyOn = async (key: string, build: string) => {
+  const applyOn = async (key: string, release: ReleaseInfo) => {
     failures.set(without(failures.get(), key))
     try {
-      const wanted = channel.get()
-      if (wanted && states.get().get(key)?.channel !== wanted) store(key, await call(key, updatesChannel, { channel: wanted }))
-      store(key, await call(key, updatesApply, { build }))
+      if (states.get().get(key)?.channel !== release.channel) store(key, await call(key, updatesChannel, { channel: release.channel }))
+      store(key, await call(key, updatesApply, { build: release.build.id }))
     } catch (error) {
+      await call(key, updatesState, {}).then(state => store(key, state), () => {})
       failures.set(withEntry(failures.get(), key, errorMessage(error)))
     }
   }
@@ -148,17 +155,17 @@ export const createFleet = (ctx: Context<{ wire: typeof wire; pcs: typeof pcs }>
     const remote = keys.filter(key => key !== local)
     const ordered = keys.includes(local) ? [...remote, local] : remote
     run.set({ build: release.build.id, name: release.name, keys: ordered })
-    await Promise.all(remote.map(key => applyOn(key, release.build.id)))
-    if (keys.includes(local)) await applyOn(local, release.build.id)
+    await Promise.all(remote.map(key => applyOn(key, release)))
+    if (keys.includes(local)) await applyOn(local, release)
   }
 
   const retry = (key: string) => {
     const current = run.get()
-    const build = current?.build ?? target.get()?.build.id
-    if (!build) return
-    if (!current) run.set({ build, name: target.get()?.name ?? '', keys: [key] })
-    else if (!current.keys.includes(key)) run.set({ ...current, keys: [...current.keys, key] })
-    void applyOn(key, build)
+    const release = target.get()
+    if (!release) return
+    if (!current || current.build !== release.build.id) return update([key])
+    if (!current.keys.includes(key)) run.set({ ...current, keys: [...current.keys, key] })
+    return applyOn(key, release)
   }
 
   const dismiss = (key: string, id: string) =>
@@ -180,12 +187,16 @@ export const createFleet = (ctx: Context<{ wire: typeof wire; pcs: typeof pcs }>
     run,
     runRows,
     runFinished,
+    review,
     busy,
     update,
     retry,
     dismiss,
     finish,
-    check: () => guarded(() => everyOnline(updatesCheck, {})),
+    check: () => guarded(async () => {
+      if (runFinished.get()) finish()
+      await everyOnline(updatesCheck, {})
+    }),
     later: () => guarded(() => everyOnline(updatesLater, {})),
     setChannel: (next: UpdateChannel) => guarded(() => everyOnline(updatesChannel, { channel: next })),
   }
