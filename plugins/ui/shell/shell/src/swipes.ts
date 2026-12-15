@@ -14,7 +14,7 @@ const PROJECTION_MS = 180
 
 const dismissWay: Record<Axis, Way> = { x: 'right', y: 'down' }
 
-const opens = (at: number, velocity: number) => at + velocity * PROJECTION_MS > 0.5
+export const projected = (at: number, velocity: number) => at + velocity * PROJECTION_MS
 
 const slideSwipe = ({ slide, reachPx, opening, settle }: Track): Swipe => {
   const from = slide.at()
@@ -23,7 +23,7 @@ const slideSwipe = ({ slide, reachPx, opening, settle }: Track): Swipe => {
     move: delta => slide.hold(from + (opening * delta) / reachPx),
     end(velocity) {
       const speed = (opening * velocity) / reachPx
-      settle(opens(slide.at(), speed))
+      settle(projected(slide.at(), speed) > 0.5)
       slide.release(speed)
     },
   }

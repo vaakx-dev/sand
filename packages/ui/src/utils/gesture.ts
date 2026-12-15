@@ -15,7 +15,7 @@ export const direction = (dx: number, dy: number): Direction => {
   const across = Math.abs(dx)
   const down = Math.abs(dy)
   if (across >= LOCK_DISTANCE && across >= down * 1.5) return sideways(dx)
-  return down >= LOCK_DISTANCE ? vertical(dy) : 'undecided'
+  return down >= LOCK_DISTANCE && down > across ? vertical(dy) : 'undecided'
 }
 
 export const alongWay = (way: Way, dx: number, dy: number) => (way === 'left' || way === 'right' ? dx : dy)
@@ -46,7 +46,7 @@ export const fromSystemEdge = (x: number, width = typeof window !== 'undefined' 
 type BeginSwipe = (way: Way, event: TouchEvent, start: Touch) => SwipeTrack | undefined
 
 export const watchSwipes = (root: Document | Window, begin: BeginSwipe, accepts?: (start: Touch) => boolean) => {
-  let start: Touch | undefined
+  let start: { touch: Touch; time: number } | undefined
   let active: { way: Way; drag: Drag } | undefined
   const passive = { passive: true }
 
@@ -56,34 +56,43 @@ export const watchSwipes = (root: Document | Window, begin: BeginSwipe, accepts?
     start = undefined
   }
 
-  const down = ({ touches }: TouchEvent) => {
+  const down = ({ touches, timeStamp }: TouchEvent) => {
     cancel()
     const [touch] = touches
     if (touches.length !== 1 || !touch || fromSystemEdge(touch.clientX) || accepts?.(touch) === false) return
-    start = touch
+    start = { touch, time: timeStamp }
+  }
+
+  const lock = (event: TouchEvent, touch: Touch) => {
+    if (!start || active) return
+    const { touch: origin, time } = start
+    const way = direction(touch.clientX - origin.clientX, touch.clientY - origin.clientY)
+    if (way === 'undecided') return
+    if (canScrollToward(origin.target, way)) return cancel()
+    const swipe = begin(way, event, origin)
+    if (!swipe) return cancel()
+    active = { way, drag: followDrag(swipe, alongWay(way, origin.clientX, origin.clientY), time) }
   }
 
   const move = (event: TouchEvent) => {
     const [touch] = event.touches
-    if (!start || !touch) return
-    const { clientX, clientY } = touch
-    if (active) return active.drag.move(alongWay(active.way, clientX, clientY), event.timeStamp)
-    const way = direction(clientX - start.clientX, clientY - start.clientY)
-    if (way === 'undecided') return
-    if (canScrollToward(start.target, way)) return cancel()
-    const swipe = begin(way, event, start)
-    if (!swipe) return cancel()
-    active = { way, drag: followDrag(swipe, alongWay(way, clientX, clientY), event.timeStamp) }
+    if (!touch) return
+    lock(event, touch)
+    if (active) active.drag.move(alongWay(active.way, touch.clientX, touch.clientY), event.timeStamp)
   }
 
   const release = (event: TouchEvent) => {
-    active?.drag.end(event.timeStamp)
+    const [touch] = event.changedTouches
+    if (!touch) return cancel()
+    lock(event, touch)
+    if (active) active.drag.end(event.timeStamp, alongWay(active.way, touch.clientX, touch.clientY))
     active = undefined
     start = undefined
   }
 
   const scroll = ({ target }: Event) => {
-    if (start?.target instanceof Node && target instanceof Node && target.contains(start.target)) cancel()
+    if (active?.way === 'left' || active?.way === 'right') return
+    if (start?.touch.target instanceof Node && target instanceof Node && target.contains(start.touch.target)) cancel()
   }
 
   listen(root, 'touchstart', down, passive)

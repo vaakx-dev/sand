@@ -118,10 +118,22 @@ test('follow coalesces multiple move events into one swipe.move per frame and fl
 
   drag.move(120, 20)
   drag.move(150, 24)
-  drag.end(28)
-  expect(moves).toEqual([80, 140])
+  drag.end(28, 170)
+  expect(moves).toEqual([80, 160])
   expect(frames.size).toBe(0)
   expect(endVelocity).toBeGreaterThan(0)
+})
+
+test('a flick sampled only at release carries its full distance and speed, but a hold loses momentum', () => {
+  const distances: number[] = []
+  const speeds: number[] = []
+  const swipe = { move: (delta: number) => distances.push(delta), end: (speed: number) => speeds.push(speed) }
+  follow(swipe, 100, 50).end(90, 340)
+  const held = follow(swipe, 100, 50)
+  held.move(340, 90)
+  held.end(300)
+  expect(distances).toEqual([240, 240])
+  expect(speeds).toEqual([6, 0])
 })
 
 test('Slide.moving stays true through hold and spring animation until rested or placed', () => {

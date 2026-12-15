@@ -46,6 +46,82 @@ const screensAt = (page: Page, x: number) =>
 
 const sidebarEdge = (page: Page) => page.evaluate(() => document.querySelector('nav[aria-label="Sidebar"]')!.getBoundingClientRect().right)
 
+test('sparse swipes keep their origin and yield to scrolling only before committing', async () => {
+  const size = phones[0]!
+  const phone = await openAt(context, `${origin}/?view=fixture&id=plain`, size)
+  const { page } = phone
+  const hand = finger(phone)
+  const scroll = () => page.evaluate(() => {
+    const list = [...document.querySelectorAll('div.overflow-y-auto')].find(node => node.textContent?.includes('Line 39'))!
+    return new Promise<void>(resolve => {
+      list.addEventListener('scroll', () => resolve(), { once: true })
+      list.scrollBy(0, 40)
+    })
+  })
+  const settled = (edge: number) => until(async () => Math.round(await sidebarEdge(page)), value => value === edge)
+  await swipe(phone, [24, 400], [340, 400], { steps: 1 })
+  expect(await sidebarEdge(page)).toBe(0)
+  await hand.down(100, 400)
+  await scroll()
+  await hand.move(340, 400)
+  await hand.up()
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
+  expect(await sidebarEdge(page)).toBe(0)
+  await hand.down(100, 400)
+  await hand.move(340, 400)
+  expect(await settled(240)).toBe(240)
+  await phone.cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+  expect(await settled(0)).toBe(0)
+  await hand.down(100, 400)
+  await hand.move(130, 422)
+  await hand.move(340, 422)
+  expect(await settled(240)).toBe(240)
+  await scroll()
+  await hand.up()
+  expect(await settled(size.width)).toBe(size.width)
+  await swipe(phone, [340, 400], [100, 400], { steps: 1 })
+  expect(await sidebarEdge(page)).toBe(0)
+  await swipe(phone, [100, 400], [340, 400], { steps: 1 })
+  expect(await sidebarEdge(page)).toBe(size.width)
+  await tap(page, 'Hide the sidebar')
+  expect(await settled(0)).toBe(0)
+  await page.evaluate(() => {
+    const target = document.elementFromPoint(100, 400)!
+    const touch = (clientX: number) => new Touch({ target, identifier: 1, clientX, clientY: 400 })
+    target.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [touch(100)] }))
+    target.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [touch(340)] }))
+  })
+  expect(await settled(size.width)).toBe(size.width)
+  await page.close()
+})
+
+test('sheet and card handles follow the captured pointer, reset on interruption and dismiss at release', async () => {
+  const { page } = await openAt(context, `${origin}/?view=fixture&id=plain`, phones[0]!)
+  for (const surface of ['sheet', 'card']) {
+    if (surface === 'sheet') {
+      await tap(page, 'Show the sidebar')
+      await tap(page, 'Open sheet')
+    } else {
+      await tap(page, 'Fixture details')
+    }
+    const handle = page.locator('div[style*="cursor: grab"]').filter({ visible: true })
+    await handle.waitFor()
+    const y = (await handle.boundingBox())!.y + 6
+    const offset = () => handle.evaluate(node => new DOMMatrix(getComputedStyle(node.parentElement!).transform).m42)
+    for (const event of ['pointercancel', 'lostpointercapture', 'pointerup']) {
+      await page.mouse.move(180, y)
+      await page.mouse.down()
+      await page.mouse.move(180, y + 20)
+      expect(await until(offset, value => value === 20)).toBe(20)
+      await handle.dispatchEvent(event, { pointerId: 1, clientY: y + 110 })
+      await page.mouse.up()
+      if (event !== 'pointerup') expect(await offset()).toBe(0)
+    }
+    await handle.waitFor({ state: 'hidden' })
+  }
+  await page.close()
+})
+
 describe.each(phones)('on a $name', size => {
   let phone: Phone
   const mid = () => size.height / 2

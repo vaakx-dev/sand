@@ -1,9 +1,10 @@
 import { useComputed, useSignal } from '@sand/reactive'
 import { dismissible, useSandTheme } from '@sand/ui'
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useMemo, useRef, type CSSProperties } from 'react'
 import type { SheetSize, SheetSpec } from './contract'
 import { Z_DIALOG } from './drawer'
 import type { Model } from './model'
+import { PullHandle } from './pull'
 
 const SIZE_MAX_WIDTH: Record<SheetSize, number> = {
   sm: 384,
@@ -132,8 +133,6 @@ function SheetItem({ model, spec }: { model: Model; spec: SheetSpec }) {
   const label = useComputed(() => readMaybe(spec.label))
   const bodyId = useId()
   const panelRef = useRef<HTMLDivElement | null>(null)
-  const [dragY, setDragY] = useState(0)
-  const dragStartRef = useRef<number | null>(null)
 
   const look = spec.look ?? 'form'
   const maxWidth = SIZE_MAX_WIDTH[spec.size ?? 'md']
@@ -217,7 +216,6 @@ function SheetItem({ model, spec }: { model: Model; spec: SheetSpec }) {
           border: `1px solid ${tokens.borderColor}`,
           boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)',
           outline: spec.alert ? 'none' : undefined,
-          transform: dragY > 0 ? `translate3d(0, ${dragY}px, 0)` : undefined,
         }
 
   return (
@@ -239,27 +237,7 @@ function SheetItem({ model, spec }: { model: Model; spec: SheetSpec }) {
         style={panelStyle}
         onKeyDown={handleKeyDown}
       >
-        {hasGrab ? (
-          <div
-            style={{ display: 'flex', height: 20, flexShrink: 0, cursor: 'grab', alignItems: 'center', justifyContent: 'center', touchAction: 'none' }}
-            onPointerDown={event => {
-              dragStartRef.current = event.clientY
-              event.currentTarget.setPointerCapture(event.pointerId)
-            }}
-            onPointerMove={event => {
-              if (dragStartRef.current === null) return
-              setDragY(Math.max(0, event.clientY - dragStartRef.current))
-            }}
-            onPointerUp={() => {
-              if (dragStartRef.current === null) return
-              dragStartRef.current = null
-              if (dragY > 80) close()
-              setDragY(0)
-            }}
-          >
-            <div style={{ height: 4, width: 36, borderRadius: 9999, backgroundColor: tokens.borderColor }} />
-          </div>
-        ) : null}
+        {hasGrab ? <PullHandle height={20} dismiss={close} /> : null}
 
         {look === 'list' || look === 'search' ? (
           <>

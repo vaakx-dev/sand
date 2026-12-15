@@ -1,11 +1,12 @@
 import { useComputed, useSignal, type Derive } from '@sand/reactive'
 import { hasOpenLayer, useSandTheme } from '@sand/ui'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Bar } from './bar'
 import type { Aside, SubjectProjects } from './contract'
 import { Z_STICKY } from './drawer'
 import { PANEL_WIDTH } from './layout'
 import type { AsideToggle, Model } from './model'
+import { PullHandle } from './pull'
 
 type Surface = 'card' | 'panel'
 
@@ -300,8 +301,6 @@ export function PhoneCard({ model }: { model: Model }) {
   const { tokens } = useSandTheme()
   const spec = useSignal(model.phoneCard)
   const height = useSignal(model.height)
-  const [dragY, setDragY] = useState(0)
-  const dragStartRef = useRef<number | null>(null)
 
   useEffect(() => {
     if (!spec) return
@@ -346,28 +345,9 @@ export function PhoneCard({ model }: { model: Model }) {
           paddingTop: 4,
           paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
           boxShadow: '0 20px 25px -5px rgba(0,0,0,0.4)',
-          transform: dragY > 0 ? `translate3d(0, ${dragY}px, 0)` : undefined,
         }}
       >
-        <div
-          style={{ display: 'flex', height: 24, flexShrink: 0, cursor: 'grab', alignItems: 'center', justifyContent: 'center', touchAction: 'none' }}
-          onPointerDown={event => {
-            dragStartRef.current = event.clientY
-            event.currentTarget.setPointerCapture(event.pointerId)
-          }}
-          onPointerMove={event => {
-            if (dragStartRef.current === null) return
-            setDragY(Math.max(0, event.clientY - dragStartRef.current))
-          }}
-          onPointerUp={() => {
-            if (dragStartRef.current === null) return
-            dragStartRef.current = null
-            if (dragY > 80) close()
-            setDragY(0)
-          }}
-        >
-          <div style={{ height: 4, width: 36, borderRadius: 9999, backgroundColor: tokens.borderColor }} />
-        </div>
+        <PullHandle height={24} dismiss={close} />
         <AsideHead model={model} spec={spec} surface="card" />
         <AsideContent model={model} spec={spec} />
       </div>
