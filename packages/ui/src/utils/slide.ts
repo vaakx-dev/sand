@@ -178,14 +178,14 @@ export interface SwipeTrack {
 
 export interface Drag {
   move(x: number, time: number): void
-  end(time: number): void
+  end(time: number, x?: number): void
   cancel(): void
 }
 
 export function followDrag(swipe: SwipeTrack, startX: number, startTime: number): Drag {
   let lastX = startX
   let lastTime = startTime
-  let speed = 0
+  let speed: number | undefined
   let pending: number | undefined
   let stopFrame: (() => void) | undefined
 
@@ -197,13 +197,18 @@ export function followDrag(swipe: SwipeTrack, startX: number, startTime: number)
     swipe.move(delta)
   }
 
+  const sample = (x: number, time: number) => {
+    const elapsed = Math.max(time - lastTime, 1)
+    const velocity = (x - lastX) / elapsed
+    speed = speed === undefined || elapsed > IDLE_MS ? velocity : 0.8 * speed + 0.2 * velocity
+    lastX = x
+    lastTime = time
+    pending = x - startX
+  }
+
   return {
     move(x, time) {
-      const elapsed = Math.max(time - lastTime, 1)
-      speed = 0.8 * speed + (0.2 * (x - lastX)) / elapsed
-      lastX = x
-      lastTime = time
-      pending = x - startX
+      sample(x, time)
       if (!stopFrame) stopFrame = nextFrame(flush)
     },
     cancel() {
@@ -211,10 +216,11 @@ export function followDrag(swipe: SwipeTrack, startX: number, startTime: number)
       swipe.move(0)
       swipe.end(0)
     },
-    end(time) {
+    end(time, x = lastX) {
+      if (x !== lastX) sample(x, time)
       stopFrame?.()
       flush()
-      swipe.end(time - lastTime > IDLE_MS ? 0 : speed)
+      swipe.end(time - lastTime > IDLE_MS ? 0 : speed ?? 0)
     },
   }
 }

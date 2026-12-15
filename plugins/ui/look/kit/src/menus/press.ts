@@ -8,7 +8,6 @@ export interface PressAt {
 }
 
 const holdMs = 450
-const momentumMs = 200
 const slop = 10
 
 interface TouchPress {
@@ -35,26 +34,34 @@ const cancel = (press: TouchPress) => {
 }
 
 export const guardTouches = () => {
-  const recent = new WeakMap<EventTarget, number>()
+  const scrolling = new WeakSet<EventTarget>()
   let press: TouchPress | undefined
+  let blockedClick: number | undefined
 
-  const scroll = ({ target, timeStamp }: Event) => {
-    if (!press || !target) return
-    if (target !== document && !press.ancestors.some(({ node }) => node === target)) return
-    recent.set(target, timeStamp)
-    cancel(press)
+  const scroll = ({ target }: Event) => {
+    if (!target) return
+    if (press && (target === document || press.ancestors.some(({ node }) => node === target))) return cancel(press)
+    if ('onscrollend' in document) scrolling.add(target)
+  }
+
+  const stopped = ({ target }: Event) => {
+    if (target) scrolling.delete(target)
   }
 
   const reset = () => {
     if (press) cancel(press)
     press = undefined
+    blockedClick = undefined
   }
 
   const down = (event: PointerEvent) => {
     reset()
     if (event.pointerType !== 'touch') return
     const path = event.composedPath()
-    const blocked = !event.isPrimary || path.some(node => event.timeStamp - (recent.get(node) ?? -Infinity) < momentumMs)
+    let blocked = !event.isPrimary
+    for (const node of path) {
+      if (scrolling.delete(node)) blocked = true
+    }
     const ancestors = path.filter(node => node instanceof Element).map(node => ({ node, top: node.scrollTop }))
     press = { down: event, ancestors, blocked }
     presses.set(event, press)
@@ -63,23 +70,30 @@ export const guardTouches = () => {
   const update = (event: PointerEvent) => {
     if (!press || event.pointerId !== press.down.pointerId) return
     const { clientX, clientY } = press.down
-    if (event.type === 'pointercancel' || Math.hypot(event.clientX - clientX, event.clientY - clientY) > slop) cancel(press)
-    if (event.type === 'pointerup') finish(press)
+    if (event.type === 'pointercancel') return reset()
+    if (Math.hypot(event.clientX - clientX, event.clientY - clientY) > slop) cancel(press)
+    if (event.type !== 'pointerup') return
+    if (press.blocked || moved(press)) blockedClick = event.pointerId
+    finish(press)
+    press = undefined
   }
 
   const activate = (event: MouseEvent) => {
-    if (!press || (event.type === 'click' && !event.detail && !(event instanceof PointerEvent && event.pointerType === 'touch'))) return
-    if (event.type === 'contextmenu') press.hold?.()
-    const blocked = press.blocked || moved(press)
-    if (!blocked) {
-      if (event.type === 'click') reset()
-      return
+    if (event.type === 'contextmenu') {
+      if (!press) return
+      press.hold?.()
+      if (!press.blocked && !moved(press)) return
+    } else {
+      if (blockedClick === undefined) return
+      if (event instanceof PointerEvent ? event.pointerId !== blockedClick : !event.detail) return
+      blockedClick = undefined
     }
     event.preventDefault()
     event.stopImmediatePropagation()
   }
 
   listen(document, 'scroll', scroll, true)
+  listen(document, 'scrollend', stopped, true)
   listen(document, 'pointerdown', down, true)
   listen(document, 'pointermove', update, true)
   listen(document, 'pointerup', update, true)

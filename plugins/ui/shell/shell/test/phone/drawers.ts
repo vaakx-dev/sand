@@ -82,11 +82,11 @@ test('scrolling and stopping the phone sidebar never select a row or open its me
   await untouched()
   await hand.up()
   await untouched()
-  await scroll()
+  await list.dispatchEvent('scroll')
   await page.touchscreen.tap(160, y)
   await untouched()
-  await scroll()
   await hand.down(160, y)
+  await scroll()
   await row.dispatchEvent('contextmenu', { pointerType: 'touch' })
   await Bun.sleep(600)
   await untouched()
@@ -100,6 +100,37 @@ test('scrolling and stopping the phone sidebar never select a row or open its me
   await menu.waitFor({ state: 'hidden' })
   await page.touchscreen.tap(160, y)
   expect(await screen(page, 'fixture/plain')).toBe('fixture/plain')
+  await page.close()
+})
+
+test('only the touch that stops a scrolling list loses its click', async () => {
+  const { page } = await openAt(context, origin, phones[0]!)
+  const clicks = await page.evaluate(() => {
+    const list = document.body.appendChild(document.createElement('div'))
+    const row = list.appendChild(document.createElement('button'))
+    const accepted: number[] = []
+    row.onclick = event => accepted.push(event.pointerId)
+    const send = (type: string, pointerId: number) => row.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId, pointerType: 'touch', isPrimary: true, detail: 1,
+    }))
+    const tap = (id: number) => {
+      send('pointerdown', id)
+      send('pointerup', id)
+      send('click', id)
+    }
+    list.dispatchEvent(new Event('scroll'))
+    tap(1)
+    list.dispatchEvent(new Event('scrollend'))
+    tap(2)
+    send('pointerdown', 3)
+    list.dispatchEvent(new Event('scroll'))
+    send('pointercancel', 3)
+    list.dispatchEvent(new Event('scroll'))
+    list.dispatchEvent(new Event('scrollend'))
+    tap(4)
+    return accepted
+  })
+  expect(clicks).toEqual([2, 4])
   await page.close()
 })
 
