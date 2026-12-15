@@ -1,11 +1,9 @@
 import { blockSpans } from './blocks'
-import type { NodeOptions, SettledMarkdown } from './contract'
+import { independentBlocks, type NodeOptions, type SettledMarkdown } from './contract'
 import type { Renderers } from './scope'
 
-const unsafe = /\r|^ {0,3}\[[^\]\n]+\]:/m
-
 export const settleMarkdown = (renderers: Renderers) => (source: string, options: NodeOptions = {}): SettledMarkdown | undefined => {
-  if (unsafe.test(source)) return undefined
+  if (!independentBlocks(source)) return undefined
   const raw = source.split('\n')
   const lines = raw.map(line => line.replaceAll('\t', '    '))
   const spans = blockSpans(lines, { ...renderers, ...options, refs: new Map(), streaming: true })

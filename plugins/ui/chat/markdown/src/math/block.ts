@@ -5,12 +5,12 @@ import { closingIn, mathOpener } from './delimiters'
 
 const punctuation = /^[.,;:!?]*$/
 
-const unreadable = ({ kit }: Scope, tex: string, error: string) =>
-  element('div', 'prose-block flex flex-col gap-1', [codeBlock(kit, tex, 'math'), embed(kit.errorText(`Couldn't show this formula. ${error}`), error)])
+const unreadable = ({ kit, codeView }: Scope, tex: string, error: string) =>
+  element('div', 'prose-block flex flex-col gap-1', [codeBlock(codeView, tex, 'math'), embed(kit.errorText(`Couldn't show this formula. ${error}`), error)])
 
 export const displayMath = (scope: Scope, tex: string) => {
   const shown = scope.math?.display(tex)
-  if (!shown) return codeBlock(scope.kit, tex, 'math')
+  if (!shown) return codeBlock(scope.codeView, tex, 'math')
   return shown instanceof Node ? shown : unreadable(scope, tex, shown.error)
 }
 
@@ -37,5 +37,5 @@ export const mathBlock = (lines: string[], start: number, scope: Scope) => {
     return { node: displayMath(scope, wrap(tex)), next: index, rest: after }
   }
   if (first.trim() || !scope.streaming) return undefined
-  return { node: codeBlock(scope.kit, lines.slice(start).join('\n').trim(), 'math'), next: lines.length }
+  return { node: codeBlock(scope.codeView, lines.slice(start).join('\n').trim(), 'math'), next: lines.length }
 }

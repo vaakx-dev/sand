@@ -1,4 +1,4 @@
-import type { Markdown, NodeOptions, StreamingCode } from '@sand/markdown/contract'
+import { independentBlocks, type Markdown, type NodeOptions, type StreamingCode } from '@sand/markdown/contract'
 import { collectScope, disposeAll, scoped, type Disposer } from '@sand/reactive'
 import { morph } from './morph'
 
@@ -16,31 +16,34 @@ export const streamedMarkdown = (node: Node, markdown: Markdown, options: NodeOp
   const shown = (build: Build) => build.adopted.some(adopted => node.contains(adopted))
 
   const place = (nodes: Node[], scope: Disposer[], offset: number) => {
-    builds.push({ adopted: morph(node, nodes, offset), scope })
+    const adopted = morph(node, nodes, offset)
+    if (scope.length) builds.push({ adopted, scope })
+    if (!builds.length) return
     const hidden = new Set(builds.filter(build => !shown(build)))
     builds = builds.filter(build => !hidden.has(build))
     disposeAll([...hidden].flatMap(build => build.scope))
   }
 
-  const whole = (source: string) => {
+  const complete = (source: string, offset = 0) => {
     prefix = ''
     count = 0
     activeCode = undefined
     const { value, scope } = collectScope(() => markdown.nodes(source, options))
-    place(value, scope, 0)
+    place(value, scope, offset)
   }
 
   scoped(() => disposeAll(builds.flatMap(build => build.scope)))
 
   return (source: string, streaming: boolean) => {
-    if (!streaming || !source.startsWith(prefix)) return whole(source)
+    if (!source.startsWith(prefix)) return complete(source)
     const rest = source.slice(prefix.length)
+    if (!streaming) return count && independentBlocks(rest) ? complete(rest, count) : complete(source)
     if (activeCode && activeCode.append(rest)) return
     activeCode = undefined
     const { value: next, scope } = collectScope(() => markdown.settle(rest, options))
     if (!next) {
       disposeAll(scope)
-      return whole(source)
+      return complete(source)
     }
     place([...next.settled, ...next.open], scope, count)
     count += next.settled.length

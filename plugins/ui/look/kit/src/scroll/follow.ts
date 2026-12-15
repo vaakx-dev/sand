@@ -72,6 +72,16 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
       if (pinned) return maintain()
       keep(atEnd(scroller))
     },
+    hold() {
+      const kept = anchorOf(scroller, rowList)
+      return () => {
+        if (paused) return
+        if (pinned) return keep(true)
+        if (!kept?.row.isConnected) return settle(false)
+        toAnchor(scroller, kept)
+        settle(false, kept)
+      }
+    },
     moved: (kept?: Anchor) => settle(pinned, kept),
     intend: intent.intend,
     toEnd: () => keep(true),

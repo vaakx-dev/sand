@@ -1,34 +1,25 @@
-import { createElement } from 'react'
-import type { Inline } from '../nodes'
-import type { Kit } from '@sand/ui-kit/contract'
+import type { CodeView } from '../integrations/code'
 import { tildeHome } from '@sand/util'
 import { block, codeLines } from '../integrations/dom'
 import { indentOf } from '../blocks/rules'
 import type { CodeRenderer, StreamingCode } from '../contract'
 import { highlight } from './highlight'
 
-const notYet = () => ''
-
-const codeView = (kit: Kit, language: string, copy: () => string, parts: Inline[], key: string | symbol) => {
-  const content = createElement('span', { ref: (node: HTMLSpanElement | null) => node?.replaceChildren(...parts) })
-  return block(kit.codeBlock({ copy, language, class: 'whitespace-pre' }, content), key)
-}
-
-export const codeBlock = (kit: Kit, code: string, language: string) =>
-  codeView(kit, language, () => code, highlight(tildeHome(code), language), `code:${language}:${code}`)
+export const codeBlock = (codeView: CodeView, code: string, language: string) =>
+  codeView(language, code, highlight(tildeHome(code), language), `code:${language}:${code}`)
 
 export const renderedCode = (renderer: CodeRenderer, code: string) => block(renderer.render(code), `render:${renderer.language}:${code}`)
 
-export const streamingCodeBlock = (kit: Kit, code: string, language = '') =>
-  codeView(kit, language, notYet, [tildeHome(code)], `streaming:${language}:${code}`)
+export const streamingCodeBlock = (codeView: CodeView, code: string, language = '') =>
+  codeView(language, '', [tildeHome(code)], `streaming:${language}:${code}`)
 
 export interface LiveCodeBlock extends StreamingCode {
   at(source: string): void
 }
 
-export const liveCodeBlock = (kit: Kit, language: string, indent: number, closing: RegExp, initialLines: string[]): LiveCodeBlock => {
+export const liveCodeBlock = (codeView: CodeView, language: string, indent: number, closing: RegExp, initialLines: string[]): LiveCodeBlock => {
   const { lines, tail, append, update } = codeLines()
-  const node = codeView(kit, language, notYet, [lines, tail], Symbol('live-code'))
+  const node = codeView(language, '', [lines, tail], Symbol('live-code'))
   let consumed = ''
   let lineBuf = initialLines.at(-1) ?? ''
   let lineDedented = true

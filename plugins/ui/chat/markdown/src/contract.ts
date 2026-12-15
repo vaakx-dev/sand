@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { service, type Dispose } from 'drydock'
 
+export const independentBlocks = (source: string) => !/\r|^ {0,3}\[[^\]\n]+\]:/m.test(source)
+
 export interface StreamingCode {
   node: Node
   append(source: string): boolean
@@ -23,6 +25,7 @@ export interface MarkdownFiles {
 }
 
 export interface NodeOptions {
+  loadCode?(language: string): Promise<void> | undefined
   image?: MarkdownImage
   files?: MarkdownFiles
   size?: MarkdownSize

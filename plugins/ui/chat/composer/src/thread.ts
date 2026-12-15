@@ -42,17 +42,18 @@ export const chooseSettings = (ctx: ComposerContext, model: Model) => (patch: Se
 
 export const threadTarget = (ctx: ComposerContext): Target => {
   const changes = pulse(ctx, [threadSelect, pcsChange, modelsChange, outboxChange], [wire, pcs, outbox])
+  const status = pulse(ctx, [threadSelect])
   ctx.on(threadChange, id => {
-    if (id === ctx.threads.current()?.id) changes.bump()
+    if (id === ctx.threads.current()?.id) status.bump()
   })
   const started = sig(new Map<string, string>())
   ctx.on(draftStarted, (draft, thread) => started.update(known => new Map(known).set(draft, thread)))
   const threadOf = (to: Destination) => (to.draft ? started.get().get(to.draft.id) : to.conversation)
-  const running = changes.read(() => Boolean(ctx.threads.current()?.turn))
-  const stopping = changes.read(() => stoppable(ctx.threads.current()))
+  const running = status.read(() => Boolean(ctx.threads.current()?.turn))
+  const stopping = status.read(() => stoppable(ctx.threads.current()))
   const delivery = changes.read(() => deliveryOf(ctx))
   const pcName = changes.read(() => ctx.get(pcs)?.name(sendDevice(ctx)) ?? 'sand')
-  const name = changes.read(() => ctx.threads.current()?.info.title || 'New chat')
+  const name = status.read(() => ctx.threads.current()?.info.title || 'New chat')
   const chat = changes.read((): ChatRef | undefined => {
     const current = ctx.threads.current()
     return current && { id: current.id, pc: sendDevice(ctx) }
