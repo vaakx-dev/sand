@@ -24,4 +24,4 @@ export { parseReleaseManifest, releaseManifestSchema, type ReleaseManifest } fro
 export { ripgrepBinary, ripgrepVersion } from './ripgrep'
 export { hashApp, hashFiles, isStamp, readApp, readStamp, stampSchema, type AppFile, type BuildChange, type BuildInfo, type BuildStamp } from './stamp'
 export { appVersion } from './version'
-export { readManifest, workspaceLinks, workspacePackages, type Manifest } from './workspaces'
+export { readManifest, workspaceLinks, workspacePackages, type Manifest, type ModuleAssets } from './workspaces'

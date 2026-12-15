@@ -1,5 +1,5 @@
 import { definitionsIn, type FeatureDefinition, featureOf } from '@sand/config/contract'
-import { readManifest, workspacePackages } from '@sand/util/release'
+import { type ModuleAssets, readManifest, workspacePackages } from '@sand/util/release'
 
 interface Workspace {
   name: string
@@ -14,6 +14,7 @@ interface Addon {
   summary: string
   needs: string[]
   parent?: string
+  assets?: ModuleAssets
   home: Workspace
   packages: Workspace[]
 }
@@ -49,12 +50,15 @@ const splitWorkspace = async (root: string): Promise<Split> => {
   const definitions = definitionsIn(manifests)
   const rootOf = rootFinder(definitions)
   const owners = manifests.map(sand => rootOf(featureOf(sand)))
-  const homeOf = (id: string) => workspaces[manifests.findIndex(sand => !!sand.features && id in sand.features)]!
-  const addons = definitions.filter(definition => definition.addon).map(definition => ({
-    ...addonOf(definition, definitions, rootOf),
-    home: homeOf(definition.id),
-    packages: workspaces.filter((_, index) => owners[index] === definition.id),
-  }))
+  const addons = definitions.filter(definition => definition.addon).map(definition => {
+    const index = manifests.findIndex(sand => !!sand.features && definition.id in sand.features)
+    return {
+      ...addonOf(definition, definitions, rootOf),
+      home: workspaces[index]!,
+      assets: manifests[index]!.assets,
+      packages: workspaces.filter((_, i) => owners[i] === definition.id),
+    }
+  })
   return { core: workspaces.filter((_, index) => !owners[index]), addons: addons.toSorted((a, b) => a.id.localeCompare(b.id)) }
 }
 

@@ -1,5 +1,5 @@
 import { extractBundle } from '@sand/boot/build'
-import { appVersion, bundleAsset, readyRelease, ripgrepBinary } from '@sand/util/release'
+import { addonAsset, appVersion, bundleAsset, readyRelease, ripgrepBinary } from '@sand/util/release'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { appendFile, mkdtemp, readdir, rm } from 'node:fs/promises'
@@ -7,6 +7,7 @@ import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Build, coreBuild, previousBuild, repoRoot, sourceBuild, thisBuild } from './builds'
+import { diagramReply, renderFiles } from './files'
 import { fakeGithub } from './github'
 import { ask, damagedCopies, health, install, makeSand, remove, type Sand, sand, script, settledHealth, start, unpacked, update } from './sand'
 
@@ -112,9 +113,36 @@ test('the core archive contains no development files', async () => {
   expect(entries.has('node_modules/@mixmark-io/domino/lib/index.js')).toBe(true)
 })
 
+const addonPaths = async (id: string) => {
+  const archive = new Bun.Archive(await Bun.file(join(current.folder, addonAsset(id))).bytes())
+  return [...(await archive.files()).keys()]
+}
+
+test('file viewer ships browser workers without alternate engines or native canvas', async () => {
+  const paths = await addonPaths('file-viewer')
+  expect(paths.filter(path => path.includes('sql.js/dist/'))).toEqual([
+    'node_modules/sql.js/dist/sql-wasm.js',
+    'node_modules/sql.js/dist/sql-wasm.wasm',
+    'node_modules/sql.js/dist/worker.sql-wasm.js',
+  ])
+  expect(paths.filter(path => /@napi-rs\/canvas|pdfjs-dist\/legacy\//.test(path))).toEqual([])
+  expect(paths).toContain('node_modules/pdfjs-dist/build/pdf.worker.min.mjs')
+  expect(paths).toContain('node_modules/pdfjs-dist/wasm/LICENSE_OPENJPEG')
+})
+
+test('mermaid ships its core chunks without demos or standalone builds', async () => {
+  const paths = await addonPaths('mermaid')
+  expect(paths.filter(path => /cytoscape-fcose\/demo\/|mermaid(-parser)?(\.esm|(?:\.min)?\.js$)/.test(path))).toEqual([])
+  expect(paths).toContain('node_modules/mermaid/dist/mermaid.core.mjs')
+  expect(paths).toContain('node_modules/cytoscape-fcose/cytoscape-fcose.js')
+  expect(paths).toContain('node_modules/@mermaid-js/parser/dist/mermaid-parser.core.mjs')
+})
+
 test(
   'the extracted core boots offline and loads add-ons from the local release',
   withSand(async target => {
+    const addons = [...wantedAddons, 'mermaid']
+    await script(target, [[{ type: 'text', text: diagramReply }]])
     const root = join(work, 'unpacked')
     await extractBundle(await Bun.file(join(current.folder, bundleAsset)).bytes(), root)
     await readyRelease(root)
@@ -125,11 +153,14 @@ test(
       const started = await unpacked(target, github, root, 'serve')
       expect(started.code, started.output).toBe(0)
       expect(await settledHealth(target, Date.now() + minute)).toMatchObject({ runtime: 'ready', web: true, failedPlugins: [] })
-      const added = await unpacked(target, github, root, 'addons', 'install', ...wantedAddons)
+      const added = await unpacked(target, github, root, 'addons', 'install', ...addons)
       expect(added.code, added.output).toBe(0)
-      for (const id of wantedAddons) expect((await addonStamp(target, id)).hash).toBe(current.addons[id]!)
+      for (const id of addons) expect((await addonStamp(target, id)).hash).toBe(current.addons[id]!)
       expect(await ask(target, 'git.status', { cwd: target.home })).toMatchObject({ local: { repo: false } })
       expect(await health(target)).toMatchObject({ runtime: 'ready', web: true, failedPlugins: [] })
+      const title = 'Harbor records'
+      await ask(target, 'thread.start', { cwd: target.home, model: 'replay/m', title, prompt: 'Show the files', origin: 'user', clientRequestId: crypto.randomUUID() })
+      await renderFiles(target.home, started.output.match(/open it paired: (\S+)/)![1]!, title)
     } finally {
       await unpacked(target, github, root, 'stop')
     }

@@ -1,13 +1,14 @@
 import { realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { compare } from '@sand/util'
-import { type Manifest, modulesFolder, readManifest, workspacePackages } from '@sand/util/release'
+import { type Manifest, type ModuleAssets, modulesFolder, readManifest, workspacePackages } from '@sand/util/release'
 
 interface RuntimeDep {
   name: string
   dir: string
   version: string
   path: string
+  files?: string[]
 }
 
 interface Wanted {
@@ -27,6 +28,7 @@ interface Needed {
 interface DepsOptions {
   packages: Needed[]
   provided?: ReadonlySet<string>
+  assets?: ModuleAssets
 }
 
 const findInstalled = async (from: string, name: string) => {
@@ -51,7 +53,7 @@ const dependenciesOf = ({ dependencies, optionalDependencies }: Manifest, from: 
   ...Object.keys(optionalDependencies).map(name => ({ name, from: from.dir, at: from.path, by: from.name, optional: true })),
 ]
 
-const runtimeDeps = async (root: string, { packages, provided = new Set() }: DepsOptions): Promise<RuntimeDep[]> => {
+const runtimeDeps = async (root: string, { packages, provided = new Set(), assets }: DepsOptions): Promise<RuntimeDep[]> => {
   const workspaceNames = new Set((await workspacePackages(root)).map(workspace => workspace.name))
   const placed = new Map<string, RuntimeDep>()
 
@@ -76,9 +78,14 @@ const runtimeDeps = async (root: string, { packages, provided = new Set() }: Dep
     const version = manifest.version ?? ''
     const path = placeFor(wanted, dir, version)
     if (!path) return []
-    const dep = { name, dir, version, path }
+    const policy = assets?.[name]
+    const dep: RuntimeDep = { name, dir, version, path }
+    if (policy) {
+      const entries = [manifest.main, manifest.module].flatMap(entry => entry ? [entry.replace(/^\.\//, '')] : [])
+      dep.files = [...entries, ...policy.files, ...policy.served]
+    }
     placed.set(path, dep)
-    return dependenciesOf(manifest, dep)
+    return dependenciesOf(manifest, dep).filter(edge => !edge.optional || !policy?.omitOptional.includes(edge.name))
   }
 
   const direct = await Promise.all(

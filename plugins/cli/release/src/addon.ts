@@ -21,7 +21,10 @@ const ownFiles = (files: AppFile[], addon: Addon) =>
     .filter(file => addon.packages.some(workspace => inside(file.path, workspace.path)) && !inside(file.path, mediaFolder(addon)))
     .map(file => ({ ...file, path: file.path.slice(PLUGINS.length) }))
 
-const moduleBytes = async (root: string, addon: Addon) => moduleFiles(await runtimeDeps(root, { packages: addon.packages, provided: PROVIDED }))
+const moduleBytes = async (root: string, addon: Addon) => {
+  const deps = await runtimeDeps(root, { packages: addon.packages, provided: PROVIDED, assets: addon.assets })
+  return moduleFiles(deps)
+}
 
 const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
 
