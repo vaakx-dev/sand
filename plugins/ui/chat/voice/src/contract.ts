@@ -1,5 +1,6 @@
 import { helloField, request, type, wireEvent, type Zod } from '@sand/host-hub/contract'
 import type { z } from 'zod'
+import { modelIds, type ModelId } from './models'
 
 export const destinations = ['off', 'local', 'cloud'] as const
 
@@ -17,6 +18,7 @@ export type Local =
 export interface VoiceState {
   destination: Destination
   local: Local
+  localModel: ModelId
   model: string
   openai?: { url: string }
 }
@@ -25,15 +27,17 @@ export interface Transcript {
   text: string
 }
 
-export const localModel = { name: 'Parakeet TDT 0.6B v2' }
-
 export const maxRecordingMs = 5 * 60_000
 
 export const defaultCloudModel = 'gpt-4o-mini-transcribe'
 
 const cloudChoice = (z: Zod) => z.object({ destination: z.literal('cloud'), model: z.string().trim().min(1) })
 
-const choice = (z: Zod) => z.discriminatedUnion('destination', [z.object({ destination: z.literal('off') }), z.object({ destination: z.literal('local') }), cloudChoice(z)])
+const choice = (z: Zod) => z.discriminatedUnion('destination', [
+  z.object({ destination: z.literal('off') }),
+  z.object({ destination: z.literal('local'), localModel: z.enum(modelIds).optional() }),
+  cloudChoice(z),
+])
 
 export type Choice = z.output<ReturnType<typeof choice>>
 
@@ -44,7 +48,13 @@ export const voiceUse = request('voice.use', { input: choice, output: type<Voice
 export const voiceWarm = request('voice.warm', { input: z => z.object({}), output: type<void>() })
 
 export const voiceTranscribe = request('voice.transcribe', {
-  input: z => z.object({ transfer: z.string().min(1), size: z.number().int().positive(), chunks: z.number().int().positive() }),
+  input: z => z.object({
+    destination: z.enum(['local', 'cloud']).optional(),
+    preview: z.boolean().optional(),
+    transfer: z.string().min(1),
+    size: z.number().int().positive(),
+    chunks: z.number().int().positive(),
+  }),
   output: type<Transcript>(),
 })
 

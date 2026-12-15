@@ -20,9 +20,10 @@ const voiceModel = (ctx: Context, wire: Wire) => {
     return current?.destination === 'local' && current.local.status === 'ready'
   })
 
-  const transcribe = async (speech: Blob) => {
-    const uploaded = await uploadBlob((path, init) => wire.fetch(path, init), speech)
-    return (await wire.call(voiceTranscribe, uploaded)).text
+  const transcribe = async (speech: Blob, destination: 'local' | 'cloud', preview = false, signal?: AbortSignal) => {
+    const uploaded = await uploadBlob((path, init) => wire.fetch(path, init), speech, { signal })
+    signal?.throwIfAborted()
+    return (await wire.call(voiceTranscribe, { ...uploaded, destination, preview }, undefined, { timeout: 10 * 60_000 })).text
   }
 
   return {
@@ -30,7 +31,7 @@ const voiceModel = (ctx: Context, wire: Wire) => {
     ready,
     refresh: () => void wire.call(voiceState, {}).then(take, error => ctx.report(error)),
     use: async (choice: Choice) => take(await wire.call(voiceUse, choice)),
-    warm: () => wire.call(voiceWarm, {}),
+    warm: () => wire.call(voiceWarm, {}, undefined, { timeout: 180_000 }),
     transcribe,
   }
 }

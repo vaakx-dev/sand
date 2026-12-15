@@ -53,7 +53,7 @@ afterAll(() => {
 })
 
 test('recordings go nowhere until the user picks a place, then only there, with the choice kept in sand.toml', async () => {
-  expect((await first.ask(voiceState, {})).destination).toBe('off')
+  expect(await first.ask(voiceState, {})).toMatchObject({ destination: 'off', localModel: 'nano' })
   await expect(transcribe(first)).rejects.toThrow('Voice is off')
 
   await first.ask(voiceUse, { destination: 'cloud', model: 'whisper-test' })
@@ -61,6 +61,8 @@ test('recordings go nowhere until the user picks a place, then only there, with 
   expect(heard).toHaveLength(0)
 
   await saveOpenAiKey(first)
+  const local = await uploadBlob((path, init) => first.fetch(path, init), new Blob([speech]))
+  await expect(first.ask(voiceTranscribe, { ...local, destination: 'local', preview: true })).rejects.toThrow('Voice settings changed')
   expect(await first.ask(voiceState, {})).toMatchObject({ destination: 'cloud', model: 'whisper-test', openai: { url: service.url.href } })
   expect(await transcribe(first)).toEqual({ text: 'Meet me at the library at noon.' })
   expect(heard).toEqual([{ key: 'Bearer sk-test', model: 'whisper-test', audio: speech }])

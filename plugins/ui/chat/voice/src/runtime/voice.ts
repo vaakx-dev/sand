@@ -1,27 +1,30 @@
 import type { SavedKey } from '@sand/accounts/contract'
 import type { Transfers } from '@sand/transfers/contract'
+import { serial } from '@sand/util'
 import { mkdir } from 'node:fs/promises'
 import type { Choice, Destination, VoiceState } from '../contract'
 import { transcribeInCloud } from './cloud'
-import type { Source } from './local/download'
-import { LocalSpeech } from './local/speech'
+import type { ModelId } from '../models'
+import { defaultModel, LocalSpeech } from './local/speech'
 
 interface Settings {
   destination: Destination
   model: string
+  localModel?: ModelId
 }
 
 interface VoiceOptions {
   folder: string
-  transfers: Transfers
+  transfers: Pick<Transfers, 'received' | 'release'>
   settings: Settings
   save(settings: Settings): Promise<void>
   openaiKey(): SavedKey | undefined
   changed(state: VoiceState): void
-  model?: Source
 }
 
 interface Upload {
+  destination?: Destination
+  preview?: boolean
   transfer: string
   chunks: number
   size: number
@@ -33,9 +36,11 @@ const OFF = 'Voice is off. Choose where your speech is turned into text in Setti
 
 const NO_KEY = 'Add an OpenAI API key in Settings › Accounts to use a cloud service for voice.'
 
-const createVoice = async ({ folder, transfers, settings: initial, save, openaiKey, changed, model }: VoiceOptions) => {
+const createVoice = async ({ folder, transfers, settings: initial, save, openaiKey, changed }: VoiceOptions) => {
   await mkdir(folder, { recursive: true })
   let settings = initial
+  let localModel = initial.localModel ?? (await defaultModel(folder))
+  const queue = serial()
 
   const openai = () => {
     const found = openaiKey()
@@ -44,24 +49,31 @@ const createVoice = async ({ folder, transfers, settings: initial, save, openaiK
 
   const state = (): VoiceState => {
     const account = openai()
-    return { ...settings, local: local.status(), ...(account && { openai: { url: account.url } }) }
+    return { ...settings, localModel, local: local.status(), ...(account && { openai: { url: account.url } }) }
   }
 
-  const local = await LocalSpeech.open(folder, () => changed(state()), model)
+  const open = (id: ModelId) => LocalSpeech.open(folder, () => changed(state()), id)
+  let local = await open(localModel)
 
   const prepareLocal = () => {
     if (local.status().status !== 'ready') void local.prepare()
   }
 
-  const use = async (choice: Choice) => {
-    const next = { destination: choice.destination, model: choice.destination === 'cloud' ? choice.model : settings.model }
+  const use = (choice: Choice) => queue(async () => {
+    const next = { ...settings, ...choice }
+    if (choice.destination === 'local') next.localModel = choice.localModel ?? localModel
     await save(next)
+    if (next.localModel && next.localModel !== localModel) {
+      await local.stop()
+      local = await open(next.localModel)
+      localModel = next.localModel
+    }
     settings = next
     if (choice.destination === 'local') prepareLocal()
-    else local.stop()
+    else await local.stop()
     changed(state())
     return state()
-  }
+  })
 
   const warm = async () => {
     if (settings.destination === 'local') await local.warm()
@@ -73,23 +85,24 @@ const createVoice = async ({ folder, transfers, settings: initial, save, openaiK
     return transcribeInCloud({ ...account, model: settings.model }, Bun.file(file))
   }
 
-  const transcribeFile = (file: string) => {
+  const transcribeFile = (file: string, preview: boolean) => {
     switch (settings.destination) {
       case 'off':
         throw new Error(OFF)
       case 'local':
-        return local.transcribe(file)
+        return local.transcribe(file, preview)
       case 'cloud':
         return inCloud(file)
     }
   }
 
-  const transcribe = async ({ transfer, chunks, size }: Upload) => {
+  const transcribe = async ({ transfer, chunks, size, destination, preview = false }: Upload) => {
     try {
       if (settings.destination === 'off') throw new Error(OFF)
       const file = await transfers.received(transfer, chunks, size)
       if (!file) throw new Error('The recording was empty')
-      return { text: await transcribeFile(file) }
+      if ((destination && destination !== settings.destination) || (preview && settings.destination !== 'local')) throw new Error('Voice settings changed. Restore the original destination before retrying.')
+      return { text: await transcribeFile(file, preview) }
     } finally {
       await transfers.release(transfer)
     }

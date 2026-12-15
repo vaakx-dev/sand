@@ -27,6 +27,7 @@ class Worker {
   readonly #started = Promise.withResolvers<string>()
   readonly #pending = new Map<number, PromiseWithResolvers<string>>()
   #next = 0
+  #preview: number | undefined
 
   constructor({ entry, model, loaded }: EngineOptions, exited: (worker: Worker) => void) {
     this.ready = this.#started.promise
@@ -44,9 +45,14 @@ class Worker {
     })
   }
 
-  transcribe(file: string) {
+  cancelPreview() {
+    if (this.#preview !== undefined) this.#proc.send({ cancel: this.#preview })
+  }
+
+  transcribe(file: string, preview: boolean) {
     const id = ++this.#next
     const waiting = Promise.withResolvers<string>()
+    if (preview) this.#preview = id
     this.#pending.set(id, waiting)
     this.#proc.send({ id, file })
     return waiting.promise
@@ -59,7 +65,7 @@ class Worker {
   #receive(reply: Reply, loaded: (device: string) => void) {
     switch (reply.kind) {
       case 'loaded':
-        loaded(reply.device)
+        if (!this.#proc.killed) loaded(reply.device)
         return this.#started.resolve(reply.device)
       case 'failed':
         this.#started.reject(new Error(reply.error))
@@ -73,6 +79,7 @@ class Worker {
 
   #settle(id: number, finish: (waiting: PromiseWithResolvers<string>) => void) {
     const waiting = this.#pending.get(id)
+    if (this.#preview === id) this.#preview = undefined
     this.#pending.delete(id)
     if (waiting) finish(waiting)
   }
@@ -88,6 +95,8 @@ class Engine {
   readonly #options: EngineOptions
   readonly #queue = serial()
   #worker: Worker | undefined
+  #generation = 0
+  #busy = 0
   #idle: ReturnType<typeof setTimeout> | undefined
 
   constructor(options: EngineOptions) {
@@ -98,26 +107,35 @@ class Engine {
     return this.#running().ready
   }
 
-  transcribe(file: string) {
-    return this.#queue(async () => {
-      const worker = this.#running()
-      await worker.ready
-      try {
-        return await worker.transcribe(file)
-      } finally {
-        this.#rest()
-      }
-    })
+  async transcribe(file: string, preview = false) {
+    if (preview && this.#busy) return ''
+    if (!preview) this.#worker?.cancelPreview()
+    const generation = this.#generation
+    this.#busy++
+    clearTimeout(this.#idle)
+    try {
+      return await this.#queue(async () => {
+        if (generation !== this.#generation) throw new Error('The speech model changed during transcription.')
+        const worker = this.#running()
+        await worker.ready
+        if (preview && this.#busy > 1) return ''
+        return worker.transcribe(file, preview)
+      })
+    } finally {
+      this.#busy--
+      if (this.#worker && !this.#busy) this.#rest()
+    }
   }
 
   stop() {
+    this.#generation++
     clearTimeout(this.#idle)
     this.#worker?.stop()
     this.#worker = undefined
   }
 
   #running() {
-    this.#rest()
+    if (!this.#busy) this.#rest()
     this.#worker ??= new Worker(this.#options, worker => {
       if (this.#worker === worker) this.#worker = undefined
     })

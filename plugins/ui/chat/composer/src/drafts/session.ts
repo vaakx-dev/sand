@@ -1,3 +1,4 @@
+import { wireHello } from '@sand/devices-contract'
 import type { KeyVal } from '@sand/util/keyval'
 import { draftStarted, type DraftTarget } from '@sand/web-client/contract'
 import { batch, effect, onTimeout, untrack } from '@sand/reactive'
@@ -26,6 +27,7 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
   let key = keyOf(ctx, ctx.threads.current()?.id)
   let state: 'loading' | 'ready' | 'edited' = 'loading'
 
+  ctx.on(wireHello, store.flush)
   ctx.on(draftStarted, (draft, thread) => void started.set(draft, thread))
 
   const drop = (id: string) => {
@@ -120,6 +122,7 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
     open,
     keep: () => keep(),
     async start() {
+      store.flush()
       void load()
       if (key) await restore(key)
     },

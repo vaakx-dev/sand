@@ -23,14 +23,19 @@ const sameItems = (one: Held[], other: Held[]) => one.length === other.length &&
 
 export const createStore = (remote: () => DraftStore | undefined, local: KeyVal<Kept>, uploaded: (items: Held[]) => UserContent[]) => {
   const memory = new Map<string, Saved>()
-  const versions = new Map<string, number>()
+  const unsent = new Map<string, Saved>()
   const kept = new Map<string, Held[]>()
 
-  const send = async (key: string, saved: Saved, version: number) => {
+  const send = async (key: string, saved: Saved) => {
     const found = remote()
     if (!found) return
     const draft = isBlank(saved) ? undefined : { ...saved, items: uploaded(saved.items) }
-    if (versions.get(key) === version) await found.write(key, draft)
+    await found.write(key, draft)
+    if (unsent.get(key) === saved) unsent.delete(key)
+  }
+
+  const flush = () => {
+    for (const [key, saved] of unsent) void send(key, saved).catch(() => {})
   }
 
   const keep = (key: string, saved: Saved) => {
@@ -42,12 +47,11 @@ export const createStore = (remote: () => DraftStore | undefined, local: KeyVal<
   }
 
   const save = (key: string, saved: Saved) => {
-    const version = (versions.get(key) ?? 0) + 1
-    versions.set(key, version)
     const stamped = { ...saved, updated: saved.updated ?? Date.now() }
     memory.set(key, stamped)
     keep(key, stamped)
-    void send(key, stamped, version).catch(() => {})
+    unsent.set(key, stamped)
+    void send(key, stamped).catch(() => {})
   }
 
   const withKept = (saved: Saved | undefined, found: Kept | undefined) => {
@@ -57,6 +61,7 @@ export const createStore = (remote: () => DraftStore | undefined, local: KeyVal<
 
   return {
     save,
+    flush,
     remove: (key: string) => save(key, empty),
     peek: (key: string) => memory.get(key),
     async load(key: string): Promise<Saved> {

@@ -2,31 +2,31 @@ import { When, Watch } from '@sand/web-client/web/contract'
 import type { ComposerView } from '@sand/composer/contract'
 import type { Toasts } from '@sand/toasts/contract'
 import type { IconName, Kit } from '@sand/ui-kit/contract'
-import { errorMessage, percent } from '@sand/util'
-import { derive, onTimeout, sig } from '@sand/reactive'
-import { maxRecordingMs, type VoiceState } from '../contract'
+import { percent } from '@sand/util'
+import { derive } from '@sand/reactive'
+import { type VoiceState } from '../contract'
 import type { VoiceModel } from './model'
-import { canRecord, record, type Recording } from './recorder'
+import type { Phase, session } from './session'
+import { canRecord } from './recorder'
 
 interface MicParts {
   kit: Kit
   model: VoiceModel
+  dictation: ReturnType<typeof session>
   here: ComposerView
   toasts: Toasts
   openSettings(): void
 }
 
-type Phase = 'idle' | 'recording' | 'transcribing'
-
-type Look = 'blocked' | 'setup' | 'preparing' | 'ready' | 'recording' | 'transcribing'
+type Look = 'blocked' | 'setup' | 'preparing' | 'ready' | Exclude<Phase, 'idle'>
 
 const NEEDS_HTTPS = 'Voice needs a secure address. Open sand over HTTPS, such as Tailscale HTTPS from the Devices page.'
-
-const NO_MICROPHONE = "sand can't use your microphone. Allow it for this site in your browser, then try again."
 
 const PREPARING = new Set(['installing', 'downloading', 'checking'])
 
 const glyphs: Record<Look, IconName | 'busy'> = {
+  starting: 'busy',
+  retry: 'mic',
   blocked: 'mic-off',
   setup: 'mic',
   preparing: 'busy',
@@ -36,6 +36,8 @@ const glyphs: Record<Look, IconName | 'busy'> = {
 }
 
 const tones: Record<Look, string> = {
+  starting: 'text-neutral-400',
+  retry: 'text-neutral-100',
   blocked: 'text-neutral-500',
   setup: 'text-neutral-400 hover:text-neutral-100',
   preparing: 'text-neutral-400',
@@ -70,6 +72,10 @@ const lookOf = (phase: Phase, state: VoiceState | undefined, ready: boolean): Lo
 
 const titleOf = (look: Look, state: VoiceState | undefined) => {
   switch (look) {
+    case 'starting':
+      return 'Starting microphone…'
+    case 'retry':
+      return 'Retry dictation'
     case 'blocked':
       return NEEDS_HTTPS
     case 'ready':
@@ -85,63 +91,19 @@ const titleOf = (look: Look, state: VoiceState | undefined) => {
 
 const glyph = (kit: Kit, name: IconName | 'busy') => (name === 'busy' ? kit.spinner('md') : kit.icon(name, name === 'stop' ? 14 : 'md', name === 'stop'))
 
-const isDenied = (error: unknown) => error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError')
-
-const micButton = ({ kit, model, here, toasts, openSettings }: MicParts) => {
-  const phase = sig<Phase>('idle')
-  const since = sig<number | undefined>(undefined)
+const micButton = ({ kit, model, here, toasts, openSettings, dictation }: MicParts) => {
+  const { phase, since, level, start, finish, discard } = dictation
   const look = derive(() => lookOf(phase.get(), model.state.get(), model.ready.get()))
-  let recording: Recording | undefined
-  let stopLimit: (() => void) | undefined
-
-  const reset = () => {
-    stopLimit?.()
-    recording = undefined
-    since.set(undefined)
-    phase.set('idle')
-  }
-
-  const words = async (taken: Recording) => {
-    const text = await model.transcribe(await taken.finish())
-    if (text) here.insertWords(text)
-    else toasts.show({ tone: 'neutral', title: 'No words heard', detail: 'Try again a little closer to the microphone.' })
-  }
-
-  const finish = async () => {
-    const taken = recording
-    if (!taken) return
-    stopLimit?.()
-    phase.set('transcribing')
-    await toasts.attempt("Couldn't turn your speech into text", () => words(taken))
-    reset()
-  }
-
-  const start = async () => {
-    try {
-      recording = await record()
-    } catch (error) {
-      toasts.show(isDenied(error) ? { tone: 'warning', title: NO_MICROPHONE } : { tone: 'warning', title: "Couldn't start the microphone", detail: errorMessage(error) })
-      return
-    }
-    phase.set('recording')
-    since.set(Date.now())
-    stopLimit = onTimeout(() => void finish(), maxRecordingMs)
-    void model.warm().catch(() => undefined)
-  }
-
-  const cancel = () => {
-    recording?.cancel()
-    reset()
-  }
-
   const press = () => {
     switch (look.get()) {
       case 'blocked':
         return void toasts.show({ tone: 'warning', title: NEEDS_HTTPS })
       case 'ready':
-        return void start()
+        return void start(here, model.state.get()?.destination === 'local' ? 'local' : 'cloud')
+      case 'retry':
       case 'recording':
         return void finish()
+      case 'starting':
       case 'transcribing':
         return
       default:
@@ -152,16 +114,23 @@ const micButton = ({ kit, model, here, toasts, openSettings }: MicParts) => {
   const recordingNow = () => phase.get() === 'recording'
 
   return (
-    <span className="inline-flex items-center gap-1" ref={node => (node ? cancel : undefined)}>
+    <span className="inline-flex items-center gap-1">
       <When source={recordingNow}>
         {() => (
           <span className="inline-flex items-center gap-1 text-xs text-neutral-400">
+            <Watch source={level}>{value => <span className="inline-block w-1 rounded-full bg-danger-500" style={{ height: 3 + value * 15 }} />}</Watch>
             {kit.elapsed(() => since.get())}
-            {kit.iconButton({ size: 'sm', title: 'Cancel', 'aria-label': 'Cancel dictation', onClick: cancel }, kit.icon('x', 'sm'))}
+            {kit.iconButton({ size: 'sm', title: 'Cancel', 'aria-label': 'Cancel dictation', onClick: discard }, kit.icon('x', 'sm'))}
           </span>
         )}
       </When>
-      {kit.roundButton(
+      <When source={() => phase.get() === 'retry'}>
+        {() => <>
+          {kit.secondaryAction({ onClick: press }, 'Retry')}
+          {kit.iconButton({ size: 'sm', title: 'Discard recording', 'aria-label': 'Discard recording', onClick: discard }, kit.icon('x', 'sm'))}
+        </>}
+      </When>
+      <When source={() => phase.get() !== 'retry'}>{() => kit.roundButton(
         {
           title: () => titleOf(look.get(), model.state.get()),
           'aria-label': () => titleOf(look.get(), model.state.get()),
@@ -171,7 +140,7 @@ const micButton = ({ kit, model, here, toasts, openSettings }: MicParts) => {
           onClick: press,
         },
         <Watch source={look}>{current => glyph(kit, glyphs[current])}</Watch>,
-      )}
+      )}</When>
     </span>
   )
 }

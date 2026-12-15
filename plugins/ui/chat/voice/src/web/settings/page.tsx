@@ -27,7 +27,10 @@ const voicePage = (kit: Kit, model: VoiceModel, openAccounts: () => void) => {
       case 'off':
         return null
       case 'local':
-        return localStatus(kit, model, () => void choose('local'))
+        return localStatus(kit, model, localModel => {
+          error.set('')
+          void model.use({ destination: 'local', localModel }).catch((failure: unknown) => error.set(errorMessage(failure)))
+        })
       case 'cloud':
         return cloudForm(kit, model, { saved: () => pending.set(undefined), accounts: openAccounts })
     }

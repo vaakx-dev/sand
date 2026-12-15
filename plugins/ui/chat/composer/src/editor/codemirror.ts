@@ -10,6 +10,7 @@ import { added, quoteState } from './quotes/field'
 import { quoteKeys } from './quotes/keys'
 import { quoteWidgets } from './quotes/widget'
 import { editorWidgets, widgets } from './widgets'
+import { dictation } from './dictation'
 import { theme } from './theme'
 import type { EditorKeys, EditorParts } from './view'
 
@@ -55,7 +56,10 @@ const extensionsOf = (parts: EditorParts, content: ReturnType<typeof editorWidge
 
 export const mountEditor = (parts: EditorParts, doc: string) => {
   const content = editorWidgets()
-  const extensions = extensionsOf(parts, content)
+  let active: ReturnType<typeof dictation> | undefined
+  const extensions = [...extensionsOf(parts, content), EditorView.updateListener.of(update => {
+    if (update.docChanged) active?.track(update.changes)
+  })]
   const view = new EditorView({ state: EditorState.create({ doc, extensions, selection: { anchor: doc.length } }) })
 
   const show = (value: string) => {
@@ -77,14 +81,6 @@ export const mountEditor = (parts: EditorParts, doc: string) => {
       scrollIntoView: true,
     })
 
-  const insertWords = (value: string) => {
-    const { from, to } = view.state.selection.main
-    const touching = (char: string) => Boolean(char) && !/\s/.test(char)
-    const before = touching(view.state.sliceDoc(Math.max(0, from - 1), from)) ? ' ' : ''
-    const after = touching(view.state.sliceDoc(to, to + 1)) ? ' ' : ''
-    view.dispatch(view.state.replaceSelection(`${before}${value}${after}`), { scrollIntoView: true, userEvent: 'input' })
-  }
-
   const reference = (link: string) => {
     const { from, to } = view.state.selection.main
     placeLink(view, link, from, to)
@@ -98,7 +94,10 @@ export const mountEditor = (parts: EditorParts, doc: string) => {
     focusEnd,
     replace,
     insert: (value: string) => view.dispatch(view.state.replaceSelection(value), { scrollIntoView: true, userEvent: 'input' }),
-    insertWords,
+    beginDictation(current: () => boolean) {
+      active = dictation(view, () => current() && view.dom.isConnected)
+      return { ...active.target, release: () => (active = undefined) }
+    },
     quote: (value: string) => quote(view, value),
     reference,
     destroy: () => view.destroy(),

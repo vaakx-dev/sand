@@ -8,16 +8,19 @@ import { definePlugin } from 'drydock'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { defaultCloudModel, destinations, helloVoice, voiceChanged, voiceState, voiceTranscribe, voiceUse, voiceWarm } from '../contract'
+import { modelIds } from '../models'
+import { workletPath } from '../audio'
+import { worklet } from './worklet'
 import { createVoice } from './voice'
 
 const TABLE = ['plugins', 'voice']
 
 export default definePlugin({
   name: 'voice',
-  description: 'Turns speech recorded in the composer into text, on this PC with Parakeet or with the OpenAI key from Accounts. Off until the user chooses one',
+  description: 'Turns speech recorded in the composer into text, on this PC or with the OpenAI key from Accounts. Off until the user chooses one',
   inject: { paths, transfers, sandConfig },
   config: z
-    .object({ destination: z.enum(destinations).default('off'), model: z.string().min(1).default(defaultCloudModel) })
+    .object({ localModel: z.enum(modelIds).optional(), destination: z.enum(destinations).default('off'), model: z.string().min(1).default(defaultCloudModel) })
     .default({ destination: 'off', model: defaultCloudModel }),
   async apply(ctx, settings) {
     const voice = await createVoice({
@@ -32,6 +35,7 @@ export default definePlugin({
     ctx.watch(server, found =>
       found
         ? joinDisposers(
+            found.route(workletPath, worklet, { public: true }),
             found.hello(helloVoice, () => voice.state()),
             found.handle(voiceState, () => voice.state()),
             found.handle(voiceUse, choice => voice.use(choice)),

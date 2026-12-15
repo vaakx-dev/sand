@@ -50,6 +50,7 @@ export const createEditor = (parts: EditorParts) => {
   const mounted = sig<Mounted | undefined>(undefined)
   const made = () => untrack(() => mounted.get())
   const early = sig('')
+  let composition: PromiseWithResolvers<void> | undefined
   let focused = false
   let pendingFocus: (() => void) | undefined
   const focus = (editor: Mounted, request: () => void) => {
@@ -68,19 +69,28 @@ export const createEditor = (parts: EditorParts) => {
     const existing = made()
     if (existing) return existing
     const editor = untrack(() => module.mountEditor(parts, parts.text.get()))
-    const typed = untrack(() => early.get())
     mounted.set(editor)
-    if (typed) editor.insert(typed)
     if (focused) focus(editor, editor.focusEnd)
     return editor
   }
 
-  const ready = () => made() ?? (loaded && mount(loaded))
+  const ready = async () => {
+    const module = await loadEditor()
+    while (composition) await composition.promise
+    return mount(module)
+  }
 
   const run = (act: (editor: Mounted) => void) => {
-    const editor = ready()
+    const editor = made() ?? (!composition && loaded && mount(loaded))
     if (editor) return act(editor)
-    void loadEditor().then(module => act(mount(module)))
+    void ready().then(act)
+  }
+
+  const read = (node: HTMLElement) => {
+    const value = heldText(node)
+    early.set(value)
+    parts.text.set(value)
+    parts.typed()
   }
 
   const wake = () => {
@@ -99,7 +109,13 @@ export const createEditor = (parts: EditorParts) => {
         aria-multiline="true"
         onFocus={wake}
         onBlur={() => (focused = false)}
-        ref={node => (node ? listen(node, 'input', () => early.set(heldText(node))) : undefined)}
+        onCompositionStart={() => (composition ??= Promise.withResolvers<void>())}
+        onCompositionEnd={event => {
+          read(event.currentTarget)
+          composition?.resolve()
+          composition = undefined
+        }}
+        ref={node => (node ? listen(node, 'input', () => read(node)) : undefined)}
       />
       <When source={() => !early.get()}>
         {() => (
@@ -132,7 +148,7 @@ export const createEditor = (parts: EditorParts) => {
     const value = parts.text.get()
     const editor = made()
     if (editor) return editor.show(value)
-    if (value) run(created => created.show(untrack(() => parts.text.get())))
+    if (value && value !== untrack(() => early.get())) run(created => created.show(untrack(() => parts.text.get())))
   })
 
   return {
@@ -141,7 +157,13 @@ export const createEditor = (parts: EditorParts) => {
     focusEnd: () => run(editor => focus(editor, editor.focusEnd)),
     replace: (value: string) => run(editor => editor.replace(value)),
     insert: (value: string) => run(editor => editor.insert(value)),
-    insertWords: (value: string) => run(editor => editor.insertWords(value)),
+    beginDictation: async (conversation: () => string | undefined) => {
+      const origin = conversation()
+      const before = parts.text.get()
+      const editor = made() ?? await ready()
+      if (conversation() !== origin || parts.text.get() !== before) throw new Error('The draft changed before recording started.')
+      return editor.beginDictation(() => conversation() === origin)
+    },
     quote: (value: string) => run(editor => editor.quote(value)),
     reference: (link: string) => run(editor => editor.reference(link)),
   }
