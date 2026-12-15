@@ -56,6 +56,19 @@ test('warm bundle loads from disk cache without rebuilding and serves matching e
   }
 })
 
+test('Brotli upgrades leave in-flight reads intact and keep the same decoded content', async () => {
+  const ext = await writeExtension(tempDir('sand-web-ext-'), 'upgrade-probe', 'upgrade-marker', true)
+  const built = await bundle([ext], {})
+  const { body, encoded } = built.assets.get(built.entry)!
+  const first = await encoded.read('br')
+  const upgrading = encoded.optimizeBrotli()
+  expect(await encoded.read('br')).toBe(first)
+  await upgrading
+  const next = await encoded.read('br')
+  expect(next.length).toBeLessThan(first.length)
+  for (const bytes of [first, next]) expect(new Uint8Array(brotliDecompressSync(bytes))).toEqual(body)
+})
+
 test('cache invalidates when extension source changes in source mode or external plugin changes in packaged mode', async () => {
   const builtinRoot = tempDir('sand-web-app-')
   const builtinDir = join(builtinRoot, 'plugins', 'core')

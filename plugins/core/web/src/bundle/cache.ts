@@ -37,6 +37,7 @@ interface CacheHeader {
   entry: string
   preload: string[]
   bundled: string[]
+  optimized: boolean
   payloadBytes: number
   payloadHash: string
   assets: CachedAsset[]
@@ -50,6 +51,7 @@ const HEADER_PREFIX_BYTES = MAGIC.byteLength + 4
 const KEY_LENGTH = 24
 const CACHE_EXTENSION = '.bundle'
 const MAX_CACHE_ENTRIES = 3
+const OPTIMIZE_DELAY_MS = 3000
 const TEMP_TTL_MS = 60_000
 const BUNDLER_FILES = [
   ...styleInputs,
@@ -76,6 +78,7 @@ const headerSchema = z.object({
   entry: z.string(),
   preload: z.array(z.string()),
   bundled: z.array(z.string()),
+  optimized: z.boolean().default(false),
   payloadBytes: z.number().int().nonnegative(),
   payloadHash: z.string(),
   assets: z.array(assetSchema),
@@ -193,7 +196,7 @@ const stampInputs = async (paths: string[]): Promise<InputStamp[] | undefined> =
   }
 }
 
-const encodeBundle = async (key: string, built: Bundle, inputs: InputStamp[]) => {
+const encodeBundle = async (key: string, built: Bundle, inputs: InputStamp[], optimized: boolean) => {
   const eager = new Set([built.entry, ...built.preload])
   const chunks: Uint8Array[] = []
   const assets: CachedAsset[] = []
@@ -228,6 +231,7 @@ const encodeBundle = async (key: string, built: Bundle, inputs: InputStamp[]) =>
     entry: built.entry,
     preload: built.preload,
     bundled: built.bundled,
+    optimized,
     payloadBytes: payload.byteLength,
     payloadHash: Bun.hash(payload).toString(16),
     assets,
@@ -281,6 +285,18 @@ const cacheKey = ({ build, extensions, modules, virtual }: CacheKeyInput) => {
   return fileHash(payload).slice(0, KEY_LENGTH)
 }
 
+const scheduleOptimization = (file: string, key: string, built: Bundle, inputs: InputStamp[], original: Uint8Array) => {
+  const fingerprint = Bun.hash(original)
+  const unchanged = async () => Bun.hash(await Bun.file(file).bytes()) === fingerprint
+  const optimize = async () => {
+    if (!(await unchanged())) return
+    for (const path of [built.entry, ...built.preload]) await built.assets.get(path)?.encoded.optimizeBrotli()
+    const encoded = await encodeBundle(key, built, inputs, true)
+    if (await unchanged()) await writeAtomic(file, encoded)
+  }
+  setTimeout(() => void optimize().catch(() => {}), OPTIMIZE_DELAY_MS).unref()
+}
+
 const readCachedBundle = async (options: BundleCacheOptions, key: string): Promise<Bundle | undefined> => {
   const file = cacheFile(options.dir, key)
   let bytes: Uint8Array<ArrayBuffer>
@@ -295,7 +311,9 @@ const readCachedBundle = async (options: BundleCacheOptions, key: string): Promi
     return undefined
   }
   if (!(await inputsFresh(parsed.header.inputs))) return undefined
-  return hydrateBundle(parsed.header, parsed.payload)
+  const built = hydrateBundle(parsed.header, parsed.payload)
+  if (!parsed.header.optimized) scheduleOptimization(file, key, built, parsed.header.inputs, bytes)
+  return built
 }
 
 const writeCachedBundle = async (options: BundleCacheOptions, key: string, built: Bundle, inputPaths: string[]) => {
@@ -303,8 +321,10 @@ const writeCachedBundle = async (options: BundleCacheOptions, key: string, built
   if (!inputs) return
   try {
     await mkdir(options.dir, { recursive: true })
-    const encoded = await encodeBundle(key, built, inputs)
-    await writeAtomic(cacheFile(options.dir, key), encoded)
+    const file = cacheFile(options.dir, key)
+    const encoded = await encodeBundle(key, built, inputs, false)
+    await writeAtomic(file, encoded)
+    scheduleOptimization(file, key, built, inputs, encoded)
     await pruneCache(options.dir, `${key}${CACHE_EXTENSION}`)
   } catch {}
 }

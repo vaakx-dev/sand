@@ -5,20 +5,22 @@ import type { Encoding } from '../page/encoding'
 interface EncodedCache {
   read(encoding: Encoding): Promise<Uint8Array<ArrayBuffer>>
   warm(): Promise<void>
+  optimizeBrotli(): Promise<void>
 }
 
-const BROTLI_QUALITY = 5
+const FAST_QUALITY = 5
+const ARCHIVE_QUALITY = 10
 const GZIP_LEVEL = 6
 
 const brotli = promisify(brotliCompress)
 const gzipped = promisify(gzip)
 
-const encode = async (source: Uint8Array, encoding: Encoding): Promise<Uint8Array<ArrayBuffer>> => {
+const encode = async (source: Uint8Array, encoding: Encoding, quality = FAST_QUALITY): Promise<Uint8Array<ArrayBuffer>> => {
   if (encoding === 'br') {
     const compressed = await brotli(source, {
       params: {
         [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
-        [constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY,
+        [constants.BROTLI_PARAM_QUALITY]: quality,
         [constants.BROTLI_PARAM_SIZE_HINT]: source.length,
       },
     })
@@ -53,7 +55,13 @@ const createEncodedCache = (
     await Promise.all([read('br'), read('gzip')])
   }
 
-  return { read, warm }
+  const optimizeBrotli = async () => {
+    const current = await read('br')
+    const smaller = await encode(source, 'br', ARCHIVE_QUALITY)
+    if (smaller.length < current.length) pending.set('br', Promise.resolve(smaller))
+  }
+
+  return { read, warm, optimizeBrotli }
 }
 
 export { createEncodedCache, encode, type EncodedCache }
