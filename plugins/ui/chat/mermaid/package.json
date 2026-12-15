@@ -10,6 +10,7 @@
       "@mermaid-js/parser": { "files": ["dist/mermaid-parser.core.mjs", "dist/chunks/mermaid-parser.core/*.mjs"] },
       "cytoscape-fcose": { "files": ["src/**/*.js"] }
     },
+    "webStandalone": ["katex"],
     "web": "./src/web/index.tsx",
     "webTier": "defer:chat",
     "label": "Mermaid diagrams",

@@ -11,6 +11,7 @@ export interface Extension {
   builtin: boolean
   defer?: string
   addon?: string
+  standalone?: string[]
   label?: string
   summary?: string
 }
@@ -46,11 +47,15 @@ const webManifest = async (dir: string) => {
   try {
     const { name, exports, sand } = (await Bun.file(join(dir, 'package.json')).json()) ?? {}
     const defer = deferGroupOf(sand?.webTier)
+    const standalone = Array.isArray(sand?.webStandalone)
+      ? sand.webStandalone.filter((name: unknown) => typeof name === 'string' && /^(?:@[\w.-]+\/)?[\w-][\w.-]*$/.test(name))
+      : []
     return typeof sand?.web === 'string'
       ? {
           name: text(sand.ids?.web) ?? text(name),
           entry: resolve(dir, sand.web),
           modules: modulesOf(dir, name, exports),
+          ...(standalone.length && { standalone }),
           ...(defer && { defer }),
           label: text(sand.label),
           summary: text(sand.summary),

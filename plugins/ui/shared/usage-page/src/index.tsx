@@ -1,13 +1,11 @@
 import { pcs, wire } from '@sand/devices-contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Shell } from '@sand/ui-shell/contract'
-import { limits, limitsChange, models, modelsChange } from '@sand/web-client/contract'
-import { collectScope, derive, disposeAll, lazyValues, pulse, scoped, sig, useComputed, useSignal, type Lazy } from '@sand/reactive'
+import { collectScope, derive, disposeAll, lazyValues, scoped, sig, useComputed, useSignal, type Lazy } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
 import type { ReactElement, ReactNode } from 'react'
 import { definePlugin } from 'drydock'
 import { type UsageView, usageViews } from './contract'
-import { pcList } from './pcs'
 
 interface Layout {
   main: ReactNode
@@ -25,30 +23,14 @@ export default definePlugin({
   description: 'Usage forecasts, plan limits and spend, alongside per-PC CPU and memory usage',
   inject: { wire, kit, pcs },
   apply(ctx) {
-    const changes = pulse(ctx, [limitsChange, modelsChange], [limits, models])
-    const pcViews = pcList(ctx)
     const bodies = lazyValues<Page>(ctx)
-
-    const parts = {
-      wire: ctx.wire,
-      pcs: pcViews,
-      limits: () => {
-        changes.version.get()
-        return ctx.get(limits)?.all() ?? []
-      },
-      sources: () => {
-        changes.version.get()
-        return ctx.get(models)?.sources() ?? []
-      },
-      refreshLimits: () => ctx.get(limits)?.refresh() ?? Promise.resolve(),
-    }
-
     const usage: Tab = {
       id: kind,
       label,
       order: 0,
       body: async () => {
-        const [{ usageModel }, { UsagePage, Refresh }] = await Promise.all([import('./model'), import('./view/page')])
+        const [{ usageModel, usageParts }, { UsagePage, Refresh }] = await Promise.all([import('./model'), import('./view/page')])
+        const parts = usageParts(ctx)
         return () => {
           const model = usageModel(parts)
           return { main: <UsagePage kit={ctx.kit} model={model} />, action: <Refresh kit={ctx.kit} model={model} /> }

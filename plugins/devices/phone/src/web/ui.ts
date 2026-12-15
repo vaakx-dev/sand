@@ -12,7 +12,7 @@ export interface Openers {
   add(step?: AddStep): void
   agent(): void
   command(install: string): void
-  prefetch: { sheet(): void; why(): void }
+  prefetch: { sheet(): void; details(): void; why(): void }
 }
 
 export interface Ui {

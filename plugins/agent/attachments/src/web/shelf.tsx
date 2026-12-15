@@ -1,13 +1,14 @@
 import { filePickers } from './integrations/file-pickers'
 import { bytes } from '@sand/util'
-import { effect, type Derive } from '@sand/reactive'
+import { effect, useComputed, type Derive } from '@sand/reactive'
 import { mediaView } from '@sand/media/web/contract'
 import { helloAttachments } from '../contract'
 import type { ShelfContext } from './context'
 import type { HeldItems, Held, Shelf, ShelfPlace } from './contract'
 import { drops } from './drop'
 import type { Uploads } from './uploads'
-import { shelfView, type Tray } from './view'
+import type { Tray } from './view'
+import { useLayoutEffect } from 'react'
 
 const fallbackUploadBytes = 1024 ** 3
 
@@ -17,7 +18,7 @@ const pastedFile = (text: string) => new File([text], 'Pasted text.txt', { type:
 
 export const uploadLimit = (ctx: ShelfContext) => ctx.wire.hello(helloAttachments)?.uploadBytes ?? fallbackUploadBytes
 
-export const createShelf = (ctx: ShelfContext, attachable: Derive<boolean>, uploads: Uploads, items: HeldItems, place: ShelfPlace): Shelf => {
+export const createShelf = (ctx: ShelfContext, attachable: Derive<boolean>, uploads: Uploads, items: HeldItems, place: ShelfPlace, view: () => typeof import('./view') | undefined): Shelf => {
   const tooLarge = (item: Held) => item instanceof File && item.size > uploadLimit(ctx)
   const add = (files: Iterable<File>) => items.update(list => [...list, ...files])
   const files = () => items.get().filter((item): item is File => item instanceof File && !tooLarge(item))
@@ -40,6 +41,18 @@ export const createShelf = (ctx: ShelfContext, attachable: Derive<boolean>, uplo
   }
 
   const pickers = filePickers(add)
+  const parts = { kit: ctx.kit, media: ctx.get(mediaView), tray }
+  function ShelfView() {
+    useLayoutEffect(() => effect(uploadFiles), [])
+    const held = useComputed(() => items.get())
+    const loaded = useComputed(() => items.get().length ? view() : undefined)
+    return (
+      <>
+        {pickers.view}
+        {loaded && <loaded.Attachments parts={parts} held={held} />}
+      </>
+    )
+  }
   return {
     attachable: () => attachable.get(),
     rejected: () => items.get().some(tooLarge),
@@ -49,14 +62,7 @@ export const createShelf = (ctx: ShelfContext, attachable: Derive<boolean>, uplo
       add([pastedFile(text)])
       return true
     },
-    view: () =>
-      shelfView({
-        kit: ctx.kit,
-        media: ctx.get(mediaView),
-        tray,
-        pickers: pickers.view,
-        startUploads: () => effect(uploadFiles),
-      }),
+    view: () => <ShelfView />,
     drops: area => drops(ctx.kit, { attachable: () => attachable.get(), add }, area),
   }
 }

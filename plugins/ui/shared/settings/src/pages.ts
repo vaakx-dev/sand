@@ -132,3 +132,5 @@ export const pageStore = ({ report, forget }: StoreParts) => {
 }
 
 export type PageStore = ReturnType<typeof pageStore>
+
+export const listLabel = 'Settings pages'

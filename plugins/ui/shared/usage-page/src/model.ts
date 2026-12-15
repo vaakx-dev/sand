@@ -1,7 +1,9 @@
 import type { Limits, SourceInfo } from '@sand/accounts/contract'
-import type { Wire } from '@sand/devices-contract'
+import { pcHello, pcs, pcsChange, type Wire, type wire } from '@sand/devices-contract'
+import { limits, limitsChange, models, modelsChange } from '@sand/web-client/contract'
+import type { Context } from 'drydock'
 import { usageChanged, type UsageHistory } from '@sand/usage/contract'
-import { clock, derive, effect, scoped, sig, untrack } from '@sand/reactive'
+import { clock, derive, effect, pulse, scoped, sig, untrack } from '@sand/reactive'
 import { fleetLoader, historyView, summaryView } from './data/fleet'
 import { mergeSummaries } from './data/merge'
 import { mergeHistory } from './data/merge/groups'
@@ -20,6 +22,27 @@ export interface UsageDeps {
   limits(): Limits[]
   sources(): SourceInfo[]
   refreshLimits(): Promise<void>
+}
+
+export const usageParts = (ctx: Context<{ pcs: typeof pcs; wire: typeof wire }>): UsageDeps => {
+  const changes = pulse(ctx, [limitsChange, modelsChange], [limits, models])
+  const computers = pulse(ctx, [pcsChange, pcHello], [pcs])
+  return {
+    wire: ctx.wire,
+    pcs: () => {
+      computers.version.get()
+      return ctx.pcs.list().map(({ id, name, home, online }) => ({ id, name, home, online }))
+    },
+    limits: () => {
+      changes.version.get()
+      return ctx.get(limits)?.all() ?? []
+    },
+    sources: () => {
+      changes.version.get()
+      return ctx.get(models)?.sources() ?? []
+    },
+    refreshLimits: () => ctx.get(limits)?.refresh() ?? Promise.resolve(),
+  }
 }
 
 export interface Notice {

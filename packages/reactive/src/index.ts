@@ -30,7 +30,7 @@ export {
 export { keys, prevent, preventThen, type KeyMap } from './events'
 export { floating } from './floating'
 export { onIntent } from './intent'
-export { lazyValues, type Lazy, type LazyValues } from './lazy'
+export { lazyValue, lazyValues, type Lazy, type LazyValues } from './lazy'
 export { onceNearView } from './near'
 export { owned } from './owned'
 export { pulse, type Pulse } from './pulse'

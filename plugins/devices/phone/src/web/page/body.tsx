@@ -57,18 +57,14 @@ function Devices({ ui }: { ui: Ui }) {
   const loaded = useSignal(devices.records.loaded)
   const error = useSignal(devices.records.error)
   const unseen = useSignal(devices.seen.error)
-  const prefetch = () => {
-    open.prefetch.sheet()
-    open.prefetch.why()
-  }
   const add = (label: string, run: () => void) => (
-    <Button variant="ghost" size="sm" aria-label={label} onClick={run} icon={<Icon node={Plus} size={14} />}>
+    <Button variant="ghost" size="sm" aria-label={label} onFocus={open.prefetch.sheet} onPointerEnter={open.prefetch.sheet} onClick={run} icon={<Icon node={Plus} size={14} />}>
       Add
     </Button>
   )
   const row = (device: DeviceRecord) => <Device key={device.id} {...{ ui, device }} />
   return (
-    <div className="flex flex-col gap-6" onFocus={prefetch} onPointerEnter={prefetch}>
+    <div className="flex flex-col gap-6">
       {waiting.length > 0 && (
         <DeviceSection title="Asking to join">
           {waiting.map(request => (

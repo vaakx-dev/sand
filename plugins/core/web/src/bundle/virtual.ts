@@ -1,3 +1,4 @@
+import { fileHash } from '@sand/util/fs'
 import type { BunPlugin } from 'bun'
 import type { Extension } from '../extensions/discover'
 
@@ -42,12 +43,35 @@ export const deferredSource = (bundled: Extension[]): Record<string, string> =>
     ]),
   )
 
+const standaloneCopies = async (extensions: Extension[]) => {
+  const entries = new Map<string, string>()
+  for (const extension of extensions) {
+    if (!extension.addon) continue
+    for (const name of extension.standalone ?? []) {
+      try {
+        entries.set(Bun.resolveSync(name, extension.dir), name)
+      } catch {}
+    }
+  }
+  const first = new Map<string, string>()
+  const copies = new Map<string, string>()
+  if (entries.size < 2) return copies
+  for (const [path, name] of entries) {
+    const key = name + ':' + fileHash(await Bun.file(path).bytes())
+    const original = first.get(key)
+    if (original) copies.set(path, original)
+    else first.set(key, path)
+  }
+  return copies
+}
+
 export const virtualModules = (
   sources: { extensions: string; deferred: Record<string, string> },
   shared: Record<string, string>,
+  extensions: Extension[],
 ): BunPlugin => ({
   name: 'sand-web',
-  setup(build) {
+  async setup(build) {
     build.onResolve({ filter: /^sand:(extensions|deferred\/.+)$/ }, ({ path }) => ({ path, namespace: 'sand' }))
     build.onLoad({ filter: /.*/, namespace: 'sand' }, ({ path }) => ({
       contents: path.startsWith(DEFERRED_PREFIX)
@@ -55,6 +79,14 @@ export const virtualModules = (
         : sources.extensions,
       loader: 'ts',
     }))
+    const copies = await standaloneCopies(extensions)
+    for (const [path, original] of copies) {
+      const source = JSON.stringify(original)
+      build.onLoad({ filter: new RegExp('^' + RegExp.escape(path) + '$') }, () => ({
+        loader: 'js',
+        contents: `export { default } from ${source}; export * from ${source}`,
+      }))
+    }
     const names = Object.keys(shared).map(name => name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
     build.onResolve({ filter: new RegExp(`^(${names.join('|')})$`) }, ({ path }) => ({ path: shared[path]! }))
   },

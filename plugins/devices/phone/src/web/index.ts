@@ -34,6 +34,7 @@ export default definePlugin({
       const data = createData(ctx)
       const toasts = toastsOf(ctx)
       const sheet = lazySheetSlot(ctx, loadSheets)
+      const details = lazySheetSlot(ctx, () => import('./details/sheet'))
       const why = lazySheetSlot(ctx, loadDiagnosis)
       const adding = sig(false)
       const phone = derive(() => {
@@ -54,7 +55,7 @@ export default definePlugin({
       const open: Openers = {
         details: pc => {
           void data.home.refresh()
-          showSheet(({ detailsSheet }) => detailsSheet(ui, pc, closeSheet))
+          details.open(({ detailsSheet }) => detailsSheet(ui, pc, details.close))
         },
         why: pc => {
           void data.home.refresh()
@@ -66,7 +67,7 @@ export default definePlugin({
         },
         agent: () => showSheet(({ agentSheet }) => agentSheet(ui, closeSheet)),
         command: install => showSheet(({ commandSheet }) => commandSheet(ui, install, closeSheet)),
-        prefetch: { sheet: sheet.prefetch, why: why.prefetch },
+        prefetch: { sheet: sheet.prefetch, details: details.prefetch, why: why.prefetch },
       }
       const ui: Ui = {
         ctx,

@@ -1,5 +1,4 @@
-import { lazyValues } from '@sand/reactive'
-import { useComputed } from '@sand/reactive'
+import { lazyValue, useComputed } from '@sand/reactive'
 import type { Context } from 'drydock'
 
 type Encode = typeof import('uqr').encode
@@ -21,9 +20,9 @@ const drawing = (encode: Encode, text: string) => {
   )
 }
 export const qrCodes = (ctx: Context) => {
-  const encoders = lazyValues<Encode>(ctx)
+  const encoder = lazyValue(ctx, loadEncode)
   function QR({ text, size }: { text: string; size: QrSize }) {
-    const encode = useComputed(() => encoders.value(loadEncode))
+    const encode = useComputed(encoder.value)
     return (
       <div className={`${widths[size]} aspect-square max-w-full shrink-0 overflow-hidden rounded-lg bg-white`} role="img" aria-label="QR code">
         {encode && drawing(encode, text)}
@@ -31,7 +30,7 @@ export const qrCodes = (ctx: Context) => {
     )
   }
   return (text: string, size: QrSize = 'lg') => {
-    encoders.prefetch(loadEncode)
+    encoder.prefetch()
     return <QR text={text} size={size} />
   }
 }

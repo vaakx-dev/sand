@@ -3,7 +3,7 @@ import { EmptyState, Input, ListRow, Section, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SettingsGroup, SettingsPage } from './contract'
-import { groupOf, groups, type Found, type PageStore } from './pages'
+import { groupOf, groups, listLabel, type Found, type PageStore } from './pages'
 
 export interface ListParts {
   store: PageStore
@@ -13,8 +13,6 @@ export interface ListParts {
   phone: boolean
   scroll?: { read(): number; save(top: number): void }
 }
-
-export const listLabel = 'Settings pages'
 
 function PageButton({ kit, page, parts }: { kit: Kit; page: SettingsPage; parts: ListParts }) {
   const { tokens } = useSandTheme()

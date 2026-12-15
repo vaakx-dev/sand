@@ -10,7 +10,7 @@ import { beforeAll, expect, test } from 'bun:test'
 import { createApp } from 'drydock'
 import type { Parts } from '../src/web/parts'
 
-let collectActivity: typeof import('../src/web/profile/activity').collectActivity
+let collectActivity: typeof import('../src/web/profile/snapshot').collectActivity
 let runningActivityView: typeof import('../src/web/profile/activity').runningActivityView
 let agentEditor: typeof import('../src/web/profile/details').agentEditor
 let kit: typeof import('../../../look/kit/src/kit').kit
@@ -19,9 +19,8 @@ let inspectorPlugin: typeof import('../../../inspector/inspector/src/index').def
 beforeAll(async () => {
   kit = (await import('../../../look/kit/src/kit')).kit
   inspectorPlugin = (await import('../../../inspector/inspector/src/index')).default
-  const activity = await import('../src/web/profile/activity')
-  collectActivity = activity.collectActivity
-  runningActivityView = activity.runningActivityView
+  collectActivity = (await import('../src/web/profile/snapshot')).collectActivity
+  runningActivityView = (await import('../src/web/profile/activity')).runningActivityView
   agentEditor = (await import('../src/web/profile/details')).agentEditor
 })
 
