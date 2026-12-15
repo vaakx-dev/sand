@@ -108,7 +108,8 @@ for (const { name, options, touch } of sizes) {
       await page.goto(thread)
       const frame = page.locator('iframe[aria-label="Tall Report"]')
       await frame.waitFor({ state: 'visible' })
-      await page.frameLocator('iframe[aria-label="Tall Report"]').getByText('Report row 1:').waitFor({ state: 'visible' })
+      const report = frame.contentFrame()
+      await report.getByText('Report row 1:').waitFor({ state: 'visible' })
       expect(await settledFromEnd(page)).toBeLessThanOrEqual(2)
 
       const scrollerBox = await page.locator('[data-part="transcript"]:not([hidden])').boundingBox()
@@ -126,9 +127,14 @@ for (const { name, options, touch } of sizes) {
         await touchDrag(page, cx, startY, endY)
       } else {
         await page.mouse.move(cx, cy)
+        await report.locator('body:hover').waitFor({ state: 'visible' })
         await page.mouse.wheel(0, -300)
       }
 
+      await page.waitForFunction(() => {
+        const el = document.querySelector('[data-part="transcript"]:not([hidden])')!
+        return el.scrollHeight - el.clientHeight - el.scrollTop > 0
+      })
       expect(await settledFromEnd(page)).toBeGreaterThan(80)
       await expect(page.getByRole('button', { name: 'Jump to latest' }).isVisible()).resolves.toBe(true)
       if (touch) {
