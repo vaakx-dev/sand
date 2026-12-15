@@ -36,5 +36,3 @@ export const placeLook = (active: Value<boolean>, surface: Surface = 'page', idl
   const fill = fills[surface]
   return [idle, fill.hover, fill.marked, markedText, marksOpen && [fill.opened, openedText], () => (read(active) ? `${fill.on} text-neutral-100` : '')]
 }
-
-export const focusRing = 'outline-none'

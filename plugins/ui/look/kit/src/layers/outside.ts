@@ -1,7 +1,8 @@
 import type { Value } from '../live'
-import { listen, read } from '@sand/reactive'
+import { pressOutside } from '@sand/ui'
+import { read } from '@sand/reactive'
 
-const keepsOpen = '[data-menu-layer], [aria-haspopup][aria-expanded="true"]'
+export const keepsOpen = '[data-menu-layer], [aria-haspopup][aria-expanded="true"]'
 
 export const popupTrigger = (open: Value<boolean>) => ({
   'aria-haspopup': 'menu' as const,
@@ -21,12 +22,4 @@ export const pressOpens = (open: Value<boolean>, toggle: () => void) => ({
 })
 
 export const onPressOutside = (owner: Node, close: () => void, inside: Node[] = [owner]) =>
-  listen(
-    document,
-    'pointerdown',
-    ({ target }) => {
-      if (target instanceof Element && (inside.some(node => node.contains(target)) || target.closest(keepsOpen))) return
-      close()
-    },
-    { capture: true },
-  )
+  pressOutside(inside, close, keepsOpen)

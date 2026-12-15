@@ -59,10 +59,12 @@ export function scrollIntent(scroller: HTMLElement) {
   let inputAt = -Infinity
   let way: ScrollWay = 'down'
   let holding = false
+  let pending: { at: number; accept(): void } | undefined
 
   const toward = (next: ScrollWay) => {
     inputAt = performance.now()
     way = next
+    pending = undefined
   }
 
   const press = () => {
@@ -81,7 +83,11 @@ export function scrollIntent(scroller: HTMLElement) {
 
   const stops = [
     watchScrollWay(scroller, toward, { keyTarget: document, allowKey: scrollsHere }),
-    listen(scroller, SCROLL_INTENT_EVENT, (event: CustomEvent<ScrollWay>) => toward(event.detail)),
+    listen(scroller, SCROLL_INTENT_EVENT, (event: CustomEvent<ScrollWay>) => {
+      const candidate = pending
+      toward(event.detail)
+      if (candidate && event.detail === 'up' && inputAt - candidate.at < INTENT_MS) candidate.accept()
+    }),
     listen(scroller, 'pointerdown', press),
     listen(document, 'pointerup', release),
     listen(document, 'pointercancel', release),
@@ -89,6 +95,9 @@ export function scrollIntent(scroller: HTMLElement) {
 
   return {
     raising: () => holding || (way === 'up' && performance.now() - inputAt < INTENT_MS),
+    onLateRelay(accept: () => void) {
+      pending = { at: performance.now(), accept }
+    },
     intend: () => toward('up'),
     dispose: () => {
       for (const stop of stops) stop()

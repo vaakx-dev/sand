@@ -1,204 +1,39 @@
-import type { CSSProperties, ReactNode } from 'react'
-import { MOTION_TRANSITION } from '../theme'
-import { useSandTheme } from './SandThemeProvider'
-
-export interface TabItem<T extends string = string> {
-  value: T
-  label: ReactNode
-  disabled?: boolean
-}
-
-export interface TabsProps<T extends string = string> {
-  items: readonly TabItem<T>[]
-  value: T
-  onValueChange: (value: T) => void
-  style?: CSSProperties
-}
-
-export function Tabs<T extends string = string>({ items, value, onValueChange, style }: TabsProps<T>) {
-  const { tokens } = useSandTheme()
-  const enabled = items.filter(item => !item.disabled)
-
-  const move = (current: T, delta: number) => {
-    const index = enabled.findIndex(item => item.value === current)
-    if (index < 0 || enabled.length === 0) return
-    const next = enabled[(index + delta + enabled.length) % enabled.length]
-    if (next) onValueChange(next.value)
-  }
-
-  return (
-    <div
-      role="tablist"
-      style={{
-        display: 'inline-flex',
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 2,
-        padding: 2,
-        borderRadius: 6,
-        backgroundColor: tokens.backgroundElevated,
-        border: `1px solid ${tokens.borderColor}`,
-        ...style,
-      }}
-    >
-      {items.map(item => {
-        const active = item.value === value
-        return (
-          <button
-            key={item.value}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            disabled={item.disabled}
-            onClick={() => onValueChange(item.value)}
-            onKeyDown={event => {
-              if (event.key === 'ArrowRight') {
-                event.preventDefault()
-                move(item.value, 1)
-              } else if (event.key === 'ArrowLeft') {
-                event.preventDefault()
-                move(item.value, -1)
-              }
-            }}
-            style={{
-              height: 26,
-              padding: '0 10px',
-              borderRadius: 4,
-              border: 'none',
-              backgroundColor: active ? tokens.backgroundHover : 'transparent',
-              color: active ? tokens.color : tokens.colorMuted,
-              fontSize: 12,
-              lineHeight: 1,
-              fontWeight: active ? 600 : 500,
-              fontFamily: 'inherit',
-              cursor: item.disabled ? 'not-allowed' : 'pointer',
-              opacity: item.disabled ? 0.45 : 1,
-              transition: `background-color ${MOTION_TRANSITION}, color ${MOTION_TRANSITION}`,
-            }}
-          >
-            {item.label}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
+import type { ComponentPropsWithRef, CSSProperties, ReactNode } from 'react'
+import { Button } from './Buttons'
 
 export type BannerTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
-export interface BannerProps {
+export interface BannerProps extends Omit<ComponentPropsWithRef<'div'>, 'title'> {
   tone?: BannerTone
   icon?: ReactNode
   title?: ReactNode
-  children?: ReactNode
   action?: ReactNode
   onDismiss?: () => void
-  style?: CSSProperties
+  dismissButton?: ReactNode
+  below?: ReactNode
+  wrap?: boolean
 }
 
-export function Banner({ tone = 'neutral', icon, title, children, action, onDismiss, style }: BannerProps) {
-  const { tokens } = useSandTheme()
-  const palette = {
-    neutral: { bg: tokens.backgroundElevated, border: tokens.borderColorHover, fg: tokens.color, accent: tokens.colorMuted },
-    info: { bg: tokens.infoBg, border: tokens.infoBorder, fg: tokens.color, accent: tokens.info },
-    success: { bg: tokens.successBg, border: tokens.successBorder, fg: tokens.color, accent: tokens.success },
-    warning: { bg: tokens.warningBg, border: tokens.warningBorder, fg: tokens.color, accent: tokens.warning },
-    danger: { bg: tokens.dangerBg, border: tokens.dangerBorder, fg: tokens.color, accent: tokens.danger },
-  }[tone]
-
-  return (
-    <div
-      role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'}
-      data-tone={tone}
-      style={{
-        display: 'flex',
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-        padding: '8px 12px',
-        borderRadius: 6,
-        border: `1px solid ${palette.border}`,
-        backgroundColor: palette.bg,
-        color: palette.fg,
-        ...style,
-      }}
-    >
-      {icon ? <span style={{ display: 'inline-flex', color: palette.accent, flexShrink: 0 }}>{icon}</span> : null}
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {title ? <div style={{ fontSize: 13, lineHeight: '18px', fontWeight: 600 }}>{title}</div> : null}
-        {children ? <div style={{ fontSize: 12, lineHeight: '16px', color: tokens.colorSecondary }}>{children}</div> : null}
+export function Banner({ tone = 'neutral', icon, title, children, action, onDismiss, dismissButton, below, wrap, className = '', ...props }: BannerProps) {
+  const alert = tone === 'danger' || (!wrap && tone === 'warning')
+  const look = wrap ? 'flex flex-col gap-2 rounded-lg bg-neutral-800 px-3 py-2 text-sm text-neutral-100' : 'ui-banner'
+  const body = (
+    <>
+      {icon && <span className={wrap ? 'inline-flex h-6 shrink-0 items-center' : 'inline-flex shrink-0'}>{icon}</span>}
+      <div className={wrap ? 'flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-2' : 'contents'}>
+        <div className={wrap ? 'flex min-w-0 grow flex-col' : 'flex min-w-0 flex-1 flex-col gap-0.5'}>
+          {title && <div className={wrap ? 'flex min-h-6 items-center leading-5 wrap-anywhere' : 'ui-banner-title'}>{title}</div>}
+          {children && <div className={wrap ? 'wrap-anywhere whitespace-pre-wrap' : 'text-xs text-neutral-200'}>{children}</div>}
+        </div>
+        {action}
       </div>
-      {action ?? null}
-      {onDismiss ? (
-        <button
-          type="button"
-          aria-label="Dismiss"
-          onClick={onDismiss}
-          style={{
-            border: 'none',
-            background: 'transparent',
-            color: tokens.colorMuted,
-            cursor: 'pointer',
-            padding: 4,
-            lineHeight: 1,
-          }}
-        >
-          ×
-        </button>
-      ) : null}
-    </div>
+      {dismissButton ?? (onDismiss && <Button variant="plain" aria-label="Dismiss" onClick={onDismiss} className="p-1 leading-none text-neutral-400">×</Button>)}
+    </>
   )
-}
-
-export interface ToastProps {
-  tone?: BannerTone
-  title: ReactNode
-  description?: ReactNode
-  action?: ReactNode
-  onDismiss?: () => void
-  style?: CSSProperties
-}
-
-export function Toast({ tone = 'neutral', title, description, action, onDismiss, style }: ToastProps) {
   return (
-    <Banner
-      tone={tone}
-      title={title}
-      action={action}
-      onDismiss={onDismiss}
-      style={{
-        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.32)',
-        maxWidth: 360,
-        ...style,
-      }}
-    >
-      {description}
-    </Banner>
-  )
-}
-
-export interface ToastViewportProps {
-  children: ReactNode
-  style?: CSSProperties
-}
-
-export function ToastViewport({ children, style }: ToastViewportProps) {
-  return (
-    <div
-      aria-live="polite"
-      style={{
-        position: 'fixed',
-        right: 16,
-        bottom: 16,
-        zIndex: 80,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-        pointerEvents: 'none',
-        ...style,
-      }}
-    >
-      {children}
+    <div role={alert ? 'alert' : 'status'} data-tone={tone} className={`${look} ${className}`} {...props}>
+      {wrap ? <div className="flex items-start gap-2">{body}</div> : body}
+      {below && <div className="flex flex-col pl-6">{below}</div>}
     </div>
   )
 }
@@ -209,16 +44,17 @@ export interface EmptyStateProps {
   description?: ReactNode
   action?: ReactNode
   style?: CSSProperties
+  inline?: boolean
 }
 
-export function EmptyState({ icon, title, description, action, style }: EmptyStateProps) {
-  const { tokens } = useSandTheme()
+export function EmptyState({ icon, title, description, action, inline, style }: EmptyStateProps) {
+  const look = inline ? 'flex flex-wrap items-center gap-x-3 gap-y-2 py-2 text-sm text-neutral-400' : 'flex flex-col items-center justify-center gap-2 p-6 text-center'
   return (
-    <div className="flex flex-col items-center justify-center gap-2 p-6 text-center" style={style}>
-      {icon ? <div style={{ color: tokens.colorMuted }}>{icon}</div> : null}
-      <span className="text-sm font-semibold" style={{ color: tokens.color }}>{title}</span>
-      {description ? <span className="text-xs" style={{ lineHeight: '18px', color: tokens.colorMuted, maxWidth: 340 }}>{description}</span> : null}
-      {action ? <div className="mt-1">{action}</div> : null}
+    <div className={look} style={style}>
+      {icon && <div className="text-neutral-400">{icon}</div>}
+      <span className={inline ? 'min-w-0' : 'text-sm font-semibold text-neutral-100'}>{title}</span>
+      {description && <span className="text-xs text-neutral-400" style={{ lineHeight: '18px', maxWidth: 340 }}>{description}</span>}
+      {inline ? action : action && <div className="mt-1">{action}</div>}
     </div>
   )
 }

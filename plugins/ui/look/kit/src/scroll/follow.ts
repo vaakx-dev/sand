@@ -33,6 +33,17 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     settle(value, unchanged ? anchor : undefined)
   }
 
+  const maintain = (shift = 0) => {
+    const position = scroller.scrollTop
+    if (pinned && position < top && !atEnd(scroller)) {
+      if (intent.raising()) return keep(false, shift)
+      intent.onLateRelay(() => {
+        if (pinned && !paused) keep(false, position - scroller.scrollTop)
+      })
+    }
+    keep(pinned, shift)
+  }
+
   const scheduleEnd = () => {
     if (paused) return
     pinned = true
@@ -42,13 +53,9 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return keep(true)
     stopEnd = onRaf(() => {
       stopEnd = undefined
-      if (pinned && !paused) keep(true)
+      if (pinned && !paused) maintain()
     })
   }
-
-  const raisedByUser = () => intent.raising() && scroller.scrollTop < top
-
-  const following = () => !raisedByUser() && (pinned || atEnd(scroller))
 
   const backToPlace = () => {
     if (pinned || !anchor?.row.isConnected) return keep(true)
@@ -59,12 +66,12 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
   return {
     away,
     pinned: () => pinned,
-    watch: rowSizes(
-      scroller,
-      shift => keep(pinned, shift),
-      () => !pinned,
-    ),
-    scrolled: () => keep(following()),
+    watch: rowSizes(scroller, maintain, () => !pinned),
+    scrolled() {
+      if (scroller.scrollTop < top && intent.raising()) return keep(false)
+      if (pinned) return maintain()
+      keep(atEnd(scroller))
+    },
     moved: (kept?: Anchor) => settle(pinned, kept),
     intend: intent.intend,
     toEnd: () => keep(true),

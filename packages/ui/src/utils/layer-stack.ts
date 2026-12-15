@@ -96,3 +96,25 @@ export const modal = (node: Node, close: () => void, from: Element | null) => {
   const stops = [dismissible(close), inertOutside(node), returnFocus(node, from)]
   return () => disposeAll(stops)
 }
+
+interface PopupOptions {
+  trigger?: Node | null
+  overlay?: boolean
+  keepOpen?: string
+}
+
+export const pressOutside = (inside: Node[], close: () => void, keepOpen?: string, capture = true) =>
+  listen<PointerEvent>(document, 'pointerdown', ({ target }) => {
+    if (!(target instanceof Node) || inside.some(node => node.contains(target))) return
+    if (keepOpen && target instanceof Element && target.closest(keepOpen)) return
+    close()
+  }, { capture })
+
+export const popupLayer = (node: Node, close: () => void, { trigger, overlay = true, keepOpen }: PopupOptions = {}) => {
+  const stop = dismissible(close, { overlay })
+  const outside = pressOutside(trigger ? [node, trigger] : [node], close, keepOpen, overlay)
+  return () => {
+    stop()
+    outside()
+  }
+}

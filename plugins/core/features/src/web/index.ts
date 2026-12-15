@@ -18,7 +18,6 @@ export default definePlugin({
   inject: { wire, kit },
   apply(ctx) {
     const store = featureStore(ctx)
-    ctx.kit.style(ctx, '[data-feature-child]::after { content: ""; order: -1; flex: none }')
     ctx.on(shellChange, (_, route) => {
       if (route.kind === 'settings' && !route.id) void loadAddons().catch(error => ctx.report(error))
     })

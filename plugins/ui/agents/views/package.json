@@ -10,7 +10,6 @@
     "summary": "Bots in the sidebar, their screens, profiles, schedules and Saved Folders"
   },
   "dependencies": {
-    "@sand/advanced": "workspace:*",
     "@sand/agent-schedule": "workspace:*",
     "@sand/agents": "workspace:*",
     "@sand/chat": "workspace:*",
@@ -27,6 +26,7 @@
     "@sand/palette": "workspace:*",
     "@sand/panel": "workspace:*",
     "@sand/reactive": "workspace:*",
+    "@sand/settings": "workspace:*",
     "@sand/threads-home": "workspace:*",
     "@sand/toasts": "workspace:*",
     "@sand/transcript": "workspace:*",

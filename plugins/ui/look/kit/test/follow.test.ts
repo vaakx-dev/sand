@@ -88,10 +88,12 @@ const chat = () => {
       input(Object.assign(new window.Event('touchstart'), { touches: [{ clientY: 100 }] }))
       input(Object.assign(new window.Event('touchmove'), { touches: [{ clientY: 100 + fingerPx }] }), scrolledPx)
     },
-    relayed(way: 'up' | 'down', scrolledPx: number) {
-      reportScrollIntent(rowList, way)
+    relayed(way: 'up' | 'down', scrolledPx: number, timing: 'before' | 'after' | 'afterResize' = 'before') {
+      if (timing === 'before') reportScrollIntent(rowList, way)
       scroller.scrollTop += scrolledPx
+      if (timing === 'afterResize') resize()
       frame()
+      if (timing !== 'before') reportScrollIntent(rowList, way)
     },
     stream(px: number) {
       height += px
@@ -137,6 +139,14 @@ test('a reply that shrinks under a view at the end keeps following, even right a
   shown.stream(STREAMED_PX)
   expect(shown.fromEnd()).toBe(0)
   expect(shown.follow.away.get()).toBe(false)
+})
+
+test.each(['after', 'afterResize'] as const)('the wheel relay arriving %s preserves the upward scroll', timing => {
+  const shown = chat()
+  shown.relayed('up', -READING_PX, timing)
+  expect(shown.fromEnd()).toBe(READING_PX)
+  shown.stream(STREAMED_PX)
+  expect(shown.fromEnd()).toBe(READING_PX + STREAMED_PX)
 })
 
 test('scroll intent relayed from an embedded frame lets go on upward scroll and keeps following on downward scroll', () => {

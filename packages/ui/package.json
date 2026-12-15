@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./theme": "./src/theme.ts",
+    "./controls.css": "./src/controls.css",
     "./tailwind": "./src/tailwind.ts"
   },
   "dependencies": {

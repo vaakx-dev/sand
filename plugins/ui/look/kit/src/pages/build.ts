@@ -1,10 +1,10 @@
 import { paletteCss, utilityCandidates } from '@sand/ui/tailwind'
 import { join } from 'node:path'
 import { compile } from 'tailwindcss'
-import { uiStyleCss } from '../page/ui-style'
 
 const entry = join(import.meta.dir, 'entry.ts')
 async function pageStyles(source: string) {
+  const controls = await Bun.file(Bun.resolveSync('@sand/ui/controls.css', import.meta.dir)).text()
   const [theme, preflight] = await Promise.all(
     ['theme', 'preflight'].map(name => Bun.file(Bun.resolveSync(`tailwindcss/${name}.css`, import.meta.dir)).text()),
   )
@@ -15,7 +15,7 @@ async function pageStyles(source: string) {
     @custom-variant touch { @media (hover: none) { :root & { @slot; } } }
     @custom-variant aria-current (&[aria-current]:not([aria-current="false"]));
     body { background: var(--ui-canvas); color: var(--ui-text); }
-    ${uiStyleCss}
+    ${controls}
     @tailwind utilities;
   `)
   return compiler.build([...new Set(utilityCandidates(source))])

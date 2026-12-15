@@ -1,3 +1,4 @@
+import { RowContent, Section, SettingsRow } from '@sand/ui'
 import { read } from '@sand/reactive'
 import { plainButton, rowButton } from '../buttons/button'
 import { metaLine, rowName, rowTitle, text } from '../heads/text'
@@ -29,27 +30,13 @@ const resetButton = (reset?: Reset) =>
       ),
   )
 
-type Section = Omit<Props<HTMLElement>, 'title'> & { title?: Child; note?: Child; action?: Child; reset?: Reset }
+type PageSection = Omit<Props<HTMLElement>, 'title'> & { title?: Child; note?: Child; action?: Child; reset?: Reset }
 
-export const pageSection = ({ title, note, action, reset, ...props }: Section, ...rows: Child[]) =>
-  withProps(props, ['flex min-w-0 flex-col'], attrs => (
-    <section {...attrs}>
-      {(title || note || action) && (
-        <div className="mb-1.5 flex min-w-0 items-center gap-2 px-1">
-          <div className="flex min-w-0 flex-1 flex-col gap-px">
-            {title && (
-              <div className="flex min-w-0 items-center gap-1">
-                <h2 className="ui-section-head min-w-0 text-neutral-400">{content(title)}</h2>
-                {resetButton(reset)}
-              </div>
-            )}
-            {note && <p className="ui-section-meta text-neutral-500">{content(note)}</p>}
-          </div>
-          {action && <span className="flex shrink-0 items-center gap-2">{content(action)}</span>}
-        </div>
-      )}
-      <div className="ui-panel ui-divider-list flex min-w-0 flex-col overflow-hidden bg-neutral-950">{content(rows)}</div>
-    </section>
+export const pageSection = ({ title, note, action, reset, ...props }: PageSection, ...rows: Child[]) =>
+  withProps(props, '', attrs => (
+    <Section divided title={content(title)} meta={content(note)} action={content(action)} reset={resetButton(reset)} {...attrs}>
+      {content(rows)}
+    </Section>
   ))
 
 type Setting = Omit<Props<HTMLDivElement>, 'title'> & { title: Child; detail?: Child; lead?: Child; reset?: Reset; onOpen?: () => void }
@@ -64,33 +51,21 @@ const toggleInRow = (event: MouseEvent) => {
 }
 
 export const settingsRow = ({ title, detail, lead, reset, onOpen, ...props }: Setting, ...controls: Child[]) => {
-  const label = (
-    <div className="ui-settings-label flex flex-col">
-      <div className="flex min-w-0 items-center gap-1">
-        <div className="ui-settings-title min-w-0">{content(title)}</div>
-        {resetButton(reset)}
-      </div>
-      {detail && <div className="ui-settings-desc">{content(detail)}</div>}
-    </div>
-  )
   const toggle = !onOpen && !props.onClick && controls.length > 0
-  return withProps(
-    { ...props, onClick: toggle ? toggleInRow : props.onClick },
-    ['ui-settings-row flex flex-wrap items-center', toggle && 'ui-toggle-row'],
-    attrs => (
-      <div {...attrs}>
-        {content(lead)}
-        {onOpen
-          ? rowButton(
-              { class: 'ui-row -mx-2 -my-1.5 flex-1 gap-3 px-2 py-1.5 transition-colors hover:bg-neutral-800/60', onClick: onOpen },
-              label,
-              opens(),
-            )
-          : label}
-        {controls.some(item => item != null) && <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2">{content(controls)}</div>}
-      </div>
-    ),
-  )
+  return withProps({ ...props, onClick: toggle ? toggleInRow : props.onClick }, toggle && 'ui-toggle-row', attrs => (
+    <SettingsRow
+      wrap
+      {...attrs}
+      leading={content(lead)}
+      label={content(title)}
+      description={content(detail)}
+      reset={resetButton(reset)}
+      openLabel={onOpen && (label => rowButton(
+        { class: 'ui-row -mx-2 -my-1.5 flex-1 gap-3 px-2 py-1.5 transition-colors hover:bg-neutral-800/60', onClick: onOpen }, label, opens(),
+      ))}
+      control={controls.some(item => item != null) && content(controls)}
+    />
+  ))
 }
 
 export const sectionRow = (props: Props<HTMLDivElement>, ...children: Child[]) =>
@@ -149,21 +124,17 @@ export const listRow = ({
         extra,
       ],
     },
-    lead && <span className="inline-flex shrink-0 text-neutral-400">{content(lead)}</span>,
-    <span className="flex min-w-0 flex-1 flex-col">
-      {overline && metaLine(overline)}
-      {tone === 'danger' ? (
+    <RowContent
+      leading={lead && <span className="inline-flex shrink-0 text-neutral-400">{content(lead)}</span>}
+      overline={overline && metaLine(overline)}
+      title={tone === 'danger' ? (
         <span className="truncate font-medium">{content(title)}</span>
       ) : large ? (
         <span className="truncate text-base font-medium">{content(title)}</span>
-      ) : surface === 'group' ? (
-        rowName(title)
-      ) : (
-        rowTitle(title)
-      )}
-      {meta && metaLine(meta)}
-    </span>,
-    trail && <span className="flex shrink-0 items-center gap-2 text-xs text-neutral-500">{content(trail)}</span>,
+      ) : surface === 'group' ? rowName(title) : rowTitle(title)}
+      subtitle={meta && metaLine(meta)}
+      trailing={trail && <span className="flex shrink-0 items-center gap-2 text-xs text-neutral-500">{content(trail)}</span>}
+    />,
     selected !== undefined && choiceCheck(selected),
     more && opens(),
   )

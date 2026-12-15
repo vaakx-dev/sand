@@ -1,35 +1,22 @@
-import { forwardRef, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
-import { MOTION_TRANSITION } from '../theme'
+import { type ComponentPropsWithRef, type CSSProperties, type ReactNode } from 'react'
+import { CheckMark } from './Marks'
 import { useSandTheme } from './SandThemeProvider'
 
-export interface RowProps extends HTMLAttributes<HTMLDivElement> {
+export interface RowProps extends ComponentPropsWithRef<'div'> {
   gap?: number
   align?: CSSProperties['alignItems']
   justify?: CSSProperties['justifyContent']
   wrap?: boolean
 }
 
-export const Row = forwardRef<HTMLDivElement, RowProps>(function Row(
-  { gap = 8, align = 'center', justify = 'flex-start', wrap = false, style, ...rest },
-  ref,
-) {
+export function Row({ gap = 8, align = 'center', justify = 'flex-start', wrap, style, ...rest }: RowProps) {
   return (
     <div
-      ref={ref}
-      style={{
-        display: 'flex',
-        flexDirection: 'row',
-        alignItems: align,
-        justifyContent: justify,
-        flexWrap: wrap ? 'wrap' : 'nowrap',
-        gap,
-        minWidth: 0,
-        ...style,
-      }}
+      style={{ display: 'flex', minWidth: 0, alignItems: align, justifyContent: justify, flexWrap: wrap ? 'wrap' : 'nowrap', gap, ...style }}
       {...rest}
     />
   )
-})
+}
 
 export interface ListRowProps {
   title: ReactNode
@@ -42,57 +29,45 @@ export interface ListRowProps {
   style?: CSSProperties
 }
 
-export function ListRow({ title, subtitle, leading, trailing, active = false, disabled = false, onClick, style }: ListRowProps) {
-  const { tokens } = useSandTheme()
-  const interactive = Boolean(onClick) && !disabled
+export function RowContent({ title, subtitle, leading, trailing, overline }: Pick<ListRowProps, 'title' | 'subtitle' | 'leading' | 'trailing'> & { overline?: ReactNode }) {
+  return (
+    <>
+      {leading}
+      <span className="flex min-w-0 flex-1 flex-col">
+        {overline}
+        {title}
+        {subtitle}
+      </span>
+      {trailing}
+    </>
+  )
+}
 
+export function ListRow({ title, subtitle, leading, trailing, active, disabled, onClick, style }: ListRowProps) {
+  const interactive = onClick && !disabled
   return (
     <div
       role={interactive ? 'button' : undefined}
       tabIndex={interactive ? 0 : undefined}
-      aria-current={active ? 'true' : undefined}
+      aria-current={active || undefined}
       aria-disabled={disabled || undefined}
-      data-active={active ? 'true' : undefined}
+      data-active={active || undefined}
       onClick={disabled ? undefined : onClick}
-      onKeyDown={
-        interactive
-          ? event => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault()
-                onClick?.()
-              }
-            }
-          : undefined
-      }
-      style={{
-        display: 'flex',
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-        minHeight: 36,
-        padding: '6px 10px',
-        borderRadius: 6,
-        backgroundColor: active ? tokens.backgroundHover : 'transparent',
-        color: tokens.color,
-        opacity: disabled ? 0.5 : 1,
-        cursor: interactive ? 'pointer' : 'default',
-        transition: `background-color ${MOTION_TRANSITION}`,
-        minWidth: 0,
-        ...style,
+      onKeyDown={event => {
+        if (interactive && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault()
+          onClick()
+        }
       }}
+      className="ui-list-row flex min-w-0 items-center gap-2.5 text-neutral-100"
+      style={style}
     >
-      {leading ? <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>{leading}</span> : null}
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <div style={{ fontSize: 13, lineHeight: '18px', fontWeight: active ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {title}
-        </div>
-        {subtitle ? (
-          <div style={{ fontSize: 12, lineHeight: '16px', color: tokens.colorMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {subtitle}
-          </div>
-        ) : null}
-      </div>
-      {trailing ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>{trailing}</span> : null}
+      <RowContent
+        leading={leading && <span className="inline-flex shrink-0 items-center">{leading}</span>}
+        title={<span className="truncate" style={{ fontSize: 13, lineHeight: '18px', fontWeight: active ? 600 : 400 }}>{title}</span>}
+        subtitle={subtitle && <span className="mt-0.5 truncate text-xs text-neutral-400">{subtitle}</span>}
+        trailing={trailing && <span className="inline-flex shrink-0 items-center gap-1.5">{trailing}</span>}
+      />
     </div>
   )
 }
@@ -126,35 +101,31 @@ export function WorkRow({ title, meta, mark, trailing, active = false, onClick, 
   )
 }
 
-export interface SettingsRowProps {
+export interface SettingsRowProps extends ComponentPropsWithRef<'div'> {
   label: ReactNode
   description?: ReactNode
   control: ReactNode
-  style?: CSSProperties
+  leading?: ReactNode
+  reset?: ReactNode
+  openLabel?: (label: ReactNode) => ReactNode
+  wrap?: boolean
 }
 
-export function SettingsRow({ label, description, control, style }: SettingsRowProps) {
-  const { tokens } = useSandTheme()
-  return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 16,
-        minHeight: 44,
-        padding: '10px 12px',
-        ...style,
-      }}
-    >
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <div style={{ fontSize: 13, lineHeight: '18px', fontWeight: 500, color: tokens.color }}>{label}</div>
-        {description ? (
-          <div style={{ fontSize: 12, lineHeight: '16px', color: tokens.colorMuted }}>{description}</div>
-        ) : null}
+export function SettingsRow({ label, description, control, leading, reset, openLabel, wrap, className = '', ...props }: SettingsRowProps) {
+  const text = (
+    <div className={wrap ? 'ui-settings-label flex flex-col' : 'flex min-w-0 flex-1 flex-col gap-0.5'}>
+      <div className="flex min-w-0 items-center gap-1">
+        <div className={wrap ? 'ui-settings-title min-w-0' : 'ui-setting-name text-neutral-100'}>{label}</div>
+        {reset}
       </div>
-      <div style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center' }}>{control}</div>
+      {description && <div className={wrap ? 'ui-settings-desc' : 'text-xs text-neutral-400'}>{description}</div>}
+    </div>
+  )
+  return (
+    <div className={`flex items-center ${wrap ? 'ui-settings-row flex-wrap' : 'ui-setting justify-between gap-4'} ${className}`} {...props}>
+      {leading}
+      {openLabel ? openLabel(text) : text}
+      {control && <div className={wrap ? 'ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2' : 'inline-flex shrink-0 items-center'}>{control}</div>}
     </div>
   )
 }
@@ -169,89 +140,48 @@ export interface CheckRowProps {
 }
 
 export function CheckRow({ label, description, checked, disabled = false, onChange, style }: CheckRowProps) {
-  const { tokens } = useSandTheme()
   return (
     <ListRow
       title={label}
       subtitle={description}
       active={checked}
       disabled={disabled}
-      onClick={disabled ? undefined : () => onChange(!checked)}
-      trailing={
-        <span
-          role="checkbox"
-          aria-checked={checked}
-          style={{
-            width: 16,
-            height: 16,
-            borderRadius: 4,
-            border: `1px solid ${checked ? tokens.accentBg : tokens.borderColorHover}`,
-            backgroundColor: checked ? tokens.accentBg : 'transparent',
-            color: tokens.accentColor,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: 11,
-            fontWeight: 700,
-            transition: `background-color ${MOTION_TRANSITION}, border-color ${MOTION_TRANSITION}`,
-          }}
-        >
-          {checked ? '✓' : null}
-        </span>
-      }
+      onClick={() => onChange(!checked)}
+      trailing={<CheckMark checked={checked} />}
       style={style}
     />
   )
 }
 
-export interface SectionProps {
+export interface SectionProps extends Omit<ComponentPropsWithRef<'section'>, 'title'> {
   title?: ReactNode
   meta?: ReactNode
   action?: ReactNode
+  reset?: ReactNode
+  divided?: boolean
   children: ReactNode
-  style?: CSSProperties
 }
 
-export function Section({ title, meta, action, children, style }: SectionProps) {
-  const { tokens } = useSandTheme()
+export function Section({ title, meta, action, reset, divided, children, className = '', ...props }: SectionProps) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, ...style }}>
-      {title || meta || action ? (
-        <Row justify="space-between" align="center" style={{ padding: '0 2px' }}>
-          <Row gap={8} align="baseline">
-            {title ? (
-              <span
-                style={{
-                  fontSize: 11,
-                  lineHeight: '16px',
-                  fontWeight: 500,
-                  letterSpacing: '0.04em',
-                  textTransform: 'uppercase',
-                  color: tokens.colorMuted,
-                }}
-              >
-                {title}
-              </span>
-            ) : null}
-            {meta ? (
-              <span style={{ fontSize: 11, lineHeight: '14px', color: tokens.colorSubtle }}>
-                {meta}
-              </span>
-            ) : null}
-          </Row>
-          {action ?? null}
-        </Row>
-      ) : null}
-      <div
-        style={{
-          borderRadius: 8,
-          border: `1px solid ${tokens.borderColor}`,
-          backgroundColor: tokens.backgroundElevated,
-          overflow: 'hidden',
-        }}
-      >
+    <section className={`flex flex-col ${divided ? 'min-w-0' : 'gap-2'} ${className}`} {...props}>
+      {(title || meta || action) && (
+        <div className={divided ? 'mb-1.5 flex min-w-0 items-center gap-2 px-1' : 'flex min-w-0 items-center justify-between px-0.5'}>
+          <div className={divided ? 'flex min-w-0 flex-1 flex-col gap-px' : 'flex min-w-0 items-baseline gap-2'}>
+            {title && (
+              <div className="flex min-w-0 items-center gap-1">
+                <h2 className={divided ? 'ui-section-head min-w-0 text-neutral-400' : 'ui-section-title text-neutral-400'}>{title}</h2>
+                {reset}
+              </div>
+            )}
+            {meta && <p className={divided ? 'ui-section-meta text-neutral-500' : 'ui-section-note text-neutral-500'}>{meta}</p>}
+          </div>
+          {divided && action ? <span className="flex shrink-0 items-center gap-2">{action}</span> : action}
+        </div>
+      )}
+      <div className={divided ? 'ui-panel ui-divider-list flex min-w-0 flex-col overflow-hidden bg-neutral-950' : 'overflow-hidden rounded-lg border border-neutral-800 bg-neutral-950'}>
         {children}
       </div>
-    </div>
+    </section>
   )
 }

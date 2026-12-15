@@ -1,5 +1,5 @@
 import { sig, useSignal, type Sig } from '@sand/reactive'
-import { dismissible, returnFocus, selectingIn, Sheet } from '@sand/ui'
+import { MenuPanel, popupLayer, returnFocus, selectingIn, Sheet } from '@sand/ui'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
@@ -11,7 +11,6 @@ import { live, type ClassValue } from '../live'
 import { pressMenu, type PressAt } from '../menus/press'
 import { placeLook } from '../surface'
 import { Items } from './items'
-import { arrowKeys, focusFirst } from './keyboard'
 
 export interface MenuRequest extends PressAt, MenuSpec {
   above?: number
@@ -30,9 +29,8 @@ function MenuLayer({ request, close }: { request: MenuRequest; close: () => void
   )
   useLayoutEffect(() => {
     const node = ref.current!
-    node.addEventListener('keydown', arrowKeys)
     const restore = returnFocus(node, request.from)
-    const stops = [restore, () => node.removeEventListener('keydown', arrowKeys)]
+    const stops = [restore]
     if (!request.touch) {
       const place = () => {
         const { width, height } = node.getBoundingClientRect()
@@ -40,19 +38,13 @@ function MenuLayer({ request, close }: { request: MenuRequest; close: () => void
         node.style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`
         node.style.top = `${y + height > innerHeight - 8 ? Math.max(8, above - height) : y}px`
       }
-      const outside = ({ target }: PointerEvent) => {
-        if (target instanceof Node && !node.contains(target) && !request.from.contains(target)) close()
-      }
       const observer = new ResizeObserver(place)
       observer.observe(node)
       place()
-      if (!request.step) focusFirst(node)
-      document.addEventListener('pointerdown', outside, true)
       window.addEventListener('resize', close)
       stops.push(
-        dismissible(close),
+        popupLayer(node, close, { trigger: request.from }),
         () => observer.disconnect(),
-        () => document.removeEventListener('pointerdown', outside, true),
         () => window.removeEventListener('resize', close),
       )
     }
@@ -61,8 +53,8 @@ function MenuLayer({ request, close }: { request: MenuRequest; close: () => void
     }
   }, [request, close])
   const panel = (
-    <div
-      role="menu"
+    <MenuPanel
+      focusFirst={!request.touch && !request.step}
       aria-label={request.title}
       ref={ref}
       data-menu-layer=""
@@ -76,7 +68,7 @@ function MenuLayer({ request, close }: { request: MenuRequest; close: () => void
       className={request.touch ? 'flex flex-col' : 'ui-panel ui-floating fixed z-40 flex min-w-48 flex-col overflow-auto bg-neutral-950 p-1.5'}
     >
       <Items request={request} close={close} />
-    </div>
+    </MenuPanel>
   )
   if (!request.touch) return panel
   return (

@@ -1,15 +1,18 @@
 import { keys } from '@sand/keys/contract'
-import { derive, effect, lazyValues, owned, pulse, untrack } from '@sand/reactive'
+import { derive, effect, lazyValues, owned, pulse, sig, untrack } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { definePlugin } from 'drydock'
-import { settings, settingsChange, type Settings, type SettingsBody } from './contract'
+import { createElement } from 'react'
+import { advanced, settings, settingsChange, type Settings, type SettingsBody } from './contract'
 import { listLabel } from './list'
 import { pageLoads } from './load'
 import { pageStore } from './pages'
 import { settingsScreen } from './screen'
 
 const kind = 'settings'
+const advancedKey = 'sand.advanced'
+const item = { id: 'advanced', label: 'Advanced controls', keywords: ['bot computer', 'monthly limit', 'expert'] }
 
 export default definePlugin({
   name: 'settings',
@@ -60,6 +63,23 @@ export default definePlugin({
       }),
     )
     ctx.provide(settings, host)
+
+    const on = sig(localStorage.getItem(advancedKey) === 'on')
+    const set = (value: boolean) => {
+      on.set(value)
+      localStorage.setItem(advancedKey, value ? 'on' : 'off')
+    }
+    ctx.provide(advanced, { on: () => on.get(), set })
+    ctx.effect(() => host.section({
+      page: 'features-core',
+      id: item.id,
+      order: 10,
+      items: [item],
+      body: async () => {
+        const { AdvancedRow } = await import('./advanced')
+        return () => createElement(AdvancedRow, { item, on, set })
+      },
+    }))
 
     const searchField = () => [...document.querySelectorAll<HTMLInputElement>(`nav[aria-label="${listLabel}"] input`)].find(field => field.checkVisibility())
     ctx.watch(keys, found => found?.bind({ key: '/', when: () => Boolean(searchField()), run: () => searchField()?.focus() }))

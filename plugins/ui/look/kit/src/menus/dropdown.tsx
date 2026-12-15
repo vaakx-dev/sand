@@ -1,8 +1,8 @@
 import { disposeAll, sig, useSignal, type Sig } from '@sand/reactive'
-import { dismissible } from '@sand/ui'
+import { popupLayer } from '@sand/ui'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { onPressOutside, popupTrigger } from '../layers/outside'
+import { keepsOpen, popupTrigger } from '../layers/outside'
 import { withProps, classes, content, type Child, type ClassValue, type Props } from '../live'
 
 interface Popover extends Props<HTMLDivElement> {
@@ -11,7 +11,7 @@ interface Popover extends Props<HTMLDivElement> {
 }
 export const popover = (close: () => void, { flat, placed, onMount, ...props }: Popover, ...children: Child[]) => {
   const mount = (node: HTMLDivElement) => {
-    const stops = [dismissible(close), onPressOutside(node, close)]
+    const stops = [popupLayer(node, close, { keepOpen: keepsOpen })]
     const stop = onMount?.(node)
     if (stop) stops.push(stop)
     return () => disposeAll(stops)
@@ -133,11 +133,9 @@ function Dropdown({ trigger, items, placement = 'below-left', keepFocus, class: 
     observer.observe(trigger)
     window.addEventListener('resize', update)
     document.addEventListener('scroll', update, true)
-    const stop = dismissible(close)
-    const outside = onPressOutside(node, close, [trigger, node])
+    const stop = popupLayer(node, close, { trigger, keepOpen: keepsOpen })
     return () => {
       stop()
-      outside()
       observer.disconnect()
       window.removeEventListener('resize', update)
       document.removeEventListener('scroll', update, true)

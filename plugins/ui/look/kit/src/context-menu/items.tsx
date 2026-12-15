@@ -1,3 +1,4 @@
+import { Input } from '@sand/ui'
 import type { MenuAction, MenuAsk, MenuChoice } from '@sand/ui-shell/contract'
 import { errorMessage } from '@sand/util'
 import { Fragment, useState } from 'react'
@@ -21,7 +22,8 @@ function Ask({ ask, close }: { ask: MenuAsk; close: () => void }) {
         void ask.run(text)
       }}
     >
-      <input
+      <Input
+        appearance="bare"
         autoFocus
         className="ui-input h-8 px-3 text-sm touch:h-10 touch:text-base"
         placeholder={ask.placeholder}

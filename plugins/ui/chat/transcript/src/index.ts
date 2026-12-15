@@ -9,14 +9,12 @@ import { createParts, createToolViews } from './parts'
 import { registerRenderers } from './renderers'
 import { rendererRegistry } from './registry'
 import { notificationRenderer } from './rows/notification'
-import { css } from './style'
 
 export default definePlugin({
   name: 'transcript',
   description: 'How conversations look on every surface that shows one: messages, markdown, tool steps and the entries plugins register',
   inject,
   apply(ctx) {
-    ctx.kit.style(ctx, css)
     const registry = rendererRegistry(ctx.kit)
     const images = chatImages(ctx)
     ctx.effect(() => registry.entry(notificationTag, notificationRenderer(ctx.kit, registry)))

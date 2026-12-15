@@ -111,7 +111,9 @@ for (const { name, options, touch } of sizes) {
       await page.frameLocator('iframe[aria-label="Tall Report"]').getByText('Report row 1:').waitFor({ state: 'visible' })
       expect(await settledFromEnd(page)).toBeLessThanOrEqual(2)
 
-      const scrollerBox = await page.locator('[data-part="transcript"]:not([hidden])').boundingBox()
+      const transcript = page.locator('[data-part="transcript"]:not([hidden])')
+      expect(await transcript.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(80)
+      const scrollerBox = await transcript.boundingBox()
       const box = await frame.boundingBox()
       expect(box).not.toBeNull()
       expect(scrollerBox).not.toBeNull()

@@ -33,6 +33,7 @@ interface Located {
 }
 
 const screensKeptAbove = 3
+const screensAtEnd = 1.5
 const fewestTrimmed = 20
 
 const blank = (ctx: ChatContext, thread: Thread) =>
@@ -200,7 +201,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const grow = () => {
     const thread = shownThread()
     if (!thread || !scroller.clientHeight || settling) return false
-    if (follow.pinned() && scroller.scrollHeight > scroller.clientHeight) return false
+    if (follow.pinned() && scroller.scrollHeight >= screensAtEnd * scroller.clientHeight) return false
     if (view.above < fetchWithin && ctx.threads.older(id)) void ctx.threads.page(id)
     if (!view.above) return false
     anchored(() => paint(thread, view, growStep))

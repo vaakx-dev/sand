@@ -1,5 +1,5 @@
 import { read } from '@sand/reactive'
-import { FaceMark, type FaceState } from '@sand/ui'
+import { CheckMark, FaceMark, StatusDot, type FaceState } from '@sand/ui'
 import { duration } from '@sand/util'
 import { useEffect, useRef, useState } from 'react'
 import { icon, type IconName, type IconSize } from '../icons/lucide'
@@ -14,16 +14,7 @@ export const badge = (tone: Tone, ...children: Child[]) => (
   <span className={`inline-flex shrink-0 items-center gap-1 text-xs whitespace-nowrap ${toneText[tone]}`}>{content(children)}</span>
 )
 
-const dotTones: Record<Tone, string> = {
-  neutral: 'bg-neutral-600',
-  accent: 'bg-accent-400',
-  success: 'bg-success-400',
-  warning: 'bg-warning-400',
-  danger: 'bg-danger-400',
-  merged: 'bg-violet-400',
-  run: 'bg-success-400',
-}
-export const dot = (tone: Tone) => <span className={`ui-status-dot ${dotTones[tone]}`} />
+export const dot = (tone: Tone) => <StatusDot tone={tone} />
 
 export const spinner = (size: IconSize = 'sm') => (
   <span className="inline-flex shrink-0">
@@ -73,17 +64,7 @@ export const starMark = (on: Value<boolean>, size: IconSize = 'md') =>
     </span>
   ))
 export const checkMark = (on: () => boolean, extra?: ClassValue) =>
-  live(() => (
-    <span
-      className={classes(
-        'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-sm',
-        on() ? 'bg-accent-500 text-accent-950' : 'bg-neutral-900 text-transparent ring-1 ring-inset ring-neutral-700',
-        extra,
-      )}
-    >
-      {icon('check', 'xs')}
-    </span>
-  ))
+  live(() => <CheckMark decorative checked={on()} className={classes(extra)}>{icon('check', 'xs')}</CheckMark>)
 
 export const markerLine = ({ icon: glyph, tone = 'neutral' }: { icon?: IconName; tone?: Tone }, ...children: Child[]) => (
   <div className="my-3 flex items-center justify-center gap-2 text-xs text-neutral-500">

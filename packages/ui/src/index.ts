@@ -3,7 +3,9 @@ export { Button, IconButton, type ButtonProps, type ButtonSize, type ButtonVaria
 export { Icon, type IconProps, type LucideIconNode } from './components/Icon'
 export { Input, Switch, TextArea, type InputProps, type SwitchProps, type TextAreaProps } from './components/Inputs'
 export {
+  CheckMark,
   FaceMark,
+  StatusDot,
   runLooks,
   statusLabel,
   StatusMark,
@@ -16,32 +18,25 @@ export {
 export {
   Banner,
   EmptyState,
-  Tabs,
-  Toast,
-  ToastViewport,
   type BannerProps,
   type BannerTone,
   type EmptyStateProps,
-  type TabItem,
-  type TabsProps,
-  type ToastProps,
-  type ToastViewportProps,
 } from './components/Navigation'
 export {
   ContextMenu,
+  MenuPanel,
   Popover,
   Sheet,
-  Tooltip,
   type ContextMenuItem,
   type ContextMenuProps,
   type PopoverProps,
   type SheetDetent,
   type SheetProps,
-  type TooltipProps,
 } from './components/Overlays'
 export {
   CheckRow,
   ListRow,
+  RowContent,
   Row,
   Section,
   SettingsRow,
@@ -86,6 +81,8 @@ export {
   hasOpenLayer,
   inertOutside,
   modal,
+  popupLayer,
+  pressOutside,
   onCloseRequest,
   requestCloseLayers,
   returnFocus,
