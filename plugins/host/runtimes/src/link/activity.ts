@@ -23,7 +23,8 @@ export const createActivity = (ctx: Context, changed: (activity: RuntimeActivity
     changed(activity())
   }
 
-  ctx.on(turnChange, info => {
+  ctx.on(turnChange, (info, source) => {
+    if (source === 'external') return
     touched.add(info.session)
     timer ??= setTimeout(flush, 0)
   })

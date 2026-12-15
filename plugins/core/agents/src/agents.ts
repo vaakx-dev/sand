@@ -338,8 +338,9 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
 
   function buildBaseSummary(agent: AgentRecord, calculated = spend.of(agent, roster)): AgentSummary {
     const chat = chatOf(agent.id)
-    const latestTurn = latestTurnOf(chat)
-    if (latestTurn && isActiveStatus(TURN_STATUS_MAP[latestTurn.status])) startedTimes.set(agent.id, latestTurn.started)
+    const latest = turns.list(chat, undefined, 1)[0]
+    const latestTurn = latest?.ended !== undefined ? latest : turns.current(chat)
+    if (latestTurn && latestTurn.ended === undefined) startedTimes.set(agent.id, latestTurn.started)
     if (latestTurn?.ended !== undefined) finishedTimes.set(agent.id, latestTurn.ended)
     const recent = chat.page(null, { entries: RECENT_ENTRY_LIMIT }).entries
     const last = lastLine(recent)
