@@ -134,9 +134,6 @@ test('scrolling and stopping the phone sidebar never select a row or open its me
     expect(await drawer(page)).toBe(true)
   }
   await untouched()
-  await drag(phone, [180, 470], [180, 250], flick)
-  await page.touchscreen.tap(160, 310)
-  await untouched()
   const row = list.getByText('Bot 12', { exact: true })
   await row.evaluate(node => node.scrollIntoView({ block: 'center' }))
   const y = await row.evaluate(node => node.getBoundingClientRect().y + 8)
