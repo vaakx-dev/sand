@@ -370,7 +370,7 @@ export function InspectorHead({ parts, route }: { parts: InspectorParts; route: 
             flexShrink: 0,
             alignItems: 'center',
             gap: 6,
-            borderRadius: 9999,
+            borderRadius: 4,
             backgroundColor: theme.backgroundHover,
             padding: '4px 8px',
             fontSize: 11,

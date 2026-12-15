@@ -107,7 +107,7 @@ const dayHead = (day: number) => (
     {meta(weekdayLabel(day))}
     <span
       className={
-        'flex h-6 w-6 items-center justify-center rounded-full tabular-nums ' +
+        'flex h-6 w-6 items-center justify-center rounded-sm tabular-nums ' +
         (startOfDay(Date.now()) === day ? 'bg-accent-500 font-medium text-accent-950' : 'text-neutral-100')
       }
     >

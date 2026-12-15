@@ -12,7 +12,7 @@ const placed = (rect: DOMRect) => ({ left: `${rect.left}px`, top: `${rect.top}px
 
 const overlay = ({ icon }: Kit, rect: DOMRect | undefined) => (
   <div className={['pointer-events-none fixed z-30 p-2', rect ? '' : 'inset-0'].filter(Boolean).join(' ')} style={rect && placed(rect)}>
-    <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-xl bg-neutral-900/90 text-sm text-neutral-100 animate-fade">
+    <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-lg bg-neutral-900/90 text-sm text-neutral-100 animate-fade">
       <span className="inline-flex text-neutral-400">{icon('paperclip', 'lg')}</span>
       Drop files to attach
     </div>

@@ -92,6 +92,7 @@ export function PanelHead({ parts, route }: { parts: PanelParts; route: () => Ro
             key={tab.id}
             type="button"
             role="tab"
+            className="rounded-md"
             title={tab.label}
             aria-label={tab.label}
             aria-selected={isActive}
@@ -105,7 +106,6 @@ export function PanelHead({ parts, route }: { parts: PanelParts; route: () => Ro
               height: phone ? 40 : 32,
               width: phone ? undefined : 32,
               padding: phone ? '0 12px' : 0,
-              borderRadius: 9999,
               border: 'none',
               backgroundColor: isActive ? tokens.backgroundHover : 'transparent',
               color: isActive ? tokens.color : tokens.colorMuted,

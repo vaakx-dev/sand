@@ -60,7 +60,7 @@ function ReplyBubble({ kit, quote }: { kit: Kit; quote: Quote }) {
         if (node) setWidth(node.offsetWidth || fallbackWidth)
       }}
       type="button"
-      className={`${kit.layer.menu} fixed inline-flex h-8 items-center gap-2 rounded-xl bg-neutral-800 px-3 text-sm text-neutral-100 shadow-xl hover:bg-neutral-700 animate-fade`}
+      className={`${kit.layer.menu} fixed inline-flex h-8 items-center gap-2 rounded-md bg-neutral-800 px-3 text-sm text-neutral-100 shadow-xl hover:bg-neutral-700 animate-fade`}
       style={{ left, top }}
       onPointerDown={event => {
         pressing.current = true

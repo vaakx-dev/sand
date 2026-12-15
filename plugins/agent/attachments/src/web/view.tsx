@@ -116,7 +116,7 @@ function LocalPreview({ file, kit }: { file: File; kit: Kit }) {
         </span>
       ) : (
         <span className="pointer-events-none absolute inset-0 flex items-center justify-center" data-part="video-play">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-neutral-950/75 pl-px text-neutral-100">
+          <span className="inline-flex h-6 w-6 items-center justify-center rounded-sm bg-neutral-950/75 pl-px text-neutral-100">
             {kit.icon('play', 12, true)}
           </span>
         </span>

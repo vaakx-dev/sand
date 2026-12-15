@@ -142,7 +142,7 @@ export function MemoryTabView({ parts }: { parts: MemoryViewParts }) {
             variant={mode.kind === 'review' ? 'primary' : 'default'}
             data-action="toggle-note-review"
             onClick={() => setMode(mode.kind === 'review' ? { kind: 'note' } : { kind: 'review' })}
-            style={{ borderRadius: 9999, flexShrink: 0 }}
+            style={{ flexShrink: 0 }}
           >
             Review ({totalPending})
           </Button>
