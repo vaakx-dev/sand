@@ -33,7 +33,7 @@ function adoptBots(db: Database) {
     `insert into agents (id, role, name, initial, color, group_name, computer, folders, cwd, paused, budget, created, updated, ${limits.join(', ')})
       select b.id, 'bot', b.name, b.initial, b.color, f.name, b.computer, b.projects, c.cwd, b.paused, b.budget, b.created, b.updated, ${caps.join(', ')}
       from bots b join chats c on c.id = b.id left join bot_folders f on f.id = b.folder_id
-      where c.kind = 'bot' on conflict (id) do nothing`,
+      where c.kind = 'bot' and c.archived is null`,
   ]
 }
 
@@ -44,20 +44,14 @@ function adoptProjectAgents(db: Database) {
       turns_per_hour, turns_per_day, tokens_per_hour, tokens_per_day)
       select p.id, 'bot', p.name, substr(p.name, 1, 1), 'grey', json_array(p.project_id), c.cwd, p.paused, p.budget, p.created, p.updated,
         p.turns_per_hour, p.turns_per_day, p.tokens_per_hour, p.tokens_per_day
-      from project_agents p join chats c on c.id = p.id where c.kind = 'project' on conflict (id) do nothing`,
+      from project_agents p join chats c on c.id = p.id where c.kind = 'project' and c.archived is null`,
   ]
 }
 
-function adoptConversations(db: Database) {
+function createRegistry(db: Database) {
+  const imports = [...adoptBots(db), ...adoptProjectAgents(db)]
+  if (imports.length) imports.push("update chats set kind = 'agent' where kind in ('bot', 'project') and id in (select id from agents where role = 'bot')")
   return [
-    ...adoptBots(db),
-    ...adoptProjectAgents(db),
-    "update chats set kind = 'agent' where kind in ('bot', 'project') and id in (select id from agents where role = 'bot')",
-  ]
-}
-
-const schema = [
-  [
     `create table agents (
       id text primary key,
       role text not null,
@@ -80,7 +74,12 @@ const schema = [
     )`,
     'create index agents_parent on agents (parent)',
     'create index agents_role on agents (role)',
-  ],
+    ...imports,
+  ]
+}
+
+const schema = [
+  createRegistry,
   [
     "update agents set role = 'bot' where role = 'project'",
     `${DOOMED_CTE} delete from entries where session in (select id from doomed)`,
@@ -88,7 +87,7 @@ const schema = [
     `${DOOMED_CTE} delete from chats where id in (select id from doomed)`,
     `${DOOMED_AGENTS_ONLY_CTE} delete from agents where id in (select id from doomed)`,
   ],
-  adoptConversations,
+  [],
 ] as const
 
 const OPTIONAL_CLEANUP: readonly { table: string; sql: string; needs?: string }[] = [

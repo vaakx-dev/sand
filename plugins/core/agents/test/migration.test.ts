@@ -1,4 +1,6 @@
-import { createLedger } from '@sand/ledger/contract'
+import { agentDelete, agentList } from '@sand/agents/contract'
+import { startSand } from '@sand/harness'
+import { createLedger, databaseFile } from '@sand/ledger/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -39,10 +41,7 @@ function seedChatsTables(db: Database): void {
   db.run('create table changes (seq integer primary key autoincrement, session text not null unique)')
 }
 
-test('beta.10 bots keep their existing conversation, folder and settings after agent adoption', () => {
-  using db = new Database(':memory:', { strict: true })
-  const ledger = createLedger(db)
-  seedChatsTables(db)
+function seedBots(db: Database): void {
   db.exec(`create table bots (id text primary key, name text not null, initial text not null, color text not null,
     computer text not null, created integer not null, updated integer not null, paused integer not null default 0,
     budget real, projects text not null default '[]', folder_id text);
@@ -50,6 +49,21 @@ test('beta.10 bots keep their existing conversation, folder and settings after a
     insert into bot_folders values ('team', 'Navigation', 1);
     insert into bots values ('a', 'Harbor', 'H', 'sky', 'none', 1, 2, 1, 10, '["charts"]', 'team');
     insert into chats (id, created, cwd, kind, head) values ('a', 1, 'bots/a', 'bot', 'last');`)
+}
+
+function seedProjects(db: Database): void {
+  db.exec(`create table project_agents (id text primary key, project_id text not null, role text not null, name text not null,
+    domain text not null default '', parent_id text, paused integer not null default 0, budget real, turns_per_hour integer,
+    turns_per_day integer, tokens_per_hour integer, tokens_per_day integer, created integer not null, updated integer not null);
+    insert into project_agents (id, project_id, role, name, turns_per_day, created, updated) values ('p', 'charts', 'lead', 'Pilot', 4, 1, 2);
+    insert into chats (id, created, cwd, kind, head) values ('p', 1, 'charts', 'project', 'last');`)
+}
+
+test('beta.10 bots keep their existing conversation, folder and settings after agent adoption', () => {
+  using db = new Database(':memory:', { strict: true })
+  const ledger = createLedger(db)
+  seedChatsTables(db)
+  seedBots(db)
   const root = makeTempDir('sand-bot-upgrade-')
   migrateAgents(ledger, root)
   const records = createRecords(db)
@@ -64,14 +78,69 @@ test('project conversations from the split registry remain available as bots', (
   using db = new Database(':memory:', { strict: true })
   const ledger = createLedger(db)
   seedChatsTables(db)
-  db.exec(`create table project_agents (id text primary key, project_id text not null, role text not null, name text not null,
-    domain text not null default '', parent_id text, paused integer not null default 0, budget real, turns_per_hour integer,
-    turns_per_day integer, tokens_per_hour integer, tokens_per_day integer, created integer not null, updated integer not null);
-    insert into project_agents (id, project_id, role, name, turns_per_day, created, updated) values ('p', 'charts', 'lead', 'Pilot', 4, 1, 2);
-    insert into chats (id, created, cwd, kind, head) values ('p', 1, 'charts', 'project', 'last');`)
+  seedProjects(db)
   migrateAgents(ledger, makeTempDir('sand-project-upgrade-'))
   expect(createRecords(db).get('p')).toMatchObject({ role: 'bot', name: 'Pilot', turnsPerDay: 4, folders: ['charts'], cwd: 'charts' })
   expect(db.query('select kind, head from chats').get()).toEqual({ kind: 'agent', head: 'last' })
+})
+
+test('beta.10 boots with its active bot and stays empty after the last bot is deleted', async () => {
+  const home = makeTempDir('sand-beta10-')
+  {
+    using db = new Database(databaseFile(home), { strict: true })
+    createLedger(db)
+    seedChatsTables(db)
+    seedBots(db)
+    db.exec(`insert into schema values ('chats', 5), ('bots', 9);
+      create table sync (id integer primary key, epoch text not null);
+      insert into sync values (1, 'epoch');`)
+  }
+  const start = () => startSand([], { home, config: '' })
+  const sand = await start()
+  try {
+    expect(sand.problems()).toEqual([])
+    expect(await sand.ask(agentList, { role: 'bot' })).toMatchObject([{ id: 'a', name: 'Harbor' }])
+    expect(await sand.ask(agentDelete, { agentId: 'a' })).toBe(true)
+  } finally {
+    await sand.stop()
+  }
+  const restarted = await start()
+  try {
+    expect(restarted.problems()).toEqual([])
+    expect(await restarted.ask(agentList, { role: 'bot' })).toEqual([])
+  } finally {
+    await restarted.stop()
+  }
+}, 30_000)
+
+test.each([1, 2])('unified registry v%i ignores retired bots and project agents on upgrade and restart', version => {
+  using db = new Database(':memory:', { strict: true })
+  const ledger = createLedger(db)
+  seedChatsTables(db)
+  ledger.migrate('agents', schema.slice(0, version))
+  seedBots(db)
+  seedProjects(db)
+  if (version === 2) insertAgent(db, { id: 'current', role: 'bot', name: 'Harbor' })
+  const root = makeTempDir('sand-unified-')
+  const records = createRecords(db)
+  migrateAgents(ledger, root)
+  expect(records.list().map(bot => bot.id)).toEqual(version === 2 ? ['current'] : [])
+  records.remove('current')
+  migrateAgents(ledger, root)
+  expect(records.list()).toEqual([])
+  expect(db.query('select kind from chats order by id').all()).toEqual([{ kind: 'bot' }, { kind: 'project' }])
+})
+
+test('archived legacy conversations stay archived and out of the agent registry', () => {
+  using db = new Database(':memory:', { strict: true })
+  const ledger = createLedger(db)
+  seedChatsTables(db)
+  seedBots(db)
+  seedProjects(db)
+  db.run('update chats set archived = 42')
+  migrateAgents(ledger, makeTempDir('sand-archived-'))
+  expect(createRecords(db).list()).toEqual([])
+  expect(db.query('select kind, archived from chats order by id').all()).toEqual([{ kind: 'bot', archived: 42 }, { kind: 'project', archived: 42 }])
 })
 
 function seedOptionalTables(db: Database): void {
