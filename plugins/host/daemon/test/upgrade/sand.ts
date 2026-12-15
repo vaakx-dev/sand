@@ -105,6 +105,14 @@ export const install = async (sand: Sand, github: FakeGithub, tag: string, build
 export const sand = (target: Sand, github: FakeGithub, ...args: string[]) =>
   execute(windows ? ['cmd.exe', '/d', '/c', shimFile(target.home), ...args] : [shimFile(target.home), ...args], sandEnv(target, github))
 
+export const unpacked = (target: Sand, github: FakeGithub, root: string, ...args: string[]) =>
+  execute([process.execPath, '--cwd', root, 'apps/sand/src/main.ts', ...args], {
+    ...sandEnv(target, github),
+    SAND_TEST_OFFLINE: '1',
+    BUN_OPTIONS: `--no-install --preload=${preload}`,
+    BUN_INSTALL_CACHE_DIR: join(target.home, 'cache'),
+  })
+
 export const ask = async <O>(target: Sand, id: string, input: unknown = {}, timeout = 30_000): Promise<O> => {
   const info = await running(target.home)
   if (!info) throw new Error(`sand is not running in ${target.home}`)
@@ -125,7 +133,7 @@ export interface Health {
 
 export const health = (target: Sand) => ask<Health>(target, 'host.health')
 
-const settledHealth = async (target: Sand, until: number) => {
+export const settledHealth = async (target: Sand, until: number) => {
   let last: unknown
   while (Date.now() < until) {
     const report = await health(target).catch((error: unknown) => {

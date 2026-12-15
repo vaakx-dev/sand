@@ -22,18 +22,21 @@ export const isAppPath = (path: string) => {
   return segments.length > 1 && appFolders.includes(segments[0]!) && !segments.some(skipped)
 }
 
+type Include = (path: string) => boolean
+
 interface AppScan {
   files: { path: string; file: string }[]
   latest: number
 }
 
-const walk = async (folder: string, path: string, scan: AppScan) => {
+const walk = async (folder: string, path: string, scan: AppScan, include?: Include) => {
   scan.latest = Math.max(scan.latest, Math.floor((await stat(folder)).mtimeMs))
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     if (skipped(entry.name)) continue
     const file = join(folder, entry.name)
     const child = `${path}/${entry.name}`
-    if (entry.isDirectory()) await walk(file, child, scan)
+    if (include && !include(child)) continue
+    if (entry.isDirectory()) await walk(file, child, scan, include)
     else if (entry.isFile()) {
       scan.latest = Math.max(scan.latest, Math.floor((await stat(file)).mtimeMs))
       scan.files.push({ path: child, file })
@@ -47,27 +50,28 @@ const topFile = async (root: string, name: string) => {
   return info?.isFile() ? { file, mtime: Math.floor(info.mtimeMs) } : undefined
 }
 
-const walkModule = async (folder: string, path: string, found: AppFile[]) => {
+const walkModule = async (folder: string, path: string, found: AppFile[], include?: Include) => {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     if (skipped(entry.name)) continue
     const file = join(folder, entry.name)
     const child = `${path}/${entry.name}`
-    if (entry.isDirectory()) await walkModule(file, child, found)
+    if (include && !include(child)) continue
+    if (entry.isDirectory()) await walkModule(file, child, found, include)
     else if (entry.isFile() && !entry.name.endsWith('.map')) found.push({ path: child, bytes: await Bun.file(file).bytes() })
   }
 }
 
-export const moduleFiles = async (deps: { path: string; dir: string }[]): Promise<AppFile[]> => {
+export const moduleFiles = async (deps: { path: string; dir: string }[], include?: Include): Promise<AppFile[]> => {
   const found: AppFile[] = []
-  for (const { path, dir } of deps) await walkModule(dir, path, found)
+  for (const { path, dir } of deps) await walkModule(dir, path, found, include)
   return found.sort(byPath)
 }
 
-export const scanApp = async (root: string): Promise<AppScan> => {
+export const scanApp = async (root: string, include?: Include): Promise<AppScan> => {
   const scan: AppScan = { files: [], latest: 0 }
   for (const name of appFolders) {
     const folder = join(root, name)
-    if ((await lstat(folder).catch(() => undefined))?.isDirectory()) await walk(folder, name, scan)
+    if ((await lstat(folder).catch(() => undefined))?.isDirectory()) await walk(folder, name, scan, include)
   }
   for (const name of appTopFiles) {
     const found = await topFile(root, name)

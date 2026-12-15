@@ -48,9 +48,9 @@ export const workspacePackages = async (root: string): Promise<WorkspacePackage[
   return [...found.values()].sort((a, b) => compare(a.path, b.path))
 }
 
-export const workspaceLinks = async (root: string): Promise<Record<string, string>> => {
+export const workspaceLinks = (packages: WorkspacePackage[]): Record<string, string> => {
   const links: Record<string, string> = {}
-  for (const { name, path } of await workspacePackages(root)) {
+  for (const { name, path } of packages) {
     const link = `${modulesFolder}/${name}`
     if (!isLinkEntry(link, path)) throw new Error(`sand cannot link the workspace package ${name} at ${path}`)
     if (links[link]) throw new Error(`two workspace packages are named ${name}: ${links[link]} and ${path}`)

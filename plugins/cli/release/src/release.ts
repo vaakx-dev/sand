@@ -7,7 +7,7 @@ import {
   type AppFile,
   appVersion,
   bundleAsset,
-  hashApp,
+  readApp,
   releaseAsset,
   type ReleaseManifest,
   stampAsset,
@@ -17,7 +17,8 @@ import { join, resolve } from 'node:path'
 import { inside, packAddon } from './addon'
 import { packBundle } from './bundle'
 import { buildHistory } from './history'
-import { type Addon, splitWorkspace } from './split'
+import { isCoreInput } from './inputs'
+import { splitWorkspace } from './split'
 import { contractStub, type Stub } from './stub'
 
 interface ReleaseOptions {
@@ -37,8 +38,7 @@ async function androidSha256(folder: string): Promise<string | undefined> {
   return sha256(await file.bytes())
 }
 
-const coreFiles = (files: AppFile[], addons: Addon[], stubs: Stub[]) => {
-  const folders = addons.flatMap(addon => addon.packages.map(workspace => workspace.path))
+const coreFiles = (files: AppFile[], folders: string[], stubs: Stub[]) => {
   const kept = new Set(stubs.flatMap(stub => stub.files))
   const manifests = stubs.map(stub => ({ path: `${stub.workspace.path}/package.json`, bytes: stub.manifest }))
   const core = files.filter(file => kept.has(file.path) || !folders.some(folder => inside(file.path, folder)))
@@ -50,13 +50,15 @@ const releaseAssets = async ([folder]: string[], options: ReleaseOptions = {}) =
   const out = resolve(folder)
   await mkdir(out, { recursive: true })
   const root = appRoot(Bun.main)
-  const [app, { core, addons }, version] = await Promise.all([hashApp(root), splitWorkspace(root), appVersion(root)])
+  const [{ core, addons }, version] = await Promise.all([splitWorkspace(root), appVersion(root)])
+  const addonRoots = addons.flatMap(addon => addon.packages.map(workspace => workspace.path))
+  const app = await readApp(root, path => isCoreInput(path) || addonRoots.some(folder => inside(path, folder)))
   const stubs = await Promise.all(addons.flatMap(addon => addon.packages).map(contractStub))
   const packed = await Promise.all(addons.map(addon => packAddon(root, addon, app.files, version)))
   const parts = {
-    files: coreFiles(app.files, addons, stubs),
+    files: coreFiles(app.files, addonRoots, stubs),
     latest: app.latest,
-    packages: [...core, ...stubs.map(stub => stub.workspace)],
+    packages: [...core.filter(workspace => isCoreInput(workspace.path)), ...stubs.map(stub => stub.workspace)],
     addons: Object.fromEntries(packed.map(({ listing }) => [listing.id, listing.hash])),
   }
   const { stamp, bytes } = await packBundle(root, parts, await buildHistory(root))
