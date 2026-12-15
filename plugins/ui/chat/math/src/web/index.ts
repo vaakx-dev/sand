@@ -11,9 +11,7 @@ export default definePlugin({
   apply(ctx) {
     const mounted = performance.now()
     const styledRenderer = async () => {
-      if (!navigator.userActivation?.hasBeenActive) {
-        await owned(ctx, () => new Promise<void>(resolve => whenSettled(resolve, mounted)))
-      }
+      await owned(ctx, () => new Promise<void>(resolve => whenSettled(resolve, mounted)))
       const loading = import('./render').catch(error => {
         ctx.report(error)
         throw error
