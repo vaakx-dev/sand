@@ -11,7 +11,9 @@
     "@sand/media": "workspace:*",
     "@sand/paths": "workspace:*",
     "@sand/usage": "workspace:*",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+  },
+  "devDependencies": {
     "playwright": "^1.64.1"
   }
 }

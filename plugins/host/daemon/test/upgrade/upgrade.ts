@@ -1,12 +1,14 @@
+import { extractBundle } from '@sand/boot/build'
+import { appVersion, bundleAsset, readyRelease, ripgrepBinary } from '@sand/util/release'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { appendFile, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type Build, coreBuild, previousBuild, sourceBuild, thisBuild } from './builds'
+import { type Build, coreBuild, previousBuild, repoRoot, sourceBuild, thisBuild } from './builds'
 import { fakeGithub } from './github'
-import { ask, damagedCopies, health, install, makeSand, remove, type Sand, sand, script, start, update } from './sand'
+import { ask, damagedCopies, health, install, makeSand, remove, type Sand, sand, script, settledHealth, start, unpacked, update } from './sand'
 
 const minute = 60_000
 const wantedAddons = ['git', 'file-viewer']
@@ -101,6 +103,39 @@ const expectNoRollback = (log: string) => {
 }
 
 const addonStamp = (target: Sand, id: string) => Bun.file(join(target.home, 'plugins', id, 'sand-addon.json')).json() as Promise<{ hash: string }>
+
+test('the core archive contains no development files', async () => {
+  const entries = await new Bun.Archive(await Bun.file(join(current.folder, bundleAsset)).bytes()).files()
+  const paths = [...entries.keys()]
+  expect(paths.filter(path => /^(apps\/(android|bench)|packages\/harness)\/|(^|\/)node_modules\/playwright(-core)?\//.test(path))).toEqual([])
+  expect(paths.filter(path => /\/(test|tests|bench|benchmarks|__fixtures__)\/|\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(path))).toEqual([])
+  expect(entries.has('node_modules/@mixmark-io/domino/lib/index.js')).toBe(true)
+})
+
+test(
+  'the extracted core boots offline and loads add-ons from the local release',
+  withSand(async target => {
+    const root = join(work, 'unpacked')
+    await extractBundle(await Bun.file(join(current.folder, bundleAsset)).bytes(), root)
+    await readyRelease(root)
+    await Bun.write(ripgrepBinary(root), Bun.file(ripgrepBinary(repoRoot)))
+    expect(Bun.resolveSync('@sand/file-viewer/contract', root)).toStartWith(root)
+    github.point(`v${await appVersion(root)}`, current.folder)
+    try {
+      const started = await unpacked(target, github, root, 'serve')
+      expect(started.code, started.output).toBe(0)
+      expect(await settledHealth(target, Date.now() + minute)).toMatchObject({ runtime: 'ready', web: true, failedPlugins: [] })
+      const added = await unpacked(target, github, root, 'addons', 'install', ...wantedAddons)
+      expect(added.code, added.output).toBe(0)
+      for (const id of wantedAddons) expect((await addonStamp(target, id)).hash).toBe(current.addons[id]!)
+      expect(await ask(target, 'git.status', { cwd: target.home })).toMatchObject({ local: { repo: false } })
+      expect(await health(target)).toMatchObject({ runtime: 'ready', web: true, failedPlugins: [] })
+    } finally {
+      await unpacked(target, github, root, 'stop')
+    }
+  }),
+  5 * minute,
+)
 
 describe('updating a real install', () => {
   test(

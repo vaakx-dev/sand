@@ -17,7 +17,9 @@ const urlOf = (input: string | URL | Request) => (input instanceof Request ? inp
 if (moves.length) {
   const real = globalThis.fetch
   const redirected = (input: string | URL | Request, init?: RequestInit) => {
-    const target = moved(urlOf(input))
+    const url = urlOf(input)
+    const target = moved(url)
+    if (process.env.SAND_TEST_OFFLINE && !target && new URL(url).hostname !== '127.0.0.1') throw new Error('offline')
     if (!target) return real(input, init)
     return real(input instanceof Request ? new Request(target, input) : target, init)
   }

@@ -49,8 +49,13 @@ export const hashFiles = (files: AppFile[]) => {
   return hasher.digest('hex').slice(0, 12)
 }
 
-export const hashApp = async (root: string) => {
-  const scan = await scanApp(root)
+export const readApp = async (root: string, include?: (path: string) => boolean) => {
+  const scan = await scanApp(root, include)
   const files = await Promise.all(scan.files.map(async ({ path, file }) => ({ path, bytes: await Bun.file(file).bytes() })))
-  return { hash: hashFiles(files), files, latest: scan.latest }
+  return { files, latest: scan.latest }
+}
+
+export const hashApp = async (root: string) => {
+  const app = await readApp(root)
+  return { ...app, hash: hashFiles(app.files) }
 }
