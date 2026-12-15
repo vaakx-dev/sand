@@ -375,7 +375,7 @@ function WorkingBadge({ count }: { count: number }) {
         display: 'inline-flex',
         alignItems: 'center',
         gap: 4,
-        borderRadius: 9999,
+        borderRadius: 4,
         padding: '2px 6px',
         fontSize: 11,
         fontWeight: 500,

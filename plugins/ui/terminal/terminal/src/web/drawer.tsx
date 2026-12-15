@@ -56,7 +56,6 @@ function KeyRow({ tab }: { tab: Tab }) {
         height: 32,
         minWidth: 32,
         padding: '0 8px',
-        borderRadius: 9999,
         flexShrink: 0,
       }}
     >
@@ -167,7 +166,6 @@ export function TerminalDrawerHead({ parts, route }: { parts: Parts; route: () =
                 aria-label={`Terminal ${index + 1}`}
                 aria-pressed={active || undefined}
                 onClick={() => shelf.pick(tab)}
-                style={{ borderRadius: 9999 }}
               >
                 {String(index + 1)}
               </Button>

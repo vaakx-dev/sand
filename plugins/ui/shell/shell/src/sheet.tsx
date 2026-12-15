@@ -212,7 +212,7 @@ function SheetItem({ model, spec }: { model: Model; spec: SheetSpec }) {
           width: '100%',
           maxWidth: phone ? undefined : maxWidth,
           maxHeight: '85vh',
-          borderRadius: phone ? '12px 12px 0 0' : 8,
+          borderRadius: phone ? '8px 8px 0 0' : 8,
           backgroundColor: tokens.background,
           border: `1px solid ${tokens.borderColor}`,
           boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)',

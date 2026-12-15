@@ -85,7 +85,6 @@ export function MemoryInlineEditor({ topics, initial, onSave, onDelete, onCancel
                 variant={active ? 'primary' : 'default'}
                 data-topic-choice={choice}
                 onClick={() => setTopic(choice)}
-                style={{ borderRadius: 9999 }}
               >
                 {choice}
               </Button>

@@ -27,7 +27,7 @@ function FlipButton({ kit, model, by }: Pick<GalleryProps, 'kit' | 'model'> & { 
         aria-label={title}
         disabled={current + by < 0 || current + by >= model.images.length}
         onClick={() => model.step(by)}
-        className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-neutral-800 text-neutral-400 shadow-lg transition-colors hover:bg-neutral-700 hover:text-neutral-100 disabled:pointer-events-none disabled:text-neutral-500"
+        className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-md bg-neutral-800 text-neutral-400 shadow-lg transition-colors hover:bg-neutral-700 hover:text-neutral-100 disabled:pointer-events-none disabled:text-neutral-500"
       >
         {icon}
       </button>

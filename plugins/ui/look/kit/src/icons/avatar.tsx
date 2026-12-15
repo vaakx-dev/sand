@@ -20,7 +20,7 @@ export const projectIcon = (name: string, look: ProjectLook = {}, size = 16) => 
       width={size}
       height={size}
       draggable={false}
-      className={size > 32 ? 'shrink-0 rounded-xl' : 'shrink-0 rounded-sm'}
+      className={size > 32 ? 'shrink-0 rounded-lg' : 'shrink-0 rounded-sm'}
     />
   )
 }

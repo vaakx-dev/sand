@@ -46,7 +46,7 @@ function pendingScreen(parts: Parts, id: string) {
               <div className="flex flex-col gap-2">
                 {entry.prompt ? (
                   <div className="chat-row mt-2 mb-2 flex flex-col items-end gap-2 pl-16 md:pl-32">
-                    <div data-part="user-message" className="max-w-full rounded-xl bg-neutral-800 px-3 py-2 text-sm whitespace-pre-wrap text-neutral-100">
+                    <div data-part="user-message" className="max-w-full rounded-lg bg-neutral-800 px-3 py-2 text-sm whitespace-pre-wrap text-neutral-100">
                       {entry.prompt}
                     </div>
                   </div>

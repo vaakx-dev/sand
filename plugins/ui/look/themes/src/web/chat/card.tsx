@@ -61,7 +61,7 @@ function TrialCardView({ views, model, entry, thread }: { views: ToolViews; mode
         display: 'flex',
         flexDirection: 'column',
         gap: 12,
-        borderRadius: 12,
+        borderRadius: 8,
         backgroundColor: tokens.backgroundHover,
         padding: 12,
       }}
