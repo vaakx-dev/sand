@@ -24,7 +24,6 @@
     "@sand/media": "workspace:*",
     "@sand/model": "workspace:*",
     "@sand/reactive": "workspace:*",
-    "@sand/ui": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",

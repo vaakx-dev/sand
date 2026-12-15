@@ -2285,7 +2285,6 @@
       "name": "@sand/agent-views",
       "version": "0.0.0",
       "dependencies": {
-        "@sand/advanced": "workspace:*",
         "@sand/agent-schedule": "workspace:*",
         "@sand/agents": "workspace:*",
         "@sand/chat": "workspace:*",
@@ -2302,6 +2301,7 @@
         "@sand/palette": "workspace:*",
         "@sand/panel": "workspace:*",
         "@sand/reactive": "workspace:*",
+        "@sand/settings": "workspace:*",
         "@sand/threads-home": "workspace:*",
         "@sand/toasts": "workspace:*",
         "@sand/transcript": "workspace:*",
@@ -2563,7 +2563,6 @@
         "@sand/media": "workspace:*",
         "@sand/model": "workspace:*",
         "@sand/reactive": "workspace:*",
-        "@sand/ui": "workspace:*",
         "@sand/ui-kit": "workspace:*",
         "@sand/ui-shell": "workspace:*",
         "@sand/util": "workspace:*",
@@ -2754,17 +2753,6 @@
         "@sand/web-client": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
         "lucide": "^1.52.0",
-        "react": "^19.3.1",
-      },
-    },
-    "plugins/ui/shared/advanced": {
-      "name": "@sand/advanced",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/reactive": "workspace:*",
-        "@sand/settings": "workspace:*",
-        "@sand/ui": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
         "react": "^19.3.1",
       },
     },
@@ -3079,8 +3067,6 @@
     "@sand/account-pool": ["@sand/account-pool@workspace:plugins/agent/account-pool"],
 
     "@sand/accounts": ["@sand/accounts@workspace:plugins/core/accounts"],
-
-    "@sand/advanced": ["@sand/advanced@workspace:plugins/ui/shared/advanced"],
 
     "@sand/agent-plan": ["@sand/agent-plan@workspace:plugins/agent/plan"],
 

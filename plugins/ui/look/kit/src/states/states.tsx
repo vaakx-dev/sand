@@ -1,3 +1,4 @@
+import { Banner, EmptyState } from '@sand/ui'
 import { useEffect, useState } from 'react'
 import { closeButton, secondaryAction } from '../buttons/button'
 import { secondaryText } from '../heads/text'
@@ -30,21 +31,19 @@ export const banner = (
   { tone = 'neutral', icon: glyph = toneIcons[tone], title, detail, actions = [], dismiss, ...props }: BannerProps,
   ...below: Child[]
 ) =>
-  withProps(props, ['flex flex-col gap-2 rounded-lg bg-neutral-800 px-3 py-2 text-sm text-neutral-100'], attrs => (
-    <div role={tone === 'danger' ? 'alert' : 'status'} {...attrs}>
-      <div className="flex items-start gap-2">
-        <span className={`inline-flex h-6 shrink-0 items-center ${toneText[tone]}`}>{glyph === 'spinner' ? spinner('md') : icon(glyph)}</span>
-        <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-2">
-          <div className="flex min-w-0 grow flex-col">
-            <span className="flex min-h-6 items-center leading-5 wrap-anywhere">{content(title)}</span>
-            {detail && <div className="wrap-anywhere whitespace-pre-wrap">{secondaryText(detail)}</div>}
-          </div>
-          {actions.length > 0 && <div className="flex flex-wrap items-center gap-2">{content(actions)}</div>}
-        </div>
-        {dismiss && closeButton({ title: 'Dismiss', size: 'sm', surface: 'raised', onClick: dismiss })}
-      </div>
-      {below.length > 0 && <div className="flex flex-col pl-6">{content(below)}</div>}
-    </div>
+  withProps(props, '', attrs => (
+    <Banner
+      wrap
+      tone={tone === 'accent' ? 'info' : tone}
+      icon={<span className={`inline-flex ${toneText[tone]}`}>{glyph === 'spinner' ? spinner('md') : icon(glyph)}</span>}
+      title={content(title)}
+      action={actions.length > 0 && <div className="flex flex-wrap items-center gap-2">{content(actions)}</div>}
+      dismissButton={dismiss && closeButton({ title: 'Dismiss', size: 'sm', surface: 'raised', onClick: dismiss })}
+      below={below.length > 0 && content(below)}
+      {...attrs}
+    >
+      {detail && secondaryText(detail)}
+    </Banner>
   ))
 
 interface StateProps {
@@ -84,10 +83,7 @@ function Loading({ text = 'Loading…', ...where }: StateProps & { text?: Child 
 }
 export const loadingState = (props: StateProps & { text?: Child } = {}) => <Loading {...props} />
 export const emptyState = ({ text, action }: EmptyProps) => (
-  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 text-sm text-neutral-400">
-    <span className="min-w-0">{content(text)}</span>
-    {action && secondaryAction({ size: 'sm', onClick: () => action.run() }, action.label)}
-  </div>
+  <EmptyState inline title={content(text)} action={action && secondaryAction({ size: 'sm', onClick: () => action.run() }, action.label)} />
 )
 export const errorState = ({ text, retry, ...where }: ErrorProps) => (
   <div role="alert" className={classes(padOf(where), 'flex flex-wrap items-center gap-3')}>

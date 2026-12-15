@@ -1,4 +1,4 @@
-import type { Settings } from '@sand/settings/contract'
+import type { Advanced, Settings } from '@sand/settings/contract'
 import type { Shell } from '@sand/ui-shell/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { type Browser, chromium, type Page } from 'playwright'
@@ -171,12 +171,15 @@ test.concurrent(
       await page.goto(sand.url)
       await settle(page)
       await page.evaluate(() => window.sand.get<Settings>({ id: 'settings' })?.open('features-core'))
+      await page.getByRole('switch', { name: 'Advanced controls', exact: true }).click()
+      expect(await page.evaluate(() => localStorage.getItem('sand.advanced'))).toBe('on')
       await page.getByRole('switch', { name: 'Threads', exact: true }).click()
       const reloaded = page.waitForEvent('load', { timeout: 60_000 })
       await page.getByRole('button', { name: 'Turn off' }).click()
       await reloaded
       await settle(page)
 
+      expect(await page.evaluate(() => window.sand.get<Advanced>({ id: 'advanced' })?.on())).toBe(true)
       expect(await page.evaluate(() => window.sand.get<FeatureState>({ id: 'featureState' })?.on('threads'))).toBe(false)
       expect(errors).toEqual([])
       expect(logProblems(await sand.log())).toEqual([])

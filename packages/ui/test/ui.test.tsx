@@ -33,10 +33,7 @@ import {
   Sheet,
   StatusMark,
   Switch,
-  Tabs,
   TextArea,
-  Toast,
-  Tooltip,
   watchScrollWay,
   WorkRow,
 } from '../src'
@@ -89,7 +86,6 @@ test('core monochrome kit components render and handle interactions', async () =
   let clicked = 0
   let toggled = false
   let checked = false
-  let tab = 'a'
   let sheetOpen = true
   let detent = 'half' as 'half' | 'full'
 
@@ -112,22 +108,10 @@ test('core monochrome kit components render and handle interactions', async () =
         </Section>
         <Input placeholder="Search" defaultValue="sand" />
         <TextArea placeholder="Notes" defaultValue="hello" />
-        <Tabs
-          items={[
-            { value: 'a', label: 'Tab A' },
-            { value: 'b', label: 'Tab B' },
-          ]}
-          value={tab}
-          onValueChange={next => (tab = next)}
-        />
         <Banner tone="warning" title="Heads up">
           Check settings
         </Banner>
-        <Toast tone="success" title="Saved" />
         <EmptyState title="Nothing here" description="Create an item to start" />
-        <Tooltip content="More info">
-          <span>Hover me</span>
-        </Tooltip>
         <Popover open={popOpen} onOpenChange={setPopOpen} trigger={<button type="button">Open</button>}>
           <span>Popover body</span>
         </Popover>

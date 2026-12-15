@@ -42,6 +42,7 @@ test('the page loads the entry and its shared chunks up front, and code imported
   for (const token of ['touch\\:pb-safe', 'dark\\:sm\\:text-info-500', 'focus-visible\\:ring-2', 'hover\\:bg-neutral-800', 'prose-heading']) {
     expect(css).toContain('.' + token)
   }
+  for (const selector of ['.ui-switch', '[data-drop=', '.chat-row', '::highlight(chat-flash)']) expect(css).toContain(selector)
   expect(css).toContain('[data-sand-theme=dark]')
   expect(css).toContain(':root[data-sand-theme=light]')
   expect(css).toContain('var(--sand-color-info-500)')

@@ -1,40 +1,18 @@
 import { withProps, content, type Props, type Value, type Child, type ClassValue } from '../live'
-import { focusRing, placeLook, type Surface } from '../surface'
+import { Button, Switch, type ButtonSize } from '@sand/ui'
+import { placeLook, type Surface } from '../surface'
 import { read } from '@sand/reactive'
 import { icon } from '../icons/lucide'
 
-type Size = 'sm' | 'md' | 'lg'
-
-const controlSizes: Record<Size, string> = {
-  sm: 'ui-pill ui-touch-target h-6 px-2 text-xs touch:min-h-8 touch:px-3',
-  md: 'ui-control ui-touch-target h-8 px-3 text-sm touch:min-h-8',
-  lg: 'ui-control ui-touch-target h-8 px-3 text-sm touch:min-h-10',
-}
-
-export type ButtonProps = Props<HTMLButtonElement> & { size?: Size; type?: 'button' | 'submit' | 'reset' }
+export type ButtonProps = Props<HTMLButtonElement> & { size?: ButtonSize; type?: 'button' | 'submit' | 'reset' }
 export type ToggleProps = ButtonProps & { active?: Value<boolean>; surface?: Surface }
 type QuietProps = ToggleProps & { strong?: boolean }
 
-export const plainButton = ({ class: extra, ...props }: Props<HTMLButtonElement>, ...children: Child[]) =>
-  withProps(props, ['cursor-pointer disabled:pointer-events-none disabled:text-neutral-500', focusRing, extra], attrs => (
-    <button type="button" {...attrs}>
-      {content(children)}
-    </button>
-  ))
+export const plainButton = (props: Props<HTMLButtonElement>, ...children: Child[]) =>
+  withProps(props, '', attrs => <Button variant="plain" {...attrs}>{content(children)}</Button>)
 
-export const controlButton = (tone: ClassValue, { size = 'md', class: extra, ...props }: ButtonProps, ...children: Child[]) =>
-  plainButton(
-    {
-      ...props,
-      class: [
-        'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap text-sm transition-colors duration-150',
-        controlSizes[size],
-        tone,
-        extra,
-      ],
-    },
-    ...children,
-  )
+export const controlButton = (tone: ClassValue, { size, ...props }: ButtonProps, ...children: Child[]) =>
+  withProps(props, tone, attrs => <Button variant="control" size={size} {...attrs}>{content(children)}</Button>)
 
 export const rowButton = ({ class: extra, ...props }: Props<HTMLButtonElement>, ...children: Child[]) =>
   plainButton({ ...props, class: ['flex w-full min-w-0 items-center text-left', extra] }, ...children)
@@ -92,18 +70,8 @@ export const quoteButton = ({ class: extra, ...props }: Props<HTMLButtonElement>
   )
 
 export const toggleSwitch = ({ on, ...props }: Props<HTMLButtonElement> & { on: Value<boolean> }) =>
-  withProps(
-    props,
-    [
-      'ui-switch ui-touch-target group inline-flex shrink-0 items-center cursor-pointer disabled:pointer-events-none disabled:opacity-40',
-      () => (read(on) ? 'justify-end' : 'justify-start'),
-    ],
-    attrs => (
-      <button type="button" role="switch" aria-checked={read(on)} {...attrs}>
-        <span className="ui-switch-thumb" />
-      </button>
-    ),
-  )
+  withProps(props, '', attrs => <Switch touch checked={read(on)} {...attrs} />)
+
 type FloatProps = Props<HTMLButtonElement> & { size?: 'sm' | 'md' }
 
 export const floatButton = ({ size = 'md', class: extra, ...props }: FloatProps, ...children: Child[]) =>

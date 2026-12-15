@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { useSandTheme } from './SandThemeProvider'
 
 export type RunStatus = 'running' | 'done' | 'failed' | 'cancelled' | 'stopped'
@@ -14,6 +14,40 @@ export const runLooks: Record<RunStatus, { label: string; tone: StatusTone }> = 
 }
 
 export const statusLabel = (status: RunStatus) => runLooks[status].label
+
+const dotTones: Record<StatusTone | 'accent' | 'warning' | 'merged', string> = {
+  neutral: 'bg-neutral-600',
+  accent: 'bg-accent-400',
+  success: 'bg-success-400',
+  warning: 'bg-warning-400',
+  danger: 'bg-danger-400',
+  merged: 'bg-violet-400',
+  run: 'bg-success-400',
+}
+
+export function StatusDot({ tone, label, style }: { tone: keyof typeof dotTones; label?: string; style?: CSSProperties }) {
+  return <span role={label ? 'status' : undefined} aria-label={label} className={`ui-status-dot ${dotTones[tone]}`} style={style} />
+}
+
+interface CheckMarkProps {
+  checked: boolean
+  decorative?: boolean
+  children?: ReactNode
+  className?: string
+}
+
+export function CheckMark({ checked, decorative, children, className = '' }: CheckMarkProps) {
+  const fill = checked ? 'bg-accent-500 text-accent-950' : 'bg-neutral-900 text-transparent ring-1 ring-inset ring-neutral-700'
+  return (
+    <span
+      role={decorative ? undefined : 'checkbox'}
+      aria-checked={decorative ? undefined : checked}
+      className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-sm ${decorative ? fill : 'ui-check-mark'} ${className}`}
+    >
+      {children ?? (checked && '✓')}
+    </span>
+  )
+}
 
 export interface StatusMarkProps {
   status: RunStatus
@@ -35,14 +69,7 @@ export function StatusMark({ status, showLabel = true, size = 'sm', style }: Sta
 
   if (!showLabel) {
     const dotSize = size === 'sm' ? 7 : 9
-    return (
-      <span
-        role="status"
-        aria-label={label}
-        className="inline-flex shrink-0 rounded-full"
-        style={{ width: dotSize, height: dotSize, backgroundColor: palette.dot, ...style }}
-      />
-    )
+    return <StatusDot tone={tone} label={label} style={{ width: dotSize, height: dotSize, backgroundColor: palette.dot, ...style }} />
   }
 
   return (
@@ -51,7 +78,7 @@ export function StatusMark({ status, showLabel = true, size = 'sm', style }: Sta
       className="flex items-center self-start gap-1.5 rounded border"
       style={{ paddingInline: size === 'sm' ? 6 : 8, height: size === 'sm' ? 20 : 24, borderColor: palette.border, backgroundColor: palette.bg, ...style }}
     >
-      <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: palette.dot }} />
+      <StatusDot tone={tone} style={{ width: 6, height: 6, backgroundColor: palette.dot }} />
       <span className="font-medium" style={{ fontSize: size === 'sm' ? 11 : 12, lineHeight: size === 'sm' ? '14px' : '16px', color: palette.fg }}>
         {label}
       </span>

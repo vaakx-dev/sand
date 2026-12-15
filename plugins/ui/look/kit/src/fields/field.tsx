@@ -1,9 +1,7 @@
+import { Input, TextArea } from '@sand/ui'
 import { read, type Sig } from '@sand/reactive'
 import { withProps, content, live, type Child, type Props, type Value } from '../live'
 import { icon } from '../icons/lucide'
-
-const sizes = { sm: 'h-8 text-sm touch:min-h-8 touch:text-base', md: 'h-10 text-base' }
-const fieldLook = 'ui-input w-full min-w-0 px-3 text-neutral-100 outline-none placeholder:text-neutral-500'
 
 interface Entry<T extends HTMLInputElement | HTMLTextAreaElement> extends Props<T> {
   bindValue?: Sig<string>
@@ -22,10 +20,9 @@ interface Entry<T extends HTMLInputElement | HTMLTextAreaElement> extends Props<
 
 function entry<T extends HTMLInputElement | HTMLTextAreaElement>(
   { bindValue, autocomplete = 'off', spellcheck = false, ...props }: Entry<T>,
-  look: string,
   render: (props: React.InputHTMLAttributes<T> & React.RefAttributes<T>) => React.ReactNode,
 ) {
-  return withProps(props, look, attrs =>
+  return withProps(props, '', attrs =>
     render({
       ...attrs,
       autoComplete: autocomplete,
@@ -35,22 +32,16 @@ function entry<T extends HTMLInputElement | HTMLTextAreaElement>(
   )
 }
 
-export const textInput = (props: Entry<HTMLInputElement>, size: keyof typeof sizes = 'sm') =>
-  entry(props, `${fieldLook} ${sizes[size]}`, attrs => <input {...attrs} />)
+export const textInput = (props: Entry<HTMLInputElement>, size: 'sm' | 'md' = 'sm') =>
+  entry(props, attrs => <Input appearance={size} {...attrs} />)
 
 export const textArea = (props: Entry<HTMLTextAreaElement>) =>
-  entry(props, `${fieldLook} block resize-none py-2 text-base leading-relaxed md:text-sm touch:text-base`, attrs => <textarea rows={4} {...attrs} />)
+  entry(props, attrs => <TextArea appearance="control" rows={4} {...attrs} />)
 
 export const searchField = (props: Entry<HTMLInputElement>) => (
   <label className="ui-input flex h-8 min-w-0 flex-1 items-center gap-2 px-3 text-neutral-500 touch:min-h-8">
     {icon('search')}
-    {entry(
-      props,
-      'min-w-0 flex-1 bg-transparent text-base text-neutral-100 outline-none placeholder:text-neutral-500 md:text-sm touch:text-base',
-      attrs => (
-        <input enterKeyHint="search" {...attrs} />
-      ),
-    )}
+    {entry(props, attrs => <Input appearance="search" enterKeyHint="search" {...attrs} />)}
   </label>
 )
 

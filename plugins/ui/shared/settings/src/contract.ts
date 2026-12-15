@@ -48,3 +48,10 @@ export const settingMark = (item: string) => ({ [settingAttribute]: item })
 
 export const settings = service<Settings>('settings')
 export const settingsChange = event<(page: string | undefined) => void>('settings.change')
+
+export interface Advanced {
+  on(): boolean
+  set(on: boolean): void
+}
+
+export const advanced = service<Advanced>('advanced')
