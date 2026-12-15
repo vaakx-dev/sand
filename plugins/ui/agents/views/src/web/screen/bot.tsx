@@ -1,8 +1,6 @@
 import type { AgentSummary } from '@sand/agents/contract'
 import type { ChatAction } from '@sand/transcript/contract'
-import type { Route, Screen } from '@sand/ui-shell/contract'
 import { Watch, When } from '@sand/web-client/web/contract'
-import { untrack } from '@sand/reactive'
 import { chatView } from '../chat/view'
 import type { PendingCreate } from '../pending'
 import { saveAgent, type Parts } from '../parts'
@@ -84,8 +82,7 @@ function headerOf(parts: Parts, id: string) {
   )
 }
 
-function agentScreen(parts: Parts, route: () => Route): Screen {
-  const id = untrack(route).id ?? ''
+function agentBody(parts: Parts, id: string) {
   const creating = () => Boolean(parts.store.pendingCreate(id))
   const known = () => Boolean(parts.store.find(id)) && !creating()
   const gone = () => parts.store.agents.get() !== undefined && !known() && !creating()
@@ -101,27 +98,13 @@ function agentScreen(parts: Parts, route: () => Route): Screen {
       resume: () => save({ paused: false }),
     })
 
-  return {
-    head: () => headerOf(parts, id),
-    main: () => (
-      <div className={FILL}>
-        <When source={gone}>{() => missing(parts)}</When>
-        <When source={creating}>{() => pendingScreen(parts, id)}</When>
-        <When source={known}>{screen}</When>
-      </div>
-    ),
-  }
+  return (
+    <div className={FILL}>
+      <When source={gone}>{() => missing(parts)}</When>
+      <When source={creating}>{() => pendingScreen(parts, id)}</When>
+      <When source={known}>{screen}</When>
+    </div>
+  )
 }
 
-function botScreens(parts: Parts) {
-  return {
-    render(route: () => Route) {
-      return agentScreen(parts, route)
-    },
-    prefetch(route: Route) {
-      if (route.id && !parts.ctx.threads.get(route.id)?.loaded) void parts.ctx.threads.load(route.id)
-    },
-  }
-}
-
-export { botScreens }
+export { headerOf, agentBody }

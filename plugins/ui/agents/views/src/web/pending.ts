@@ -60,8 +60,8 @@ function placeholderOf(tempId: string, input: AgentCreateInput, prompt: string):
 }
 
 function isViewing(ctx: BotsContext, id: string) {
-  const current = ctx.shell.current()
-  return current.kind === agentRoute && current.id === id
+  const route = ctx.shell.requested()
+  return route.kind === agentRoute && route.id === id
 }
 
 function pendingCreates(ctx: BotsContext, hooks: PendingHooks) {

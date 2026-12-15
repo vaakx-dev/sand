@@ -2,7 +2,7 @@ import {
   collectScope,
   disposeAll,
   effect,
-  lazyValues,
+  lazyValue,
   running,
   sig,
   untrack,
@@ -312,7 +312,7 @@ export const sheetSlot = (ctx: Context) => {
 
 export const lazySheetSlot = <T>(ctx: Context, load: Lazy<T>) => {
   const slot = sheetSlot(ctx)
-  const parts = lazyValues<T>(ctx)
+  const parts = lazyValue(ctx, load)
   const wanted = sig<((loaded: T) => SheetSpec) | undefined>(undefined)
   const show = (build: (loaded: T) => SheetSpec, loaded: T | undefined) => {
     wanted.set(undefined)
@@ -321,10 +321,10 @@ export const lazySheetSlot = <T>(ctx: Context, load: Lazy<T>) => {
   ctx.effect(() =>
     effect(() => {
       const build = wanted.get()
-      if (build && parts.settled(load)) untrack(() => show(build, parts.value(load)))
+      if (build && parts.settled()) untrack(() => show(build, parts.value()))
     }),
   )
-  const prefetch = () => parts.prefetch(load)
+  const { prefetch } = parts
   return {
     open(build: (loaded: T) => SheetSpec) {
       prefetch()

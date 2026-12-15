@@ -1,9 +1,10 @@
 import { Watch } from '@sand/web-client/web/contract'
-import type { Kit } from '@sand/ui-kit/contract'
+import type { Context } from 'drydock'
+import type { Kit, kit } from '@sand/ui-kit/contract'
 import type { RowActions } from './account-menu'
 import type { AddAccount } from './add/account'
 import { localSection } from './local'
-import type { PlanSheets } from './plan'
+import { planSheets, type PlanSheets } from './plan'
 import { remoteSection } from './remote'
 import type { LoginControl } from './state'
 
@@ -21,7 +22,12 @@ const sections = (kit: Kit, { control, add, actions, plans }: PageParts) => (
   </div>
 )
 
-export const accountsPage = (kit: Kit, parts: PageParts) => {
+export const accountsPage = (ctx: Context<{ kit: typeof kit }>, parts: Omit<PageParts, 'plans'>) => {
+  const plans = planSheets(ctx, parts)
+  return () => accountList(ctx.kit, { ...parts, plans })
+}
+
+const accountList = (kit: Kit, parts: PageParts) => {
   const { errorState } = kit
   const { control } = parts
   void control.load()

@@ -6,7 +6,7 @@ import { inspector } from '@sand/inspector/contract'
 import { jobs, jobsChange } from '@sand/jobs/contract'
 import { palette, visitsOf, type PaletteItem } from '@sand/palette/contract'
 import { tasksPanel } from '@sand/panel/contract'
-import { owned, pulse, derive, sig } from '@sand/reactive'
+import { owned, pulse, derive, sig, lazyValue } from '@sand/reactive'
 import { advanced } from '@sand/settings/contract'
 import { wakeTimer } from '@sand/threads-home/contract'
 import { toastsOf } from '@sand/toasts/contract'
@@ -19,10 +19,7 @@ import { definePlugin } from 'drydock'
 import { botChats } from './chat/chats'
 import { inject } from './context'
 import type { Parts } from './parts'
-import { activeAgentsView, collectActivity, runningActivityView, type ActivityDeps } from './profile/activity'
-import { agentEditor, isManagedAgent } from './profile/details'
-import { schedulesBlock } from './schedules'
-import { botScreens } from './screen/bot'
+import { collectActivity, type ActivityDeps } from './profile/snapshot'
 import { botsGroups } from './sidebar'
 import { botStore } from './store'
 import { botSubject } from './subject'
@@ -97,8 +94,22 @@ export default definePlugin({
       }),
     )
 
-    const screens = botScreens(parts)
-    ctx.effect(() => ctx.shell.route({ kind: agentRoute, render: screens.render, prefetch: screens.prefetch }))
+    const screens = lazyValue(ctx, () => import('./screen/bot'))
+    ctx.effect(() => ctx.shell.route({
+      kind: agentRoute,
+      render(route) {
+        const id = route().id ?? ''
+        return {
+          ready: screens.settled,
+          head: () => <Watch source={screens.value}>{view => view?.headerOf(parts, id)}</Watch>,
+          main: () => <Watch source={screens.value}>{view => view?.agentBody(parts, id)}</Watch>,
+        }
+      },
+      prefetch(route) {
+        screens.prefetch()
+        if (route.id && !ctx.threads.get(route.id)?.loaded) void ctx.threads.load(route.id)
+      },
+    }))
 
     const subjectOf = botSubject(parts)
     ctx.effect(() =>
@@ -151,6 +162,11 @@ export default definePlugin({
       },
     }
 
+    const isManagedAgent = (subject: Subject) => !subject.draft && parts.store.find(subject.session)?.role === 'bot'
+    const activity = lazyValue(ctx, () => import('./profile/activity'))
+    const editor = lazyValue(ctx, () => import('./profile/details'))
+    const schedules = lazyValue(ctx, () => import('./schedules'))
+
     ctx.watch(inspector, found => {
       if (!found) return
       return joinDisposers(
@@ -160,19 +176,19 @@ export default definePlugin({
           group: 'running',
           order: 1,
           shows: subject => !subject.draft && activityDeps.read(subject).runningCount > 0,
-          render: subject => runningActivityView(activityDeps, subject),
+          render: subject => <Watch source={activity.value}>{view => view?.runningActivityView(activityDeps, subject)}</Watch>,
         }),
         found.row({
           id: 'active-agents',
           group: 'agents',
           order: 2,
           shows: subject => !subject.draft && activityDeps.read(subject).activeAgents.length > 0,
-          render: subject => activeAgentsView(activityDeps, subject),
+          render: subject => <Watch source={activity.value}>{view => view?.activeAgentsView(activityDeps, subject)}</Watch>,
         }),
         found.editor({
           id: 'agent-edit',
-          shows: subject => isManagedAgent(parts, subject),
-          render: (subject, done) => agentEditor(parts, subject, done),
+          shows: isManagedAgent,
+          render: (subject, done) => <Watch source={editor.value}>{view => view?.agentEditor(parts, subject, done)}</Watch>,
         }),
       )
     })
@@ -181,8 +197,12 @@ export default definePlugin({
       found?.section({
         id: 'schedules',
         order: 30,
-        shows: subject => isManagedAgent(parts, subject),
-        render: subject => <Watch source={() => subject().session}>{id => schedulesBlock(parts, id)}</Watch>,
+        shows: isManagedAgent,
+        render: subject => (
+          <Watch source={schedules.value}>
+            {view => view && <Watch source={() => subject().session}>{id => view.schedulesBlock(parts, id)}</Watch>}
+          </Watch>
+        ),
       }),
     )
 

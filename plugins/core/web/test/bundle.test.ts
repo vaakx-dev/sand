@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { bundle } from '../src/bundle/build'
+import { discover } from '../src/extensions/discover'
 import { assetResponse } from '../src/page/asset'
 import { page } from '../src/page/page'
 import { manifestRoute } from '../src/pwa/manifest'
@@ -81,6 +82,28 @@ test('deferred extensions split into separate chunks per group and stay out of t
   expect(upFront).not.toContain(settingsPaths[0])
   expect(upFront).not.toContain(filesPaths[0])
   expect(settingsPaths[0]).not.toBe(filesPaths[0])
+})
+
+test('installed add-ons share only byte-identical standalone modules they opt into', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sand-web-addons-'))
+  roots.push(dir)
+  const addon = async (name: string, version: string, share = true) => {
+    const folder = join(dir, name)
+    const webStandalone = share ? ['formula'] : []
+    await Bun.write(join(folder, 'sand-addon.json'), '{}')
+    await Bun.write(join(folder, 'ui/package.json'), JSON.stringify({ name, sand: { web: './index.ts', webStandalone } }))
+    await Bun.write(join(folder, 'ui/index.ts'), `export default { name: '${name}', apply() { void import('formula').then(m => console.log(m.default)) } }`)
+    await Bun.write(join(folder, 'node_modules/formula/index.js'), `export default '${version}'`)
+  }
+  await addon('first', 'formula-current')
+  await addon('second', 'formula-current')
+  await addon('older', 'formula-older')
+  await addon('isolated', 'formula-current', false)
+  const built = await bundle(await discover([{ dir, builtin: false }], [], 'test'), {})
+  expect(built.problems).toEqual([])
+  const output = [...built.assets.values()].map(asset => text(asset.body)).join('\n')
+  expect(output.match(/formula-current/g)).toHaveLength(2)
+  expect(output.match(/formula-older/g)).toHaveLength(1)
 })
 
 test('lazy chunks compress on demand for the requested encoding and reuse the cached result', async () => {

@@ -65,4 +65,13 @@ const lazyValues = <T>(ctx: Context) => {
 
 type LazyValues<T> = ReturnType<typeof lazyValues<T>>
 
-export { lazyValues, type Lazy, type LazyValues }
+const lazyValue = <T>(ctx: Context, load: Lazy<T>) => {
+  const values = lazyValues<T>(ctx)
+  return {
+    value: () => values.value(load),
+    settled: () => values.settled(load),
+    prefetch: () => values.prefetch(load),
+  }
+}
+
+export { lazyValue, lazyValues, type Lazy, type LazyValues }

@@ -26,11 +26,6 @@ function isTopLevel(role: AgentSummary['role'] | undefined): role is EditableRol
   return role === 'thread' || role === 'bot'
 }
 
-function isManagedAgent(parts: Parts, subject: Subject) {
-  if (subject.draft) return false
-  return parts.store.find(subject.session)?.role === 'bot'
-}
-
 function arraysEqual(left: readonly string[], right: readonly string[]) {
   return left.length === right.length && left.every((item, index) => item === right[index])
 }
@@ -163,4 +158,4 @@ function agentEditor(parts: Parts, subject: () => Subject, done: () => void) {
   return <Watch source={() => subject().session}>{id => editorForAgent(parts, id, done)}</Watch>
 }
 
-export { agentEditor, isManagedAgent }
+export { agentEditor }

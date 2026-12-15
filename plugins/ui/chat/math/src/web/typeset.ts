@@ -7,7 +7,7 @@ type Render = Renderer['render']
 
 const KEPT = 500
 
-const typesetter = (load: () => Promise<Renderer>) => {
+const typesetter = (load: () => Promise<Renderer>): MathRenderer => {
   const rendered = new Map<string, Typeset>()
   let renderer: Renderer | undefined
   let loading: Promise<Renderer> | undefined
@@ -32,18 +32,22 @@ const typesetter = (load: () => Promise<Renderer>) => {
 
   const typesetLater = (tex: string, displayMode: boolean) => {
     const placeholder = frame(displayMode)
-    void loadRenderer().then(loaded => loaded.renderInto(placeholder, tex, displayMode))
+    void loadRenderer().then(
+      loaded => loaded.renderInto(placeholder, tex, displayMode),
+      () => {
+        loading = undefined
+        placeholder.textContent = tex
+      },
+    )
     return placeholder
   }
 
   const typeset = (tex: string, displayMode: boolean): Typeset => (renderer ? typesetWith(renderer.render, tex, displayMode) : typesetLater(tex, displayMode))
 
-  const math: MathRenderer = {
+  return {
     inline: tex => typeset(tex, false),
     display: tex => typeset(tex, true),
   }
-
-  return { math, load: loadRenderer }
 }
 
 export { typesetter }

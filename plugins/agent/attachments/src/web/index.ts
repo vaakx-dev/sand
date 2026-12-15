@@ -1,7 +1,7 @@
 import type { UserContent } from '@sand/chats/contract'
 import { wire, wireHello } from '@sand/devices-contract'
 import { mediaView } from '@sand/media/web/contract'
-import { owned, pulse } from '@sand/reactive'
+import { lazyValue, owned, pulse } from '@sand/reactive'
 import { uuid } from '@sand/util'
 import { definePlugin } from 'drydock'
 import { helloAttachments } from '../contract'
@@ -61,8 +61,9 @@ export default definePlugin({
     owned(ctx, refuseStrayDrops)
     const uploads = owned(ctx, () => createUploads(ctx))
     const preview = previews(ctx)
+    const views = lazyValue(ctx, () => import('./view'))
     const service: Shelves = {
-      create: (items, place) => createShelf(ctx, attachable, uploads, items, place),
+      create: (items, place) => createShelf(ctx, attachable, uploads, items, place, views.value),
       content: uploads.content,
       uploaded: (items, device) =>
         items.flatMap(item => {

@@ -25,6 +25,8 @@ function PcRow({ ui, view }: { ui: Ui; view: PcView }) {
         <button
           type="button"
           className="ui-row -mx-2 -my-1.5 flex min-w-0 flex-1 items-center gap-3 px-2 py-1.5 text-left transition-colors hover:bg-neutral-800"
+          onFocus={ui.open.prefetch.details}
+          onPointerEnter={ui.open.prefetch.details}
           onClick={() => ui.open.details(view.id)}
         >
           <span className="ui-settings-label flex flex-1 flex-col">
@@ -36,7 +38,13 @@ function PcRow({ ui, view }: { ui: Ui; view: PcView }) {
           <Icon node={ChevronRight} size={14} />
         </button>
         {view.status.phase !== 'connected' && (
-          <Button size="sm" variant={view.status.phase === 'blocked' ? 'default' : 'ghost'} onClick={() => ui.open.why(view.id)}>
+          <Button
+            size="sm"
+            variant={view.status.phase === 'blocked' ? 'default' : 'ghost'}
+            onFocus={ui.open.prefetch.why}
+            onPointerEnter={ui.open.prefetch.why}
+            onClick={() => ui.open.why(view.id)}
+          >
             Why?
           </Button>
         )}

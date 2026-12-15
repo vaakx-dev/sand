@@ -9,8 +9,8 @@
   "sand": {
     "feature": "math",
     "runtime": "./src/index.ts",
+    "webStandalone": ["katex"],
     "web": "./src/web/index.ts",
-    "webTier": "defer:chat",
     "label": "Math",
     "summary": "Typesets LaTeX formulas, from inline symbols to aligned equations, matrices and chemistry",
     "features": {
@@ -25,11 +25,10 @@
     }
   },
   "dependencies": {
-    "@sand/reactive": "workspace:*",
     "@sand/server": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/util": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-    "katex": "^0.19.0"
+    "katex": "0.18.10"
   }
 }

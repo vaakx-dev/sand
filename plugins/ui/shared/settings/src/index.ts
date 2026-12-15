@@ -5,10 +5,9 @@ import { shell } from '@sand/ui-shell/contract'
 import { definePlugin } from 'drydock'
 import { createElement } from 'react'
 import { advanced, settings, settingsChange, type Settings, type SettingsBody } from './contract'
-import { listLabel } from './list'
 import { pageLoads } from './load'
-import { pageStore } from './pages'
-import { settingsScreen } from './screen'
+import { listLabel, pageStore } from './pages'
+import { settingsScreens } from './screen'
 
 const kind = 'settings'
 const advancedKey = 'sand.advanced'
@@ -21,6 +20,7 @@ export default definePlugin({
   apply(ctx) {
     const bodies = lazyValues<SettingsBody>(ctx)
     const store = pageStore({ report: error => ctx.report(error), forget: bodies.forget })
+    const screens = settingsScreens(ctx)
     const loads = pageLoads(bodies, store)
     const found = pulse(ctx, [], [shell])
     const at = found.read(() => {
@@ -91,8 +91,11 @@ export default definePlugin({
         frame.nav({ id: 'settings', label: 'Settings', icon: 'gear', order: 100, place: 'foot', dot, to: { kind } }),
         frame.route({
           kind,
-          render: route => settingsScreen(ctx.kit, { store, loads, shell: frame, choose: host.open }, route),
-          prefetch: route => loads.prefetch(store.shown(route.id, frame.state() === 'phone')),
+          render: route => screens.render(ctx.kit, { store, loads, shell: frame, choose: host.open }, route),
+          prefetch: route => {
+            screens.prefetch()
+            loads.prefetch(store.shown(route.id, frame.state() === 'phone'))
+          },
         }),
       ]
       return () => {

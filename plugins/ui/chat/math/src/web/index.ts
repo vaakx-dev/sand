@@ -1,5 +1,4 @@
 import { kit } from '@sand/ui-kit/contract'
-import { whenSettled } from '@sand/reactive'
 import { definePlugin } from 'drydock'
 import { math } from '../contract'
 import { typesetter } from './typeset'
@@ -10,12 +9,13 @@ export default definePlugin({
   inject: { kit },
   apply(ctx) {
     const styledRenderer = () => {
-      const loading = import('./render')
+      const loading = import('./render').catch(error => {
+        ctx.report(error)
+        throw error
+      })
       ctx.kit.style(ctx, loading.then(renderer => renderer.mathCss))
       return loading
     }
-    const typeset = typesetter(styledRenderer)
-    ctx.provide(math, typeset.math)
-    ctx.effect(() => whenSettled(() => void typeset.load()))
+    ctx.provide(math, typesetter(styledRenderer))
   },
 })

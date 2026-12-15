@@ -1,5 +1,5 @@
 import { androidApp } from '@sand/devices-contract'
-import { effect, owned, resizeObserver, untrack, useSignal } from '@sand/reactive'
+import { effect, lazyValue, owned, resizeObserver, untrack, useComputed, useSignal } from '@sand/reactive'
 import { closeTopLayer, useSandTheme } from '@sand/ui'
 import { kit } from '@sand/ui-kit/contract'
 import { deferredExtensions, stageRoot, systemBars } from '@sand/web/contract'
@@ -13,17 +13,17 @@ import { swipeGesture } from './integrations/touch'
 import { shellModel, type Model } from './model'
 import { PhoneView } from './phone'
 import { singleRow } from './rows'
-import { SheetHost } from './sheet'
 import { edgeSwipe } from './swipes'
 import { createTooltips, TooltipOverlay } from './tooltips'
 
 const DESKTOP_GROUPS = ['workspace', 'calendar', 'git', 'chat', 'panel', 'inspector'] as const
 const DRAWER_GROUPS = ['workspace', 'calendar', 'git'] as const
 
-function ShellApp({ model, tip }: { model: Model; tip: ReturnType<typeof createTooltips> }) {
+function ShellApp({ model, tip, sheets }: { model: Model; sheets: () => typeof import('./sheet') | undefined; tip: ReturnType<typeof createTooltips> }) {
   const appRef = useRef<HTMLDivElement | null>(null)
   const { tokens } = useSandTheme()
   const phone = useSignal(model.phone)
+  const sheet = useComputed(() => model.sheetsShown.get().length ? sheets() : undefined)
   const keyboard = useSignal(model.keyboard)
   const topPlaces = useSignal(model.places.top.items)
   const overlayPlaces = useSignal(model.places.overlay.items)
@@ -75,7 +75,7 @@ function ShellApp({ model, tip }: { model: Model; tip: ReturnType<typeof createT
         ))}
       </div>
       {phone ? <PhoneView model={model} /> : <DeskView model={model} />}
-      <SheetHost model={model} />
+      {sheet && <sheet.SheetHost model={model} />}
       <TooltipOverlay tip={tip} />
       <div style={{ display: 'contents' }}>
         {overlayPlaces.map(entry => (
@@ -113,7 +113,8 @@ export default definePlugin({
     })
     ctx.effect(() => onAddressChange(() => model.follow()))
     ctx.watch(androidApp, app => app?.onBack(closeTopLayer))
-    ctx.effect(() => ctx.stageRoot.mount(<ShellApp model={model} tip={tip} />))
+    const sheets = lazyValue(ctx, () => import('./sheet'))
+    ctx.effect(() => ctx.stageRoot.mount(<ShellApp model={model} tip={tip} sheets={sheets.value} />))
     ctx.effect(() => () => model.screens.clear())
 
     let nextPlace = 0

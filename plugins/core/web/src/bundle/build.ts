@@ -63,7 +63,7 @@ const compile = async (
     naming: { entry: 'app-[hash].[ext]', chunk: 'chunk-[hash].[ext]' },
     publicPath: ASSETS,
     metafile: true,
-    plugins: [virtualModules(virtual, resolvedModules)],
+    plugins: [virtualModules(virtual, resolvedModules, bundled)],
     throw: false,
   })
   if (!output.success) return { error: output.logs.map(String).join('\n') }

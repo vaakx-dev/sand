@@ -2,7 +2,7 @@ import { menuTarget } from '@sand/web-client/web/contract'
 import type { MediaView } from '@sand/media/web/contract'
 import type { ContextMenu, Kit, MenuSpec } from '@sand/ui-kit/contract'
 import { bytes, isArchiveName, uuid } from '@sand/util'
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactElement } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useComputed } from '@sand/reactive'
 import { contentName, type HeldItems, type Held, type Upload } from './contract'
 import { formatVideoDuration, isVideoFile } from './video'
@@ -20,8 +20,6 @@ export interface ViewParts {
   kit: Kit
   media: MediaView | undefined
   tray: Tray
-  pickers: ReactElement
-  startUploads(): () => void
 }
 
 type Look = { kind: 'idle' } | { kind: 'busy'; sent: number } | { kind: 'failed'; error: string; retry: boolean }
@@ -201,9 +199,7 @@ function Attachment({ parts, item, menu }: { parts: ViewParts; item: Held; menu:
   )
 }
 
-function ShelfView({ parts }: { parts: ViewParts }) {
-  useLayoutEffect(parts.startUploads, [parts])
-  const held = useComputed(() => parts.tray.items.get())
+export function Attachments({ parts, held }: { parts: ViewParts; held: Held[] }) {
   const menu = useMemo(() => parts.kit.contextMenu(), [parts])
   const layer = useMemo(() => menu.view(), [menu])
   const keys = useMemo(() => new WeakMap<Held, string>(), [])
@@ -215,13 +211,10 @@ function ShelfView({ parts }: { parts: ViewParts }) {
   const thumbs = held.filter(thumbed)
   const files = held.filter(item => !thumbed(item))
   return (
-    <div className="flex flex-col gap-2" hidden={!held.length}>
-      {parts.pickers}
+    <div className="flex flex-col gap-2">
       {thumbs.length > 0 && <div className="flex flex-wrap gap-2">{thumbs.map(render)}</div>}
       {files.length > 0 && <div className="flex flex-col">{files.map(render)}</div>}
       {layer}
     </div>
   )
 }
-
-export const shelfView = (parts: ViewParts) => <ShelfView parts={parts} />
