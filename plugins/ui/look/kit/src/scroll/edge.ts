@@ -1,43 +1,19 @@
-import { intersectionObserver, onRaf, onTimeout } from '@sand/reactive'
-import { createRef } from 'react'
+import { collectScope, onRaf, resizeObserver, scoped } from '@sand/reactive'
 
-const ahead = '75% 0px 0px 0px'
-const idleDelay = 400
-
-export const topEdge = (grow: () => boolean, trim: () => void) => {
-  const sentinel = createRef<HTMLDivElement>()
-  let near = false
-  let queued = false
-  let stopIdle: (() => void) | undefined
+export const topEdge = (update: () => void) => {
+  let pending: (() => void) | undefined
 
   const pump = () => {
-    if (queued || !near) return
-    queued = true
-    onRaf(() => {
-      queued = false
-      if (near && sentinel.current?.isConnected && grow()) pump()
-    })
+    pending ??= collectScope(() => onRaf(() => {
+      pending = undefined
+      update()
+    })).value
   }
 
-  const watch = (scroller: HTMLElement) =>
-    intersectionObserver(
-      sentinel.current!,
-      entries => {
-        near = entries.at(-1)?.isIntersecting ?? false
-        pump()
-      },
-      { root: scroller, rootMargin: ahead },
-    )
-
-  const scrolled = () => {
-    stopIdle?.()
-    stopIdle = onTimeout(
-      () => {
-        if (!near) trim()
-      },
-      idleDelay,
-    )
+  const watch = (scroller: HTMLElement) => {
+    resizeObserver(scroller, pump)
+    scoped(() => pending?.())
   }
 
-  return { sentinel, watch, pump, scrolled }
+  return { watch, pump }
 }

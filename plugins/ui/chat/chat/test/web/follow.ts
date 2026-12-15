@@ -11,7 +11,7 @@ interface Place {
 const paragraph = (n: number, at: number) => `Reply ${n} paragraph ${at + 1}: ${'lorem ipsum dolor sit amet '.repeat(8)}`
 const paragraphs = (n: number) => Array.from({ length: 6 }, (_, at) => paragraph(n, at)).join('\n\n')
 
-const seeded = 8
+const seeded = 32
 const follows = 5
 const streamedParagraphs = 30
 const SLOW_STEP_PX = 5
@@ -160,6 +160,41 @@ for (const { name, options } of sizes) {
       }
     }, 90_000)
 
+    test('older pages keep their anchor and a bounded set of messages in both directions', async () => {
+      await scrollTo(page, 350)
+      const transcript = page.locator('[data-part="transcript"]:visible').first()
+      const result = await transcript.evaluate(async node => {
+        const frame = () => new Promise(requestAnimationFrame)
+        const top = node.getBoundingClientRect().top
+        let peak = 0
+        let drift = 0
+        for (let step = 0; step < 90; step++) {
+          node.scrollTop -= node.clientHeight * 0.8
+          const anchor = [...node.querySelectorAll('p')].find(row => row.getBoundingClientRect().bottom > top)
+          const before = anchor?.getBoundingClientRect().top
+          await frame()
+          await frame()
+          await frame()
+          if (anchor && before !== undefined) drift = Math.max(drift, Math.abs(anchor.getBoundingClientRect().top - before))
+          peak = Math.max(peak, node.querySelectorAll('[data-part="agent-message"]').length)
+          if (node.scrollTop === 0 && node.innerText.includes('Reply 1 paragraph')) break
+        }
+        const first = node.innerText.includes('Reply 1 paragraph')
+        const recent = node.querySelector('[data-part="agent-message"]')
+        await new Promise(resolve => setTimeout(resolve, 600))
+        node.scrollTop += node.clientHeight
+        await frame()
+        await frame()
+        return { first, drift, peak, retained: recent?.isConnected }
+      })
+      expect(result.first).toBe(true)
+      expect(result.drift).toBeLessThanOrEqual(1)
+      expect(result.peak).toBeLessThan(seeded)
+      expect(result.retained).toBe(true)
+      await page.getByRole('button', { name: 'Jump to latest' }).click()
+      expect((await settled(page)).fromEnd).toBeLessThanOrEqual(2)
+    }, 45_000)
+
     test('reading above keeps its place while a reply streams in and its turn ends', async () => {
       await scrollTo(page, 1500)
       const before = await place(page)
@@ -173,6 +208,12 @@ for (const { name, options } of sizes) {
       await scrollTo(page, 0)
       await sent('slow')
       await page.getByText(`Reply ${reply} paragraph 2`).waitFor({ state: 'attached' })
+      const editor = page.locator('[data-part="composer"]:visible [role="textbox"]')
+      await editor.click()
+      await page.keyboard.type('a draft during the reply', { delay: 20 })
+      expect(await editor.innerText()).toContain('a draft during the reply')
+      await page.keyboard.press('ControlOrMeta+a')
+      await page.keyboard.press('Backspace')
       await slowlyUp(page)
       const before = await place(page)
       expect(await settled(page)).toEqual({ ...before, fromEnd: expect.any(Number) })

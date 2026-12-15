@@ -1,3 +1,4 @@
+import type { CodeView } from './integrations/code'
 import type { MathRenderer } from '@sand/math/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Refs } from './blocks/refs'
@@ -7,6 +8,7 @@ import type { FindScheme } from './schemes'
 
 export interface Renderers {
   kit: Kit
+  codeView: CodeView
   math?: MathRenderer
   scheme: FindScheme
   code: FindCode

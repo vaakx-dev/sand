@@ -5,7 +5,7 @@ import { itemNode, itemSpot, type ItemSpot, type OpenStates, type ShownChat } fr
 import { shell } from '@sand/ui-shell/contract'
 import { errorMessage, joinDisposers } from '@sand/util'
 import { modelsChange, outboxChange, threadChange, threadsChange, type Thread } from '@sand/web-client/contract'
-import { collectScope, derive, disposeAll, effect, onRaf, sig, untrack } from '@sand/reactive'
+import { collectScope, derive, disposeAll, effect, listen, onRaf, onTimeout, sig, untrack } from '@sand/reactive'
 import { Watch } from '@sand/web-client/web/contract'
 import { createRef } from 'react'
 import { flushSync } from 'react-dom'
@@ -25,23 +25,22 @@ import { emptyState, failed } from './states'
 import { TurnFolder, unfolding, type FoldOptions, type Unfold } from './turns/fold'
 import { RowCache, type TurnContext } from './turns/rows'
 import { threadColumn, threadView, type ThreadView } from './view'
-import { fetchWithin, growStep, resetToEnd, trimAt, windowed } from './window'
+import { HistoryWindow, type Bounds } from './window'
 
 interface Located {
   spot: ItemSpot
   unfold: Unfold
 }
 
-const screensKeptAbove = 3
 const screensAtEnd = 1.5
-const fewestTrimmed = 20
+const STREAM_INTERVAL_MS = 50
 
 const blank = (ctx: ChatContext, thread: Thread) =>
   !thread.entries.size && !(thread.loaded && thread.live.length) && !thread.pending.length && !outboxForThread(ctx, thread).length
 
 export const chatController = (ctx: ChatContext, id: string) => {
   const { kit, transcriptParts: parts } = ctx
-  const { contextMenu, firstRowBelow, followEnd, jumpButton, keepAnchor, topEdge } = kit
+  const { contextMenu, followEnd, jumpButton, keepAnchor, topEdge } = kit
   const cache = itemCache(parts)
   const folder = new TurnFolder()
   const rowCache = new RowCache()
@@ -69,10 +68,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
     id,
     branchLists(() => ctx.threads.forks(id)),
   )
-  const edge = topEdge(
-    () => grow(),
-    () => trim(),
-  )
+  const history = new HistoryWindow()
+  const edge = topEdge(() => updateWindow())
   const showing = () => untrack(() => view.visible.get())
 
   const anchored = (change: () => void) => {
@@ -83,8 +80,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const onScroll = () => {
     if (!showing()) return
     follow.scrolled()
-    edge.scrolled()
-    if (!follow.pinned()) edge.pump()
+    edge.pump()
   }
   const fade = createRef<HTMLDivElement>()
   const scrollRef = createRef<HTMLDivElement>()
@@ -104,7 +100,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
       follow = followEnd(scroller, list.current!)
       follow.watch(fade.current!)
       edge.watch(scroller)
-      jumpControl.set(jumpButton(follow.away, follow.toEnd))
+      jumpControl.set(jumpButton(follow.away, jumpToEnd))
     })
     ready = true
     if (active) show(active)
@@ -178,13 +174,14 @@ export const chatController = (ctx: ChatContext, id: string) => {
     else ctx.get(shell)?.showAside('panel', true)
   }
 
-  const paint = (thread: Thread, view: ThreadView, grow = 0) => {
+  const paint = (thread: Thread, view: ThreadView, bounds?: Bounds | 'latest') => {
     const rows = rowsFor(thread)
     const context: TurnContext = { kit, rows, states, repaint, wait: shownWait(ctx.get(waitLines), thread) }
     const folded = folder.fold(itemsOf(thread), foldOptions(thread))
-    const drawn = rowCache.resolve(windowed(view, folded, grow), context)
+    const drawn = rowCache.resolve(history.slice(folded, bounds), context)
     view.rowEntries = drawn.map(({ entry }) => entry)
-    view.more.set(view.above > 0 || ctx.threads.older(thread.id))
+    view.spacers = history.spacers
+    view.more.set(ctx.threads.older(thread.id))
     view.branches.follow(thread)
     view.rows.set([
       ...drawn.map(({ row }) => row),
@@ -198,24 +195,65 @@ export const chatController = (ctx: ChatContext, id: string) => {
     ])
   }
 
-  const grow = () => {
-    const thread = shownThread()
-    if (!thread || !scroller.clientHeight || settling) return false
-    if (follow.pinned() && scroller.scrollHeight >= screensAtEnd * scroller.clientHeight) return false
-    if (view.above < fetchWithin && ctx.threads.older(id)) void ctx.threads.page(id)
-    if (!view.above) return false
-    anchored(() => paint(thread, view, growStep))
-    return true
+  const intrinsic = new Map<string, number>()
+  const watchRow = (node: HTMLElement, key: string) => {
+    const height = intrinsic.get(key)
+    const content = node.querySelector<HTMLElement>('.chat-row')
+    if (content && height) content.style.containIntrinsicBlockSize = `auto ${height}px`
+    return follow.watch(node)
   }
 
-  const trim = () => {
+  const measure = (list: HTMLElement) => {
+    const rows = list.children
+    const displayed = untrack(() => view.rows.get())
+    let top = list.getBoundingClientRect().top
+    history.measure(view.rowEntries, index => {
+      const content = rows[index]!.querySelector('.chat-row')
+      if (content) intrinsic.set(displayed[index]!.key, content.getBoundingClientRect().height)
+      const bottom = rows[index + 1]?.getBoundingClientRect().top ?? rows[index]!.getBoundingClientRect().bottom
+      const height = bottom - top
+      top = bottom
+      return height
+    })
+  }
+
+  const jumpToEnd = () => {
     const thread = shownThread()
-    if (!thread || follow.pinned()) return
-    const index = firstRowBelow(list.current!, scroller.getBoundingClientRect().top - screensKeptAbove * scroller.clientHeight)
-    const first = view.rowEntries[index]
-    if (index < fewestTrimmed || !first) return
-    view.first = first
-    anchored(() => paint(thread, view))
+    if (thread && !history.atEnd) flushSync(() => paint(thread, view, 'latest'))
+    follow.toEnd()
+  }
+
+  let watchingSelection = false
+  const selectionChanged = () => {
+    if (!watchingSelection) return
+    watchingSelection = false
+    edge.pump()
+  }
+
+  const updateWindow = () => {
+    const thread = shownThread()
+    const rows = list.current
+    if (!thread || !rows || settling || view.restore) return
+    const height = scroller.clientHeight
+    if (!height) return
+    const pinned = follow.pinned()
+    const viewport = scroller.getBoundingClientRect()
+    const box = rows.getBoundingClientRect()
+    if (pinned && history.atEnd && box.height >= screensAtEnd * height) return
+    const above = viewport.top - box.top
+    const below = box.bottom - viewport.bottom
+    if (history.nearStart && ctx.threads.older(id)) void ctx.threads.page(id)
+    const bounds = pinned && !history.atEnd ? 'latest' : history.shift({ above, below, height })
+    if (!bounds) return
+    const selection = document.getSelection()
+    if (selection && !selection.isCollapsed && rows.contains(selection.anchorNode)) {
+      watchingSelection = true
+      return
+    }
+    measure(rows)
+    view.restore = follow.hold()
+    paint(thread, view, bounds)
+    edge.pump()
   }
 
   const located = (entry: string, block?: number): Located | undefined => {
@@ -250,8 +288,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     anchored(() => {
       paint(thread, view)
       if (view.rowEntries.includes(key)) return
-      view.first = key
-      paint(thread, view, growStep)
+      paint(thread, view, history.around(key))
     })
 
   const revealEntry = async (entry: string, block?: number) => {
@@ -278,6 +315,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     reveal: revealEntry,
   })
 
+  let lastPaint = 0
   let queued: (() => void) | undefined
   let queuedPump: (() => void) | undefined
   let settling = false
@@ -362,6 +400,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const render = (): void => {
     unqueue()
     const thread = ctx.threads.get(id)
+    lastPaint = performance.now()
     lastSnapshot = snapshotOf(thread)
     const problem = thread?.failed
     if (problem && !thread.loaded && !thread.entries.size) return showSlot(`failed:${problem}`, () => failed(kit, problem, () => void ctx.threads.load(id)))
@@ -375,9 +414,9 @@ export const chatController = (ctx: ChatContext, id: string) => {
     const tail = !wasShowing || follow.pinned()
     slot.clear()
     view.visible.set(true)
-    if (tail && view.size > trimAt) resetToEnd(view)
     try {
-      if (tail) paint(thread, view)
+      if (tail && history.full && list.current) measure(list.current)
+      if (tail) paint(thread, view, history.atEnd && !history.full ? undefined : 'latest')
       else anchored(() => paint(thread, view))
     } catch (error) {
       console.error(`Failed to render thread ${id}`, error)
@@ -390,6 +429,18 @@ export const chatController = (ctx: ChatContext, id: string) => {
 
   const scheduleRender = () => {
     queued ??= collectScope(() => onRaf(render)).value
+  }
+
+  const onThreadChange = (changed: string) => {
+    if (changed !== id) return
+    if (!showing()) return render()
+    const thread = ctx.threads.get(id)
+    const remaining = STREAM_INTERVAL_MS - (performance.now() - lastPaint)
+    if (!thread?.live.length || remaining <= 0 || !lastSnapshot || !sameKey(lastSnapshot, snapshotOf(thread))) return scheduleRender()
+    queued ??= collectScope(() => onTimeout(() => {
+      queued = undefined
+      scheduleRender()
+    }, remaining)).value
   }
 
   const onThreadsChange = () => {
@@ -420,11 +471,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
     follow.resume()
     stop = joinDisposers(
       ctx.threads.watch(id),
-      ctx.on(threadChange, changed => {
-        if (changed !== id) return
-        if (showing()) scheduleRender()
-        else render()
-      }),
+      listen(document, 'selectionchange', selectionChanged),
+      ctx.on(threadChange, onThreadChange),
       ctx.on(threadsChange, onThreadsChange),
       ctx.on(outboxChange, render),
       ctx.on(pcsChange, scheduleRender),
@@ -470,9 +518,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
     <div ref={mount} className="relative flex min-h-0 flex-1 flex-col">
       <div ref={scrollRef} data-part="transcript" className="relative z-0 min-h-0 flex-1 overflow-auto overscroll-contain" onScroll={onScroll}>
         {kit.topFade()}
-        <div className="anchor-none" ref={edge.sentinel} />
         {slot.node}
-        {threadColumn(kit, view, list, node => follow.watch(node))}
+        {threadColumn(kit, view, list, watchRow)}
         {kit.dockFade(fade)}
       </div>
       <Watch source={jumpControl}>{control => control}</Watch>

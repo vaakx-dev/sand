@@ -3,7 +3,7 @@ import type { Kit } from '@sand/ui-kit/contract'
 import type { Renderers } from '../src/scope'
 import { parseHTML } from 'linkedom'
 import { createElement, type ReactNode } from 'react'
-import { flushSync } from 'react-dom'
+import { codeTemplate } from '../src/integrations/code'
 import { markdownNodes } from '../src/render'
 import { settleMarkdown } from '../src/settle'
 
@@ -21,12 +21,15 @@ afterAll(async () => {
 })
 
 const testKit = (): Kit => ({
-  codeBlock: (_props: unknown, ...children: ReactNode[]) => createElement('pre', null, ...children),
+  codeBlock: (_props: unknown, ...children: ReactNode[]) => createElement('div', null, createElement('span'), createElement('button'), createElement('pre', null, ...children)),
+  icon: () => createElement('svg'),
 }) as unknown as Kit
 
 const makeMarkdown = () => {
+  const kit = testKit()
   const renderers: Renderers = {
-    kit: testKit(),
+    kit,
+    codeView: codeTemplate(kit).render,
     scheme: () => undefined,
     code: () => undefined,
   }
@@ -48,7 +51,7 @@ test('streaming an open fenced code block appends incrementally and highlights c
   expect(settled!.code).toBeDefined()
 
   const code = settled!.code!
-  flushSync(() => document.body.appendChild(code.node))
+  document.body.appendChild(code.node)
   const pre = document.querySelector('pre')!
   const prefixLength = settled!.length
 
@@ -64,7 +67,7 @@ test('streaming an open fenced code block appends incrementally and highlights c
   expect(code.append(source.slice(prefixLength))).toBe(false)
 
   const full = md.nodes(source)
-  flushSync(() => document.body.replaceChildren(...full))
+  document.body.replaceChildren(...full)
   const fullPre = document.querySelector('pre')!
   expect(fullPre.textContent).toBe(lines.join('\n'))
 })

@@ -36,13 +36,13 @@ const fenced: Parser = (lines, start, scope) => {
   if (language === 'math') return { node: displayMath(scope, code), next, closed: index < lines.length }
   if (scope.streaming && index >= lines.length) {
     if (start < lines.length - 1) {
-      const live = liveCodeBlock(scope.kit, language, indent.length, closing, body)
+      const live = liveCodeBlock(scope.codeView, language, indent.length, closing, body)
       return { node: live.node, next, code: live }
     }
-    return { node: streamingCodeBlock(scope.kit, code, language), next }
+    return { node: streamingCodeBlock(scope.codeView, code, language), next }
   }
   const renderer = scope.code(language)
-  return { node: renderer ? renderedCode(renderer, code) : codeBlock(scope.kit, code, language), next, closed: index < lines.length }
+  return { node: renderer ? renderedCode(renderer, code) : codeBlock(scope.codeView, code, language), next, closed: index < lines.length }
 }
 
 const atxHeading: Parser = (lines, start, scope) => {
@@ -73,13 +73,13 @@ const quoted: Parser = (lines, start, scope) => {
   return { node: blockquote(parseBlocks(body, scope)), next: index }
 }
 
-const indentedCode: Parser = (lines, start, { kit }) => {
+const indentedCode: Parser = (lines, start, { codeView }) => {
   if (indentOf(lines[start]!) < 4) return undefined
   const body: string[] = []
   let index = start
   while (index < lines.length && (!lines[index]!.trim() || indentOf(lines[index]!) >= 4)) body.push(lines[index++]!.slice(4))
   while (body.at(-1) === '') body.pop()
-  return { node: codeBlock(kit, body.join('\n'), ''), next: index }
+  return { node: codeBlock(codeView, body.join('\n'), ''), next: index }
 }
 
 const plain: Parser = (lines, start, scope) => {
