@@ -3,7 +3,7 @@ import { type ChatKind, type Entry, type Session, sessionEntry, sessionRemove, t
 import { turnChange, turnHold, type SendResult, type TurnInfo, type Turns, type TurnStatus, type WaitReason, type WaitUntil } from '@sand/engine/contract'
 import { backgroundJobs, jobEnd, jobStart, type BackgroundJobs, type Job } from '@sand/jobs/contract'
 import type { Ledger } from '@sand/ledger/contract'
-import { createSpend, type Spend } from '@sand/metering'
+import { createSpend, type Spend } from './metering/spend'
 import { modelSettingsChange, type Asked, type ModelSettings } from '@sand/model/contract'
 import { uuid } from '@sand/util'
 import type { Context } from 'drydock'

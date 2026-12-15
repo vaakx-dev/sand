@@ -11,14 +11,24 @@
     "runtime": "./src/runtime.ts",
     "print": "./src/runtime.ts",
     "label": "Git diff",
-    "summary": "Reads what changed in a thread's folder straight from git"
+    "summary": "Reads what changed in a thread's folder straight from git",
+    "web": "./src/web/index.ts",
+    "webTier": "defer:panel",
+    "ids": {
+      "web": "git-diff-view"
+    }
   },
   "dependencies": {
     "@sand/git": "workspace:*",
     "@sand/git-runner": "workspace:*",
     "@sand/host-hub": "workspace:*",
+    "@sand/markdown": "workspace:*",
+    "@sand/reactive": "workspace:*",
     "@sand/server": "workspace:*",
+    "@sand/ui": "workspace:*",
     "@sand/util": "workspace:*",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "lucide": "^1.52.0",
+    "react": "^19.3.1"
   }
 }

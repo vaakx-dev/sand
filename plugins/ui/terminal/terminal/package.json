@@ -18,13 +18,18 @@
         ],
         "addon": true
       }
+    },
+    "runtime": "./src/runtime/index.ts",
+    "ids": {
+      "runtime": "devices-terminal"
     }
   },
   "dependencies": {
     "@sand/devices-contract": "workspace:*",
-    "@sand/devices-terminal": "workspace:*",
     "@sand/host-hub": "workspace:*",
+    "@sand/machine": "workspace:*",
     "@sand/reactive": "workspace:*",
+    "@sand/server": "workspace:*",
     "@sand/ui": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
@@ -36,5 +41,8 @@
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
     "lucide": "^1.52.0",
     "react": "^19.3.1"
+  },
+  "exports": {
+    "./contract": "./src/contract.ts"
   }
 }

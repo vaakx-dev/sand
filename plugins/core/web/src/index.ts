@@ -34,7 +34,7 @@ export default definePlugin({
     const switches = ctx.pluginSwitches
     const build = await coreBuild(ctx.cli.builtins)
     const site = await createSite({
-      find: async () => (await discover(folders, extra, build)).filter(extension => !switches.turnedOff(extension.dir)),
+      find: async () => (await discover(folders, extra, build)).filter(extension => !switches.turnedOff(extension.dir, extension.id)),
       modules: { ...(await pluginContracts(ctx.cli.builtins)), ...(await packageExports(join(ctx.cli.builtins, '..', 'packages'))) },
       cache: { dir: join(home, 'cache', 'web'), build, appRoot: join(ctx.cli.builtins, '..') },
       report: problem => ctx.report(new Error(problem)),

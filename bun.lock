@@ -118,15 +118,6 @@
       "name": "@sand/machine",
       "version": "0.0.0",
     },
-    "packages/metering": {
-      "name": "@sand/metering",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/accounts": "workspace:*",
-        "@sand/usage": "workspace:*",
-        "@sand/util": "workspace:*",
-      },
-    },
     "packages/plugin-files": {
       "name": "@sand/plugin-files",
       "version": "0.0.0",
@@ -513,6 +504,7 @@
       "dependencies": {
         "@modelcontextprotocol/server": "^2.4.0",
         "@sand/cli-commands": "workspace:*",
+        "@sand/compaction": "workspace:*",
         "@sand/config": "workspace:*",
         "@sand/devices-contract": "workspace:*",
         "@sand/host-daemon": "workspace:*",
@@ -1060,13 +1052,19 @@
       "name": "@sand/calendar",
       "version": "0.0.0",
       "dependencies": {
+        "@sand/devices-contract": "workspace:*",
         "@sand/host-hub": "workspace:*",
         "@sand/ical": "workspace:*",
         "@sand/ledger": "workspace:*",
+        "@sand/reactive": "workspace:*",
         "@sand/server": "workspace:*",
         "@sand/tools": "workspace:*",
+        "@sand/ui": "workspace:*",
+        "@sand/ui-kit": "workspace:*",
+        "@sand/ui-shell": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+        "react": "^19.3.1",
         "zod": "^4.6.5",
       },
       "devDependencies": {
@@ -1074,21 +1072,6 @@
         "@sand/harness": "workspace:*",
         "@sand/model": "workspace:*",
         "@sand/replay": "workspace:*",
-      },
-    },
-    "plugins/calendar/calendar-space": {
-      "name": "@sand/calendar-space",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/calendar": "workspace:*",
-        "@sand/devices-contract": "workspace:*",
-        "@sand/reactive": "workspace:*",
-        "@sand/ui": "workspace:*",
-        "@sand/ui-kit": "workspace:*",
-        "@sand/ui-shell": "workspace:*",
-        "@sand/util": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "react": "^19.3.1",
       },
     },
     "plugins/calendar/google": {
@@ -1165,22 +1148,6 @@
         "@sand/config": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-      },
-    },
-    "plugins/cli/threads": {
-      "name": "@sand/cli-threads",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/cli-commands": "workspace:*",
-        "@sand/compaction": "workspace:*",
-        "@sand/config": "workspace:*",
-        "@sand/host-daemon": "workspace:*",
-        "@sand/orchestrator": "workspace:*",
-        "@sand/util": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-      },
-      "devDependencies": {
-        "@sand/harness": "workspace:*",
       },
     },
     "plugins/computer/browser": {
@@ -1357,11 +1324,11 @@
         "@sand/host-hub": "workspace:*",
         "@sand/jobs": "workspace:*",
         "@sand/ledger": "workspace:*",
-        "@sand/metering": "workspace:*",
         "@sand/model": "workspace:*",
         "@sand/paths": "workspace:*",
         "@sand/server": "workspace:*",
         "@sand/tools": "workspace:*",
+        "@sand/usage": "workspace:*",
         "@sand/util": "workspace:*",
         "@sand/watch": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
@@ -1683,19 +1650,6 @@
         "zod": "^4.6.5",
       },
     },
-    "plugins/devices/cli": {
-      "name": "@sand/devices-cli",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/cli-commands": "workspace:*",
-        "@sand/devices-contract": "workspace:*",
-        "@sand/host-daemon": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/util": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "uqr": "^0.1.3",
-      },
-    },
     "plugins/devices/connect": {
       "name": "@sand/devices-connect",
       "version": "0.0.0",
@@ -1782,20 +1736,6 @@
         "@sand/host-daemon": "workspace:*",
       },
     },
-    "plugins/devices/network": {
-      "name": "@sand/devices-network",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/devices-contract": "workspace:*",
-        "@sand/devices-identity": "workspace:*",
-        "@sand/host-daemon": "workspace:*",
-        "@sand/host-gateway": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/process-tree": "workspace:*",
-        "@sand/util": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-      },
-    },
     "plugins/devices/notify": {
       "name": "@sand/devices-notify",
       "version": "0.0.0",
@@ -1877,6 +1817,34 @@
         "@sand/harness": "workspace:*",
       },
     },
+    "plugins/devices/phone": {
+      "name": "@sand/phone",
+      "version": "0.0.0",
+      "dependencies": {
+        "@sand/cli-commands": "workspace:*",
+        "@sand/composer": "workspace:*",
+        "@sand/device-screen": "workspace:*",
+        "@sand/devices-contract": "workspace:*",
+        "@sand/devices-identity": "workspace:*",
+        "@sand/features": "workspace:*",
+        "@sand/host-daemon": "workspace:*",
+        "@sand/host-gateway": "workspace:*",
+        "@sand/host-hub": "workspace:*",
+        "@sand/picker": "workspace:*",
+        "@sand/process-tree": "workspace:*",
+        "@sand/reactive": "workspace:*",
+        "@sand/settings": "workspace:*",
+        "@sand/toasts": "workspace:*",
+        "@sand/ui": "workspace:*",
+        "@sand/ui-shell": "workspace:*",
+        "@sand/util": "workspace:*",
+        "@sand/web-client": "workspace:*",
+        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+        "lucide": "^1.52.0",
+        "react": "^19.3.1",
+        "uqr": "^0.1.3",
+      },
+    },
     "plugins/devices/registry": {
       "name": "@sand/devices-registry",
       "version": "0.0.0",
@@ -1925,40 +1893,6 @@
       },
       "devDependencies": {
         "@sand/ui-kit": "workspace:*",
-      },
-    },
-    "plugins/devices/terminal": {
-      "name": "@sand/devices-terminal",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/host-hub": "workspace:*",
-        "@sand/machine": "workspace:*",
-        "@sand/server": "workspace:*",
-        "@sand/util": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-      },
-    },
-    "plugins/devices/ui": {
-      "name": "@sand/devices-ui",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/composer": "workspace:*",
-        "@sand/device-screen": "workspace:*",
-        "@sand/devices-contract": "workspace:*",
-        "@sand/features": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/picker": "workspace:*",
-        "@sand/reactive": "workspace:*",
-        "@sand/settings": "workspace:*",
-        "@sand/toasts": "workspace:*",
-        "@sand/ui": "workspace:*",
-        "@sand/ui-shell": "workspace:*",
-        "@sand/util": "workspace:*",
-        "@sand/web-client": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "lucide": "^1.52.0",
-        "react": "^19.3.1",
-        "uqr": "^0.1.3",
       },
     },
     "plugins/extend/extend": {
@@ -2040,9 +1974,14 @@
         "@sand/git": "workspace:*",
         "@sand/git-runner": "workspace:*",
         "@sand/host-hub": "workspace:*",
+        "@sand/markdown": "workspace:*",
+        "@sand/reactive": "workspace:*",
         "@sand/server": "workspace:*",
+        "@sand/ui": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+        "lucide": "^1.52.0",
+        "react": "^19.3.1",
       },
     },
     "plugins/git/git": {
@@ -2298,17 +2237,6 @@
         "@sand/host-runtimes": "workspace:*",
         "@sand/ledger": "workspace:*",
         "@sand/process-tree": "workspace:*",
-        "@sand/util": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-      },
-    },
-    "plugins/pcs/update-banner": {
-      "name": "@sand/update-banner",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/devices-contract": "workspace:*",
-        "@sand/host-hub": "workspace:*",
-        "@sand/host-updates": "workspace:*",
         "@sand/reactive": "workspace:*",
         "@sand/settings": "workspace:*",
         "@sand/ui-kit": "workspace:*",
@@ -2709,20 +2637,6 @@
         "@types/sql.js": "^1.4.11",
       },
     },
-    "plugins/ui/git/diff-view": {
-      "name": "@sand/git-diff-view",
-      "version": "0.0.0",
-      "dependencies": {
-        "@sand/git-diff": "workspace:*",
-        "@sand/markdown": "workspace:*",
-        "@sand/reactive": "workspace:*",
-        "@sand/ui": "workspace:*",
-        "@sand/util": "workspace:*",
-        "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "lucide": "^1.52.0",
-        "react": "^19.3.1",
-      },
-    },
     "plugins/ui/inspector/inspector": {
       "name": "@sand/inspector",
       "version": "0.0.0",
@@ -2826,7 +2740,6 @@
         "@sand/folders": "workspace:*",
         "@sand/git": "workspace:*",
         "@sand/git-diff": "workspace:*",
-        "@sand/git-diff-view": "workspace:*",
         "@sand/github": "workspace:*",
         "@sand/jobs": "workspace:*",
         "@sand/logbook": "workspace:*",
@@ -3017,9 +2930,10 @@
       "version": "0.0.0",
       "dependencies": {
         "@sand/devices-contract": "workspace:*",
-        "@sand/devices-terminal": "workspace:*",
         "@sand/host-hub": "workspace:*",
+        "@sand/machine": "workspace:*",
         "@sand/reactive": "workspace:*",
+        "@sand/server": "workspace:*",
         "@sand/ui": "workspace:*",
         "@sand/ui-kit": "workspace:*",
         "@sand/ui-shell": "workspace:*",
@@ -3200,8 +3114,6 @@
 
     "@sand/calendar-microsoft": ["@sand/calendar-microsoft@workspace:plugins/calendar/microsoft"],
 
-    "@sand/calendar-space": ["@sand/calendar-space@workspace:plugins/calendar/calendar-space"],
-
     "@sand/cdp": ["@sand/cdp@workspace:packages/cdp"],
 
     "@sand/changes": ["@sand/changes@workspace:plugins/git/changes"],
@@ -3219,8 +3131,6 @@
     "@sand/cli-launch": ["@sand/cli-launch@workspace:plugins/cli/launch"],
 
     "@sand/cli-release": ["@sand/cli-release@workspace:plugins/cli/release"],
-
-    "@sand/cli-threads": ["@sand/cli-threads@workspace:plugins/cli/threads"],
 
     "@sand/codex": ["@sand/codex@workspace:plugins/core/codex"],
 
@@ -3248,15 +3158,11 @@
 
     "@sand/device-screen": ["@sand/device-screen@workspace:plugins/devices/screen"],
 
-    "@sand/devices-cli": ["@sand/devices-cli@workspace:plugins/devices/cli"],
-
     "@sand/devices-connect": ["@sand/devices-connect@workspace:plugins/devices/connect"],
 
     "@sand/devices-contract": ["@sand/devices-contract@workspace:plugins/devices/contract"],
 
     "@sand/devices-identity": ["@sand/devices-identity@workspace:plugins/devices/identity"],
-
-    "@sand/devices-network": ["@sand/devices-network@workspace:plugins/devices/network"],
 
     "@sand/devices-notify": ["@sand/devices-notify@workspace:plugins/devices/notify"],
 
@@ -3269,10 +3175,6 @@
     "@sand/devices-registry": ["@sand/devices-registry@workspace:plugins/devices/registry"],
 
     "@sand/devices-ssh": ["@sand/devices-ssh@workspace:plugins/devices/ssh"],
-
-    "@sand/devices-terminal": ["@sand/devices-terminal@workspace:plugins/devices/terminal"],
-
-    "@sand/devices-ui": ["@sand/devices-ui@workspace:plugins/devices/ui"],
 
     "@sand/drafts": ["@sand/drafts@workspace:plugins/ui/chat/drafts"],
 
@@ -3293,8 +3195,6 @@
     "@sand/git": ["@sand/git@workspace:plugins/git/git"],
 
     "@sand/git-diff": ["@sand/git-diff@workspace:plugins/git/diff"],
-
-    "@sand/git-diff-view": ["@sand/git-diff-view@workspace:plugins/ui/git/diff-view"],
 
     "@sand/git-runner": ["@sand/git-runner@workspace:plugins/git/runner"],
 
@@ -3370,8 +3270,6 @@
 
     "@sand/message-search": ["@sand/message-search@workspace:plugins/agent/message-search"],
 
-    "@sand/metering": ["@sand/metering@workspace:packages/metering"],
-
     "@sand/model": ["@sand/model@workspace:plugins/agent/model"],
 
     "@sand/model-panel": ["@sand/model-panel@workspace:plugins/ui/chat/model-panel"],
@@ -3389,6 +3287,8 @@
     "@sand/pcs-mcp": ["@sand/pcs-mcp@workspace:plugins/agent/pcs-mcp"],
 
     "@sand/permissions": ["@sand/permissions@workspace:plugins/agent/permissions"],
+
+    "@sand/phone": ["@sand/phone@workspace:plugins/devices/phone"],
 
     "@sand/picker": ["@sand/picker@workspace:plugins/ui/shared/picker"],
 
@@ -3461,8 +3361,6 @@
     "@sand/ui-shell": ["@sand/ui-shell@workspace:plugins/ui/shell/shell"],
 
     "@sand/ui-theme": ["@sand/ui-theme@workspace:plugins/ui/look/theme"],
-
-    "@sand/update-banner": ["@sand/update-banner@workspace:plugins/pcs/update-banner"],
 
     "@sand/updates-mcp": ["@sand/updates-mcp@workspace:plugins/agent/updates-mcp"],
 

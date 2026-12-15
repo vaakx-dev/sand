@@ -1,0 +1,44 @@
+{
+  "name": "@sand/phone",
+  "version": "0.0.0",
+  "description": "Pairs and manages PCs, phones and browsers, publishes routes to this PC and discovers other PCs nearby",
+  "type": "module",
+  "sand": {
+    "feature": "phone",
+    "web": "./src/web/index.ts",
+    "label": "Devices",
+    "summary": "Your PCs, phones and browsers: add, allow, remove, and see how each PC connects",
+    "cli": "./src/cli/index.ts",
+    "host": "./src/host/index.ts",
+    "network": true,
+    "ids": {
+      "host": "devices-network",
+      "cli": "devices-cli",
+      "web": "devices-ui"
+    }
+  },
+  "dependencies": {
+    "@sand/cli-commands": "workspace:*",
+    "@sand/composer": "workspace:*",
+    "@sand/device-screen": "workspace:*",
+    "@sand/devices-contract": "workspace:*",
+    "@sand/devices-identity": "workspace:*",
+    "@sand/features": "workspace:*",
+    "@sand/host-daemon": "workspace:*",
+    "@sand/host-gateway": "workspace:*",
+    "@sand/host-hub": "workspace:*",
+    "@sand/picker": "workspace:*",
+    "@sand/process-tree": "workspace:*",
+    "@sand/reactive": "workspace:*",
+    "@sand/settings": "workspace:*",
+    "@sand/toasts": "workspace:*",
+    "@sand/ui": "workspace:*",
+    "@sand/ui-shell": "workspace:*",
+    "@sand/util": "workspace:*",
+    "@sand/web-client": "workspace:*",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "lucide": "^1.52.0",
+    "react": "^19.3.1",
+    "uqr": "^0.1.3"
+  }
+}

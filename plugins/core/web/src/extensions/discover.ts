@@ -48,7 +48,7 @@ const webManifest = async (dir: string) => {
     const defer = deferGroupOf(sand?.webTier)
     return typeof sand?.web === 'string'
       ? {
-          name: text(name),
+          name: text(sand.ids?.web) ?? text(name),
           entry: resolve(dir, sand.web),
           modules: modulesOf(dir, name, exports),
           ...(defer && { defer }),

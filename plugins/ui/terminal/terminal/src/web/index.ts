@@ -1,5 +1,5 @@
 import { pcHello, wire } from '@sand/devices-contract'
-import { terminalExit, terminalGrid, terminalOutput, terminalsChange } from '@sand/devices-terminal/contract'
+import { terminalExit, terminalGrid, terminalOutput, terminalsChange } from '../contract'
 import type { SandThemeMode } from '@sand/ui'
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Subject } from '@sand/ui-shell/contract'

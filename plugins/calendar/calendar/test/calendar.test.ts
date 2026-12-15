@@ -1,4 +1,4 @@
-import { calendarAgenda, calendarCreate, calendarList, calendarRemove, calendarUpdate, type Occurrence } from '@sand/calendar/contract'
+import { calendarAgenda, calendarCreate, calendarList, calendarRemove, calendarUpdate, type Occurrence } from '../src/contract'
 import { startSand, type Sand } from '@sand/harness'
 import { afterEach, expect, test } from 'bun:test'
 

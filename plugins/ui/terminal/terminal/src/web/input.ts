@@ -1,4 +1,4 @@
-import { limits } from '@sand/devices-terminal/contract'
+import { limits } from '../contract'
 
 export interface Batch {
   seq: number

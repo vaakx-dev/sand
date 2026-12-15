@@ -23,6 +23,7 @@
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
     "@sand/cli-commands": "workspace:*",
+    "@sand/compaction": "workspace:*",
     "@sand/config": "workspace:*",
     "@sand/devices-contract": "workspace:*",
     "@sand/host-daemon": "workspace:*",

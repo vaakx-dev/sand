@@ -1,4 +1,4 @@
-import type { Size } from '@sand/devices-terminal/contract'
+import type { Size } from '../../contract'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { type ITheme, Terminal } from '@xterm/xterm'

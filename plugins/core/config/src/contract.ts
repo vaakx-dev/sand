@@ -37,15 +37,17 @@ export interface PluginOff {
 }
 
 export interface PluginSwitches {
-  turnedOff(dir: string): boolean
+  turnedOff(dir: string, id?: string): boolean
   needs(missing: string[]): string[] | undefined
   off(): PluginOff[]
+  id(scope: ScopeView): string | undefined
   folder(scope: ScopeView): string | undefined
   addon(scope: ScopeView): string | undefined
   fault(addon: string, error: string): Promise<void>
 }
 
 export interface PluginState {
+  id?: string
   name: string
   folder?: string
   addon?: string
@@ -103,14 +105,13 @@ const problemOf = (scope: ScopeView) => {
 }
 
 const scopeState = (scope: ScopeView, switches: PluginSwitches | undefined): PluginState => {
-  const folder = switches?.folder(scope)
-  const addon = switches?.addon(scope)
+  const source = { id: switches?.id(scope), name: scope.name, folder: switches?.folder(scope), addon: switches?.addon(scope) }
   const needs = scope.status === 'pending' ? switches?.needs(scope.missing()) : undefined
-  if (needs) return { name: scope.name, folder, addon, status: 'off', needs }
-  return { name: scope.name, folder, addon, status: scope.status, problem: problemOf(scope) }
+  if (needs) return { ...source, status: 'off', needs }
+  return { ...source, status: scope.status, problem: problemOf(scope) }
 }
 
-const turnedOffState = ({ id, dir }: PluginOff): PluginState => ({ name: id, folder: dir, status: 'off', needs: [] })
+const turnedOffState = ({ id, dir }: PluginOff): PluginState => ({ id, name: id, folder: dir, status: 'off', needs: [] })
 
 export const pluginStates = (ctx: ContextCore): PluginState[] => {
   const switches = ctx.get(pluginSwitches)

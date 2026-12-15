@@ -10,7 +10,12 @@
     "feature": "updates",
     "host": "./src/index.ts",
     "label": "Updates",
-    "summary": "Installs newer sand releases"
+    "summary": "Installs newer sand releases",
+    "web": "./src/web/index.ts",
+    "webTier": "defer:workspace",
+    "ids": {
+      "web": "update-banner"
+    }
   },
   "dependencies": {
     "@sand/boot": "workspace:*",
@@ -21,7 +26,13 @@
     "@sand/host-runtimes": "workspace:*",
     "@sand/ledger": "workspace:*",
     "@sand/process-tree": "workspace:*",
+    "@sand/reactive": "workspace:*",
+    "@sand/settings": "workspace:*",
+    "@sand/ui-kit": "workspace:*",
+    "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",
-    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
+    "@sand/web-client": "workspace:*",
+    "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
+    "react": "^19.3.1"
   }
 }
