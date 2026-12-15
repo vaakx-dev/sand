@@ -50,7 +50,7 @@ import { style } from './page/style'
 import { openTab } from './page/tab'
 import { checkRow, expandRow, listRow, pageSection, rowDetail, rowWarning, sectionRow, settingsRow } from './rows/rows'
 import { choiceList, segmented } from './rows/settings'
-import { cardCaption, cardItem, cardRule, rowBody, workRow } from './rows/work-row'
+import { branchMeta, cardCaption, cardItem, cardRule, rowBody, workRow } from './rows/work-row'
 import { topEdge } from './scroll/edge'
 import { firstRowBelow, keepAnchor } from './scroll/end'
 import { dockFade, jumpButton, topFade } from './scroll/fade'
@@ -83,6 +83,7 @@ export const kit = {
   barTitle,
   bodyColumn,
   botFace,
+  branchMeta,
   cardCaption,
   cardItem,
   cardRule,

@@ -18,6 +18,6 @@ export const branchPart = (ctx: Context, kit: Kit, wire: Wire, threads: Threads)
   return {
     id: 'branch',
     order: 10,
-    render: thread => <Watch source={() => branches.get(thread)}>{branch => (branch ? kit.monoMeta(kit.icon('branch', 12), branch) : null)}</Watch>,
+    render: thread => <Watch source={() => branches.get(thread)}>{branch => (branch ? kit.branchMeta(branch) : null)}</Watch>,
   }
 }
