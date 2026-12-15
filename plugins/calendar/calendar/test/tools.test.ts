@@ -1,4 +1,4 @@
-import { calendarAgenda, calendarCreate } from '@sand/calendar/contract'
+import { calendarAgenda, calendarCreate } from '../src/contract'
 import { type Entry, type Session, textOf, type Message } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
 import type { Source } from '@sand/replay/contract'

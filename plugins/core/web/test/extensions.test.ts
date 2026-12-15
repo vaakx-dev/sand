@@ -21,11 +21,11 @@ afterEach(() => {
   for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-test('built-in extensions are known by package name, and a user plugin named the same replaces one', async () => {
+test('built-in extensions are known by web id or package name, and a user plugin named the same replaces one', async () => {
   const builtins = root()
   const user = root()
   await plugin(join(builtins, 'bots', 'ui'), '@sand/bot-views')
-  await plugin(join(builtins, 'devices', 'ui'), '@sand/devices-ui')
+  await Bun.write(join(builtins, 'devices', 'phone', 'package.json'), JSON.stringify({ name: '@sand/phone', sand: { web: './src/web/index.ts', ids: { web: 'devices-ui' } } }))
   await plugin(join(user, 'devices-ui'), 'my-devices')
 
   const found = await discover(

@@ -1,5 +1,5 @@
 import { isPcUnavailable, type Wire } from '@sand/devices-contract'
-import { type TerminalInfo, terminalList } from '@sand/devices-terminal/contract'
+import { type TerminalInfo, terminalList } from '../contract'
 import { errorMessage } from '@sand/util'
 import { sig } from '@sand/reactive'
 import type { ITheme } from '@xterm/xterm'

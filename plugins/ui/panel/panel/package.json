@@ -22,7 +22,6 @@
     "@sand/folders": "workspace:*",
     "@sand/git": "workspace:*",
     "@sand/git-diff": "workspace:*",
-    "@sand/git-diff-view": "workspace:*",
     "@sand/github": "workspace:*",
     "@sand/jobs": "workspace:*",
     "@sand/logbook": "workspace:*",

@@ -15,12 +15,12 @@ export const createStates = (site: StateSource, switches: PluginSwitches) => {
   const needsOf = (browser: BrowserState | undefined) =>
     browser?.status === 'pending' && browser.missing ? switches.needs(browser.missing) : undefined
 
-  const cascaded = () => new Map(switches.off().flatMap(({ dir, needs }) => (needs.length ? [[dir, needs] as const] : [])))
+  const cascaded = () => new Map(switches.off().flatMap(({ id, needs }) => (needs.length ? [[id, needs] as const] : [])))
 
   const state = ({ id, dir, label, summary, builtin }: Extension, off: ReadonlyMap<string, string[]>): WebExtensionState => {
     const built = site.current()
     const browser = reported.get(id)
-    const needs = off.get(dir) ?? needsOf(browser)
+    const needs = off.get(id) ?? needsOf(browser)
     return {
       id,
       dir,
@@ -41,7 +41,7 @@ export const createStates = (site: StateSource, switches: PluginSwitches) => {
 
   const unmounted = () => {
     const off = cascaded()
-    return site.list().flatMap(({ id, dir }) => (off.has(dir) ? [id] : []))
+    return site.list().flatMap(({ id }) => (off.has(id) ? [id] : []))
   }
 
   return {

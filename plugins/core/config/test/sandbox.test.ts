@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { cli } from '../src/contract'
-import { sandOf } from '../src/find'
+import { builtinPlugins } from '../src/find'
 
 const homes: string[] = []
 
@@ -42,6 +42,10 @@ test('outside a sandbox the plugins that open the network load', async () => {
   expect((await loadedIn({ safe: true, sandbox: false })).sort()).toEqual(['devices-network', 'notes'])
 })
 
-test('devices-network says it opens the network', async () => {
-  expect((await sandOf(resolve(import.meta.dir, '..', '..', '..', 'devices', 'network'))).network).toBe(true)
+test('a sandbox blocks the phone host without hiding the devices command or page', async () => {
+  const plugins = await builtinPlugins(resolve(import.meta.dir, '..', '..', '..', 'devices'))
+  const phone = plugins.filter(plugin => plugin.sand.feature === 'phone')
+  expect(phone.filter(plugin => plugin.sand.network).map(plugin => plugin.id)).toEqual(['devices-network'])
+  expect(phone.find(plugin => plugin.id === 'devices-cli')?.sand.cli).toBeString()
+  expect(phone.find(plugin => plugin.id === 'devices-ui')?.sand.web).toBeString()
 })

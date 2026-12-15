@@ -8,6 +8,7 @@ import { errorMessage } from '@sand/util'
 import { definePlugin } from 'drydock'
 import { provideTools } from './registry'
 import { mcpServer, type Use } from './server'
+import thread from './thread'
 
 const linked =
   (found: Daemon): Use =>
@@ -34,6 +35,7 @@ export default definePlugin({
   description: 'The sand mcp command: an MCP server on stdio that offers an outside agent the tools other features register, such as threads and bots',
   inject: { cli, cliCommands, daemon },
   apply(ctx) {
+    ctx.plugin(thread)
     const tools = provideTools(ctx)
     ctx.effect(() =>
       ctx.cliCommands.register({

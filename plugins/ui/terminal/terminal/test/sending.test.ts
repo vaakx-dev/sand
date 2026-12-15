@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { limits } from '@sand/devices-terminal/contract'
+import { limits } from '../src/contract'
 import { type Batch, createInput } from '../src/web/input'
 import { modified } from '../src/web/keys'
 import { latest } from '../src/web/latest'

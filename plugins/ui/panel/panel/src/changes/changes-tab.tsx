@@ -1,5 +1,4 @@
-import type { DiffFile } from '@sand/git-diff/contract'
-import type { DiffView } from '@sand/git-diff-view/contract'
+import type { DiffFile, DiffView } from '@sand/git-diff/contract'
 import { derive, sig, type Sig, untrack, useSignal } from '@sand/reactive'
 import { useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'

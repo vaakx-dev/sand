@@ -45,12 +45,15 @@ export const createSwitches = ({ turnedOff, fault }: SwitchOptions) => {
     return found ? [{ id, dir, needs: found }] : []
   }
 
-  const loadedAs = (scope: ScopeView) => [...loaded.values()].find(plugin => plugin.scope.id === scope.id)
+  const loadedAs = (scope: ScopeView) => {
+    for (const plugin of loaded.values()) if (plugin.scope.id === scope.id) return plugin
+  }
 
   const switches: PluginSwitches = {
-    turnedOff: dir => turnedOff().some(plugin => plugin.dir === dir),
+    turnedOff: (dir, id) => turnedOff().some(plugin => plugin.dir === dir && (id === undefined || plugin.id === id)),
     needs,
     off: () => [...turnedOff().map(plugin => ({ ...plugin, needs: [] })), ...[...loaded.values()].flatMap(waitingOff)],
+    id: scope => loadedAs(scope)?.id,
     folder: scope => loadedAs(scope)?.dir,
     addon: scope => loadedAs(scope)?.addon,
     fault,

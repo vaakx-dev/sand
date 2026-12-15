@@ -14,7 +14,7 @@ import {
   terminalOpen,
   terminalResize,
   type TerminalInfo,
-} from '@sand/devices-terminal/contract'
+} from '../contract'
 import type { Request } from '@sand/host-hub/contract'
 import { errorMessage } from '@sand/util'
 import { sig } from '@sand/reactive'

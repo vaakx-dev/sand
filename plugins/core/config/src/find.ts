@@ -59,6 +59,28 @@ function discoveredFrom(dir: string, manifest: Table, options?: { id?: string; a
   }
 }
 
+const places = ['host', 'runtime', 'print', 'cli', 'web']
+
+function entriesOf(plugin: Discovered): Discovered[] {
+  if (!isRecord(plugin.sand.ids)) return [plugin]
+  const { ids, features, network, ...shared } = plugin.sand
+  for (const place of places) delete shared[place]
+  const entries = new Map<string, Table>()
+  for (const place of places) {
+    const file = plugin.sand[place]
+    if (typeof file !== 'string') continue
+    const id = typeof ids[place] === 'string' ? ids[place] : plugin.id
+    const sand = entries.get(id) ?? { ...shared }
+    sand[place] = file
+    if (place === 'host' && network) sand.network = network
+    entries.set(id, sand)
+  }
+  const owner = entries.get(plugin.id) ?? entries.values().next().value
+  if (!owner) return [plugin]
+  if (features) owner.features = features
+  return Array.from(entries, ([id, sand]) => ({ ...plugin, id, sand }))
+}
+
 async function subfolders(dir: string) {
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
   return entries.filter(entry => (entry.isDirectory() || entry.isSymbolicLink()) && !skipped(entry.name)).map(entry => join(dir, entry.name))
@@ -69,7 +91,7 @@ async function discoverTree(dir: string, addon?: string): Promise<Discovered[]> 
   const found = await Promise.all(
     children.map(async child => {
       const manifest = await readManifest(child)
-      return manifest !== undefined ? [discoveredFrom(child, manifest, { addon })] : discoverTree(child, addon)
+      return manifest !== undefined ? entriesOf(discoveredFrom(child, manifest, { addon })) : discoverTree(child, addon)
     }),
   )
   return found.flat()
@@ -114,17 +136,12 @@ async function userPlugins(root: string, table: unknown, build: string): Promise
   return [...own, ...addons, ...explicit]
 }
 
-async function sandOf(dir: string): Promise<Table> {
-  const manifest = await readManifest(dir)
-  return manifest && isRecord(manifest.sand) ? manifest.sand : {}
-}
-
 function entryIn(dir: string, sand: Table, place: string) {
   return fileIn(dir, sand, place)
 }
 
 function runsNowhere(sand: Table) {
-  return !['host', 'runtime', 'print', 'cli', 'web'].some(place => typeof sand[place] === 'string')
+  return !places.some(place => typeof sand[place] === 'string')
 }
 
-export { addonPlugins, builtinPlugins, entryIn, runsNowhere, sandOf, userPlugins, type Discovered }
+export { addonPlugins, builtinPlugins, entryIn, runsNowhere, userPlugins, type Discovered }
