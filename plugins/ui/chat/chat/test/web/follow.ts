@@ -166,6 +166,7 @@ for (const { name, options } of sizes) {
       const result = await transcript.evaluate(async node => {
         const frame = () => new Promise(requestAnimationFrame)
         const top = node.getBoundingClientRect().top
+        const reachedFirst = () => Boolean(node.textContent?.includes('Reply 1 paragraph'))
         let peak = 0
         let drift = 0
         for (let step = 0; step < 90; step++) {
@@ -177,9 +178,9 @@ for (const { name, options } of sizes) {
           await frame()
           if (anchor && before !== undefined) drift = Math.max(drift, Math.abs(anchor.getBoundingClientRect().top - before))
           peak = Math.max(peak, node.querySelectorAll('[data-part="agent-message"]').length)
-          if (node.scrollTop === 0 && node.innerText.includes('Reply 1 paragraph')) break
+          if (node.scrollTop === 0 && reachedFirst()) break
         }
-        const first = node.innerText.includes('Reply 1 paragraph')
+        const first = reachedFirst()
         const recent = node.querySelector('[data-part="agent-message"]')
         await new Promise(resolve => setTimeout(resolve, 600))
         node.scrollTop += node.clientHeight

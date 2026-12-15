@@ -1,6 +1,6 @@
 const INITIAL_ROWS = 2
-const STEP = 4
-const RETAIN = 12
+const STEP = 2
+const RETAIN = 8
 const LIMIT = 40
 const PREFETCH_SCREENS = 3
 const FETCH_WITHIN = 30
@@ -63,6 +63,7 @@ class HistoryWindow {
   }
 
   shift({ above, below, height }: Viewport): Bounds | undefined {
+    if (this.full && above + below <= 0) return
     const margin = this.full ? Math.min(height * PREFETCH_SCREENS, (above + below) / 3) : height * PREFETCH_SCREENS
     if (this.start && above < margin && (this.atEnd || above <= below)) {
       let start = this.start
@@ -97,7 +98,8 @@ class HistoryWindow {
     const start = first ? this.keys.indexOf(first) : -1
     const end = !tail && last ? this.keys.indexOf(last) + 1 : items.length
     this.start = bounds?.start ?? (start < 0 ? Math.max(0, items.length - INITIAL_ROWS) : start)
-    this.end = bounds?.end ?? (end > this.start ? end : Math.min(this.start + LIMIT, items.length))
+    const available = end > this.start ? end : items.length
+    this.end = bounds?.end ?? Math.min(available, this.start + LIMIT)
     return items.slice(this.start, this.end)
   }
 }

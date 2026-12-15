@@ -20,11 +20,9 @@ export default definePlugin({
     const code = codeRenderers()
     ctx.provide(markdownLinks, schemes)
     ctx.provide(markdownCode, code)
-    ctx.watch(mathService, math =>
-      code.follow(() => {
-        const renderers = { kit: ctx.kit, codeView: template.render, math, scheme: schemes.find, code: code.find }
-        return ctx.provide(markdown, { nodes: markdownNodes(renderers), settle: settleMarkdown(renderers), inline: markdownInline(renderers), highlight })
-      }),
-    )
+    ctx.watch(mathService, math => {
+      const renderers = { kit: ctx.kit, codeView: template.render, math, scheme: schemes.find, code: code.find }
+      return ctx.provide(markdown, { nodes: markdownNodes(renderers), settle: settleMarkdown(renderers), inline: markdownInline(renderers), highlight })
+    })
   },
 })
