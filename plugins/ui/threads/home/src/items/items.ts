@@ -51,6 +51,7 @@ const sameEntry = (a: ListEntry, b: ListEntry) =>
 
 export class EntryCache {
   private entries = new Map<string, ListEntry>()
+  private ordered: ListEntry[] = []
 
   reuse(next: ListEntry[]): ListEntry[] {
     const kept = new Map<string, ListEntry>()
@@ -60,7 +61,9 @@ export class EntryCache {
       kept.set(chosen.row.id, chosen)
       return chosen
     })
+    if (result.length === this.ordered.length && result.every((entry, index) => entry === this.ordered[index])) return this.ordered
     this.entries = kept
+    this.ordered = result
     return result
   }
 }

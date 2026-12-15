@@ -18,6 +18,8 @@ test('EntryCache reuses unchanged thread rows by reference across updates', () =
   const cache = new EntryCache()
   const initial = cache.reuse(Array.from({ length: 500 }, (_, index) => makeEntry(index)))
 
+  expect(cache.reuse(Array.from({ length: 500 }, (_, index) => makeEntry(index)))).toBe(initial)
+
   const rebuilt = Array.from({ length: 500 }, (_, index) =>
     index === 123 ? makeEntry(index, 'Renamed thread', 9999) : makeEntry(index),
   )
