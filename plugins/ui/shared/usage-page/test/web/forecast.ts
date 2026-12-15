@@ -2,9 +2,17 @@ import { startSandbox } from '@sand/harness/sandbox'
 import type { Shell } from '@sand/ui-shell/contract'
 import { expect, test } from 'bun:test'
 import { chromium } from 'playwright'
-import { accounts, history, now } from '../forecast-fixture'
+import { day, hourKey } from '@sand/usage/contract'
+import { accounts as sample, history as steady, now } from '../forecast-fixture'
 
-test('a long forecast label yields to both metrics on a phone', async () => {
+test('mixed pricing keeps both forecast paths and phone rows fit even with large text', async () => {
+  const codex = sample[1]!
+  const idle = { ...codex, key: 'idle', source: 'idle', kind: 'idle', label: 'Idle', provider: 'idle' }
+  const accounts = [...sample, idle]
+  const history = structuredClone(steady)
+  history.since = now - 8 * day
+  for (const period of history.periods) period.accounts[codex.key] = { cost: 0, tokens: 100 }
+  history.periods.unshift({ key: hourKey(now - 7 * day), accounts: { [codex.key]: { cost: 1, tokens: 100 } } })
   const sand = await startSandbox('[features]\n')
   const browser = await chromium.launch()
   try {
@@ -45,6 +53,21 @@ test('a long forecast label yields to both metrics on a phone', async () => {
       expect(box.x + box.width).toBeLessThanOrEqual(390)
     }
     expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+
+    const section = page.locator('.ui-tile').filter({ has: page.getByRole('img', { name: /limit left, with forecast/ }) })
+    expect(await section.getByRole('button', { name: /Codex/ }).count()).toBe(1)
+    expect(await section.locator('path[stroke-width]:not([stroke-dasharray])').count()).toBe(3)
+    expect(await section.locator('path[stroke-width][stroke-dasharray]').count()).toBe(3)
+    const status = section.getByText('Not enough usage yet')
+    expect(await status.count()).toBe(1)
+    await page.setViewportSize({ width: 320, height: 844 })
+    await page.addStyleTag({ content: 'html { font-size: 22px !important }' })
+    expect(await label.evaluate(el => el.clientWidth)).toBeGreaterThan(0)
+    const card = (await section.boundingBox())!
+    for (const text of [verdict, status]) {
+      const box = (await text.boundingBox())!
+      expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width)
+    }
   } finally {
     await browser.close()
     await sand.stop()

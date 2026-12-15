@@ -91,7 +91,7 @@ function Card({ title, series, domain }: { title: string; series: ForecastSeries
       <>
         {name(item)}
         {value(item, hovered)}
-        <span className="sm:w-48">{forecast ? verdict(forecast) : <span className="text-neutral-500">{missingStatus(gauge)}</span>}</span>
+        <span className="whitespace-normal sm:w-48">{forecast ? verdict(forecast) : <span className="text-neutral-500">{missingStatus(gauge)}</span>}</span>
       </>
     )
     if (single || !forecast)
@@ -143,7 +143,7 @@ function Card({ title, series, domain }: { title: string; series: ForecastSeries
           )}
         </Row>,
         <ForecastChart {...{ title, series, domain, hovered, hover, focused }} />,
-        <div className="-mx-3 grid gap-x-1.5 gap-y-1 border-t border-neutral-800/60 pt-2 sm:mx-0 sm:gap-x-3" style={{ gridTemplateColumns: 'minmax(0, 1fr) max-content max-content' }}>
+        <div className="-mx-3 grid gap-x-1.5 gap-y-1 border-t border-neutral-800/60 pt-2 sm:mx-0 sm:gap-x-3" style={{ gridTemplateColumns: 'minmax(3.75rem, 1fr) max-content auto' }}>
           {series.map(row)}
         </div>,
       )}
@@ -188,7 +188,7 @@ export function ForecastSection({ kit, model }: Props) {
         series.map(item => (
           <div key={item.key} className="flex items-baseline justify-between gap-2 sm:gap-4">
             {name(item)}
-            <p className="shrink-0 whitespace-nowrap text-sm text-neutral-400">{missingStatus(item.gauge)}</p>
+            <p className="min-w-0 text-right text-sm text-neutral-400">{missingStatus(item.gauge)}</p>
           </div>
         )),
       )
