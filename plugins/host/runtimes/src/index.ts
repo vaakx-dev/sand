@@ -13,7 +13,7 @@ export default definePlugin({
   name: 'host-runtimes',
   description: 'Starts sand runtimes, swaps in fresh ones and restarts them when they crash',
   inject: { cli, hostOptions, hostApp },
-  apply(ctx) {
+  async apply(ctx) {
     const startSafe = ctx.cli.safe
     delete process.env[safeEnv]
     const supervisor = createSupervisor(
@@ -33,6 +33,8 @@ export default definePlugin({
       startSafe,
       !ctx.cli.sandbox,
     )
+    ctx.effect(() => supervisor.stop)
+    await supervisor.start()
     ctx.provide(runtimes, supervisor.runtimes)
     ctx.on(hostRestart, () => supervisor.detach())
     const reload = async () => {
@@ -49,9 +51,5 @@ export default definePlugin({
           impl.handle(runtimesSwapped, () => supervisor.runtimes.swapped()),
         ),
     )
-    ctx.effect(() => {
-      supervisor.start()
-      return supervisor.stop
-    })
   },
 })

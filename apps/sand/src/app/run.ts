@@ -5,6 +5,7 @@ import { addonFolders, coreBuild } from '@sand/util/release'
 import { inspectorPlugin, scopeError } from 'drydock'
 import { join } from 'node:path'
 import { problems } from './diagnose'
+import { lockHost } from './host'
 import { builtins, loaderFolder, runsUserPlugins } from './loader'
 import { startApp } from './start'
 import { writeTypings } from './typings'
@@ -22,6 +23,7 @@ export const run = async (options: RunOptions) => {
   const addons = options.safe ? [] : await addonFolders(join(options.home, 'plugins'), await coreBuild(builtins))
   const modules = await sharedModules(builtins, addons)
   const { ctx, exit } = startApp(modules)
+  if (options.place === 'host') ctx.effect(() => lockHost(options.home))
   if (runsUserPlugins(options))
     await writeTypings(join(options.home, 'plugins'), modules).catch(error => console.error(`could not write plugin typings: ${errorMessage(error)}`))
   ctx.on(scopeError, (scope, error) => console.error(`[${scope.name}] ${errorMessage(error)}`))
