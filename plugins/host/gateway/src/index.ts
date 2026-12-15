@@ -3,6 +3,7 @@ import { auth, helloProof, helloResume, helloSession, thisPc } from '@sand/devic
 import { hostOptions } from '@sand/host-daemon/contract'
 import { hub } from '@sand/host-hub/contract'
 import { runtimes } from '@sand/host-runtimes/contract'
+import { serial } from '@sand/util'
 import { definePlugin } from 'drydock'
 import { createBearer } from './access/bearer'
 import { createIdentityRoute } from './access/identity'
@@ -41,17 +42,21 @@ export default definePlugin({
     })
     const respond = createResponder({ routes, registry, caller, proxy: createProxy(ctx.runtimes) })
     const listener = createListener(createListen({ respond, hub: ctx.hub, sessions, proofs }), port)
-    ctx.effect(() => () => void listener.stop())
-    ctx.effect(() => () => removeServerInfo(home))
+    const switching = serial()
+    ctx.effect(() => () => switching(async () => {
+      await listener.stop()
+      await removeServerInfo(home)
+    }))
 
     const save = () => writeServerInfo(home, listener.urls())
+    await save()
     const reachable = (scope: ListenScope): ListenScope => (ctx.cli.sandbox ? 'local' : scope)
     const bind = async (scope: ListenScope) => {
       if (await listener.bind(reachable(scope))) await save()
     }
     ctx.provide(hostHttp, {
       route: registry.route,
-      bind,
+      bind: scope => switching(() => bind(scope)),
       scope: listener.scope,
       port: listener.port,
       addresses: listener.addresses,
@@ -69,7 +74,6 @@ export default definePlugin({
         ctx.hub.disconnect(device)
       }),
     )
-    await save()
 
     console.log(['sand is serving at', ...listener.urls().map(url => `  ${url}`)].join('\n'))
   },

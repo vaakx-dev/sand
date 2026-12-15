@@ -1,5 +1,5 @@
 import type { KeyPair } from '@sand/devices-contract'
-import { readState, writePrivateJson } from '@sand/util/fs'
+import { createPrivateJson, readState } from '@sand/util/fs'
 import { mkdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { deviceIdOf, generateKeyPair, isKeyPair, keysMatch } from '../keys'
@@ -21,8 +21,10 @@ function keysOf(saved: unknown): KeyPair | undefined {
 async function createKeys(file: string) {
   const keys = generateKeyPair()
   await mkdir(dirname(file), { recursive: true })
-  await writePrivateJson(file, keys)
-  return keys
+  if (await createPrivateJson(file, keys)) return keys
+  const existing = await readState(file, keysOf)
+  if (!existing) throw new Error('Could not read the newly created PC identity')
+  return existing
 }
 
 async function readOrCreate(file: string): Promise<PcKeys> {

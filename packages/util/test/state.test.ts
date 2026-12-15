@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { jsonStore, readState, writePrivateAtomic, writePrivateJson } from '../src/fs'
+import { createPrivateJson, jsonStore, readState, writePrivateAtomic, writePrivateJson } from '../src/fs'
 
 const DAMAGED = /^drafts\.json\.damaged-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/
 
@@ -27,6 +27,19 @@ test('readState reads a good file and sets a damaged one aside with a timestamp 
     await Bun.write(file, '{"count": "three"}')
     expect(await readState(file, counted)).toBeUndefined()
     expect((await readdir(home)).every(name => DAMAGED.test(name))).toBe(true)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('concurrent creators agree on one complete private record', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'sand-private-'))
+  try {
+    const file = join(home, 'identity.json')
+    const candidates = Array.from({ length: 4 }, () => ({ id: crypto.randomUUID() }))
+    const created = await Promise.all(candidates.map(candidate => createPrivateJson(file, candidate)))
+    expect(created.filter(Boolean)).toHaveLength(1)
+    expect(await Bun.file(file).json()).toEqual(candidates[created.indexOf(true)])
   } finally {
     await rm(home, { recursive: true, force: true })
   }

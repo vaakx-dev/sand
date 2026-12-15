@@ -1,4 +1,4 @@
-import { errorMessage, serial } from '@sand/util'
+import { errorMessage } from '@sand/util'
 import type { Server } from 'bun'
 import type { ListenScope } from '../contract'
 import type { Listen, SocketData } from '../listen'
@@ -28,7 +28,6 @@ export const createListener = (listen: Listen, requestedPort: number) => {
 
   let bound = open('local', requestedPort)
   const port = bound.server.port ?? requestedPort
-  const switching = serial()
 
   const rebind = async (next: ListenScope) => {
     if (next === bound.scope) return false
@@ -48,7 +47,7 @@ export const createListener = (listen: Listen, requestedPort: number) => {
   return {
     port: () => port,
     scope: () => bound.scope,
-    bind: (next: ListenScope) => switching(() => rebind(next)),
+    bind: rebind,
     addresses,
     urls: () => addresses().map(address => urlFor(address, port)),
     stop: () => bound.server.stop(true),

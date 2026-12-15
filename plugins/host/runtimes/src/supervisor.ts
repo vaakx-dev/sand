@@ -325,12 +325,10 @@ export const createSupervisor = (options: HostOptions & { heartbeatMs?: number }
     },
   }
 
-  const start = () => {
+  const start = async () => {
     pipeListening = pipe.listen()
-    void pipeListening.then(
-      () => void swap('start'),
-      error => void fail(errorMessage(error)),
-    )
+    await pipeListening
+    void swap('start')
   }
 
   const safe = async (on: boolean) => {

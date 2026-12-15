@@ -1,7 +1,8 @@
 import { connectionLog } from '@sand/host-hub/contract'
 import { isRecord } from '@sand/util'
+import { errorCode, writePrivateAtomic } from '@sand/util/fs'
 import { createHash } from 'node:crypto'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { lstat, readFile, rm } from 'node:fs/promises'
 import { connect, createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 import type { HostMessage, RuntimeActivity, RuntimeMessage } from './contract'
@@ -116,6 +117,27 @@ export interface PipeServerHandlers {
   close(id: string, socket: Socket): void
 }
 
+async function clearStaleSocket(path: string) {
+  const entry = await lstat(path).catch(error => {
+    if (errorCode(error) !== 'ENOENT') throw error
+  })
+  if (!entry) return
+  const occupied = Object.assign(new Error('Host socket already in use'), { code: 'EADDRINUSE' })
+  if (!entry.isSocket()) throw occupied
+  const failure = await new Promise<Error>((resolve, reject) => {
+    const socket = connect(path, () => {
+      socket.destroy()
+      reject(occupied)
+    })
+    socket.once('error', resolve)
+  })
+  if (errorCode(failure) === 'ENOENT') return
+  if (errorCode(failure) !== 'ECONNREFUSED') throw failure
+  const current = await lstat(path)
+  if (current.dev !== entry.dev || current.ino !== entry.ino) throw occupied
+  await rm(path)
+}
+
 export const createPipeServer = (home: string, handlers: PipeServerHandlers) => {
   const place = placeOf(home)
   const token = crypto.randomUUID()
@@ -153,14 +175,14 @@ export const createPipeServer = (home: string, handlers: PipeServerHandlers) => 
   })
 
   const listen = async () => {
-    if (process.platform !== 'win32') await rm(place.path, { force: true })
-    await writeFile(place.tokenFile, token, { mode: 0o600 })
+    if (process.platform !== 'win32') await clearStaleSocket(place.path)
     const listening = Promise.withResolvers<void>()
     server.once('error', listening.reject)
     server.listen(place.path, listening.resolve)
     await listening.promise
     server.off('error', listening.reject)
     server.on('error', error => pipeError('pipe.listen.error', undefined, error))
+    await writePrivateAtomic(place.tokenFile, token)
   }
 
   const close = async () => {
@@ -168,12 +190,12 @@ export const createPipeServer = (home: string, handlers: PipeServerHandlers) => 
     closed = true
     for (const socket of [...sockets]) socket.destroy()
     sockets.clear()
-    await new Promise<void>(resolve => {
-      if (!server.listening) return resolve()
-      server.close(() => resolve())
-    })
-    await rm(place.tokenFile, { force: true })
-    if (process.platform !== 'win32') await rm(place.path, { force: true })
+    if (!server.listening) return
+    try {
+      if (await tokenOf(place) === token) await rm(place.tokenFile, { force: true })
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
   }
 
   return { listen, close, place }

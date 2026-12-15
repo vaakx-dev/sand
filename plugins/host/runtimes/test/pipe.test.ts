@@ -4,6 +4,47 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { connectPipe, createPipeServer, sendPipe } from '../src/pipe'
 
+const handlers = { hello: () => true, reattach() {}, message() {}, close() {} }
+
+test('a competing listener cannot interrupt authentication to the bound host', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'sand-pipe-'))
+  const owner = createPipeServer(home, handlers)
+  const contender = createPipeServer(home, handlers)
+  const tokenFile = Bun.file(owner.place.tokenFile)
+  try {
+    await owner.listen()
+    const original = await tokenFile.text()
+    await expect(contender.listen()).rejects.toMatchObject({ code: 'EADDRINUSE' })
+    expect(await tokenFile.text()).toBe(original)
+    await contender.close()
+    expect(await tokenFile.text()).toBe(original)
+    const socket = await connectPipe(home, token => ({ type: 'hello', token, id: 'runtime', pid: process.pid }), handlers)
+    expect(socket).toBeDefined()
+    socket?.destroy()
+    await owner.close()
+    expect(await tokenFile.exists()).toBe(false)
+  } finally {
+    await contender.close()
+    await owner.close()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('a bound listener leaves a replacement token intact on shutdown', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'sand-pipe-'))
+  const owner = createPipeServer(home, handlers)
+  try {
+    await owner.listen()
+    const replacement = crypto.randomUUID()
+    await Bun.write(owner.place.tokenFile, replacement)
+    await owner.close()
+    expect(await Bun.file(owner.place.tokenFile).text()).toBe(replacement)
+  } finally {
+    await owner.close()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
 test('pipe diagnostics keep failure codes but omit tokens, error text and payloads', async () => {
   using logs = spyOn(console, 'error').mockImplementation(() => {})
   const home = await mkdtemp(join(tmpdir(), 'sand-pipe-'))

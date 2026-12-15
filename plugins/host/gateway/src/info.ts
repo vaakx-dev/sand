@@ -1,6 +1,6 @@
-import { serverInfoFile } from '@sand/boot'
+import { readServerInfo, serverInfoFile } from '@sand/boot'
 import { writePrivateJson } from '@sand/util/fs'
-import { rmSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import type { ServerInfo } from './contract'
 
 export const writeServerInfo = (home: string, urls: string[]) => {
@@ -8,4 +8,7 @@ export const writeServerInfo = (home: string, urls: string[]) => {
   return writePrivateJson(serverInfoFile(home), info)
 }
 
-export const removeServerInfo = (home: string) => rmSync(serverInfoFile(home), { force: true })
+export async function removeServerInfo(home: string) {
+  const info = await readServerInfo(home)
+  if (info?.pid === process.pid) await rm(serverInfoFile(home), { force: true })
+}
