@@ -17,7 +17,7 @@ const offer = (id: string, commit: string, time: number): UpdateState => ({
 })
 
 test('a moving release returns to confirmation and sends the replacement build ID only after approval', async () => {
-  const sand = await startSandbox('[features]\n')
+  const sand = await startSandbox('[features]\n\n[[plugins.replay.sources]]\nid = "replay"\nmodels = ["script"]\nreplies = []\n')
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true })
