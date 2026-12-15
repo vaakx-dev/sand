@@ -2,7 +2,7 @@ import type { Row, Status } from '@sand/ui-shell/contract'
 import { read } from '@sand/reactive'
 import { runLooks } from '@sand/ui'
 import { plainButton, rowButton } from '../buttons/button'
-import { metaLine, rowTitle, text } from '../heads/text'
+import { metaLine, monoMeta, rowTitle, text } from '../heads/text'
 import { icon } from '../icons/lucide'
 import { classes, content, live, type Child, type Value, type Props } from '../live'
 import { age, dot, elapsed, spinner } from '../marks/marks'
@@ -36,6 +36,13 @@ const statusTime = ({ status, at, end }: Row) => {
   )
 }
 
+export const branchMeta = (branch: string) => (
+  <span className="inline-flex min-w-0 flex-nowrap items-center gap-1" title={branch}>
+    {icon('branch', 12)}
+    {monoMeta(branch)}
+  </span>
+)
+
 export const rowBody = (row: () => Row, { form }: { large?: boolean; form?: 'line' | 'stacked' } = {}) =>
   live(() => {
     const item = row()
@@ -58,11 +65,11 @@ export const rowBody = (row: () => Row, { form }: { large?: boolean; form?: 'lin
               {end}
             </div>
             {(detail || place || trail) && (
-              <div className="flex min-w-0 items-center gap-1.5 text-xs leading-snug text-neutral-500">
+              <div className="flex min-w-0 flex-nowrap items-center gap-1.5 text-xs leading-snug text-neutral-500">
                 {detail
                   ? metaLine(detail())
                   : place && (
-                      <span className="inline-flex max-w-1/2 shrink-0 items-center gap-1.5">
+                      <span className="inline-flex max-w-1/2 min-w-0 shrink-0 items-center gap-1.5">
                         {content(place.mark?.())}
                         {metaLine(place.label)}
                       </span>

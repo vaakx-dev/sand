@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { chromium, type Browser } from 'playwright'
 
-const widths = [360, 1280]
+const widths = [320, 360, 390, 1280]
 
 const html = `<!doctype html>
 <html lang="en">
@@ -58,8 +58,21 @@ describe.each(widths)('at %ipx wide', width => {
     expect(await menu.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0)
     expect(await menu.evaluate(node => node.getBoundingClientRect().right <= innerWidth)).toBe(true)
     const rightOf = (text: string | RegExp) => menu.getByText(text, { exact: true }).evaluate(node => Math.round(node.getBoundingClientRect().right))
-    expect(await rightOf('sand/ignore-landed-work-clashes-when-the-branch-was-merged')).toBe(await rightOf(/^1m \d+s$/))
-    expect(await menu.getByText('harbor-tide-tables', { exact: true }).evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+    const branch = 'fix/harbor-tide-tables-on-small-screens'
+    expect(await rightOf(branch)).toBe(await rightOf(/^1m \d+s$/))
+    const label = menu.getByText(branch, { exact: true })
+    expect(await label.evaluate(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).textOverflow === 'ellipsis')).toBe(true)
+    const folder = menu.getByText('harbor-tide-tables', { exact: true })
+    const centers = await Promise.all(
+      [menu.locator('img'), folder, menu.getByTitle(branch).locator('svg'), label].map(item =>
+        item.evaluate(node => {
+          const box = node.getBoundingClientRect()
+          return box.y + box.height / 2
+        }),
+      ),
+    )
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1)
+    expect(await folder.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
     expect(errors).toEqual([])
     await page.close()
   }, 30_000)

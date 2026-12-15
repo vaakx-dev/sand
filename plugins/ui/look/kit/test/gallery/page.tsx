@@ -11,7 +11,7 @@ const branchItem = () =>
       status: 'running',
       at: Date.now() - 60_000,
       place: { label: 'harbor-tide-tables', mark: () => kit.projectIcon('harbor-tide-tables', {}, 14) },
-      trail: () => [kit.monoMeta(kit.icon('branch', 12), 'sand/ignore-landed-work-clashes-when-the-branch-was-merged')],
+      trail: () => [kit.branchMeta('fix/harbor-tide-tables-on-small-screens')],
     })),
   )
 
