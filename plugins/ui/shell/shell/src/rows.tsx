@@ -13,25 +13,25 @@ interface RowLook {
 const overscan = 100
 
 export class RowWindow {
-  private waiting = new Map<Element, () => void>()
+  private rows = new Map<Element, (near: boolean) => void>()
   private observer?: IntersectionObserver
 
   constructor(private root: { current: HTMLElement | null }) {}
 
-  watch(node: HTMLElement, mount: () => void) {
+  watch(node: HTMLElement, update: (near: boolean) => void) {
     const root = this.root.current
-    if (!root || typeof IntersectionObserver === 'undefined') return mount()
+    if (!root || typeof IntersectionObserver === 'undefined') return update(true)
     const bounds = root.getBoundingClientRect()
     const row = node.getBoundingClientRect()
-    if (row.top <= bounds.bottom + overscan && row.bottom >= bounds.top - overscan) return mount()
+    if (row.top <= bounds.bottom + overscan && row.bottom >= bounds.top - overscan) update(true)
     this.observer ??= new IntersectionObserver(entries => {
-      for (const entry of entries) if (entry.isIntersecting) this.waiting.get(entry.target)?.()
+      for (const entry of entries) this.rows.get(entry.target)?.(entry.isIntersecting)
     }, { root, rootMargin: overscan + 'px 0px' })
-    this.waiting.set(node, mount)
+    this.rows.set(node, update)
     this.observer.observe(node)
     return () => {
       this.observer?.unobserve(node)
-      this.waiting.delete(node)
+      this.rows.delete(node)
     }
   }
 }
@@ -338,7 +338,7 @@ interface ListProps {
   look: RowLook
 }
 
-function WorkRow({ model, menu, row, look, current, onMount }: ListProps & {
+const WorkRow = memo(function WorkRow({ model, menu, row, look, current, onMount }: ListProps & {
   row: () => ShellRow
   current: boolean | (() => boolean)
   onMount?(node: HTMLButtonElement): void
@@ -351,7 +351,6 @@ function WorkRow({ model, menu, row, look, current, onMount }: ListProps & {
       current,
       onMount,
       large: look.phone,
-      style: look.window ? offscreenRow : undefined,
       ...target,
       onPointerDown: event => {
         model.prefetch(row().to)
@@ -361,40 +360,50 @@ function WorkRow({ model, menu, row, look, current, onMount }: ListProps & {
     body,
   )
   return look.phone ? el : <div style={offscreenRow}>{el}</div>
+})
+
+function PhoneRow({ row, current, viewport, ...props }: ListProps & { row: () => ShellRow; current: boolean; viewport: RowWindow }) {
+  const [near, setNear] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const watch = useCallback((node: HTMLDivElement | null) => {
+    if (node) return viewport.watch(node, setNear)
+  }, [viewport])
+  const item = row()
+  const restoreFocus = useRef(false)
+  const onMount = useCallback((node: HTMLButtonElement) => {
+    if (!restoreFocus.current) return
+    restoreFocus.current = false
+    node.focus()
+  }, [])
+  const stacked = item.place || item.detail || item.trail
+  return (
+    <div ref={watch} style={{ display: 'flex' }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+      {near || focused ? (
+        <WorkRow {...props} current={current} row={row} onMount={onMount} />
+      ) : (
+        <button
+          type="button"
+          aria-current={current ? 'page' : 'false'}
+          className="w-full truncate text-left text-sm font-medium"
+          style={{ height: stacked ? 44 : 40, padding: '4px 8px' }}
+          onFocus={() => {
+            restoreFocus.current = true
+          }}
+          onClick={() => props.model.open(item.to)}
+        >
+          {item.label}
+        </button>
+      )}
+    </div>
+  )
 }
 
 const ListedRow = memo(function ListedRow({ item, ...props }: ListProps & { item: ShellRow }) {
+  const current = useComputed(() => props.model.isCurrent(item.to))
   const row = useCallback(() => item, [item])
   const viewport = props.look.window
-  const [mounted, setMounted] = useState(!viewport)
-  const focus = useRef(false)
-  const current = useComputed(() => props.model.isCurrent(item.to))
-  const watch = useCallback((node: HTMLButtonElement | null) => {
-    if (node) return viewport?.watch(node, () => setMounted(true))
-  }, [viewport])
-  const restoreFocus = (node: HTMLButtonElement) => {
-    if (!focus.current) return
-    focus.current = false
-    node.focus()
-  }
-  if (mounted) return <WorkRow {...props} current={current} row={row} onMount={restoreFocus} />
-  const stacked = item.place || item.detail || item.trail
-  return (
-    <button
-      ref={watch}
-      type="button"
-      aria-current={current ? 'page' : 'false'}
-      className="truncate text-left text-sm font-medium"
-      style={{ height: stacked ? 44 : 40, flexShrink: 0, padding: '4px 8px' }}
-      onFocus={() => {
-        focus.current = true
-        setMounted(true)
-      }}
-      onClick={() => props.model.open(item.to)}
-    >
-      {item.label}
-    </button>
-  )
+  if (viewport) return <PhoneRow {...props} row={row} current={current} viewport={viewport} />
+  return <WorkRow {...props} row={row} current={current} />
 })
 
 function SingleRow({ model, row }: { model: Model; row: () => ShellRow }) {
