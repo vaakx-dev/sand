@@ -29,5 +29,3 @@ export const wireListeners = () => {
 
   return { on, dispatch }
 }
-
-export type WireListeners = ReturnType<typeof wireListeners>

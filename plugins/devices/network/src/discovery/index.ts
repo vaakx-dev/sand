@@ -64,5 +64,3 @@ export const createDiscovery = async (options: DiscoveryOptions) => {
 
   return { list: () => list, discover, tick, announce: () => beacon?.announce(), recheck: update, close: () => beacon?.close() }
 }
-
-export type Discovery = Awaited<ReturnType<typeof createDiscovery>>

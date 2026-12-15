@@ -1,6 +1,6 @@
 import { type PcIcon, pcIcons } from '@sand/devices-contract'
 import { isRecord } from '@sand/util'
-import { readStored, writeStored } from '../integrations/storage'
+import { readStored, writeStored } from '@sand/util/storage'
 
 export interface KnownPc {
   id: string
@@ -69,5 +69,3 @@ export const knownPcs = () => {
     },
   }
 }
-
-export type KnownPcs = ReturnType<typeof knownPcs>

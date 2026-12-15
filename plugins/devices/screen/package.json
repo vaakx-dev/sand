@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     "./deferred": "./src/web/integrations/deferred.ts",
+    "./input": "./src/web/input.ts",
+    "./stream": "./src/web/stream.ts",
     "./web": "./src/web/index.ts"
   },
   "dependencies": {

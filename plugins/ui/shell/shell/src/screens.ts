@@ -77,5 +77,3 @@ export const screenCache = (specFor: (kind: string) => RouteSpec | undefined, ro
 
   return { get, keep, clear: () => keep(new Set()) }
 }
-
-export type Screens = ReturnType<typeof screenCache>

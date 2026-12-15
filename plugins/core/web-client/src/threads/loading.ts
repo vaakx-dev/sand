@@ -4,15 +4,13 @@ import type { Wire } from '@sand/devices-contract'
 import { errorMessage } from '@sand/util'
 import type { Context } from 'drydock'
 import { modelsChange, type Thread, threadChange } from '../contract'
-import { after } from '../detached'
+import { wait } from '../detached'
 import { catchUp } from './live'
 import { merge, turnStart } from './path'
 import type { Store } from './store'
 
 const retryDelay = 600
 const maxReconnectFailures = 2
-
-const wait = (ms: number) => new Promise<void>(resolve => after(ms, resolve))
 
 export const threadLoader = (ctx: Context, wire: Wire, store: Store, hydrate: (id: string) => Promise<void> | undefined) => {
   const loading = new Map<string, { epoch: number; promise: Promise<Thread | undefined> }>()

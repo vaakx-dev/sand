@@ -1,3 +1,4 @@
+import { pdfBytes } from './sniff'
 import { type OpenFile, pdfAssetsRoute } from '../../../contract'
 import { errorMessage, libraryRoot } from '@sand/util'
 import { getDocument, GlobalWorkerOptions, PasswordException, type PDFDocumentLoadingTask, type PDFDocumentProxy, version } from 'pdfjs-dist'
@@ -36,7 +37,7 @@ const shapeOf = async (document: PDFDocumentProxy) => {
 const openPdf = (file: OpenFile): Opening => {
   let task: PDFDocumentLoadingTask | undefined
   let closed = false
-  const opened = file.bytes().then(async data => {
+  const opened = pdfBytes(file).then(async data => {
     if (closed) throw new Error('closed')
     task = loading(data)
     const document = await task.promise

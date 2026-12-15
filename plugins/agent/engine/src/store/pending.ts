@@ -111,5 +111,3 @@ export const createPendingStore = (db: Database) => {
     clear: (conversation: string) => void cleared.run({ conversation }),
   }
 }
-
-export type PendingStore = ReturnType<typeof createPendingStore>

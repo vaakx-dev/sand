@@ -41,7 +41,6 @@
         "@sand/config": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
       "devDependencies": {
         "@sand/accounts": "workspace:*",
@@ -425,7 +424,6 @@
         "@sand/usage": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
       "devDependencies": {
         "@sand/harness": "workspace:*",
@@ -651,7 +649,6 @@
         "@sand/util": "workspace:*",
         "@sand/worktrees": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
       "devDependencies": {
         "@sand/harness": "workspace:*",
@@ -959,7 +956,6 @@
         "@sand/server": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
     },
     "plugins/agent/usage-resume": {
@@ -1210,7 +1206,6 @@
         "@sand/server": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
     },
     "plugins/computer/desktop": {
@@ -1583,7 +1578,6 @@
         "@sand/model": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
       "devDependencies": {
         "playwright": "^1.64.1",
@@ -1875,7 +1869,6 @@
         "@sand/server": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
       "devDependencies": {
         "@sand/devices-identity": "workspace:*",
@@ -1941,7 +1934,6 @@
         "@sand/server": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
     },
     "plugins/devices/ui": {
@@ -1997,7 +1989,6 @@
         "@sand/web-client": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
         "react": "^19.3.1",
-        "zod": "^4.6.5",
       },
     },
     "plugins/extend/reload": {
@@ -2013,7 +2004,6 @@
         "@sand/toasts": "workspace:*",
         "@sand/ui-shell": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
     },
     "plugins/git/changes": {
@@ -2051,7 +2041,6 @@
         "@sand/server": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
     },
     "plugins/git/git": {
@@ -2066,7 +2055,6 @@
         "@sand/util": "workspace:*",
         "@sand/watch": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
       "devDependencies": {
         "@sand/harness": "workspace:*",
@@ -2221,7 +2209,6 @@
         "@sand/host-runtimes": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
     },
     "plugins/host/hub": {
@@ -2247,7 +2234,6 @@
         "@sand/plugin-files": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
     },
     "plugins/host/plugin-sync": {
@@ -2263,7 +2249,6 @@
         "@sand/plugin-files": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
     },
     "plugins/host/plugin-versions": {
@@ -2276,7 +2261,6 @@
         "@sand/plugin-files": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
     },
     "plugins/host/runtimes": {
@@ -2310,7 +2294,6 @@
         "@sand/process-tree": "workspace:*",
         "@sand/util": "workspace:*",
         "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
-        "zod": "^4.6.5",
       },
     },
     "plugins/pcs/update-banner": {
@@ -2382,8 +2365,6 @@
         "@sand/host-hub": "workspace:*",
         "@sand/inspector": "workspace:*",
         "@sand/jobs": "workspace:*",
-        "@sand/model": "workspace:*",
-        "@sand/model-picker": "workspace:*",
         "@sand/palette": "workspace:*",
         "@sand/panel": "workspace:*",
         "@sand/reactive": "workspace:*",
@@ -2509,7 +2490,6 @@
       },
       "devDependencies": {
         "@sand/harness": "workspace:*",
-        "playwright": "^1.64.1",
       },
     },
     "plugins/ui/chat/images": {

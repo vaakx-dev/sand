@@ -10,6 +10,7 @@
     "./keyval": "./src/keyval.ts",
     "./release": "./src/release/index.ts",
     "./report": "./src/report/index.ts",
+    "./storage": "./src/integrations/storage.ts",
     "./vault": "./src/vault/index.ts"
   },
   "dependencies": {

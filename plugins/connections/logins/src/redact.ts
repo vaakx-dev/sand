@@ -96,5 +96,3 @@ export const createRedactor = () => {
 
   return { print, redact }
 }
-
-export type Redactor = ReturnType<typeof createRedactor>
