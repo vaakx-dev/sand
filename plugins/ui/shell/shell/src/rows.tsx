@@ -1,17 +1,39 @@
-import { onIntent, useComputed, useSignal } from '@sand/reactive'
+import { effect, onIntent, useComputed, useSignal } from '@sand/reactive'
 import { useSandTheme } from '@sand/ui'
 import type { ContextMenu, HeadingAction } from '@sand/ui-kit/contract'
-import { useMemo, type CSSProperties } from 'react'
-import type { Fold, GroupAction, MenuAction, NavItem, ShellGroup, ShellRow } from './contract'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import type { Fold, GroupAction, MenuAction, NavItem, ShellGroup, ShellRow, ShellSection } from './contract'
 import type { Model } from './model'
 
-export interface ListedGroup {
-  key: string
-  group: ShellGroup
+interface RowLook {
+  phone: boolean
+  window?: RowWindow
 }
 
-export interface RowLook {
-  phone: boolean
+const overscan = 100
+
+export class RowWindow {
+  private waiting = new Map<Element, () => void>()
+  private observer?: IntersectionObserver
+
+  constructor(private root: { current: HTMLElement | null }) {}
+
+  watch(node: HTMLElement, mount: () => void) {
+    const root = this.root.current
+    if (!root || typeof IntersectionObserver === 'undefined') return mount()
+    const bounds = root.getBoundingClientRect()
+    const row = node.getBoundingClientRect()
+    if (row.top <= bounds.bottom + overscan && row.bottom >= bounds.top - overscan) return mount()
+    this.observer ??= new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) this.waiting.get(entry.target)?.()
+    }, { root, rootMargin: overscan + 'px 0px' })
+    this.waiting.set(node, mount)
+    this.observer.observe(node)
+    return () => {
+      this.observer?.unobserve(node)
+      this.waiting.delete(node)
+    }
+  }
 }
 
 const activate = (model: Model, item: NavItem) => (item.to ? model.open(item.to) : item.run())
@@ -310,31 +332,77 @@ const itemMenu = (menu: ContextMenu, item: () => Menued, open: () => void) =>
     return actions?.length ? { title: item().label, actions } : undefined
   }, open)
 
-function WorkRow({ model, menu, row, look }: { model: Model; menu: ContextMenu; row: () => ShellRow; look: RowLook }) {
+interface ListProps {
+  model: Model
+  menu: ContextMenu
+  look: RowLook
+}
+
+function WorkRow({ model, menu, row, look, current, onMount }: ListProps & {
+  row: () => ShellRow
+  current: boolean | (() => boolean)
+  onMount?(node: HTMLButtonElement): void
+}) {
   const { workRow, rowBody } = model.kit
-  const current = () => model.isCurrent(row().to)
+  const body = useMemo(() => rowBody(row, { large: look.phone }), [rowBody, row, look.phone])
   const target = itemMenu(menu, row, () => model.open(row().to))
   const el = workRow(
     {
       current,
+      onMount,
       large: look.phone,
+      style: look.window ? offscreenRow : undefined,
       ...target,
       onPointerDown: event => {
         model.prefetch(row().to)
         target.onPointerDown?.(event)
       },
     },
-    rowBody(row, { large: look.phone }),
+    body,
   )
   return look.phone ? el : <div style={offscreenRow}>{el}</div>
 }
+
+const ListedRow = memo(function ListedRow({ item, ...props }: ListProps & { item: ShellRow }) {
+  const row = useCallback(() => item, [item])
+  const viewport = props.look.window
+  const [mounted, setMounted] = useState(!viewport)
+  const focus = useRef(false)
+  const current = useComputed(() => props.model.isCurrent(item.to))
+  const watch = useCallback((node: HTMLButtonElement | null) => {
+    if (node) return viewport?.watch(node, () => setMounted(true))
+  }, [viewport])
+  const restoreFocus = (node: HTMLButtonElement) => {
+    if (!focus.current) return
+    focus.current = false
+    node.focus()
+  }
+  if (mounted) return <WorkRow {...props} current={current} row={row} onMount={restoreFocus} />
+  const stacked = item.place || item.detail || item.trail
+  return (
+    <button
+      ref={watch}
+      type="button"
+      aria-current={current ? 'page' : 'false'}
+      className="truncate text-left text-sm font-medium"
+      style={{ height: stacked ? 44 : 40, flexShrink: 0, padding: '4px 8px' }}
+      onFocus={() => {
+        focus.current = true
+        setMounted(true)
+      }}
+      onClick={() => props.model.open(item.to)}
+    >
+      {item.label}
+    </button>
+  )
+})
 
 function SingleRow({ model, row }: { model: Model; row: () => ShellRow }) {
   const menu = useMemo(() => model.kit.contextMenu(), [model.kit])
   const phone = useSignal(model.phone)
   return (
     <>
-      <WorkRow model={model} menu={menu} row={row} look={{ phone }} />
+      <WorkRow model={model} menu={menu} row={row} look={{ phone }} current={() => model.isCurrent(row().to)} />
       {menu.view()}
     </>
   )
@@ -501,7 +569,7 @@ function FolderView({ model, menu, folder, look }: { model: Model; menu: Context
       {open ? (
         <div className="ui-rail-list" style={{ display: 'flex', flexDirection: 'column', paddingLeft: 12 }}>
           {folder.rows.map(row => (
-            <WorkRow key={row.id} model={model} menu={menu} row={() => row} look={look} />
+            <ListedRow key={row.id} model={model} menu={menu} item={row} look={look} />
           ))}
         </div>
       ) : null}
@@ -561,9 +629,8 @@ function FoldActionRow({ model, menu, group }: { model: Model; menu: ContextMenu
   )
 }
 
-function GroupView({ model, menu, listed, look }: { model: Model; menu: ContextMenu; listed: ListedGroup; look: RowLook }) {
+const GroupView = memo(function GroupView({ model, menu, groupKey: key, group, look }: ListProps & { groupKey: string; group: ShellGroup }) {
   const { tokens } = useSandTheme()
-  const { key, group } = listed
   const shown = useComputed(() => !group.fold || model.foldOpen(key, group.fold))
   const partitioned = useMemo(() => (shown ? partitionRows(key, group.rows) : { loose: [], folders: [] }), [shown, key, group.rows])
 
@@ -576,7 +643,7 @@ function GroupView({ model, menu, listed, look }: { model: Model; menu: ContextM
       )}
       <div className="ui-rail-list" style={{ display: 'flex', flexDirection: 'column' }}>
         {partitioned.loose.map(row => (
-          <WorkRow key={row.id} model={model} menu={menu} row={() => row} look={look} />
+          <ListedRow key={row.id} model={model} menu={menu} item={row} look={look} />
         ))}
       </div>
       {partitioned.folders.length > 0 ? (
@@ -592,17 +659,20 @@ function GroupView({ model, menu, listed, look }: { model: Model; menu: ContextM
       {group.fold && group.action && shown ? <FoldActionRow model={model} menu={menu} group={group} /> : null}
     </div>
   )
-}
+})
 
-export function GroupList({ model, menu, look }: { model: Model; menu: ContextMenu; look: RowLook }) {
-  const groups = useComputed(() =>
-    model.sections.items.get().flatMap(section => section.groups().map(group => ({ key: `${section.id}/${group.id}`, group }))),
-  )
+const Section = memo(function Section({ section, ...props }: ListProps & { section: ShellSection }) {
+  const [groups, setGroups] = useState<ShellGroup[]>([])
+  useLayoutEffect(() => effect(() => setGroups(section.groups())), [section])
+  return groups.map(group => <GroupView key={group.id} groupKey={section.id + '/' + group.id} group={group} {...props} />)
+})
 
+export function GroupList({ model, menu, look }: ListProps) {
+  const sections = useSignal(model.sections.items)
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
-      {groups.map(listed => (
-        <GroupView key={listed.key} model={model} menu={menu} listed={listed} look={look} />
+      {sections.map(section => (
+        <Section key={section.id} model={model} menu={menu} section={section} look={look} />
       ))}
     </div>
   )

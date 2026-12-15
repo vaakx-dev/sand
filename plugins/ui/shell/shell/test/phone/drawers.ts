@@ -1,4 +1,5 @@
-import type { Shell } from '@sand/ui-shell/contract'
+import type { Kit } from '@sand/ui-kit/contract'
+import type { Shell, ShellRow } from '@sand/ui-shell/contract'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Browser, BrowserContext } from 'playwright'
 import { startSandbox } from './sand'
@@ -38,6 +39,80 @@ const roomFor = (page: import('playwright').Page) =>
     const card = document.querySelector('div[aria-label="Fixture details"]')
     return Boolean(field && card && field.getBoundingClientRect().right <= card.getBoundingClientRect().left)
   })
+
+test('a large phone section mounts nearby rows once and updates only the selected pair', async () => {
+  const { page } = await openAt(context, origin, phones[0]!)
+  const counter = await page.evaluateHandle(() => {
+    const shell = window.sand.get<Shell>({ id: 'shell' })!
+    const kit = window.sand.get<Kit>({ id: 'kit' })!
+    const workRow = kit.workRow
+    let renders = 0
+    kit.workRow = (...args) => {
+      renders++
+      return workRow(...args)
+    }
+    const rows = Array.from({ length: 200 }, (_, i): ShellRow => ({
+      id: String(i), label: 'Project ' + i, to: { kind: 'fixture', id: String(i) },
+    }))
+    shell.section({ id: 'projects', order: -1, groups: () => [{ id: 'projects', label: 'Projects', fold: 'open', rows }] })
+    return { reset: () => (renders = 0), count: () => renders }
+  })
+  await tap(page, 'Show the sidebar')
+  const list = page.locator('nav[aria-label="Sidebar"]')
+  const mounted = list.locator('.ui-rail-row').filter({ hasText: /^Project / })
+  await mounted.first().waitFor()
+  const count = await mounted.count()
+  expect(count).toBeGreaterThan(5)
+  expect(count).toBeLessThan(24)
+  expect(await counter.evaluate(value => value.count())).toBe(count)
+  await tap(page, 'Project 0')
+  expect(await screen(page, 'fixture/0')).toBe('fixture/0')
+  await tap(page, 'Show the sidebar')
+  await list.locator('[aria-current="page"]').getByText('Project 0').waitFor()
+  await counter.evaluate(value => value.reset())
+  await tap(page, 'Project 1')
+  expect(await screen(page, 'fixture/1')).toBe('fixture/1')
+  await list.locator('[aria-current="page"]').getByText('Project 1').waitFor()
+  expect(await counter.evaluate(value => value.count())).toBe(2)
+  await tap(page, 'Show the sidebar')
+  const heading = list.getByRole('button', { name: /^Projects/ })
+  await heading.click()
+  expect(await list.getByText('Project 1', { exact: true }).count()).toBe(0)
+  await heading.click()
+  await list.getByRole('button', { name: 'Project 198', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Project 199')
+  await page.keyboard.press('Enter')
+  expect(await screen(page, 'fixture/199')).toBe('fixture/199')
+  await page.close()
+})
+
+test('a filtered section reflects title and activity changes while open', async () => {
+  const { page } = await openAt(context, origin, phones[0]!)
+  await page.evaluate(() => {
+    const shell = window.sand.get<Shell>({ id: 'shell' })!
+    const row = { id: 'inbox', label: 'Inbox', to: { kind: 'fixture', id: 'inbox' } }
+    shell.section({
+      id: 'updates', order: -1,
+      groups: () => {
+        const filtered = shell.current().id === 'inbox'
+        const rows: ShellRow[] = filtered
+          ? [{ ...row, label: 'Unread items', status: 'running' }]
+          : [row, { id: 'sent', label: 'Sent items', to: { kind: 'fixture', id: 'sent' } }]
+        return [{ id: 'mail', label: 'Mail', rows }]
+      },
+    })
+  })
+  await tap(page, 'Show the sidebar')
+  await page.getByText('Sent items').waitFor()
+  await tap(page, 'Inbox')
+  await tap(page, 'Show the sidebar')
+  const active = page.locator('nav .ui-rail-row[aria-current="page"]')
+  await active.getByText('Unread items').waitFor()
+  expect(await active.locator('[title="Running"]').count()).toBe(1)
+  expect(await page.getByText('Sent items').count()).toBe(0)
+  await page.close()
+})
 
 test('scrolling and stopping the phone sidebar never select a row or open its menu', async () => {
   const phone = await openAt(context, origin, phones[1]!)
