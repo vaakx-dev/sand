@@ -39,9 +39,10 @@ export const guardTouches = () => {
   let press: TouchPress | undefined
 
   const scroll = ({ target, timeStamp }: Event) => {
-    if (!target) return
+    if (!press || !target) return
+    if (target !== document && !press.ancestors.some(({ node }) => node === target)) return
     recent.set(target, timeStamp)
-    if (press && (target === document || press.ancestors.some(({ node }) => node === target))) cancel(press)
+    cancel(press)
   }
 
   const reset = () => {
@@ -70,8 +71,10 @@ export const guardTouches = () => {
     if (!press || (event.type === 'click' && !event.detail && !(event instanceof PointerEvent && event.pointerType === 'touch'))) return
     if (event.type === 'contextmenu') press.hold?.()
     const blocked = press.blocked || moved(press)
-    if (event.type === 'click') reset()
-    if (!blocked) return
+    if (!blocked) {
+      if (event.type === 'click') reset()
+      return
+    }
     event.preventDefault()
     event.stopImmediatePropagation()
   }
