@@ -1,6 +1,6 @@
 import type { LLM } from '@sand/accounts/contract'
 import type { ChatKind, Session, Sessions } from '@sand/chats/contract'
-import type { Ledger } from '@sand/ledger/contract'
+import { createLedger } from '@sand/ledger/contract'
 import type { ModelSettings } from '@sand/model/contract'
 import { turnChange, type TurnInfo, type Turns, type TurnStatus, type WaitReason } from '@sand/engine/contract'
 import { Database } from 'bun:sqlite'
@@ -32,14 +32,8 @@ interface FakeSessionRecord {
 function createHarness() {
   const app = createApp()
   const db = new Database(':memory:', { strict: true })
-  for (const statement of schema[0]!) db.run(statement)
-
-  const ledger: Ledger = {
-    db,
-    migrate: () => {},
-    tx: <T>(fn: () => T) => fn(),
-    compact: () => {},
-  }
+  const ledger = createLedger(db)
+  ledger.migrate('agents', schema.slice(0, 1))
 
   const storedSessions = new Map<string, FakeSessionRecord>()
   const activeTurns = new Map<string, TurnInfo>()
