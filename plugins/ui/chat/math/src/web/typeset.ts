@@ -32,11 +32,11 @@ const typesetter = (load: () => Promise<Renderer>): MathRenderer => {
 
   const typesetLater = (tex: string, displayMode: boolean) => {
     const placeholder = frame(displayMode)
+    placeholder.textContent = tex
     void loadRenderer().then(
       loaded => loaded.renderInto(placeholder, tex, displayMode),
       () => {
         loading = undefined
-        placeholder.textContent = tex
       },
     )
     return placeholder

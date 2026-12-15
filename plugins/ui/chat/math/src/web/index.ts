@@ -1,3 +1,4 @@
+import { owned, whenSettled } from '@sand/reactive'
 import { kit } from '@sand/ui-kit/contract'
 import { definePlugin } from 'drydock'
 import { math } from '../contract'
@@ -8,7 +9,8 @@ export default definePlugin({
   description: 'Typesets LaTeX formulas with KaTeX for the markdown in the chat',
   inject: { kit },
   apply(ctx) {
-    const styledRenderer = () => {
+    const styledRenderer = async () => {
+      await owned(ctx, () => new Promise<void>(resolve => whenSettled(resolve)))
       const loading = import('./render').catch(error => {
         ctx.report(error)
         throw error
