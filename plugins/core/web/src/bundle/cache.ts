@@ -150,11 +150,9 @@ const inputsFresh = async (inputs: InputStamp[]) => {
 }
 
 const hydrateBundle = (header: CacheHeader, payload: Uint8Array<ArrayBuffer>): Bundle => {
-  const eager = new Set([header.entry, ...header.preload])
   const assets = new Map<string, Asset>()
   for (const entry of header.assets) {
     const body = sliceOf(payload, entry.body)
-    const level = eager.has(entry.path) ? 'high' : 'fast'
     const precomputed =
       entry.br || entry.gzip
         ? {
@@ -162,7 +160,7 @@ const hydrateBundle = (header: CacheHeader, payload: Uint8Array<ArrayBuffer>): B
             ...(entry.gzip && { gzip: sliceOf(payload, entry.gzip) }),
           }
         : undefined
-    assets.set(entry.path, { type: entry.type, body, encoded: createEncodedCache(body, level, precomputed) })
+    assets.set(entry.path, { type: entry.type, body, encoded: createEncodedCache(body, precomputed) })
   }
   return { entry: header.entry, preload: header.preload, assets, bundled: header.bundled, problems: [], failed: {} }
 }

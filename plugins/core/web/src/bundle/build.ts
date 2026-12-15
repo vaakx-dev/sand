@@ -85,11 +85,10 @@ const staticImports = (outputs: BuildMetafile['outputs'], from: string): string[
   return [...seen].map(urlOf)
 }
 
-const asset = async (artifact: BuildArtifact, eager: Set<string>): Promise<[string, Asset]> => {
+const asset = async (artifact: BuildArtifact): Promise<[string, Asset]> => {
   const path = urlOf(artifact.path)
   const body = new Uint8Array(await artifact.arrayBuffer())
-  const level = eager.has(path) ? 'high' : 'fast'
-  return [path, { type: artifact.type.split(';')[0]!, body, encoded: createEncodedCache(body, level) }]
+  return [path, { type: artifact.type.split(';')[0]!, body, encoded: createEncodedCache(body) }]
 }
 
 const pack = async ({ outputs, metafile }: BuildOutput) => {
@@ -99,8 +98,8 @@ const pack = async ({ outputs, metafile }: BuildOutput) => {
   const stylePath = `${ASSETS}styles-${Bun.hash(css).toString(16)}.css`
   const preload = [stylePath, ...staticImports(metafile!.outputs, entry.path)]
   const eager = new Set([entryPath, ...preload])
-  const assets = new Map(await Promise.all(outputs.map(artifact => asset(artifact, eager))))
-  assets.set(stylePath, { type: 'text/css', body: css, encoded: createEncodedCache(css, 'high') })
+  const assets = new Map(await Promise.all(outputs.map(asset)))
+  assets.set(stylePath, { type: 'text/css', body: css, encoded: createEncodedCache(css) })
   await Promise.all([...eager].map(path => assets.get(path)?.encoded.warm()))
   return { entry: entryPath, preload, assets }
 }
