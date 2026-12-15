@@ -1,5 +1,5 @@
 import { onRaf, sig } from '@sand/reactive'
-import { anchorOf, atEnd, leftEnd, shiftBy, toAnchor, toEnd, type Anchor } from './end'
+import { anchorOf, atEnd, shiftBy, toAnchor, toEnd, type Anchor } from './end'
 import { scrollIntent } from '@sand/ui'
 import { rowSizes } from './sizes'
 
@@ -33,6 +33,17 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     settle(value, unchanged ? anchor : undefined)
   }
 
+  const maintain = (shift = 0) => {
+    const position = scroller.scrollTop
+    if (pinned && position < top && !atEnd(scroller)) {
+      if (intent.raising()) return keep(false, shift)
+      intent.onLateRelay(() => {
+        if (pinned && !paused) keep(false, position - scroller.scrollTop)
+      })
+    }
+    keep(pinned, shift)
+  }
+
   const scheduleEnd = () => {
     if (paused) return
     pinned = true
@@ -42,19 +53,8 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return keep(true)
     stopEnd = onRaf(() => {
       stopEnd = undefined
-      if (pinned && !paused) keep(true)
+      if (pinned && !paused) maintain()
     })
-  }
-
-  const scrolled = () => {
-    const position = scroller.scrollTop
-    if (position < top && intent.raising()) return keep(false)
-    if (pinned && position < top && leftEnd(scroller, top)) {
-      intent.onLateRelay(() => {
-        if (pinned && !paused) keep(false, position - scroller.scrollTop)
-      })
-    }
-    keep(pinned || atEnd(scroller))
   }
 
   const backToPlace = () => {
@@ -66,12 +66,12 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
   return {
     away,
     pinned: () => pinned,
-    watch: rowSizes(
-      scroller,
-      shift => keep(pinned, shift),
-      () => !pinned,
-    ),
-    scrolled,
+    watch: rowSizes(scroller, maintain, () => !pinned),
+    scrolled() {
+      if (scroller.scrollTop < top && intent.raising()) return keep(false)
+      if (pinned) return maintain()
+      keep(atEnd(scroller))
+    },
     moved: (kept?: Anchor) => settle(pinned, kept),
     intend: intent.intend,
     toEnd: () => keep(true),

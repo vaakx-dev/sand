@@ -88,11 +88,12 @@ const chat = () => {
       input(Object.assign(new window.Event('touchstart'), { touches: [{ clientY: 100 }] }))
       input(Object.assign(new window.Event('touchmove'), { touches: [{ clientY: 100 + fingerPx }] }), scrolledPx)
     },
-    relayed(way: 'up' | 'down', scrolledPx: number, timing: 'before' | 'after' = 'before') {
+    relayed(way: 'up' | 'down', scrolledPx: number, timing: 'before' | 'after' | 'afterResize' = 'before') {
       if (timing === 'before') reportScrollIntent(rowList, way)
       scroller.scrollTop += scrolledPx
+      if (timing === 'afterResize') resize()
       frame()
-      if (timing === 'after') reportScrollIntent(rowList, way)
+      if (timing !== 'before') reportScrollIntent(rowList, way)
     },
     stream(px: number) {
       height += px
@@ -140,9 +141,9 @@ test('a reply that shrinks under a view at the end keeps following, even right a
   expect(shown.follow.away.get()).toBe(false)
 })
 
-test('an upward scroll that arrives before the frame reports its wheel gesture stays put', () => {
+test.each(['after', 'afterResize'] as const)('the wheel relay arriving %s preserves the upward scroll', timing => {
   const shown = chat()
-  shown.relayed('up', -READING_PX, 'after')
+  shown.relayed('up', -READING_PX, timing)
   expect(shown.fromEnd()).toBe(READING_PX)
   shown.stream(STREAMED_PX)
   expect(shown.fromEnd()).toBe(READING_PX + STREAMED_PX)

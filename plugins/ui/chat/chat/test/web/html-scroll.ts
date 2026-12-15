@@ -121,6 +121,15 @@ for (const { name, options, touch } of sizes) {
       const cx = Math.round(box!.x + box!.width / 2)
       const cy = Math.round((visibleTop + visibleBottom) / 2)
 
+      const movement = await page.evaluateHandle(() => {
+        const scroller = document.querySelector('[data-part="transcript"]:not([hidden])')!
+        const events: string[] = []
+        const record = (name: string) => events.push(`${name}: ${scroller.scrollTop}/${scroller.scrollHeight - scroller.clientHeight}`)
+        scroller.addEventListener('scroll', () => record('scroll'))
+        scroller.addEventListener('sand:scroll-intent', event => record((event as CustomEvent).detail))
+        record('start')
+        return events
+      })
       if (touch) {
         const startY = Math.round(Math.max(visibleTop + 40, cy - 80))
         const endY = Math.min(options.viewport!.height - 140, startY + 240)
@@ -131,11 +140,9 @@ for (const { name, options, touch } of sizes) {
         await page.mouse.wheel(0, -300)
       }
 
-      await page.waitForFunction(() => {
-        const el = document.querySelector('[data-part="transcript"]:not([hidden])')!
-        return el.scrollHeight - el.clientHeight - el.scrollTop > 0
-      })
-      expect(await settledFromEnd(page)).toBeGreaterThan(80)
+      await page.waitForFunction(events => events.some(event => event.startsWith('scroll:')), movement)
+      const remaining = await settledFromEnd(page)
+      expect(remaining, (await movement.jsonValue()).join(', ')).toBeGreaterThan(80)
       await expect(page.getByRole('button', { name: 'Jump to latest' }).isVisible()).resolves.toBe(true)
       if (touch) {
         await page.getByRole('button', { name: 'Details' }).click()

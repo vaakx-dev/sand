@@ -2,11 +2,9 @@ const endSlack = 1
 
 export const nativeAnchoring = () => CSS.supports('overflow-anchor', 'auto')
 
-const fromEnd = (scroller: HTMLElement, top = scroller.scrollTop) => scroller.scrollHeight - scroller.clientHeight - top
+const fromEnd = (scroller: HTMLElement) => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
 
 export const atEnd = (scroller: HTMLElement) => fromEnd(scroller) <= endSlack
-
-export const leftEnd = (scroller: HTMLElement, previousTop: number) => Math.abs(fromEnd(scroller, previousTop)) <= endSlack && !atEnd(scroller)
 
 export const toEnd = (scroller: HTMLElement) => {
   if (!atEnd(scroller)) scroller.scrollTop = scroller.scrollHeight
