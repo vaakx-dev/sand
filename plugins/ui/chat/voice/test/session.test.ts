@@ -11,7 +11,9 @@ afterEach(() => jest.useRealTimers())
 const draft = () => {
   const words: string[] = []
   let current = true
+  const composer = new EventTarget()
   const here: ComposerView = {
+    onSend: (handler, signal) => composer.addEventListener('send', handler, { signal }),
     restore() {},
     async beginDictation() {
       return {
@@ -24,7 +26,11 @@ const draft = () => {
       }
     },
   }
-  return { here, words, switch: () => (current = !current) }
+  const send = () => {
+    composer.dispatchEvent(new Event('send'))
+    return words.splice(0)
+  }
+  return { here, words, send, switch: () => (current = !current) }
 }
 
 const clip = new Blob(['whole recording'])
@@ -72,6 +78,62 @@ test('permission starts once; a slow preview never queues more or supersedes the
   await pending.promise
   expect(words).toEqual(['The first', 'The first and last words.'])
   expect(voice.phase.get()).toBe('idle')
+})
+
+test('Send during microphone permission cancels capture as soon as it opens', async () => {
+  const field = draft()
+  const permission = Promise.withResolvers<Recording>()
+  let live = false
+  const voice = session({
+    capture: () => permission.promise,
+    warn: title => { throw new Error(title) },
+    model: { warm: async () => {}, transcribe: async () => '' },
+  })
+  const starting = voice.start(field.here, 'cloud')
+  await Promise.resolve()
+  field.send()
+  expect(voice.phase.get()).toBe('idle')
+  live = true
+  permission.resolve({ ...recording, cancel: () => { live = false } })
+  await starting
+  expect(live).toBe(false)
+  expect(voice.phase.get()).toBe('idle')
+})
+
+test.each(['preview', 'final', 'failure'])('Send keeps visible words and ignores a late %s', async pass => {
+  const field = draft()
+  const pending = Promise.withResolvers<string>()
+  const started = Promise.withResolvers<AbortSignal | undefined>()
+  const warnings: string[] = []
+  let recordingNow = true
+  const voice = session({
+    capture: async () => ({ ...recording, cancel: () => { recordingNow = false } }),
+    warn: title => warnings.push(title),
+    model: {
+      warm: async () => {},
+      transcribe(_audio, _destination, partial, signal) {
+        if (partial && !field.words.length) return Promise.resolve('Visible words')
+        started.resolve(signal)
+        return pending.promise
+      },
+    },
+  })
+  await voice.start(field.here, 'local')
+  jest.advanceTimersByTime(800)
+  await Promise.resolve()
+  if (pass === 'preview') jest.advanceTimersByTime(800)
+  const finishing = pass === 'preview' ? undefined : voice.finish()
+  const signal = await started.promise
+  expect(field.send()).toEqual(['Visible words'])
+  expect(recordingNow).toBe(false)
+  expect(signal?.aborted).toBe(true)
+  expect(voice.phase.get()).toBe('idle')
+  if (pass === 'failure') pending.reject(new Error('Disconnected'))
+  else pending.resolve('Too late')
+  await finishing
+  expect(field.words).toEqual([])
+  expect(voice.phase.get()).toBe('idle')
+  expect(warnings).toEqual([])
 })
 
 test('an interrupted cloud recording survives disconnect, and a late result waits for the original draft without reuploading', async () => {

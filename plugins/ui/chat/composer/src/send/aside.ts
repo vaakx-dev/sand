@@ -14,7 +14,7 @@ export const createAsides = () => {
     const found = latest.get().at(-1)
     if (!found || model.empty.get()) return
     const draft = model.draft()
-    model.clear()
+    model.sent()
     try {
       await found({ ...(await model.content(draft)), chat: model.target.name() })
     } catch (error) {

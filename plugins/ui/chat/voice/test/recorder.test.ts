@@ -8,7 +8,7 @@ class Recorder extends EventTarget {
   }
   stop() {
     this.state = 'inactive'
-    this.dispatchEvent(new Event('stop'))
+    queueMicrotask(() => this.dispatchEvent(new Event('stop')))
   }
 }
 
@@ -28,13 +28,17 @@ test('mute, device loss, recorder errors and unexpected stops each preserve one 
     const resetRecorder = replace(globalThis, 'MediaRecorder', class { constructor() { return recorder } })
     try {
       const warnings: string[] = []
-      const take = await record({ local: true, level() {}, interrupted: message => warnings.push(message) })
+      const take = await record({ signal: new AbortController().signal, local: true, level() {}, interrupted: message => warnings.push(message) })
       if (reason === 'cancel') take.cancel()
-      else if (reason === 'stop') recorder.stop()
-      else (reason === 'error' ? recorder : track).dispatchEvent(new Event(reason))
+      else if (reason === 'stop') {
+        recorder.stop()
+        await Promise.resolve()
+      } else (reason === 'error' ? recorder : track).dispatchEvent(new Event(reason))
       take.cancel()
-      expect(warnings).toHaveLength(reason === 'cancel' ? 0 : 1)
+      expect(recorder.state).toBe('inactive')
       expect(released).toBe(true)
+      await Promise.resolve()
+      expect(warnings).toHaveLength(reason === 'cancel' ? 0 : 1)
     } finally {
       resetDevices()
       resetRecorder()

@@ -8,6 +8,7 @@ import { record, type Recording } from './recorder'
 type Phase = 'idle' | 'starting' | 'recording' | 'transcribing' | 'retry'
 
 interface Take {
+  signal: AbortSignal
   target: Dictation
   destination: 'local' | 'cloud'
   recording: Recording
@@ -59,23 +60,27 @@ const session = ({ model, warn, capture = record }: Options) => {
   const level = sig(0)
   let take: Take | undefined
   let stop: (() => void) | undefined
-  let generation = 0
+  let controller: AbortController | undefined
 
   const reset = () => {
-    generation++
+    controller?.abort()
+    controller = undefined
     stop?.()
     stop = undefined
-    take?.target.release()
     take = undefined
     since.set(undefined)
     level.set(0)
     phase.set('idle')
   }
 
-  const discard = () => {
+  const end = () => {
     take?.recording.cancel()
-    take?.target.cancel()
     reset()
+  }
+
+  const discard = () => {
+    take?.target.cancel()
+    end()
   }
 
   const finish = async () => {
@@ -86,9 +91,9 @@ const session = ({ model, warn, capture = record }: Options) => {
     phase.set('transcribing')
     try {
       current.clip ??= await current.recording.finish()
-      if (take !== current) return
-      current.text ??= await model.transcribe(current.clip, current.destination)
-      if (take !== current) return
+      if (current.signal.aborted) return
+      current.text ??= await model.transcribe(current.clip, current.destination, false, current.signal)
+      if (current.signal.aborted) return
       if (!current.text) {
         current.text = undefined
         throw new Error('No words heard. Try again or discard the recording.')
@@ -96,7 +101,7 @@ const session = ({ model, warn, capture = record }: Options) => {
       if (!current.target.update(current.text)) throw new Error('Return to the original draft and retry. The selected text must still be intact.')
       reset()
     } catch (error) {
-      if (take !== current) return
+      if (current.signal.aborted) return
       phase.set('retry')
       warn('Recording kept. Retry or discard.', errorMessage(error))
     }
@@ -105,29 +110,29 @@ const session = ({ model, warn, capture = record }: Options) => {
   const start = async (here: ComposerView, destination: Take['destination']) => {
     if (phase.get() !== 'idle') return
     phase.set('starting')
-    const id = ++generation
+    controller = new AbortController()
+    const { signal } = controller
+    here.onSend(() => {
+      if (phase.get() !== 'retry') end()
+    }, signal)
     try {
       const target = await here.beginDictation()
-      if (id !== generation) return target.release()
+      if (signal.aborted) return target.release()
+      signal.addEventListener('abort', () => target.release(), { once: true })
       const local = destination === 'local'
       if (local) void model.warm().catch(() => undefined)
       const recording = await capture({
+        signal,
         local,
         level: value => level.set(value),
         interrupted(reason) {
-          if (id !== generation || phase.get() !== 'recording') return
+          if (signal.aborted || phase.get() !== 'recording') return
           warn(reason)
           void finish()
         },
-      }).catch(error => {
-        target.release()
-        throw error
       })
-      if (id !== generation) {
-        target.release()
-        return recording.cancel()
-      }
-      take = { target, destination, recording }
+      if (signal.aborted) return recording.cancel()
+      take = { target, destination, recording, signal }
       phase.set('recording')
       since.set(Date.now())
       stop = joinDisposers(
@@ -136,7 +141,7 @@ const session = ({ model, warn, capture = record }: Options) => {
         local ? previews(take, model) : () => {},
       )
     } catch (error) {
-      if (id !== generation) return
+      if (signal.aborted) return
       reset()
       warn("Couldn't start the microphone", errorMessage(error))
     }

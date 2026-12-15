@@ -1,4 +1,4 @@
-import { listen, onInterval } from '@sand/reactive'
+import { listen, once, onInterval } from '@sand/reactive'
 import { sampleRate, workletPath } from '../audio'
 
 const WAV_HEADER_BYTES = 44
@@ -44,6 +44,7 @@ const speechOf = async (recorded: Blob, raw?: Float32Array) => {
 }
 
 interface Capture {
+  signal: AbortSignal
   local: boolean
   level(value: number): void
   interrupted(reason: string): void
@@ -134,14 +135,20 @@ const monitor = async (stream: MediaStream, capture: Capture) => {
 
 const record = async (capture: Capture): Promise<Recording> => {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
-  const release = () => stream.getTracks().forEach(track => track.stop())
-  const audio = await monitor(stream, capture).catch(() => undefined)
+  const { signal } = capture
+  const release = once(() => stream.getTracks().forEach(track => track.stop()))
+  const detach = listen(signal, 'abort', release)
+  let audio: Awaited<ReturnType<typeof monitor>> | undefined
   let stopping = false
-  const cleanup = () => {
+  const cleanup = once(() => {
+    detach()
     audio?.stop()
     release()
-  }
+  })
   try {
+    signal.throwIfAborted()
+    audio = await monitor(stream, capture).catch(() => undefined)
+    signal.throwIfAborted()
     const recorder = new MediaRecorder(stream)
     const parts: Blob[] = []
     const interrupted = () => {
@@ -174,7 +181,10 @@ const record = async (capture: Capture): Promise<Recording> => {
         return speechOf(await stopped, audio?.raw())
       },
       preview: from => audio?.preview(from),
-      cancel: stop,
+      cancel() {
+        stop()
+        cleanup()
+      },
     }
   } catch (error) {
     cleanup()
