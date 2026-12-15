@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { sampleRate } from '../../audio'
 import type { Ask, Reply } from './messages'
@@ -8,8 +9,13 @@ interface Device {
   description: string
 }
 
+interface Session {
+  run(pcm: Float32Array, params: typeof options & { signal?: AbortSignal }): Promise<{ text: string; aborted: boolean; truncated: boolean }>
+  dispose(): void
+}
+
 interface Model {
-  transcribe(pcm: Float32Array): Promise<{ text: string }>
+  createSession(options: { nThreads: number }): Session
   dispose(): void
 }
 
@@ -19,9 +25,12 @@ interface Engine {
 }
 
 interface Loaded {
+  session: Session
   model: Model
   device: Device
 }
+
+const options = { transcriptStyle: 'verbatim', timestamps: 'none' } as const
 
 const [entry = '', modelFile = ''] = process.argv.slice(2)
 
@@ -36,8 +45,16 @@ const preferred = (devices: Device[]) => [...devices.filter(device => device.dev
 
 const loadOn = async (engine: Engine, device: Device): Promise<Loaded> => {
   const model = await engine.TranscribeModel.load(modelFile, { device })
-  await model.transcribe(new Float32Array(sampleRate))
-  return { model, device }
+  let session: Session | undefined
+  try {
+    session = model.createSession({ nThreads: Math.min(4, availableParallelism()) })
+    await session.run(new Float32Array(sampleRate), options)
+    return { session, model, device }
+  } catch (error) {
+    session?.dispose()
+    model.dispose()
+    throw error
+  }
 }
 
 const loadFirst = async (engine: Engine, devices: Device[]): Promise<Loaded> => {
@@ -54,29 +71,39 @@ const start = async () => {
 
   const cpu = devices.find(device => device.deviceType === 'cpu')
 
-  const againOnCpu = async (pcm: Float32Array, error: unknown) => {
+  const againOnCpu = async (pcm: Float32Array, signal: AbortSignal, error: unknown) => {
+    signal.throwIfAborted()
     if (!cpu || loaded.device === cpu) throw error
+    loaded.session.dispose()
     loaded.model.dispose()
     loaded = await loadOn(engine, cpu)
     send({ kind: 'loaded', device: cpu.description })
-    return loaded.model.transcribe(pcm)
+    return loaded.session.run(pcm, { ...options, signal })
   }
 
-  const transcribe = async (pcm: Float32Array) => {
-    const result = await loaded.model.transcribe(pcm).catch((error: unknown) => againOnCpu(pcm, error))
+  const transcribe = async (pcm: Float32Array, signal: AbortSignal) => {
+    signal.throwIfAborted()
+    const result = await loaded.session.run(pcm, { ...options, signal }).catch((error: unknown) => againOnCpu(pcm, signal, error))
+    if (result.aborted || result.truncated) throw new Error('The speech engine stopped before the end of the recording. Try again.')
     return result.text.trim()
   }
 
+  let running: { id: number; controller: AbortController } | undefined
   const answer = async ({ id, file }: Ask) => {
+    const controller = new AbortController()
+    running = { id, controller }
     try {
-      send({ kind: 'text', id, text: await transcribe(pcmOf(await Bun.file(file).bytes())) })
+      send({ kind: 'text', id, text: await transcribe(pcmOf(await Bun.file(file).bytes()), controller.signal) })
     } catch (error) {
       send({ kind: 'error', id, error: messageOf(error) })
+    } finally {
+      running = undefined
     }
   }
 
   process.on('message', message => {
-    if (isAsk(message)) void answer(message)
+    if (isAsk(message)) return void answer(message)
+    if (typeof message === 'object' && message !== null && 'cancel' in message && running && running.id === message.cancel) running.controller.abort()
   })
   send({ kind: 'loaded', device: loaded.device.description })
 }

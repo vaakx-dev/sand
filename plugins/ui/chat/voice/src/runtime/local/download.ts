@@ -1,5 +1,6 @@
+import { dirname } from 'node:path'
 import { moveFresh } from '@sand/util/fs'
-import { open, rm, stat } from 'node:fs/promises'
+import { mkdir, open, rm, stat } from 'node:fs/promises'
 
 interface Source {
   url: string
@@ -77,6 +78,7 @@ const fetchFrom = async (options: DownloadOptions, part: string, have: number): 
 
 const download = async (options: DownloadOptions) => {
   const { source, file } = options
+  await mkdir(dirname(file), { recursive: true })
   const part = `${file}.part`
   const fetched = await fetchFrom(options, part, await partSize(part, source.bytes))
   if (fetched.done !== source.bytes || fetched.sha256 !== source.sha256) {

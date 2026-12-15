@@ -5,6 +5,7 @@ import { toastsOf } from '@sand/toasts/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { definePlugin } from 'drydock'
 import { micButton } from './mic'
+import { session } from './session'
 import { voiceModel } from './model'
 import { voiceItems } from './settings/items'
 
@@ -18,6 +19,9 @@ export default definePlugin({
   inject: { wire, kit },
   apply(ctx) {
     const model = voiceModel(ctx, ctx.wire)
+    const toasts = toastsOf(ctx)
+    const dictation = session({ model, warn: (title, detail) => toasts.show({ tone: 'warning', title, detail }) })
+    ctx.effect(() => dictation.discard)
     const openSettings = () => ctx.get(settings)?.open(PAGE)
     ctx.watch(settings, found =>
       found?.page({
@@ -30,6 +34,6 @@ export default definePlugin({
         body: () => import('./settings/page').then(({ voicePage }) => () => voicePage(ctx.kit, model, () => ctx.get(settings)?.open('accounts'))),
       }),
     )
-    ctx.watch(composer, found => found?.shared('end', here => micButton({ kit: ctx.kit, model, here, toasts: toastsOf(ctx), openSettings }), MIC_ORDER))
+    ctx.watch(composer, found => found?.shared('end', here => micButton({ kit: ctx.kit, model, here, toasts, dictation, openSettings }), MIC_ORDER))
   },
 })

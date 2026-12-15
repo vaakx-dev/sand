@@ -2,14 +2,15 @@ import { errorMessage } from '@sand/util'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Local } from '../../contract'
+import { models, type ModelId } from '../../models'
 import { download, type Source, type Step } from './download'
 import { Engine } from './engine'
 import { engineEntry, installed, installEngine, platformProblem } from './install'
 
-const MODEL: Source = {
-  url: 'https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v2-gguf/resolve/58239cf6d0ecb0af921e7936c1e5e0a8dba91dbb/parakeet-tdt-0.6b-v2-Q8_0.gguf',
-  bytes: 729_574_912,
-  sha256: 'f0d0e99cebb6d3b83f1f7069b82b5d3c2e39a54545b0da039cb4bafd9c4e5caa',
+const sourceOf = (id: ModelId): Source => {
+  const { file, revision, bytes, sha256 } = models[id]
+  const repo = file.replace('-Q8_0.gguf', '-gguf')
+  return { url: `https://huggingface.co/handy-computer/${repo}/resolve/${revision}/${file}`, bytes, sha256 }
 }
 
 const PROGRESS_MS = 250
@@ -19,16 +20,16 @@ interface Files {
   model: string
 }
 
-const filesIn = (folder: string): Files => ({ engine: join(folder, 'engine'), model: join(folder, 'models', 'parakeet-tdt-0.6b-v2-Q8_0.gguf') })
+const filesIn = (folder: string, id: ModelId): Files => ({ engine: join(folder, 'engine'), model: join(folder, 'models', models[id].file) })
 
-const modelPresent = (file: string) => stat(file).then(info => info.size === MODEL.bytes, () => false)
+const modelPresent = (file: string, bytes: number) => stat(file).then(info => info.size === bytes, () => false)
 
-const present = async ({ engine, model }: Files) => (await installed(engine)) && (await modelPresent(model))
+export const defaultModel = async (folder: string) => (await modelPresent(filesIn(folder, 'parakeet').model, models.parakeet.bytes)) ? 'parakeet' : 'nano'
 
 const firstStatus = async (files: Files, source: Source): Promise<Local> => {
   const problem = await platformProblem()
   if (problem) return { status: 'unsupported', message: problem }
-  return (await present(files)) ? { status: 'ready' } : { status: 'missing', bytes: source.bytes }
+  return (await installed(files.engine)) && (await modelPresent(files.model, source.bytes)) ? { status: 'ready' } : { status: 'missing', bytes: source.bytes }
 }
 
 class LocalSpeech {
@@ -48,8 +49,9 @@ class LocalSpeech {
     this.#engine = new Engine({ entry: engineEntry(files.engine), model: files.model, loaded: device => this.#set({ status: 'ready', device }) })
   }
 
-  static async open(folder: string, changed: () => void, source = MODEL) {
-    const files = filesIn(folder)
+  static async open(folder: string, changed: () => void, id: ModelId) {
+    const files = filesIn(folder, id)
+    const source = sourceOf(id)
     return new LocalSpeech(files, source, await firstStatus(files, source), changed)
   }
 
@@ -69,14 +71,15 @@ class LocalSpeech {
     return this.#engine.warm()
   }
 
-  transcribe(file: string) {
+  transcribe(file: string, preview: boolean) {
     if (this.#status.status !== 'ready') throw new Error('The speech model on this PC isn’t ready yet. See Settings › Voice.')
-    return this.#engine.transcribe(file)
+    return this.#engine.transcribe(file, preview)
   }
 
   stop() {
     this.#setup?.abort.abort()
     this.#engine.stop()
+    return this.#setup?.done
   }
 
   async #setUp(signal: AbortSignal) {
@@ -86,7 +89,7 @@ class LocalSpeech {
       this.#set({ status: 'installing' })
       await installEngine(this.#files.engine)
       signal.throwIfAborted()
-      if (!(await modelPresent(this.#files.model))) await download({ source: this.#source, file: this.#files.model, signal, progress: step => this.#progress(step) })
+      if (!(await modelPresent(this.#files.model, this.#source.bytes))) await download({ source: this.#source, file: this.#files.model, signal, progress: step => this.#progress(step) })
       signal.throwIfAborted()
       this.#set({ status: 'checking' })
       await this.#engine.warm()

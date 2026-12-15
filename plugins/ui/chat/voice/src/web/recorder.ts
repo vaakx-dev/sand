@@ -1,10 +1,5 @@
-import { listen } from '@sand/reactive'
-import { sampleRate } from '../audio'
-
-interface Recording {
-  finish(): Promise<Blob>
-  cancel(): void
-}
+import { listen, onInterval } from '@sand/reactive'
+import { sampleRate, workletPath } from '../audio'
 
 const WAV_HEADER_BYTES = 44
 
@@ -41,30 +36,150 @@ const resampled = async (audio: AudioBuffer) => {
   return (await offline.startRendering()).getChannelData(0)
 }
 
-const speechOf = async (recorded: Blob) => wavOf(await resampled(await decoded(recorded)))
+const speechOf = async (recorded: Blob, raw?: Float32Array) => {
+  const audio = await decoded(recorded).catch(() => undefined)
+  if (raw?.length && (!audio || raw.length >= audio.duration * sampleRate)) return wavOf(raw)
+  if (!audio) throw new Error('The browser could not decode this recording.')
+  return wavOf(await resampled(audio))
+}
 
-const record = async (): Promise<Recording> => {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
-  const recorder = new MediaRecorder(stream)
-  const parts: Blob[] = []
-  const stopped = new Promise<Blob>(resolve => {
-    listen<BlobEvent>(recorder, 'dataavailable', event => parts.push(event.data))
-    listen(recorder, 'stop', () => {
-      stream.getTracks().forEach(track => track.stop())
-      resolve(new Blob(parts, { type: recorder.mimeType }))
-    })
-  })
-  const stop = () => {
-    if (recorder.state !== 'inactive') recorder.stop()
+interface Capture {
+  local: boolean
+  level(value: number): void
+  interrupted(reason: string): void
+}
+
+interface Preview {
+  audio: Blob
+  sealed: boolean
+  end: number
+}
+
+interface Recording {
+  finish(): Promise<Blob>
+  preview(from: number): Preview | undefined
+  cancel(): void
+}
+
+const worklet = async (context: AudioContext) => {
+  await context.audioWorklet.addModule(workletPath)
+  return new AudioWorkletNode(context, 'speech', { channelCount: 1, channelCountMode: 'explicit' })
+}
+
+const previewOf = (samples: Float32Array, from: number): Preview | undefined => {
+  if (samples.length - from < sampleRate / 2) return
+  const sealed = samples.length - from >= 10 * sampleRate
+  let end = samples.length
+  if (sealed) {
+    let quietest = Infinity
+    const block = sampleRate / 10
+    for (let start = from + 7 * sampleRate; start < from + 10 * sampleRate; start += block) {
+      const energy = samples.subarray(start, start + block).reduce((sum, sample) => sum + sample * sample, 0)
+      if (energy >= quietest) continue
+      quietest = energy
+      end = start + block / 2
+    }
   }
-  recorder.start()
-  return {
-    async finish() {
-      stop()
-      return speechOf(await stopped)
-    },
-    cancel: stop,
+  return { audio: wavOf(samples.subarray(from, end)), sealed, end }
+}
+
+const monitor = async (stream: MediaStream, capture: Capture) => {
+  const context = new AudioContext({ sampleRate })
+  const close = () => void context.close()
+  try {
+    const source = context.createMediaStreamSource(stream)
+    const analyser = context.createAnalyser()
+    source.connect(analyser)
+    const values = new Float32Array(analyser.fftSize)
+    const node = capture.local && context.sampleRate === sampleRate ? await worklet(context).catch(() => undefined) : undefined
+    let samples = new Float32Array(sampleRate * 10)
+    let length = 0
+    const append = (data: Float32Array) => {
+      if (length + data.length > samples.length) {
+        const larger = new Float32Array(samples.length + sampleRate * 30)
+        larger.set(samples)
+        samples = larger
+      }
+      samples.set(data, length)
+      length += data.length
+    }
+    if (node) {
+      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => append(data)
+      source.connect(node).connect(context.destination)
+    } else if (capture.local && context.sampleRate === sampleRate && context.createScriptProcessor) {
+      const fallback = context.createScriptProcessor(2048, 1, 1)
+      fallback.onaudioprocess = event => append(event.inputBuffer.getChannelData(0))
+      source.connect(fallback).connect(context.destination)
+    }
+    const meter = onInterval(() => {
+      analyser.getFloatTimeDomainData(values)
+      const mean = values.reduce((sum, value) => sum + value * value, 0) / values.length
+      capture.level(Math.min(1, Math.sqrt(mean) * 8))
+    }, 80)
+    void context.resume().catch(() => undefined)
+    return {
+      preview: (from: number) => previewOf(samples.subarray(0, length), from),
+      raw: () => samples.subarray(0, length),
+      stop() {
+        meter()
+        node?.port.close()
+        close()
+      },
+    }
+  } catch (error) {
+    close()
+    throw error
   }
 }
 
-export { canRecord, record, type Recording }
+const record = async (capture: Capture): Promise<Recording> => {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
+  const release = () => stream.getTracks().forEach(track => track.stop())
+  const audio = await monitor(stream, capture).catch(() => undefined)
+  let stopping = false
+  const cleanup = () => {
+    audio?.stop()
+    release()
+  }
+  try {
+    const recorder = new MediaRecorder(stream)
+    const parts: Blob[] = []
+    const interrupted = () => {
+      if (stopping) return
+      stopping = true
+      capture.interrupted('Microphone interrupted. Transcribing the audio captured so far.')
+    }
+    for (const track of stream.getAudioTracks()) {
+      listen(track, 'mute', interrupted)
+      listen(track, 'ended', interrupted)
+      if (track.muted || track.readyState === 'ended') throw new Error('The microphone is muted or disconnected.')
+    }
+    const stopped = new Promise<Blob>(resolve => {
+      listen<BlobEvent>(recorder, 'dataavailable', event => parts.push(event.data))
+      listen(recorder, 'error', interrupted)
+      listen(recorder, 'stop', () => {
+        interrupted()
+        cleanup()
+        resolve(new Blob(parts, { type: recorder.mimeType }))
+      })
+    })
+    const stop = () => {
+      stopping = true
+      if (recorder.state !== 'inactive') recorder.stop()
+    }
+    recorder.start(1000)
+    return {
+      async finish() {
+        stop()
+        return speechOf(await stopped, audio?.raw())
+      },
+      preview: from => audio?.preview(from),
+      cancel: stop,
+    }
+  } catch (error) {
+    cleanup()
+    throw error
+  }
+}
+
+export { canRecord, record, previewOf, type Recording }

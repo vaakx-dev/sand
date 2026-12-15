@@ -1,7 +1,7 @@
 {
   "name": "@sand/voice",
   "version": "0.0.0",
-  "description": "Dictate into the composer: speech becomes text in your draft, on this PC with Parakeet or with a cloud service you choose",
+  "description": "Dictate into the composer: speech becomes text in your draft, on this PC with Cohere or Parakeet or with a cloud service you choose",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"

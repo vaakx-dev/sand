@@ -2,7 +2,8 @@ import { Watch } from '@sand/web-client/web/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { bytes } from '@sand/util'
 import { derive } from '@sand/reactive'
-import { type Local, localModel } from '../../contract'
+import type { Local } from '../../contract'
+import { modelIds, models, type ModelId } from '../../models'
 import type { VoiceModel } from '../model'
 
 type Status = Local['status']
@@ -13,7 +14,8 @@ const deviceOf = (local: Local | undefined) => (local?.status === 'ready' && loc
 
 const messageOf = (local: Local | undefined) => (local?.status === 'failed' || local?.status === 'unsupported' ? local.message : '')
 
-const localStatus = (kit: Kit, model: VoiceModel, retry: () => void) => {
+const localStatus = (kit: Kit, model: VoiceModel, choose: (id: ModelId) => void) => {
+  const selected = () => model.state.get()?.localModel ?? 'nano'
   const local = derive(() => model.state.get()?.local)
   const status = derive((): Status | undefined => local.get()?.status)
 
@@ -42,7 +44,7 @@ const localStatus = (kit: Kit, model: VoiceModel, retry: () => void) => {
       case 'ready':
         return kit.banner({ tone: 'success', icon: 'circle-check', title: 'Ready', detail: () => deviceOf(local.get()) })
       case 'failed':
-        return kit.banner({ tone: 'danger', title: () => messageOf(local.get()), actions: [kit.secondaryAction({ onClick: retry }, 'Try again')] })
+        return kit.banner({ tone: 'danger', title: () => messageOf(local.get()), actions: [kit.secondaryAction({ onClick: () => choose(selected()) }, 'Try again')] })
       case 'unsupported':
         return kit.banner({ tone: 'warning', title: () => messageOf(local.get()) })
       default:
@@ -50,7 +52,11 @@ const localStatus = (kit: Kit, model: VoiceModel, retry: () => void) => {
     }
   }
 
-  return kit.pageSection({ title: localModel.name }, <Watch source={status}>{view}</Watch>)
+  const options = modelIds.map(value => {
+    const { name, detail, bytes: size } = models[value]
+    return { value, label: name, mark: <span className="text-xs text-neutral-500">{detail} · Q8 · {bytes(size)}</span> }
+  })
+  return kit.pageSection({ title: 'Speech model' }, kit.choiceList(options, selected, choose, 'Speech model'), <Watch source={status}>{view}</Watch>)
 }
 
 export { localStatus }

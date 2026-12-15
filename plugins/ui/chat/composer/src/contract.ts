@@ -26,9 +26,15 @@ export interface ComposerContent {
   content: UserContent[]
 }
 
+export interface Dictation {
+  release(): void
+  update(text: string): boolean
+  cancel(): void
+}
+
 export interface ComposerView {
   restore(saved: ComposerContent): void
-  insertWords(text: string): void
+  beginDictation(): Promise<Dictation>
 }
 
 export type SlotView = (here: ComposerView) => Child

@@ -3,9 +3,9 @@ import { exists } from '@sand/util/fs'
 import { spawnIn } from '@sand/util/host'
 import { join } from 'node:path'
 
-const ENGINE = ['transcribe-cpp@0.4.1', 'koffi@3.3.8']
+const ENGINE_VERSION = '0.6.0'
 
-const ENGINE_VERSION = '0.4.1'
+const ENGINE = [`transcribe-cpp@${ENGINE_VERSION}`, 'koffi@3.3.8']
 
 const BUILDS: Record<string, string> = {
   'win32-x64': 'win32-x64-cpu-vulkan',

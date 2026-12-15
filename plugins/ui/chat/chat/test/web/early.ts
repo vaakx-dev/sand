@@ -45,3 +45,33 @@ test('what is typed and edited before the editor has loaded shows at once, stays
   await page.getByText('Hello from the thread').first().waitFor({ timeout: 10_000 })
   await page.close()
 }, 60_000)
+
+test('the phone field saves input while the editor loads and waits for the IME to commit', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+  const gate = Promise.withResolvers<void>()
+  try {
+    await page.goto(sand.url)
+    await page.waitForURL(/view=draft/)
+    await page.route(url => url.pathname.startsWith('/assets/chunk-'), async route => {
+      await gate.promise
+      await route.continue()
+    })
+    await page.reload()
+    const box = page.getByRole('textbox').first()
+    await box.click()
+    const ime = await page.context().newCDPSession(page)
+    await ime.send('Input.imeSetComposition', { text: 'かな', selectionStart: 2, selectionEnd: 2 })
+    expect(await page.evaluate(() => window.sand.get<{ value(): string }>({ id: 'composer' })?.value())).toBe('かな')
+    const loaded = page.waitForResponse(response => response.url().includes('/assets/chunk-'))
+    gate.resolve()
+    await loaded
+    await page.waitForLoadState('networkidle')
+    expect(await box.getAttribute('contenteditable')).toBe('plaintext-only')
+    await ime.send('Input.insertText', { text: '仮名' })
+    await page.locator('.cm-content').waitFor()
+    expect(await box.innerText()).toBe('仮名')
+  } finally {
+    gate.resolve()
+    await page.close()
+  }
+}, 60_000)
