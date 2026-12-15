@@ -1,4 +1,5 @@
 import type { Effort, Speed } from '@sand/accounts/contract'
+import { columnsOf } from '@sand/ledger/contract'
 import type { SettingsPatch } from '@sand/model/contract'
 import type { Database } from 'bun:sqlite'
 import type { Agent, AgentRole, AgentSettings, BotColor, Computer } from './contract'
@@ -135,7 +136,7 @@ function toLegacySettings(row: LegacySettingsRow): LegacyAgentSettings {
 }
 
 function createRecords(db: Database): AgentRecords {
-  const tableColumns = new Set(db.query<{ name: string }, []>('pragma table_info(agents)').all().map(col => col.name))
+  const tableColumns = columnsOf(db, 'agents')
   const hasLegacyColumns = tableColumns.has('model') && tableColumns.has('effort') && tableColumns.has('speed')
 
   const all = db.query<Row, []>(`select ${COLUMNS} from agents order by created`)

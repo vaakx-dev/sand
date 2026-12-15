@@ -7,10 +7,16 @@ import { compact, type CompactFailure } from './compact'
 
 export type { CompactFailure }
 
+type Migration = readonly string[] | ((db: Database) => readonly string[])
+
+export function columnsOf(db: Database, table: string): Set<string> {
+  return new Set(db.query<{ name: string }, [string]>('select name from pragma_table_info(?)').all(table).map(column => column.name))
+}
+
 export interface Ledger {
   db: Database
   tx<T>(fn: () => T): T
-  migrate(owner: string, steps: string[][]): void
+  migrate(owner: string, steps: readonly Migration[]): void
   compact(): CompactFailure | undefined
 }
 
@@ -70,7 +76,10 @@ export const createLedger = (db: Database, build?: BuildInfo): Ledger => {
         const version = versionOf.get({ owner })?.version ?? 0
         if (version > steps.length) throw new Error(newerData(owner, version, steps.length))
         if (version === steps.length) return
-        for (const step of steps.slice(version)) for (const sql of step) db.run(sql)
+        for (const step of steps.slice(version)) {
+          const statements = typeof step === 'function' ? step(db) : step
+          for (const sql of statements) db.run(sql)
+        }
         record.run({ owner, version: steps.length })
         if (build) upgraded.run({ build: build.id, time: build.time })
       }),

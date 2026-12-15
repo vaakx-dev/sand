@@ -1,4 +1,5 @@
-import type { Ledger } from '@sand/ledger/contract'
+import { columnsOf, type Ledger } from '@sand/ledger/contract'
+import type { Database } from 'bun:sqlite'
 import type { Entry, EntryKind, EntrySource, EntryStatus } from './contract'
 
 interface Row {
@@ -46,51 +47,73 @@ const SEARCH_SCHEMA = [
   end`,
 ]
 
-const SCHEMA = [
-  [
-    `create table memory_entries (
-      id text not null,
-      agent_id text not null,
-      kind text not null,
-      topic text not null,
-      text text not null,
-      source text not null,
-      created integer not null,
-      updated integer not null,
-      verified_at integer not null,
-      ttl_days integer,
-      supersedes text,
-      conflicts text,
-      status text not null,
-      trigger_path text,
-      trigger_hash text,
-      tasks text not null,
-      primary key (agent_id, id)
-    )`,
-    ...SEARCH_SCHEMA,
-    `create table memory_history (
-      seq integer primary key,
-      agent_id text not null,
-      entry text not null,
-      change text not null,
-      before text
-    )`,
-    'create index memory_history_entry on memory_history (agent_id, entry, seq)',
-    'create index memory_history_change on memory_history (agent_id, change)',
-    `create table memory_purged (
-      agent_id text not null,
-      id text not null,
-      at integer not null,
-      primary key (agent_id, id)
-    )`,
-    `create table memory_refs (
-      agent_id text not null,
-      etag integer not null,
-      primary key (agent_id)
-    )`,
-  ],
-  [],
+const INITIAL = [
+  `create table memory_entries (
+    id text not null,
+    agent_id text not null,
+    kind text not null,
+    topic text not null,
+    text text not null,
+    source text not null,
+    created integer not null,
+    updated integer not null,
+    verified_at integer not null,
+    ttl_days integer,
+    supersedes text,
+    conflicts text,
+    status text not null,
+    trigger_path text,
+    trigger_hash text,
+    tasks text not null,
+    primary key (agent_id, id)
+  )`,
+  ...SEARCH_SCHEMA,
+  `create table memory_history (
+    seq integer primary key,
+    agent_id text not null,
+    entry text not null,
+    change text not null,
+    before text
+  )`,
+  'create index memory_history_entry on memory_history (agent_id, entry, seq)',
+  'create index memory_history_change on memory_history (agent_id, change)',
+  `create table memory_purged (
+    agent_id text not null,
+    id text not null,
+    at integer not null,
+    primary key (agent_id, id)
+  )`,
+  `create table memory_refs (
+    agent_id text not null,
+    etag integer not null,
+    primary key (agent_id)
+  )`,
 ]
+
+function migrateSpaces(db: Database) {
+  if (columnsOf(db, 'memory_entries').has('agent_id')) return []
+  const agent = "case when space = 'bot' then owner else space || ':' || owner end"
+  const tables = ['memory_entries', 'memory_history', 'memory_purged', 'memory_refs']
+  return [
+    'drop trigger memory_entries_insert',
+    'drop trigger memory_entries_delete',
+    'drop trigger memory_entries_update',
+    'drop table memory_search',
+    'drop index memory_entries_pending',
+    'drop index memory_history_entry',
+    'drop index memory_history_change',
+    ...tables.map(table => `alter table ${table} rename to ${table}_scoped`),
+    ...INITIAL,
+    `insert into memory_entries select id, ${agent}, kind, topic, text, source, created, updated, verified_at, ttl_days,
+      supersedes, conflicts, status, trigger_path, trigger_hash, tasks from memory_entries_scoped`,
+    `insert into memory_history select seq, ${agent}, entry, change, before from memory_history_scoped`,
+    `insert into memory_purged select ${agent}, id, at from memory_purged_scoped`,
+    `insert into memory_refs select ${agent}, etag from memory_refs_scoped`,
+    ...tables.map(table => `drop table ${table}_scoped`),
+  ]
+}
+
+const SCHEMA = [INITIAL, [], migrateSpaces]
 
 function entryOf(row: Row): Entry {
   return {

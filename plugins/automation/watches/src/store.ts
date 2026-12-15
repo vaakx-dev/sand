@@ -1,4 +1,5 @@
-import type { Ledger } from '@sand/ledger/contract'
+import { columnsOf, type Ledger } from '@sand/ledger/contract'
+import type { Database } from 'bun:sqlite'
 import type { Watch } from './contract'
 import { joined, type Queue } from './queue'
 
@@ -11,11 +12,11 @@ export const schema = [
       body text not null,
       state text,
       queue text not null,
-      sending text,
-      wakes text
+      sending text
     )`,
   ],
   [],
+  (db: Database) => (columnsOf(db, 'watches').has('wakes') ? [] : ['alter table watches add column wakes text']),
 ]
 
 export interface Stored {
