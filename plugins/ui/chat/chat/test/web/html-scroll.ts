@@ -108,11 +108,12 @@ for (const { name, options, touch } of sizes) {
       await page.goto(thread)
       const frame = page.locator('iframe[aria-label="Tall Report"]')
       await frame.waitFor({ state: 'visible' })
-      const report = frame.contentFrame()
-      await report.getByText('Report row 1:').waitFor({ state: 'visible' })
+      await page.frameLocator('iframe[aria-label="Tall Report"]').getByText('Report row 1:').waitFor({ state: 'visible' })
       expect(await settledFromEnd(page)).toBeLessThanOrEqual(2)
 
-      const scrollerBox = await page.locator('[data-part="transcript"]:not([hidden])').boundingBox()
+      const transcript = page.locator('[data-part="transcript"]:not([hidden])')
+      expect(await transcript.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(80)
+      const scrollerBox = await transcript.boundingBox()
       const box = await frame.boundingBox()
       expect(box).not.toBeNull()
       expect(scrollerBox).not.toBeNull()
@@ -121,28 +122,16 @@ for (const { name, options, touch } of sizes) {
       const cx = Math.round(box!.x + box!.width / 2)
       const cy = Math.round((visibleTop + visibleBottom) / 2)
 
-      const movement = await page.evaluateHandle(() => {
-        const scroller = document.querySelector('[data-part="transcript"]:not([hidden])')!
-        const events: string[] = []
-        const record = (name: string) => events.push(`${name}: ${scroller.scrollTop}/${scroller.scrollHeight - scroller.clientHeight}`)
-        scroller.addEventListener('scroll', () => record('scroll'))
-        scroller.addEventListener('sand:scroll-intent', event => record((event as CustomEvent).detail))
-        record('start')
-        return events
-      })
       if (touch) {
         const startY = Math.round(Math.max(visibleTop + 40, cy - 80))
         const endY = Math.min(options.viewport!.height - 140, startY + 240)
         await touchDrag(page, cx, startY, endY)
       } else {
         await page.mouse.move(cx, cy)
-        await report.locator('body:hover').waitFor({ state: 'visible' })
         await page.mouse.wheel(0, -300)
       }
 
-      await page.waitForFunction(events => events.some(event => event.startsWith('scroll:')), movement)
-      const remaining = await settledFromEnd(page)
-      expect(remaining, (await movement.jsonValue()).join(', ')).toBeGreaterThan(80)
+      expect(await settledFromEnd(page)).toBeGreaterThan(80)
       await expect(page.getByRole('button', { name: 'Jump to latest' }).isVisible()).resolves.toBe(true)
       if (touch) {
         await page.getByRole('button', { name: 'Details' }).click()
