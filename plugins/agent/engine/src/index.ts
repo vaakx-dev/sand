@@ -10,6 +10,7 @@ import { type AgentResolver, type Conversation, conversationStop, entryViews, ty
 import { createDispatch } from './lifecycle/dispatch'
 import { createHolds } from './lifecycle/hold'
 import { createLeases } from './lifecycle/lease'
+import { observeExternalTurns } from './lifecycle/observe'
 import { createRecovery } from './lifecycle/recover'
 import { createDriver } from './lifecycle/run'
 import { createSend } from './lifecycle/send'
@@ -63,8 +64,14 @@ export default definePlugin({
 
     const open = (id: string) => ctx.get(sessions)?.open(id)
 
+    const observe = observeExternalTurns(ctx, owned)
+    const reconcile = (released?: ReadonlySet<string>) => {
+      recover(released)
+      observe()
+    }
+
     const sweep = () => {
-      recover()
+      reconcile()
       for (const id of stores.pending.waiting()) {
         const session = open(id)
         if (session) dispatch(session).catch(error => ctx.report(error))
@@ -145,7 +152,7 @@ export default definePlugin({
       })
       ctx.on(runtimeRelease, ids => {
         const released = new Set(ids)
-        setTimeout(() => recover(released))
+        setTimeout(() => reconcile(released))
       })
       every(DISPATCH_EVERY_MS, sweep)
     }

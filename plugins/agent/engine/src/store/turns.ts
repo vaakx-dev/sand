@@ -62,12 +62,14 @@ interface Stale {
   handed?: { at: number }
 }
 
+type ForeignTurn = Pick<Row, 'id' | 'conversation' | 'status' | 'waiting'>
+
 type StaleRow = Pick<Row, 'id' | 'conversation' | 'provider_thread' | 'partial' | 'outputs' | 'recoveries' | 'handed' | 'lease'>
 
 const waitsOf = (waiting: string | null): WaitReason[] => (waiting ? JSON.parse(waiting) : [])
 
 const infoOf = (row: Row): TurnInfo => {
-  const waiting = waitsOf(row.waiting).at(-1)
+  const waiting = row.status === 'waiting' ? waitsOf(row.waiting).at(-1) : undefined
   return {
     id: row.id,
     session: row.conversation,
@@ -104,7 +106,7 @@ const insertSql = `insert into turns (id, owner, conversation, ordinal, status, 
     $origin, $source, $model, $effort, $speed, $prompt, $holder, $lease, $usage, $started, $pending)
   returning *`
 
-const finishSql = `update turns set status = $status, stop_reason = $stopReason, error = $error, detail = $detail, ended = $ended, partial = null, outputs = null
+const finishSql = `update turns set status = $status, stop_reason = $stopReason, error = $error, detail = $detail, ended = $ended, waiting = null, partial = null, outputs = null
   where id = $id and holder = $holder and ended is null`
 
 const unlessBusy = <T>(write: () => T) => {
@@ -123,6 +125,9 @@ function createTurnStore(db: Database) {
     'select * from turns where conversation = $conversation and ended is null and lease > $now order by ordinal desc limit 1',
   )
   const live = db.query<Row, { now: number }>('select * from turns where ended is null and lease > $now')
+  const foreign = db.query<ForeignTurn, { holder: string }>(
+    'select id, conversation, status, waiting from turns where ended is null and holder != $holder',
+  )
   const opened = db.query<{ id: string }, { conversation: string; pending: string }>('select id from turns where conversation = $conversation and pending = $pending')
   const listed = db.query<Row, { conversation: string; before: number; limit: number }>(
     'select * from turns where conversation = $conversation and ordinal < $before order by ordinal desc limit $limit',
@@ -150,7 +155,7 @@ function createTurnStore(db: Database) {
   )
   const removed = db.query('delete from turns where conversation = $conversation')
   const lost = db.query(
-    "update turns set status = 'lost', stop_reason = 'lost', ended = $now, partial = null, outputs = null where id = $id and ended is null and lease <= $now",
+    "update turns set status = 'lost', stop_reason = 'lost', ended = $now, waiting = null, partial = null, outputs = null where id = $id and ended is null and lease <= $now",
   )
 
   return {
@@ -202,6 +207,7 @@ function createTurnStore(db: Database) {
       }).changes > 0,
     renew: (holder: string, lease: number) => unlessBusy(() => renewed.all({ holder, lease })),
     cancel: (id: string) => void cancelled.run({ id }),
+    foreign: (holder: string) => foreign.all({ holder }),
     expired: (holder: string) => expired.all({ holder, now: Date.now() }).map(staleOf),
     lose: (id: string) => lost.run({ id, now: Date.now() }).changes > 0,
     handOver: (id: string, holder: string) => handedOver.run({ id, holder, now: Date.now() }).changes > 0,

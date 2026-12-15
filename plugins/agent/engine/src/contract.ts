@@ -202,7 +202,7 @@ const turnStart = event<(session: Session, prompt: Message, info: TurnInfo) => v
 const turnReady = event<(start: Entry, session: Session, signal: AbortSignal) => Promise<void> | void>('turn.ready')
 const turnEnd = event<(session: Session, result: TurnResult, info: TurnInfo) => void>('turn.end')
 const turnLost = event<(session: Session, info: TurnInfo) => void>('turn.lost')
-const turnChange = event<(info: TurnInfo) => void>('turn.change')
+const turnChange = event<(info: TurnInfo, source?: 'external') => void>('turn.change')
 const turnPending = event<(session: Session) => void>('turn.pending')
 const turnPrompt = event<(content: UserContent[], session: Session) => UserContent[] | Promise<UserContent[]>>('turn.prompt')
 const stepTools = event<(tools: ToolSpec[], session: Session) => ToolSpec[] | Promise<ToolSpec[]>>('step.tools')

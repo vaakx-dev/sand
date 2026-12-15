@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { SendResult } from '../src/contract'
+import { helloTurns, type SendResult, turnChangeWire, turnReady } from '../src/contract'
 
 let home: string
 let running: Sand[]
@@ -23,11 +23,44 @@ afterEach(async () => {
 
 const said = (text: string) => ({ type: 'text', text }) as const
 
-const start = async (replies: Source['replies']) => {
-  const sand = await startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies }], { home })
+const start = async (replies: Source['replies'], plugins: string[] = []) => {
+  const sand = await startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies }], { home, plugins })
   running.push(sand)
   return sand
 }
+
+test('a subagent finishing in a detached runtime clears the live chat, agent list and parent activity without a release signal', async () => {
+  const old = await start([[said('Done.')]], ['core/agents'])
+  const parent = old.agents.create({ role: 'thread', name: 'Plan' })
+  const child = old.agents.create({ role: 'sub', name: 'Review', parent: parent.id, model: 'fake/m' })
+  const gate = Promise.withResolvers<void>()
+  const opened = Promise.withResolvers<void>()
+  old.app.on(turnReady, () => {
+    opened.resolve()
+    return gate.promise
+  })
+  const result = old.turns.run(old.sessions.require(child.id), 'review')
+  await opened.promise
+  old.app.emit(runtimeDrain)
+
+  const fresh = await start([], ['core/agents'])
+  expect(fresh.hello(helloTurns)?.[child.id]?.status).toBe('running')
+  expect(fresh.agents.get(child.id)?.status).toBe('working')
+  expect(fresh.agents.details(parent.id)?.activeChildren).toHaveLength(1)
+  const ended = Promise.withResolvers<void>()
+  fresh.hear(turnChangeWire, ([, turn]) => {
+    if (turn.session === child.id && turn.ended) ended.resolve()
+  })
+  gate.resolve()
+  expect((await result).stopReason).toBe('end_turn')
+  expect(old.agents.get(child.id)?.status).toBe('idle')
+  expect(fresh.hello(helloTurns)?.[child.id]).toBeUndefined()
+  await ended.promise
+  expect(fresh.agents.get(child.id)?.status).toBe('idle')
+  expect(fresh.agents.list({ parent: parent.id })[0]?.status).toBe('idle')
+  expect(fresh.agents.details(parent.id)?.activeChildren).toEqual([])
+  expect(fresh.agents.get(parent.id)?.activeDescendants).toBeUndefined()
+})
 
 const crashedBefore = (turn: string) => {
   const db = new Database(join(home, 'sand.db'))
@@ -45,14 +78,15 @@ const lease = (turn: string) => {
 const startedTurn = (sent: SendResult) => (sent.disposition === 'started' ? sent.turn : '')
 
 test('a turn running when its runtime drains finishes its tool calls, then a fresh runtime carries it on as the same turn without counting it as a crash', async () => {
-  const old = await start([[{ type: 'call', name: 'gate' }]])
+  const old = await start([[{ type: 'call', name: 'gate' }]], ['core/agents'])
   const opened = Promise.withResolvers<void>()
   const answered = Promise.withResolvers<string>()
   old.tool('gate', () => {
     opened.resolve()
     return answered.promise
   })
-  const chat = old.chat('fake/m')
+  const agent = old.agents.create({ role: 'thread', name: 'Review', model: 'fake/m' })
+  const chat = old.sessions.require(agent.id)
   const turn = startedTurn(await old.turns.send(chat, { prompt: 'go', clientRequestId: 'go' }))
   await opened.promise
 
@@ -61,7 +95,9 @@ test('a turn running when its runtime drains finishes its tool calls, then a fre
   while (old.turns.current(chat)) await Bun.sleep(10)
   crashedBefore(turn)
 
-  const fresh = await start([[said('Done.')]])
+  const fresh = await start([[said('Done.')]], ['core/agents'])
+  expect(fresh.hello(helloTurns)?.[chat.id]).toBeUndefined()
+  expect(fresh.agents.get(chat.id)?.status).toBe('idle')
   fresh.app.emit(runtimeRelease, [chat.id])
   const ended = await fresh.turns.wait(turn, 'end')
   const carried = fresh.sessions.require(chat.id)

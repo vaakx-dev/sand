@@ -121,6 +121,7 @@ function assertInvariants(db: Database, store: ReturnType<typeof createTurnStore
     if (turn.ended) {
       expect(TERMINAL_STATUSES.has(stored.status)).toBe(true)
       expect(stored.ended).toBeDefined()
+      expect(stored.waiting).toBeUndefined()
       const raw = db.query<{ partial: string | null; outputs: string | null }, { id: string }>('select partial, outputs from turns where id = $id').get({ id: turn.id })
       expect(raw?.partial).toBeNull()
       expect(raw?.outputs).toBeNull()
