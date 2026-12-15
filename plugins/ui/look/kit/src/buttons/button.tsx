@@ -56,9 +56,12 @@ export const closeButton = ({ title = 'Close', size = 'md', ...props }: NamedBut
 
 export const backButton = ({ title = 'Back', ...props }: NamedButton) => iconButton({ ...props, title, 'aria-label': title }, icon('back'))
 
-export const roundButton = ({ class: extra, ...props }: Props<HTMLButtonElement>, ...children: Child[]) =>
+export const roundButton = ({ circle, class: extra, ...props }: Props<HTMLButtonElement> & { circle?: boolean }, ...children: Child[]) =>
   plainButton(
-    { ...props, class: ['ui-round-action ui-touch-target inline-flex shrink-0 items-center justify-center rounded-md transition-colors', extra] },
+    {
+      ...props,
+      class: ['ui-round-action ui-touch-target inline-flex shrink-0 items-center justify-center transition-colors', circle ? 'rounded-full' : 'rounded-md', extra],
+    },
     ...children,
   )
 

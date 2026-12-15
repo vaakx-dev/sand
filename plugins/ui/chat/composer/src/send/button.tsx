@@ -62,6 +62,7 @@ export const sendControl = (kit: Kit, model: Model, actions: () => MenuAction[],
     <span className="ml-1 inline-flex h-8 shrink-0 items-center touch:h-10">
       {roundButton(
         {
+          circle: true,
           title: () => titleOf(model, look.get()),
           'aria-label': () => (look.get() === 'off' ? titles.off : titleOf(model, look.get())),
           'aria-disabled': () => String(look.get() === 'off'),
