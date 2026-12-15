@@ -5,37 +5,46 @@ import { createCoalescer } from '../src/stream/coalesce'
 const session = { id: 'chat' }
 const text = (value: string): LLMEvent => ({ type: 'text', index: 0, text: value })
 
-const watch = (overdueMs = 1000) => {
+const watch = (frameMs = 1000) => {
   const sent: string[] = []
-  const coalescer = createCoalescer<typeof session>(event => sent.push(event.type === 'text' ? event.text : `<${event.type}>`), overdueMs)
+  const coalescer = createCoalescer<typeof session>(event => sent.push(event.type === 'text' ? event.text : `<${event.type}>`), frameMs)
   return { sent, coalescer }
 }
 
-test('the first words of a reply go out at once, later words wait for the end of their paragraph, and nothing is lost', () => {
+test('the first words go out immediately and a paragraph burst drains intact before the next block', () => {
   const { sent, coalescer } = watch()
   coalescer.push(text('Hello'), session)
   expect(sent).toEqual(['Hello'])
 
-  coalescer.push(text(' there,'), session)
-  coalescer.push(text(' friend.'), session)
+  const burst = Array.from({ length: 1000 }, (_, i) => ' résumé ' + i + '\n\n')
+  for (const chunk of burst) coalescer.push(text(chunk), session)
+  coalescer.push(text('Next'), session)
   expect(sent).toEqual(['Hello'])
 
-  coalescer.push(text('\n\nNext'), session)
-  expect(sent).toEqual(['Hello', ' there, friend.\n\n'])
-
   coalescer.push({ type: 'block', index: 0, block: { type: 'text', text: '' } }, session)
-  expect(sent).toEqual(['Hello', ' there, friend.\n\n', 'Next', '<block>'])
+  expect(sent).toEqual(['Hello', burst.join('') + 'Next', '<block>'])
   coalescer.stop()
 })
 
-test('words held past the overdue time go out by whole lines', async () => {
+test('a burst drains on the frame timer and a later token goes out immediately', async () => {
   const { sent, coalescer } = watch(20)
   coalescer.push(text('Start'), session)
   coalescer.push(text(' of a line\nand half'), session)
-  for (let start = Date.now(); sent.length < 3 && Date.now() - start < 250; ) await Bun.sleep(10)
-  expect(sent.join('')).toBe('Start of a line\nand half')
-  expect(sent[1]).toBe(' of a line\n')
+  for (let start = Date.now(); sent.length < 2 && Date.now() - start < 500; ) await Bun.sleep(10)
+  expect(sent).toEqual(['Start', ' of a line\nand half'])
+  await Bun.sleep(30)
+  coalescer.push(text(' more'), session)
+  expect(sent.at(-1)).toBe(' more')
   coalescer.stop()
+})
+
+test('stop immediately drains the last fragment exactly once', () => {
+  const { sent, coalescer } = watch()
+  coalescer.push(text('First'), session)
+  coalescer.push(text(' last'), session)
+  coalescer.stop()
+  coalescer.flush()
+  expect(sent).toEqual(['First', ' last'])
 })
 
 test('flushing one session leaves other sessions buffered', () => {

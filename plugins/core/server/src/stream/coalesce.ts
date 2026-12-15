@@ -5,6 +5,7 @@ type Delta = Extract<LLMEvent, { type: 'text' | 'thinking' | 'tool_input' }>
 interface Held<S> {
   event: Delta
   session: S
+  sentAt: number
   timer?: Timer
 }
 
@@ -18,44 +19,24 @@ const withContent = (event: Delta, content: string): Delta =>
 const join = (held: Delta, next: Delta): Delta | undefined =>
   held.type === next.type && held.index === next.index ? withContent(held, contentOf(held) + contentOf(next)) : undefined
 
-const endOfLast = (text: string, mark: string) => {
-  const at = text.lastIndexOf(mark)
-  return at < 0 ? 0 : at + mark.length
-}
-
-const paragraphsEnd = (event: Delta) => (event.type === 'tool_input' ? 0 : endOfLast(event.text, '\n\n'))
-
-const linesEnd = (event: Delta) => (event.type === 'tool_input' ? event.json.length : endOfLast(event.text, '\n') || event.text.length)
-
-export const createCoalescer = <S extends { id: string }>(send: (event: LLMEvent, session: S) => void, overdueMs: number) => {
+export const createCoalescer = <S extends { id: string }>(send: (event: LLMEvent, session: S) => void, frameMs: number) => {
   const pending = new Map<string, Held<S>>()
 
   const sendHeld = (held: Held<S>) => {
     clearTimeout(held.timer)
     held.timer = undefined
-    if (contentOf(held.event)) send(held.event, held.session)
-    held.event = withContent(held.event, '')
+    const event = held.event
+    if (!contentOf(event)) return
+    held.event = withContent(event, '')
+    held.sentAt = performance.now()
+    send(event, held.session)
   }
 
   const release = (id: string) => {
     const held = pending.get(id)
     if (!held) return
-    sendHeld(held)
     pending.delete(id)
-  }
-
-  const wait = (held: Held<S>) => {
-    clearTimeout(held.timer)
-    held.timer = setTimeout(() => releaseUpTo(held, linesEnd(held.event)), overdueMs)
-  }
-
-  const releaseUpTo = (held: Held<S>, end: number) => {
-    if (end === 0) return
-    const content = contentOf(held.event)
-    if (end >= content.length) return sendHeld(held)
-    send(withContent(held.event, content.slice(0, end)), held.session)
-    held.event = withContent(held.event, content.slice(end))
-    wait(held)
+    sendHeld(held)
   }
 
   const flush = (session?: string) => {
@@ -70,20 +51,16 @@ export const createCoalescer = <S extends { id: string }>(send: (event: LLMEvent
     }
     const held = pending.get(session.id)
     const joined = held && join(held.event, event)
-    if (held && joined) {
-      held.event = joined
-      if (!held.timer) wait(held)
-      return releaseUpTo(held, paragraphsEnd(joined))
+    if (!held || !joined) {
+      release(session.id)
+      pending.set(session.id, { event: withContent(event, ''), session, sentAt: performance.now() })
+      return send(event, session)
     }
-    release(session.id)
-    send(event, session)
-    pending.set(session.id, { event: withContent(event, ''), session })
+    held.event = joined
+    const remaining = held.sentAt + frameMs - performance.now()
+    if (remaining <= 0) return sendHeld(held)
+    held.timer ??= setTimeout(() => sendHeld(held), Math.ceil(remaining))
   }
 
-  const stop = () => {
-    for (const held of pending.values()) clearTimeout(held.timer)
-    pending.clear()
-  }
-
-  return { push, flush, stop }
+  return { push, flush, stop: () => flush() }
 }
