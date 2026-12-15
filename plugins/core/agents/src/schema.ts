@@ -1,4 +1,4 @@
-import type { Ledger } from '@sand/ledger/contract'
+import { columnsOf, type Ledger } from '@sand/ledger/contract'
 import type { Database } from 'bun:sqlite'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -24,7 +24,39 @@ const DOOMED_AGENTS_ONLY_CTE = `with recursive doomed(id) as (
   select a.id from agents a join doomed d on a.parent = d.id
 )`
 
-const schema: string[][] = [
+function adoptBots(db: Database) {
+  const columns = columnsOf(db, 'bots')
+  if (!columns.has('folder_id')) return []
+  const limits = ['turns_per_hour', 'turns_per_day', 'tokens_per_hour', 'tokens_per_day']
+  const caps = limits.map(column => columns.has(column) ? `b.${column}` : 'null')
+  return [
+    `insert into agents (id, role, name, initial, color, group_name, computer, folders, cwd, paused, budget, created, updated, ${limits.join(', ')})
+      select b.id, 'bot', b.name, b.initial, b.color, f.name, b.computer, b.projects, c.cwd, b.paused, b.budget, b.created, b.updated, ${caps.join(', ')}
+      from bots b join chats c on c.id = b.id left join bot_folders f on f.id = b.folder_id
+      where c.kind = 'bot' on conflict (id) do nothing`,
+  ]
+}
+
+function adoptProjectAgents(db: Database) {
+  if (!tableExists(db, 'project_agents')) return []
+  return [
+    `insert into agents (id, role, name, initial, color, folders, cwd, paused, budget, created, updated,
+      turns_per_hour, turns_per_day, tokens_per_hour, tokens_per_day)
+      select p.id, 'bot', p.name, substr(p.name, 1, 1), 'grey', json_array(p.project_id), c.cwd, p.paused, p.budget, p.created, p.updated,
+        p.turns_per_hour, p.turns_per_day, p.tokens_per_hour, p.tokens_per_day
+      from project_agents p join chats c on c.id = p.id where c.kind = 'project' on conflict (id) do nothing`,
+  ]
+}
+
+function adoptConversations(db: Database) {
+  return [
+    ...adoptBots(db),
+    ...adoptProjectAgents(db),
+    "update chats set kind = 'agent' where kind in ('bot', 'project') and id in (select id from agents where role = 'bot')",
+  ]
+}
+
+const schema = [
   [
     `create table agents (
       id text primary key,
@@ -56,7 +88,8 @@ const schema: string[][] = [
     `${DOOMED_CTE} delete from chats where id in (select id from doomed)`,
     `${DOOMED_AGENTS_ONLY_CTE} delete from agents where id in (select id from doomed)`,
   ],
-]
+  adoptConversations,
+] as const
 
 const OPTIONAL_CLEANUP: readonly { table: string; sql: string; needs?: string }[] = [
   { table: 'memory_entries', sql: 'delete from memory_entries where agent_id in (select value from json_each(?))' },

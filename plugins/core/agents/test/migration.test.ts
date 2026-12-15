@@ -4,6 +4,7 @@ import { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createRecords } from '../src/records'
 import { migrateAgents, schema } from '../src/schema'
 
 const tempDirs: string[] = []
@@ -37,6 +38,41 @@ function seedChatsTables(db: Database): void {
   )
   db.run('create table changes (seq integer primary key autoincrement, session text not null unique)')
 }
+
+test('beta.10 bots keep their existing conversation, folder and settings after agent adoption', () => {
+  using db = new Database(':memory:', { strict: true })
+  const ledger = createLedger(db)
+  seedChatsTables(db)
+  db.exec(`create table bots (id text primary key, name text not null, initial text not null, color text not null,
+    computer text not null, created integer not null, updated integer not null, paused integer not null default 0,
+    budget real, projects text not null default '[]', folder_id text);
+    create table bot_folders (id text primary key, name text not null, created integer not null);
+    insert into bot_folders values ('team', 'Navigation', 1);
+    insert into bots values ('a', 'Harbor', 'H', 'sky', 'none', 1, 2, 1, 10, '["charts"]', 'team');
+    insert into chats (id, created, cwd, kind, head) values ('a', 1, 'bots/a', 'bot', 'last');`)
+  const root = makeTempDir('sand-bot-upgrade-')
+  migrateAgents(ledger, root)
+  const records = createRecords(db)
+  expect(records.get('a')).toMatchObject({ role: 'bot', name: 'Harbor', paused: true, budget: 10, group: 'Navigation', folders: ['charts'], cwd: 'bots/a' })
+  expect(db.query('select id, kind, head from chats').get()).toEqual({ id: 'a', kind: 'agent', head: 'last' })
+  records.save({ ...records.get('a')!, name: 'Beacon' })
+  migrateAgents(ledger, root)
+  expect(records.get('a')?.name).toBe('Beacon')
+})
+
+test('project conversations from the split registry remain available as bots', () => {
+  using db = new Database(':memory:', { strict: true })
+  const ledger = createLedger(db)
+  seedChatsTables(db)
+  db.exec(`create table project_agents (id text primary key, project_id text not null, role text not null, name text not null,
+    domain text not null default '', parent_id text, paused integer not null default 0, budget real, turns_per_hour integer,
+    turns_per_day integer, tokens_per_hour integer, tokens_per_day integer, created integer not null, updated integer not null);
+    insert into project_agents (id, project_id, role, name, turns_per_day, created, updated) values ('p', 'charts', 'lead', 'Pilot', 4, 1, 2);
+    insert into chats (id, created, cwd, kind, head) values ('p', 1, 'charts', 'project', 'last');`)
+  migrateAgents(ledger, makeTempDir('sand-project-upgrade-'))
+  expect(createRecords(db).get('p')).toMatchObject({ role: 'bot', name: 'Pilot', turnsPerDay: 4, folders: ['charts'], cwd: 'charts' })
+  expect(db.query('select kind, head from chats').get()).toEqual({ kind: 'agent', head: 'last' })
+})
 
 function seedOptionalTables(db: Database): void {
   db.run(
@@ -234,7 +270,7 @@ test('v1 to v2 converts project agents to bot and wipes internal agents, recursi
   expect(db.query<{ id: string }, []>('select id from watches').all().map(row => row.id)).toEqual(['watch-project-1'])
   expect(db.query<{ chat: string }, []>("select chat from message_search where message_search match 'hello'").all().length).toBe(1)
 
-  expect(db.query<{ version: number }, []>("select version from schema where owner = 'agents'").get()?.version).toBe(2)
+  expect(db.query<{ version: number }, []>("select version from schema where owner = 'agents'").get()?.version).toBe(schema.length)
 
   migrateAgents(ledger, root)
   expect(db.query<{ id: string }, []>('select id from agents order by id').all().map(row => row.id)).toEqual(['bot-1', 'project-1', 'sub-keep'])

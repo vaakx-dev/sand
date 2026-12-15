@@ -1,4 +1,5 @@
 import { type Entry, type Message, sessions, type ToolCallBlock } from '@sand/chats/contract'
+import { createLedger } from '@sand/ledger/contract'
 import type { Selection } from '@sand/model/contract'
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
@@ -50,7 +51,7 @@ interface TurnModel {
 
 function createMemoryDb() {
   const db = new Database(':memory:', { strict: true })
-  for (const statement of schema[0]!) db.run(statement)
+  createLedger(db).migrate('turns', schema)
   return db
 }
 

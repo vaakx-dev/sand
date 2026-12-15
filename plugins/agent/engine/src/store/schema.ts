@@ -1,3 +1,14 @@
+import { columnsOf } from '@sand/ledger/contract'
+import type { Database } from 'bun:sqlite'
+
+function repairPending(db: Database) {
+  const columns = columnsOf(db, 'pending')
+  const statements = ['create index if not exists pending_conversation on pending (owner, conversation, at)']
+  if (!columns.has('rank')) statements.push('alter table pending add column rank integer not null default 0')
+  if (!columns.has('fresh')) statements.push('alter table pending add column fresh integer not null default 0')
+  return statements
+}
+
 export const schema = [
   [
     `create table turns (
@@ -41,11 +52,8 @@ export const schema = [
       label text not null,
       origin text not null,
       held integer not null default 0,
-      rank integer not null default 0,
-      fresh integer not null default 0,
       at integer not null
     )`,
-    'create index pending_conversation on pending (owner, conversation, at)',
     `create table receipts (
       owner text not null,
       conversation text not null,
@@ -63,4 +71,5 @@ export const schema = [
   [],
   [],
   [],
+  repairPending,
 ]
