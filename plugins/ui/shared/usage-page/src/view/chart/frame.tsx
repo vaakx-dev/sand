@@ -18,7 +18,7 @@ export interface FrameProps {
 }
 
 export const gridLine = (width: number, y: number) => (
-  <line key={y} x1={0} x2={width} y1={y} y2={y} stroke="var(--vrui-color-neutral-800)" vectorEffect="non-scaling-stroke" />
+  <line key={y} x1={0} x2={width} y1={y} y2={y} stroke="var(--sand-color-neutral-800)" vectorEffect="non-scaling-stroke" />
 )
 export function ChartFrame({
   width,

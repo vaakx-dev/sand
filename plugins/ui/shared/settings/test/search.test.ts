@@ -1,8 +1,7 @@
 import { expect, test } from 'bun:test'
-import { div } from '@vaakx-dev/vrui'
 import { pageStore } from '../src/pages'
 
-const body = () => () => div()
+const body = () => () => null
 
 test('search finds settings by label or keyword, names their page, and puts label matches first', () => {
   const store = pageStore({ report: () => {}, forget: () => {} })

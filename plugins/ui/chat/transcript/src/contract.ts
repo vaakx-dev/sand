@@ -6,7 +6,7 @@ import type { MenuAction } from '@sand/ui-shell/contract'
 import type { ContextMenu, IconName } from '@sand/ui-kit/contract'
 import type { ToolProgress } from '@sand/web-client/contract'
 import { type Derive, type Sig } from '@sand/reactive'
-import type { HybridContent as Child } from '@sand/ui'
+import type { ReactNode as Child } from 'react'
 import { service, type Dispose } from 'drydock'
 
 export type ToolStatus = 'pending' | 'running' | 'done' | 'failed'
@@ -20,7 +20,7 @@ export interface ToolView {
   progress?: string[]
 }
 
-export type RenderTool = (tool: ToolView) => HTMLElement
+export type RenderTool = (tool: ToolView) => Child
 
 export interface ToolBadge {
   text: string
@@ -166,20 +166,20 @@ export interface TranscriptParts {
 
 export type ImageOptions = Omit<ShownImageOptions, 'open'>
 
-export type MediaImage = (block: ImageBlock, thread: string | undefined, options?: ImageOptions) => HTMLElement
+export type MediaImage = (block: ImageBlock, thread: string | undefined, options?: ImageOptions) => Child
 
-export type MediaVideo = (block: FileBlock, thread: string | undefined, options?: ShownVideoOptions) => HTMLElement
+export type MediaVideo = (block: FileBlock, thread: string | undefined, options?: ShownVideoOptions) => Child
 
 export type TruncatedAt = 'before' | 'after'
 
 export interface ToolViews {
   field(input: unknown, key: string): string
   resultText(result?: ToolResultBlock): string
-  errorBody(tool: ToolView): HTMLElement
-  outputText(text: Child, error: boolean): HTMLElement
-  truncatedNote(count: number, position: TruncatedAt): HTMLElement
+  errorBody(tool: ToolView): Child
+  outputText(text: Child, error: boolean): Child
+  truncatedNote(count: number, position: TruncatedAt): Child
   image: MediaImage
-  steps(tools: Sig<ToolView[]> | Derive<ToolView[]>, thread: string): HTMLElement
+  steps(tools: Sig<ToolView[]> | Derive<ToolView[]>, thread: string): Child
 }
 
 export interface ShownChat {

@@ -1,4 +1,4 @@
-import type { KeyVal } from '@sand/keyval'
+import type { KeyVal } from '@sand/util/keyval'
 import { draftStarted, type DraftTarget } from '@sand/web-client/contract'
 import { effect, onTimeout, untrack } from '@sand/reactive'
 import type { ComposerContext } from '../context'

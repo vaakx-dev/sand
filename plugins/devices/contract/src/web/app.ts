@@ -1,5 +1,4 @@
 import { isRecord } from '@sand/util'
-import { a } from '@vaakx-dev/vrui'
 import { type Dispose, service } from 'drydock'
 
 type AppMessage =
@@ -88,7 +87,10 @@ const saveInApp = async (app: AndroidApp, name: string, blob: Blob) => app.send(
 
 const saveInBrowser = (name: string, blob: Blob) => {
   const href = URL.createObjectURL(blob)
-  a({ href, download: name }).click()
+  const link = document.createElement('a')
+  link.href = href
+  link.download = name
+  link.click()
   URL.revokeObjectURL(href)
 }
 

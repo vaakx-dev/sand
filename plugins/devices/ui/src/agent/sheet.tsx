@@ -1,7 +1,7 @@
 import type { AgentAccess, AgentPairing, ShareLink } from '@sand/devices-contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
 import { errorMessage, oneLine } from '@sand/util'
-import { reactView } from '@sand/device-screen/web'
+
 import { sig, useSignal } from '@sand/reactive'
 import { Button, Input } from '@sand/ui'
 import { useState } from 'react'
@@ -96,7 +96,7 @@ export const agentSheet = (ui: Ui, close: () => void): SheetSpec => {
     label: 'Add an agent',
     look: 'bare',
     title: () => (pairing.get() ? 'Agent added' : 'Add an agent'),
-    body: () => reactView(<Agent />),
+    body: () => <Agent />,
     onClose: close,
   }
 }

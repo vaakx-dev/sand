@@ -50,6 +50,6 @@ sand updates itself from Settings → Updates. On that page you can also switch 
 
 ## Working on sand
 
-sand is built on [drydock](https://github.com/vaakx-dev/drydock) and [VRUI](https://github.com/vaakx-dev/vrui). To run it from a clone, see [docs/development.md](docs/development.md).
+sand is built on [drydock](https://github.com/vaakx-dev/drydock) and React. To run it from a clone, see [docs/development.md](docs/development.md).
 
 sand is MIT licensed.

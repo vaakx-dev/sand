@@ -1,17 +1,15 @@
 import { derive, effect, useComputed, useSignal } from '@sand/reactive'
-import { useSandTheme } from '@sand/ui'
 import { useEffect, useRef } from 'react'
 import { AsideScreen } from './aside'
-import type { AnyAside } from './contract'
+import type { Aside } from './contract'
 import type { Model } from './model'
 import type { Axis } from './slides'
 import { syncBarSurface } from './viewport'
 
 const along = (axis: Axis, pct: number) => (axis === 'y' ? `translate3d(0, ${pct}%, 0)` : `translate3d(${pct}%, 0, 0)`)
 
-function CoverItem({ model, spec }: { model: Model; spec: AnyAside }) {
+function CoverItem({ model, spec }: { model: Model; spec: Aside }) {
   const ref = useRef<HTMLDivElement | null>(null)
-  const { tokens } = useSandTheme()
   const safeEdges = useSignal(model.safeEdges)
   const isInert = useComputed(() => model.coverAside.get()?.id !== spec.id)
 
@@ -41,13 +39,12 @@ function CoverItem({ model, spec }: { model: Model; spec: AnyAside }) {
   return (
     <div
       ref={ref}
-      className={safeEdges}
+      className={`bg-neutral-950 ${safeEdges}`}
       style={{
         position: 'absolute',
         inset: 0,
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: tokens.backgroundStrong,
         overflow: 'clip',
         contain: 'layout style paint',
         willChange: 'transform',

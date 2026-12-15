@@ -1,6 +1,6 @@
 import type { JoinRequest } from '@sand/devices-contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
-import { reactView } from '@sand/device-screen/web'
+
 import { useSignal } from '@sand/reactive'
 import { Button } from '@sand/ui'
 import { deciding } from '../requests/decide'
@@ -38,16 +38,15 @@ export const approvePrompt = (ui: Ui, request: JoinRequest, later: () => void): 
     closeButton: false,
     title: promptTitle(request),
     onClose: later,
-    body: () =>
-      reactView(
-        <Centered>
-          <p>{promptCheck(request)}</p>
-          {pinCode(request.code)}
-          <p>
-            {whereWords(request, now.get())} {promptAfter(request)}
-          </p>
-        </Centered>,
-      ),
-    foot: () => reactView(<Foot />),
+    body: () => (
+      <Centered>
+        <p>{promptCheck(request)}</p>
+        {pinCode(request.code)}
+        <p>
+          {whereWords(request, now.get())} {promptAfter(request)}
+        </p>
+      </Centered>
+    ),
+    foot: () => <Foot />,
   }
 }

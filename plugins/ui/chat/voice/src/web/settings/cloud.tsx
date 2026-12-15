@@ -1,4 +1,4 @@
-import { reactView, slot, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { errorMessage } from '@sand/util'
 import { derive, keys, sig } from '@sand/reactive'
@@ -39,14 +39,14 @@ const cloudForm = (kit: Kit, model: VoiceModel, { saved, accounts }: CloudLinks)
 
   const form = (address: string) => (
     <div className="flex flex-col gap-4">
-      {slot(kit.field({ label: 'Model' }, kit.textInput({ bindValue: name, placeholder: 'gpt-4o-mini-transcribe', onKeyDown: keys({ Enter: () => void save() }) })))}
-      {slot(kit.errorText(() => error.get()))}
-      <div className="flex">{slot(kit.primaryAction({ disabled: () => !ready(), onClick: () => void save() }, 'Save and use'))}</div>
-      {slot(kit.secondaryText(`Sends to ${address}`))}
+      {kit.field({ label: 'Model' }, kit.textInput({ bindValue: name, placeholder: 'gpt-4o-mini-transcribe', onKeyDown: keys({ Enter: () => void save() }) }))}
+      {kit.errorText(() => error.get())}
+      <div className="flex">{kit.primaryAction({ disabled: () => !ready(), onClick: () => void save() }, 'Save and use')}</div>
+      {kit.secondaryText(`Sends to ${address}`)}
     </div>
   )
 
-  return kit.pageSection({ title: 'Cloud service' }, reactView(<Watch source={url}>{address => (address ? form(address) : noKey())}</Watch>))
+  return kit.pageSection({ title: 'Cloud service' }, <Watch source={url}>{address => (address ? form(address) : noKey())}</Watch>)
 }
 
 export { cloudForm }

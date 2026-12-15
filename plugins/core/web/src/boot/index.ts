@@ -1,5 +1,6 @@
 import { sig } from '@sand/reactive'
 import type { SandThemeMode } from '@sand/ui'
+import { lightScheme } from '@sand/ui-theme/contract'
 import { createApp, inspectorPlugin, scopeError } from 'drydock'
 import { createElement, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -9,10 +10,8 @@ import { SandApp } from './app'
 import { mountExtensions } from './extensions'
 import { reloadOnNewBuild } from './reload'
 import { paintPage } from './theme'
-import { installVruiBridge } from './vrui-bridge'
 import { registerWorker } from './worker'
 
-installVruiBridge()
 document.documentElement.style.overscrollBehavior = 'none'
 document.body.style.overscrollBehavior = 'none'
 
@@ -28,7 +27,8 @@ Object.assign(stage.style, {
 })
 document.body.appendChild(stage)
 
-const initialMode: SandThemeMode = document.documentElement.classList.contains('light') ? 'light' : 'dark'
+const initialMode: SandThemeMode = matchMedia(lightScheme).matches ? 'light' : 'dark'
+document.documentElement.dataset.sandTheme = initialMode
 const themeMode = sig<SandThemeMode>(initialMode)
 const stageContent = sig<ReactNode>(null)
 

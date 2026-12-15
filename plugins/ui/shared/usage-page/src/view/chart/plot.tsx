@@ -1,4 +1,3 @@
-import { useSandTheme } from '@sand/ui'
 import { useState, type PointerEvent } from 'react'
 import { Meta } from '../section'
 import type { Kit } from '@sand/ui-kit/contract'
@@ -43,7 +42,6 @@ const columnTotals = (series: Series[], count: number) =>
   Array.from({ length: count }, (_, index) => series.reduce((sum, line) => sum + (line.values[index] ?? 0), 0))
 
 export function Plot({ kit, bucket, keys, series }: PlotProps & { kit: Kit }) {
-  const { mode } = useSandTheme()
   const { top: peak, ticks: ticksOfScale } = scaleFor(Math.max(0, ...columnTotals(series, keys.length)))
   const toHeight = (value: number) => (value / peak) * (HEIGHT - TOP)
   const slot = WIDTH / Math.max(1, keys.length)
@@ -66,7 +64,7 @@ export function Plot({ kit, bucket, keys, series }: PlotProps & { kit: Kit }) {
       axis={ticksOfScale.map(tick => ({ text: tickText(tick), top: cssPercent((HEIGHT - toHeight(tick)) / HEIGHT) }))}
       onPointerMove={event => setHover(hoverAt(event, keys.length))}
       onPointerLeave={() => setHover(undefined)}
-      overlays={hover && tooltip(kit, hover, keys[hover.index] ?? '', bucket, series, mode)}
+      overlays={hover && tooltip(kit, hover, keys[hover.index] ?? '', bucket, series)}
       ticks={ticks}
     >
       {ticksOfScale.map(tick => gridLine(WIDTH, HEIGHT - toHeight(tick)))}

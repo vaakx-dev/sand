@@ -1,4 +1,4 @@
-import { reactView, slot, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { sheetSlot, type SheetSpec } from '@sand/ui-shell/contract'
 import type { Kit, kit } from '@sand/ui-kit/contract'
 import { derive, untrack } from '@sand/reactive'
@@ -64,21 +64,20 @@ const entriesOf = (state: LoginState): Entry[] => {
 const summary = ({ local, remote }: Plan) => {
   const count = `${local.length + remote.length} accounts`
   const signedOut = local.filter(account => !account.signedIn).length
-  return signedOut
-    ? reactView(
-        <span>
-          {`${count} · `}
-          <span className="text-danger-400">{`${signedOut} not signed in`}</span>
-        </span>,
-      )
-    : count
+  return signedOut ? (
+    <span>
+      {`${count} · `}
+      <span className="text-danger-400">{`${signedOut} not signed in`}</span>
+    </span>
+  ) : (
+    count
+  )
 }
 
 const planRow = (kit: Kit, plan: Plan, open: (plan: string) => void) =>
   kit.settingsRow({ lead: accountLogo(kit, plan.provider), title: plan.name, detail: summary(plan), onOpen: () => open(plan.kind) })
 
-const remoteRow = ({ settingsRow }: Kit, account: LoginRemoteAccount) =>
-  settingsRow({ title: account.label, ...(account.email && { detail: account.email }) })
+const remoteRow = ({ settingsRow }: Kit, account: LoginRemoteAccount) => settingsRow({ title: account.label, ...(account.email && { detail: account.email }) })
 
 const pcGroup = (kit: Kit, accounts: LoginRemoteAccount[]) => {
   const [first] = accounts
@@ -92,11 +91,11 @@ const members = (kit: Kit, rows: Rows, { local, remote }: Plan) => {
   const own = local.map(account => accountRow(rows, account, true))
   const head = { ...(remote.length && { title: 'This PC' }), ...(local.some(shareable) && { note: SHARE_NOTE }) }
   const pcs = Map.groupBy(remote, account => account.device)
-  return reactView(
+  return (
     <div className="flex flex-col gap-4">
-      {slot(local.length ? kit.settingsSection(head, own) : null)}
-      {slot([...pcs.values()].map(accounts => pcGroup(kit, accounts)))}
-    </div>,
+      {local.length ? kit.settingsSection(head, own) : null}
+      {[...pcs.values()].map(accounts => pcGroup(kit, accounts))}
+    </div>
   )
 }
 
@@ -124,13 +123,12 @@ const planSheet = (kit: Kit, parts: PlanParts, kind: string): SheetSpec => {
     label: name,
     title: name,
     size: 'md',
-    body: () =>
-      reactView(
-        <div className="flex flex-col">
-          {slot(menu.view())}
-          <Watch source={derive(() => JSON.stringify(plan.get()))}>{list}</Watch>
-        </div>,
-      ),
+    body: () => (
+      <div className="flex flex-col">
+        {menu.view()}
+        <Watch source={derive(() => JSON.stringify(plan.get()))}>{list}</Watch>
+      </div>
+    ),
     foot: addAnother(kit, parts, kind),
   }
 }

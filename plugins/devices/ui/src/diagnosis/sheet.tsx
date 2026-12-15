@@ -1,4 +1,4 @@
-import { DeviceSection, reactView } from '@sand/device-screen/web'
+import { DeviceSection } from '@sand/device-screen/web'
 import { type PeerView, peersChange, peersList } from '@sand/devices-contract'
 import { useSignal } from '@sand/reactive'
 import { Button, Icon } from '@sand/ui'
@@ -90,19 +90,18 @@ export const diagnosisSheet = (ui: Ui, pc: string, close: () => void): SheetSpec
   return {
     label: 'Why can’t I connect?',
     title: 'Why can’t I connect?',
-    body: () => reactView(<Diagnosis />),
-    foot: () =>
-      reactView(
-        <>
-          <Button onClick={copy} icon={<Icon node={Copy} size={14} />}>
-            Copy diagnostics
-          </Button>
-          <span className="flex-1" />
-          <Button variant="primary" onClick={retry} icon={<Icon node={RefreshCw} size={14} />}>
-            Retry now
-          </Button>
-        </>,
-      ),
+    body: () => <Diagnosis />,
+    foot: () => (
+      <>
+        <Button onClick={copy} icon={<Icon node={Copy} size={14} />}>
+          Copy diagnostics
+        </Button>
+        <span className="flex-1" />
+        <Button variant="primary" onClick={retry} icon={<Icon node={RefreshCw} size={14} />}>
+          Retry now
+        </Button>
+      </>
+    ),
     onClose: close,
   }
 }

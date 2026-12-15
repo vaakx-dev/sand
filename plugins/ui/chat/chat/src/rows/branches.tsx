@@ -1,5 +1,5 @@
 import type { IconName } from '@sand/ui-kit/contract'
-import { When, slot } from '@sand/web-client/web/contract'
+import { When } from '@sand/web-client/web/contract'
 import { effect } from '@sand/reactive'
 import type { ChatContext } from '../context'
 import type { ThreadView } from '../view'
@@ -32,9 +32,9 @@ export const branchSwitch = (ctx: ChatContext, view: ThreadView, entry: string) 
     <When source={() => all().length > 1}>
       {() => (
         <div className="ui-metric -mr-1 flex items-center">
-          {slot(arrow(-1, 'left', 'Previous version'))}
-          {slot(ctx.kit.metaLine(() => `${index() + 1}/${all().length}`))}
-          {slot(arrow(1, 'right', 'Next version'))}
+          {arrow(-1, 'left', 'Previous version')}
+          {ctx.kit.metaLine(() => `${index() + 1}/${all().length}`)}
+          {arrow(1, 'right', 'Next version')}
         </div>
       )}
     </When>

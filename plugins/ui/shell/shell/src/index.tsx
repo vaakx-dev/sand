@@ -1,11 +1,11 @@
 import { androidApp } from '@sand/devices-contract'
 import { effect, owned, resizeObserver, untrack, useSignal } from '@sand/reactive'
-import { HybridNode, closeTopLayer, mountReact, useSandTheme } from '@sand/ui'
+import { closeTopLayer, useSandTheme } from '@sand/ui'
 import { kit } from '@sand/ui-kit/contract'
 import { deferredExtensions, stageRoot, systemBars } from '@sand/web/contract'
 import { onAddressChange } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import { routeLink } from './address'
 import { shell, shellChange, type Shell } from './contract'
 import { DeskView } from './desk'
@@ -70,16 +70,16 @@ function ShellApp({ model, tip }: { model: Model; tip: ReturnType<typeof createT
           paddingRight: phone ? 'calc(0.75rem + env(safe-area-inset-right))' : 12,
         }}
       >
-        {topPlaces.map((entry, index) => (
-          <HybridNode key={index} value={entry.view} />
+        {topPlaces.map(entry => (
+          <Fragment key={entry.id}>{entry.view}</Fragment>
         ))}
       </div>
       {phone ? <PhoneView model={model} /> : <DeskView model={model} />}
       <SheetHost model={model} />
       <TooltipOverlay tip={tip} />
       <div style={{ display: 'contents' }}>
-        {overlayPlaces.map((entry, index) => (
-          <HybridNode key={index} value={entry.view} />
+        {overlayPlaces.map(entry => (
+          <Fragment key={entry.id}>{entry.view}</Fragment>
         ))}
       </div>
     </div>
@@ -89,7 +89,7 @@ function ShellApp({ model, tip }: { model: Model; tip: ReturnType<typeof createT
 export default definePlugin({
   name: 'shell',
   description: "The app's frame: sidebar, screens and their routes, phone covers and sheets",
-  inject: { kit },
+  inject: { kit, stageRoot },
   apply(ctx) {
     const loadDeferred = (group?: string | readonly string[]) => ctx.get(deferredExtensions)?.load(group) ?? Promise.resolve()
     const model = owned(ctx, () => shellModel(ctx.kit, { loadDeferred, systemBars: ctx.get(systemBars) }))
@@ -112,20 +112,11 @@ export default definePlugin({
       swipeGesture(ctx.kit, way => edgeSwipe(model, way))
     })
     ctx.effect(() => onAddressChange(() => model.follow()))
-    ctx.watch(androidApp, app =>
-      app?.onBack(() => {
-        if (closeTopLayer()) return true
-        return ctx.kit.closeTopLayer()
-      }),
-    )
-    ctx.effect(() => {
-      const stage = ctx.get(stageRoot)
-      if (stage) return stage.mount(<ShellApp model={model} tip={tip} />)
-      const target = document.getElementById('stage') ?? document.body
-      return mountReact(<ShellApp model={model} tip={tip} />, target)
-    })
+    ctx.watch(androidApp, app => app?.onBack(closeTopLayer))
+    ctx.effect(() => ctx.stageRoot.mount(<ShellApp model={model} tip={tip} />))
     ctx.effect(() => () => model.screens.clear())
 
+    let nextPlace = 0
     const host: Shell = {
       nav: item => model.navs.add(item),
       section: section => model.sections.add(section),
@@ -151,7 +142,7 @@ export default definePlugin({
       subject: source => model.addSubject(source),
       subjectOf: route => model.subjectOf(route),
       row: row => singleRow(model, row),
-      mount: (where, view, order = 0) => model.places[where].add({ view, order }),
+      mount: (where, view, order = 0) => model.places[where].add({ id: ++nextPlace, view, order }),
       swipe: way => edgeSwipe(model, way),
     }
     ctx.provide(shell, host)

@@ -1,5 +1,5 @@
-import { DomBridge, useSandTheme } from '@sand/ui'
-import { type ReactNode, useCallback } from 'react'
+import { useSandTheme } from '@sand/ui'
+import type { ReactNode } from 'react'
 import type { DiffLine, DiffMark, FileChangeKind } from '../contract'
 import type { Highlight } from '../patch/highlight'
 
@@ -95,18 +95,6 @@ export function DiffRow({
     cursor: rowIndex !== undefined ? 'pointer' : 'default',
   }
 
-  const useHighlight = Boolean(highlight && !line.marks?.length && !isEmpty)
-  const mountHighlighted = useCallback(
-    (host: HTMLDivElement) => {
-      if (!highlight) return
-      const nodes = highlight(line.text)
-      if (nodes.length) host.replaceChildren(...nodes)
-      else host.textContent = ' '
-      return () => host.replaceChildren()
-    },
-    [highlight, line.text],
-  )
-
   return (
     <div
       data-row={rowIndex !== undefined ? String(rowIndex) : undefined}
@@ -141,8 +129,8 @@ export function DiffRow({
       >
         {sign}
       </span>
-      {useHighlight ? (
-        <DomBridge mount={mountHighlighted} style={{ flex: 1, paddingRight: 12 }} />
+      {highlight && !line.marks?.length && !isEmpty ? (
+        <span style={{ flex: 1, paddingRight: 12 }} ref={node => node?.replaceChildren(...highlight(line.text))} />
       ) : (
         <span style={{ flex: 1, paddingRight: 12 }}>{isEmpty ? ' ' : renderMarkedText(line.text, line.marks, markBg)}</span>
       )}

@@ -40,14 +40,13 @@ const linkNode = (element: Element, label: ReactNode[], file: OpenFile): ReactNo
       </a>
     )
   }
-  const textLabel = element.textContent ?? href
-  const linked = file.link(href, [textLabel])
-  if (linked instanceof HTMLElement) {
+  const open = file.link(href)
+  if (open) {
     return (
       <button
         key={nextKey()}
         type="button"
-        onClick={() => linked.click()}
+        onClick={open}
         style={{ display: 'inline', border: 'none', background: 'transparent', padding: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}
       >
         {label}

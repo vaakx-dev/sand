@@ -1,4 +1,4 @@
-import { slot, reactView, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import type { ProjectGroup } from '@sand/web-client/contract'
 import { derive, type Derive } from '@sand/reactive'
 import type { ProjectsContext } from '../../context'
@@ -18,29 +18,27 @@ const matchList = (ctx: ProjectsContext, form: FolderForm, matches: Derive<Match
   const { choiceList, sectionHeading } = ctx.kit
   const { heading, copies } = choicesOf(groups)
   const choices = [...copies, { value: keepNew, label: 'Keep it as its own project' }]
-  return reactView(
+  return (
     <div className="flex flex-col gap-1">
-      {slot(sectionHeading(heading))}
-      {slot(
-        choiceList(
-          choices,
-          () => matches.get()?.chosen,
-          project => form.match.set({ target, project }),
-          heading,
-        ),
+      {sectionHeading(heading)}
+      {choiceList(
+        choices,
+        () => matches.get()?.chosen,
+        project => form.match.set({ target, project }),
+        heading,
       )}
-    </div>,
+    </div>
   )
 }
 
 export const matchChoice = (ctx: ProjectsContext, form: FolderForm, plan: Derive<Plan>) => {
   const matches = derive(() => plan.get().matches)
-  return reactView(
+  return (
     <Watch source={derive(() => matches.get()?.target)}>
       {() => {
         const shown = matches.get()
         return shown ? matchList(ctx, form, matches, shown) : null
       }}
-    </Watch>,
+    </Watch>
   )
 }

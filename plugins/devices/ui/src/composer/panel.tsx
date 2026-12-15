@@ -1,4 +1,3 @@
-import { reactView } from '@sand/device-screen/web'
 import { useSignal, type Derive } from '@sand/reactive'
 import { ListRow } from '@sand/ui'
 import { Dot } from '../status/dot'
@@ -28,5 +27,5 @@ export function pcPanel(ui: Ui, pc: ThreadPlace['pc'], choices: Derive<PcChoice[
     )
   }
 
-  return reactView(<Choices />)
+  return <Choices />
 }

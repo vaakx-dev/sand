@@ -1,4 +1,4 @@
-import { slot, reactView, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { RowActions } from './account-menu'
 import type { AddAccount } from './add/account'
@@ -14,21 +14,20 @@ interface PageParts {
   plans: PlanSheets
 }
 
-const sections = (kit: Kit, { control, add, actions, plans }: PageParts) =>
-  reactView(
-    <div className="flex flex-col gap-6">
-      {slot(localSection(kit, { control, actions, plans, add: () => add.open() }))}
-      {slot(remoteSection(kit, control))}
-    </div>,
-  )
+const sections = (kit: Kit, { control, add, actions, plans }: PageParts) => (
+  <div className="flex flex-col gap-6">
+    {localSection(kit, { control, actions, plans, add: () => add.open() })}
+    {remoteSection(kit, control)}
+  </div>
+)
 
 export const accountsPage = (kit: Kit, parts: PageParts) => {
   const { errorState } = kit
   const { control } = parts
   void control.load()
-  return reactView(
+  return (
     <Watch source={control.unavailable}>
       {message => (message ? errorState({ text: `Couldn't load your accounts: ${message}`, retry: () => void control.load() }) : sections(kit, parts))}
-    </Watch>,
+    </Watch>
   )
 }

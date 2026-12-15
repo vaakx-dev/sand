@@ -1,4 +1,3 @@
-import { reactView } from '@sand/device-screen/web'
 import { wire } from '@sand/devices-contract'
 import { panel } from '@sand/panel/contract'
 import { shell, type Subject } from '@sand/ui-shell/contract'
@@ -16,7 +15,8 @@ const TAB_ID = 'android'
 
 export default definePlugin({
   name: 'android-web',
-  description: 'Android side-panel tab with live H.264/HTTP device stream, direct touch/keyboard control, floating PiP mini-player, Logcat, and Device Tools',
+  description:
+    'Android side-panel tab with live H.264/HTTP device stream, direct touch/keyboard control, floating PiP mini-player, Logcat, and Device Tools',
   inject: { panel, wire, shell },
   apply(ctx) {
     const store = createAndroidStore(ctx, ctx.wire)
@@ -56,8 +56,7 @@ export default definePlugin({
       return sinks
     }
 
-    const pipHost = reactView(pip.view)
-    ctx.effect(() => ctx.shell.mount('overlay', pipHost, 30))
+    ctx.effect(() => ctx.shell.mount('overlay', pip.view, 30))
 
     let activePanelView = false
 
@@ -117,7 +116,7 @@ export default definePlugin({
           </div>
         )
       }
-      return reactView(<DevicePanel />)
+      return <DevicePanel />
     }
 
     ctx.effect(() =>

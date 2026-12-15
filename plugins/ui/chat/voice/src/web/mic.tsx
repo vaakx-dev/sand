@@ -1,4 +1,4 @@
-import { reactView, When, slot, Watch } from '@sand/web-client/web/contract'
+import { When, Watch } from '@sand/web-client/web/contract'
 import type { ComposerView } from '@sand/composer/contract'
 import type { Toasts } from '@sand/toasts/contract'
 import type { IconName, Kit } from '@sand/ui-kit/contract'
@@ -156,23 +156,21 @@ const micButton = ({ kit, model, here, toasts, openSettings }: MicParts) => {
       <When source={recordingNow}>
         {() => (
           <span className="inline-flex items-center gap-1 text-xs text-neutral-400">
-            {slot(kit.elapsed(() => since.get()))}
-            {slot(kit.iconButton({ size: 'sm', title: 'Cancel', 'aria-label': 'Cancel dictation', onClick: cancel }, kit.icon('x', 'sm')))}
+            {kit.elapsed(() => since.get())}
+            {kit.iconButton({ size: 'sm', title: 'Cancel', 'aria-label': 'Cancel dictation', onClick: cancel }, kit.icon('x', 'sm'))}
           </span>
         )}
       </When>
-      {slot(
-        kit.roundButton(
-          {
-            title: () => titleOf(look.get(), model.state.get()),
-            'aria-label': () => titleOf(look.get(), model.state.get()),
-            'aria-pressed': () => String(recordingNow()),
-            'data-voice': () => look.get(),
-            class: () => tones[look.get()],
-            onClick: press,
-          },
-          reactView(<Watch source={look}>{current => glyph(kit, glyphs[current])}</Watch>),
-        ),
+      {kit.roundButton(
+        {
+          title: () => titleOf(look.get(), model.state.get()),
+          'aria-label': () => titleOf(look.get(), model.state.get()),
+          'aria-pressed': () => String(recordingNow()),
+          'data-voice': () => look.get(),
+          class: () => tones[look.get()],
+          onClick: press,
+        },
+        <Watch source={look}>{current => glyph(kit, glyphs[current])}</Watch>,
       )}
     </span>
   )

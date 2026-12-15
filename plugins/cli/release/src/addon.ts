@@ -10,7 +10,7 @@ interface PackedAddon {
   pictures: Picture[]
 }
 
-const PROVIDED = new Set(['drydock', 'zod', '@vaakx-dev/vrui'])
+const PROVIDED = new Set(['drydock', 'zod'])
 
 const PLUGINS = 'plugins/'
 

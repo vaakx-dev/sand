@@ -1,5 +1,5 @@
 import { useSignal } from '@sand/reactive'
-import { Control } from './integrations/root'
+
 import { eventKey } from './model'
 import type { Calendar, Occurrence } from '@sand/calendar/contract'
 import type { Kit } from '@sand/ui-kit/contract'
@@ -30,11 +30,7 @@ interface Props {
 }
 export function Waiting({ kit, model }: Props) {
   const failure = useSignal(model.failure)
-  return (
-    <div className="px-4 py-4">
-      <Control build={() => (failure ? kit.errorState({ text: failure, retry: model.retry }) : kit.loadingState())} />
-    </div>
-  )
+  return <div className="px-4 py-4">{failure ? kit.errorState({ text: failure, retry: model.retry }) : kit.loadingState()}</div>
 }
 const grouped = ({ from, to, events }: Shown) =>
   days(from, Math.round((to - from) / dayMs)).flatMap(day => {
@@ -52,10 +48,10 @@ export function Agenda({ kit, model, open, add }: Props & AgendaParts) {
     <div className="min-h-0 flex-1 overflow-auto overscroll-contain" style={{ scrollbarGutter: 'stable both-edges' }}>
       <div className="ui-page-column mx-auto w-full px-4 pt-4 pb-8 sm:px-6 sm:pt-5 sm:pb-12">
         <div className="flex flex-col gap-5 min-w-0">
-          {!groups.length && <Control build={() => kit.emptyState({ text: 'Nothing in the next four weeks.', action: { label: 'New event', run: add } })} />}
+          {!groups.length && kit.emptyState({ text: 'Nothing in the next four weeks.', action: { label: 'New event', run: add } })}
           {groups.map(({ day, events }) => (
             <section key={day} className="flex flex-col">
-              <Control build={() => kit.groupHeading(dayHeading(day))} />
+              {kit.groupHeading(dayHeading(day))}
               {events.map(event => {
                 const meta = metaOf(event, calendars)
                 const past = event.to <= Date.now()

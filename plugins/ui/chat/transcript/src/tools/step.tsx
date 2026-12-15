@@ -1,6 +1,6 @@
 import type { ToolBadge, ToolStatus, ToolStepOptions, ToolView } from '../contract'
 import type { Kit, MenuSpec } from '@sand/ui-kit/contract'
-import { slot, Watch, When } from '@sand/web-client/web/contract'
+import { Watch, When } from '@sand/web-client/web/contract'
 import { clock, derive, untrack, type ReadableSignal } from '@sand/reactive'
 import { stepBody, stepLine, stepMark, type StepState } from '../rows/line'
 import { isRecord, tildeHome } from '@sand/util'
@@ -11,7 +11,7 @@ const states: Record<ToolStatus, StepState> = { pending: 'running', running: 'ru
 
 const runningTime = (started: number) => {
   const now = clock()
-  return <span className="ui-metric shrink-0">{slot(() => ranText(started, now.get()))}</span>
+  return <span className="ui-metric shrink-0">{<Watch source={() => ranText(started, now.get())}>{value => value}</Watch>}</span>
 }
 
 const countTone = (part: string) => {
@@ -23,11 +23,15 @@ const countTone = (part: string) => {
 const counts = (text: string) =>
   text.split(/([+]\d+|−\d+)/).map(part => {
     const tone = countTone(part)
-    return tone ? <span className={tone}>{slot(part)}</span> : part
+    return tone ? <span className={tone}>{part}</span> : part
   })
 
 const progressTail = (lines: string[]) => (
-  <div className="font-mono text-xs text-neutral-500">{slot(lines.map(line => <div className="truncate whitespace-pre">{slot(line || ' ')}</div>))}</div>
+  <div className="font-mono text-xs text-neutral-500">
+    {lines.map(line => (
+      <div className="truncate whitespace-pre">{line || ' '}</div>
+    ))}
+  </div>
 )
 
 const inputSize = () => {
@@ -44,7 +48,7 @@ const inputSize = () => {
 
 const metaView = (text: string) => (
   <span className="truncate" title={text}>
-    {slot(counts(text))}
+    {counts(text)}
   </span>
 )
 
@@ -55,7 +59,7 @@ const FILE_FIELDS = ['path', 'file_path', 'filePath', 'notebook_path']
 const filePathOf = (input: unknown) =>
   isRecord(input) ? FILE_FIELDS.map(field => input[field]).find((value): value is string => typeof value === 'string' && value !== '') : undefined
 
-const badgeView = (found: ToolBadge | undefined) => found && <span className={['shrink-0', badgeTones[found.tone]].filter(Boolean).join(' ')}>{slot(found.text)}</span>
+const badgeView = (found: ToolBadge | undefined) => found && <span className={['shrink-0', badgeTones[found.tone]].filter(Boolean).join(' ')}>{found.text}</span>
 
 export const toolStep = (kit: Kit, tool: ReadableSignal<ToolView>, { renderer, version, open, toggle, menu, fileOpener }: ToolStepOptions, cwd: string | undefined) => {
   const { contextMenu, copyButton, shine } = kit
@@ -111,8 +115,8 @@ export const toolStep = (kit: Kit, tool: ReadableSignal<ToolView>, { renderer, v
     {
       mark: <Watch source={state}>{value => stepMark(kit, value, current().icon)}</Watch>,
       label: [
-        <Watch source={running}>{live => (live ? shine(verb) : <span className="shrink-0">{slot(verb)}</span>)}</Watch>,
-        <span className="min-w-0 truncate font-mono text-xs text-neutral-100">{slot(() => shown.get().label)}</span>,
+        <Watch source={running}>{live => (live ? shine(verb) : <span className="shrink-0"><Watch source={verb}>{value => value}</Watch></span>)}</Watch>,
+        <span className="min-w-0 truncate font-mono text-xs text-neutral-100">{<Watch source={() => shown.get().label}>{value => value}</Watch>}</span>,
       ],
       title: label,
       meta: (
@@ -134,8 +138,8 @@ export const toolStep = (kit: Kit, tool: ReadableSignal<ToolView>, { renderer, v
     line
   ) : (
     <div>
-      {slot(line)}
-      {slot(own.view())}
+      {line}
+      {own.view()}
     </div>
   )
 }

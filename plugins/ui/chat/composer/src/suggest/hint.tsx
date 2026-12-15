@@ -1,5 +1,5 @@
 import type { Kit } from '@sand/ui-kit/contract'
-import { reactView, Watch, slot } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import type { Suggestion } from '../contract'
 
 export interface HintParts {
@@ -21,14 +21,13 @@ const pill = ({ kit, coarse, accept }: HintParts) => (
     onClick={accept}
   >
     <Watch source={coarse}>{touch => kit.icon(touch ? 'return' : 'tab-key', 12)}</Watch>
-    <span>{slot(() => (coarse() ? 'Use' : 'Tab'))}</span>
+    <span>{<Watch source={() => (coarse() ? 'Use' : 'Tab')}>{value => value}</Watch>}</span>
   </button>
 )
 
-export const hint = (parts: HintParts) => () =>
-  reactView(
-    <span>
-      {slot(() => parts.suggestion()?.text ?? parts.placeholder())}
-      <Watch source={() => Boolean(parts.suggestion())}>{shown => (shown ? pill(parts) : null)}</Watch>
-    </span>,
-  )
+export const hint = (parts: HintParts) => () => (
+  <span>
+    {<Watch source={() => parts.suggestion()?.text ?? parts.placeholder()}>{value => value}</Watch>}
+    <Watch source={() => Boolean(parts.suggestion())}>{shown => (shown ? pill(parts) : null)}</Watch>
+  </span>
+)

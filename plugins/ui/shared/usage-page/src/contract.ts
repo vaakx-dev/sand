@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react'
 import type { Lazy } from '@sand/reactive'
 import { type Dispose, service } from 'drydock'
 
-export type UsageBody = () => HTMLElement
+export type UsageBody = () => ReactNode
 
 export interface UsageView {
   id: string

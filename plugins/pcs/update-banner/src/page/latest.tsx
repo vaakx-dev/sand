@@ -1,4 +1,4 @@
-import { When, Watch, reactView } from '@sand/web-client/web/contract'
+import { When, Watch } from '@sand/web-client/web/contract'
 import { settingMark } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { ago, exactTime, plural } from '@sand/util'
@@ -52,22 +52,16 @@ export const latestSection = (kit: Kit, fleet: Fleet, open: () => void) => {
       action: quietButton({ size: 'sm', disabled: () => fleet.busy.get(), onClick: () => void fleet.check() }, 'Check now'),
     },
     settingsRow({ title: () => latestLabel(fleet), detail: published }, [
-      reactView(
-        <When source={() => !!fleet.target.get()}>
-          {() => secondaryAction({ size: 'sm', onClick: () => openTab(fleet.target.get()?.notesUrl ?? '') }, 'Release notes')}
-        </When>,
-      ),
-      reactView(
-        <When source={() => pending.get().length > 0}>
-          {() => primaryAction({ size: 'sm', onClick: open }, () => `Update ${plural(pending.get().length, 'PC')}`)}
-        </When>,
-      ),
+      <When source={() => !!fleet.target.get()}>
+        {() => secondaryAction({ size: 'sm', onClick: () => openTab(fleet.target.get()?.notesUrl ?? '') }, 'Release notes')}
+      </When>,
+      <When source={() => pending.get().length > 0}>
+        {() => primaryAction({ size: 'sm', onClick: open }, () => `Update ${plural(pending.get().length, 'PC')}`)}
+      </When>,
     ]),
-    reactView(
-      <Watch source={changes.map(list => list.map(change => change.commit).join())}>
-        {() => (changes.get().length ? changesRow(kit, changes.get(), 'page') : null)}
-      </Watch>,
-    ),
-    reactView(<When source={() => !!checkError()}>{() => errorState({ text: checkError })}</When>),
+    <Watch source={changes.map(list => list.map(change => change.commit).join())}>
+      {() => (changes.get().length ? changesRow(kit, changes.get(), 'page') : null)}
+    </Watch>,
+    <When source={() => !!checkError()}>{() => errorState({ text: checkError })}</When>,
   )
 }

@@ -1,6 +1,6 @@
 import type { SourceInfo } from '@sand/accounts/contract'
 import type { Choice, Kit } from '@sand/ui-kit/contract'
-import { reactView, Rows, slot, Watch, When } from '@sand/web-client/web/contract'
+import { Rows, Watch, When } from '@sand/web-client/web/contract'
 import { derive } from '@sand/reactive'
 import { addRow } from './add'
 import type { Catalog } from './catalog'
@@ -18,13 +18,11 @@ const toolbar = (kit: Kit, catalog: Catalog, filter: Filter) => {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex min-w-48 flex-1">
-        {slot(
-          searchField({
-            placeholder: () => (total.get() ? `Search ${total.get()} models` : 'Search models'),
-            'aria-label': 'Search models',
-            bindValue: filter.query,
-          }),
-        )}
+        {searchField({
+          placeholder: () => (total.get() ? `Search ${total.get()} models` : 'Search models'),
+          'aria-label': 'Search models',
+          bindValue: filter.query,
+        })}
       </div>
       <Watch source={derive(() => `${shown.get()} ${total.get()}`)}>
         {() =>
@@ -68,23 +66,17 @@ export const modelsSection = (kit: Kit, source: SourceInfo, catalog: Catalog, fi
   const { listRow, settingsSection } = kit
   return (
     <div className="flex flex-col gap-2">
-      {slot(source.search ? toolbar(kit, catalog, filter) : null)}
-      {slot(
-        settingsSection(
-          {},
-          reactView(
-            <>
-              {status(kit, catalog, filter)}
-              <Rows items={filter.rows} identify={model => model.id}>
-                {row => modelRow(kit, row, catalog, filter.keep)}
-              </Rows>
-              <When source={filter.more.map(more => more > 0)}>
-                {() => listRow({ surface: 'group', title: () => `Show ${filter.more.get()} more`, onClick: filter.showMore })}
-              </When>
-            </>,
-          ),
-          source.slugs ? addRow(kit, catalog, model => filter.keep(model.id)) : null,
-        ),
+      {source.search ? toolbar(kit, catalog, filter) : null}
+      {settingsSection(
+        {},
+        <>
+          {status(kit, catalog, filter)}
+          <Rows items={filter.rows} identify={model => model.id}>
+            {row => modelRow(kit, row, catalog, filter.keep)}
+          </Rows>
+          <When source={filter.more.map(more => more > 0)}>{() => listRow({ surface: 'group', title: () => `Show ${filter.more.get()} more`, onClick: filter.showMore })}</When>
+        </>,
+        source.slugs ? addRow(kit, catalog, model => filter.keep(model.id)) : null,
       )}
     </div>
   )

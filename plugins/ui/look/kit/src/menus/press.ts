@@ -1,5 +1,11 @@
-import type { PressAt } from '../contract'
-import { onTimeout } from '@vaakx-dev/vrui'
+import { onTimeout } from '@sand/reactive'
+
+export interface PressAt {
+  x: number
+  y: number
+  touch: boolean
+  from: HTMLElement
+}
 
 const holdMs = 450
 const slop = 10
@@ -39,7 +45,7 @@ export const pressMenu = (open: (at: PressAt) => void) => {
         const node = event.currentTarget
         if (event.pointerType !== 'touch' || !(node instanceof HTMLElement)) return
         start = { x: event.clientX, y: event.clientY, node }
-        stopTimer = onTimeout(hold, holdMs, node)
+        stopTimer = onTimeout(hold, holdMs)
       },
       onPointerMove(event: PointerEvent) {
         if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > slop) cancel()

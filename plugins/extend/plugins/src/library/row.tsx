@@ -1,4 +1,5 @@
-import { When, type DomContent as Child, reactView, slot } from '@sand/web-client/web/contract'
+import type { ReactNode } from 'react'
+import { Watch, When } from '@sand/web-client/web/contract'
 import type { PluginEntry } from '@sand/host-plugin-library/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { tildeHome } from '@sand/util'
@@ -10,8 +11,8 @@ export interface RowActions {
   busy: () => boolean
   failure(name: string): string | undefined
   offNeeds(name: string): string[] | undefined
-  historyToggle(key: string, open: Sig<boolean>): Child
-  historyDetail(key: string, open: Sig<boolean>): Child
+  historyToggle(key: string, open: Sig<boolean>): ReactNode
+  historyDetail(key: string, open: Sig<boolean>): ReactNode
   hasHistory(key: string): boolean
   copy(text: string): () => Promise<boolean>
   customise(plugin: PluginEntry): void
@@ -40,22 +41,25 @@ const changedNote = (kit: Kit, plugin: PluginEntry, actions: RowActions) =>
 
 const failureNote = ({ codeBlock, rowDetail }: Kit, plugin: PluginEntry, actions: RowActions) => {
   const failure = () => actions.failure(plugin.name) ?? ''
-  return reactView(
+  return (
     <When source={() => actions.failure(plugin.name) !== undefined}>
       {() => rowDetail(codeBlock({ danger: true, copy: failure }, () => tildeHome(failure())))}
-    </When>,
+    </When>
   )
 }
 
 const offReason = (plugin: PluginEntry, actions: RowActions) => {
-  const needs = () => actions.offNeeds(plugin.name) ?? []
-  return reactView(<When source={() => needs().length > 0}>{() => <div>{slot(() => `Needs ${needs().join(', ')}, off in sand.toml`)}</div>}</When>)
+  return (
+    <Watch source={() => actions.offNeeds(plugin.name)}>
+      {needs => (needs?.length ? <div>Needs {needs.join(', ')}, off in sand.toml</div> : null)}
+    </Watch>
+  )
 }
 
 const marks = ({ badge, metaLine }: Kit, plugin: PluginEntry, actions: RowActions) => [
   plugin.origin === 'builtin' ? null : metaLine(originLabels[plugin.origin]),
-  reactView(<When source={() => actions.offNeeds(plugin.name) !== undefined}>{() => metaLine('Off')}</When>),
-  reactView(<When source={() => actions.failure(plugin.name) !== undefined}>{() => badge('danger', "Couldn't load")}</When>),
+  <When source={() => actions.offNeeds(plugin.name) !== undefined}>{() => metaLine('Off')}</When>,
+  <When source={() => actions.failure(plugin.name) !== undefined}>{() => badge('danger', "Couldn't load")}</When>,
 ]
 
 export const pluginRow = (kit: Kit, plugin: PluginEntry, actions: RowActions) => {

@@ -1,114 +1,28 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Renderers } from '../src/scope'
+import { parseHTML } from 'linkedom'
+import { createElement, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { markdownNodes } from '../src/render'
+import { settleMarkdown } from '../src/settle'
 
-class FakeNode {
-  nodeType: number
-  nodeName: string
-  nodeValue: string | null = null
-  parentNode: FakeNode | null = null
-  ownerDocument: typeof fakeDocument | null = null
-  childNodes: FakeNode[] = []
-  attributes = new Map<string, string>()
+const { document, window } = parseHTML('<html><body></body></html>')
+const globals = { document, window, customElements: window.customElements, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement }
 
-  constructor(nodeType: number, nodeName: string, value: string | null = null) {
-    this.nodeType = nodeType
-    this.nodeName = nodeName
-    this.nodeValue = value
-  }
-
-  get textContent(): string {
-    return this.nodeType === 3 ? (this.nodeValue ?? '') : this.childNodes.map(child => child.textContent).join('')
-  }
-
-  set textContent(value: string) {
-    if (this.nodeType === 3) {
-      this.nodeValue = value
-      return
-    }
-    this.childNodes = value ? [fakeDocument.createTextNode(value)] : []
-  }
-
-  get className(): string {
-    return this.attributes.get('class') ?? ''
-  }
-
-  set className(value: string) {
-    this.attributes.set('class', value)
-  }
-
-  setAttribute(name: string, value: string) {
-    this.attributes.set(name, value)
-  }
-
-  getAttribute(name: string) {
-    return this.attributes.get(name) ?? null
-  }
-
-  appendChild<T extends FakeNode>(child: T): T {
-    child.parentNode = this
-    this.childNodes.push(child)
-    return child
-  }
-
-  insertBefore<T extends FakeNode>(child: T, reference: FakeNode | null): T {
-    child.parentNode = this
-    const at = reference ? this.childNodes.indexOf(reference) : -1
-    if (at < 0) this.childNodes.push(child)
-    else this.childNodes.splice(at, 0, child)
-    return child
-  }
-
-  queryTag(tag: string): FakeNode[] {
-    const found: FakeNode[] = []
-    if (this.nodeName === tag) found.push(this)
-    for (const child of this.childNodes) found.push(...child.queryTag(tag))
-    return found
-  }
-}
-
-const head = new FakeNode(1, 'HEAD')
-const fakeDocument = {
-  head,
-  createElement: (tag: string) => {
-    const node = new FakeNode(1, tag.toUpperCase())
-    node.ownerDocument = fakeDocument
-    return node
-  },
-  createTextNode: (text: string) => {
-    const node = new FakeNode(3, '#text', text)
-    node.ownerDocument = fakeDocument
-    return node
-  },
-}
-head.ownerDocument = fakeDocument
-
-let markdownNodes: typeof import('../src/render').markdownNodes
-let settleMarkdown: typeof import('../src/settle').settleMarkdown
-
-beforeAll(async () => {
-  Object.assign(globalThis, { document: fakeDocument, Node: FakeNode, Element: FakeNode, HTMLElement: FakeNode })
-  markdownNodes = (await import('../src/render')).markdownNodes
-  settleMarkdown = (await import('../src/settle')).settleMarkdown
+beforeAll(() => {
+  Object.assign(globalThis, globals)
 })
 
-afterAll(() => {
-  for (const name of ['document', 'Node', 'Element', 'HTMLElement']) Reflect.deleteProperty(globalThis, name)
+afterAll(async () => {
+  document.body.replaceChildren()
+  await new Promise<void>(resolve => setImmediate(resolve))
+  for (const name of Object.keys(globals)) Reflect.deleteProperty(globalThis, name)
 })
 
-const testKit = (): Kit =>
-  ({
-    ownedByNode: <T extends Node>(build: () => T) => build(),
-    codeBlock: (_props: unknown, ...children: (Node | string)[]) => {
-      const box = fakeDocument.createElement('div')
-      const pre = fakeDocument.createElement('pre')
-      for (const child of children.flat()) {
-        pre.appendChild(typeof child === 'string' ? fakeDocument.createTextNode(child) : (child as unknown as FakeNode))
-      }
-      box.appendChild(pre)
-      return box as unknown as HTMLElement
-    },
-  }) as unknown as Kit
+const testKit = (): Kit => ({
+  codeBlock: (_props: unknown, ...children: ReactNode[]) => createElement('pre', null, ...children),
+}) as unknown as Kit
 
 const makeMarkdown = () => {
   const renderers: Renderers = {
@@ -134,8 +48,8 @@ test('streaming an open fenced code block appends incrementally and highlights c
   expect(settled!.code).toBeDefined()
 
   const code = settled!.code!
-  const root = code.node as unknown as FakeNode
-  const pre = root.queryTag('PRE')[0]!
+  flushSync(() => document.body.appendChild(code.node))
+  const pre = document.querySelector('pre')!
   const prefixLength = settled!.length
 
   for (let index = 1; index < lines.length; index++) {
@@ -143,14 +57,15 @@ test('streaming an open fenced code block appends incrementally and highlights c
     expect(code.append(source.slice(prefixLength))).toBe(true)
   }
 
-  expect(pre.queryTag('SPAN').length).toBeGreaterThan(200)
+  expect(pre.querySelectorAll('span').length).toBeGreaterThan(200)
   expect(pre.textContent).toBe(lines.join('\n'))
 
   source += '\n```'
   expect(code.append(source.slice(prefixLength))).toBe(false)
 
   const full = md.nodes(source)
-  const fullPre = (full[1] as unknown as FakeNode).queryTag('PRE')[0]!
+  flushSync(() => document.body.replaceChildren(...full))
+  const fullPre = document.querySelector('pre')!
   expect(fullPre.textContent).toBe(lines.join('\n'))
 })
 

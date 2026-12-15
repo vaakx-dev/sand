@@ -1,4 +1,4 @@
-import { When, Watch, reactView } from '@sand/web-client/web/contract'
+import { When, Watch } from '@sand/web-client/web/contract'
 import { wire, wireHello } from '@sand/devices-contract'
 import { place } from '@sand/ui-shell/contract'
 import { settings } from '@sand/settings/contract'
@@ -19,9 +19,7 @@ const loadWelcome = () => import('./welcome/view').then(({ welcomeView }) => wel
 
 const loadPage = () => import('./page')
 
-const items = [
-  { id: 'add-account', label: 'Add an account', keywords: ['sign in', 'API key', 'plan', 'subscription', 'local server', 'Ollama', 'LM Studio'] },
-]
+const items = [{ id: 'add-account', label: 'Add an account', keywords: ['sign in', 'API key', 'plan', 'subscription', 'local server', 'Ollama', 'LM Studio'] }]
 
 export default definePlugin({
   name: 'accounts-web',
@@ -52,13 +50,7 @@ export default definePlugin({
         if (welcome.signedOut.get()) welcomeViews.prefetch(loadWelcome)
       }),
     )
-    const welcomeScreen = () =>
-      reactView(<Watch source={() => welcomeViews.value(loadWelcome)}>{view => view?.(ctx.kit, control, welcome.skip) ?? null}</Watch>)
-    place(
-      ctx,
-      'overlay',
-      () => reactView(<When source={welcome.active}>{() => ctx.kit.setupFrame(welcomeScreen())}</When>, { when: () => welcome.active.get() }),
-      0.5,
-    )
+    const welcomeScreen = () => <Watch source={() => welcomeViews.value(loadWelcome)}>{view => view?.(ctx.kit, control, welcome.skip) ?? null}</Watch>
+    place(ctx, 'overlay', () => <When source={welcome.active}>{() => ctx.kit.setupFrame(welcomeScreen())}</When>, 0.5)
   },
 })

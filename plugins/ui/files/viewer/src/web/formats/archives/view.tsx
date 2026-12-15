@@ -2,7 +2,7 @@ import { EmptyState, Icon, IconButton, useSandTheme } from '@sand/ui'
 import { bytes, errorMessage, plural } from '@sand/util'
 import { ArrowLeft, ChevronRight, File as FileIcon, Folder as FolderIcon } from 'lucide'
 import { type ReactNode, useEffect, useState } from 'react'
-import type { FileContent, FileViewer, OpenFile } from '../../../contract'
+import type { FileViewer, OpenFile } from '../../../contract'
 import { readArchive, unpackEntry } from './archive'
 import type { Entry } from './entry'
 import { MAX_ARCHIVE_BYTES } from './limits'
@@ -21,7 +21,7 @@ interface Back {
 
 type Place = { kind: 'folder'; folder: Folder } | { kind: 'entry'; entry: Entry; folder: Folder }
 
-type Unpacked = { kind: 'loading' } | { kind: 'ready'; content: FileContent } | { kind: 'failed'; error: string }
+type Unpacked = { kind: 'loading' } | { kind: 'ready'; content: ReactNode } | { kind: 'failed'; error: string }
 
 const SHOWN_ROWS = 500
 
@@ -80,16 +80,9 @@ function EntryPane({
   useEffect(() => {
     let active = true
     setState({ kind: 'loading' })
-    const link = (target: string, label: (Node | string)[]) => {
+    const link = (target: string) => {
       const found = root && onPick && findEntry(root, resolved(folder, target))
-      if (!found) return undefined
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.title = `Open ${found.entry.path}`
-      button.style.cssText = 'display:inline;cursor:pointer;border:none;background:transparent;padding:0;color:inherit;text-decoration:underline;font:inherit'
-      button.addEventListener('click', () => onPick({ kind: 'entry', ...found }))
-      button.append(...label)
-      return button
+      return found ? () => onPick({ kind: 'entry', ...found }) : undefined
     }
     unpackEntry(entry).then(
       content => {
@@ -110,7 +103,7 @@ function EntryPane({
     <div style={{ display: 'flex', flex: 1, flexDirection: 'column' }}>
       <Bar title={nameOf(entry.path)} meta={`${folder || parts.file.name} · ${bytes(entry.size)}`} back={back} />
       {state.kind === 'ready' ? (
-        <>{state.content as ReactNode}</>
+        state.content
       ) : state.kind === 'failed' ? (
         <div style={{ padding: 8 }}>
           <EmptyState title={state.error} />

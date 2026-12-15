@@ -1,9 +1,9 @@
 import type { AgentSummary, AgentUpdatePatch, Computer } from '@sand/agents/contract'
 import type { SavedFolder } from '@sand/folders/contract'
 import type { Subject } from '@sand/ui-shell/contract'
-import { slot, When, Watch } from '@sand/web-client/web/contract'
+import { When, Watch } from '@sand/web-client/web/contract'
 import { sig } from '@sand/reactive'
-import type { HybridContent as Child } from '@sand/ui'
+import type { ReactNode as Child } from 'react'
 import { deleteAction, switchRole } from '../actions'
 import type { Parts } from '../parts'
 import { agentName } from '../work'
@@ -93,26 +93,24 @@ function editorForAgent(parts: Parts, id: string, done: () => void) {
 
   const field = (label: string, control: Child) => (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <div className="ui-section-head">{slot(label)}</div>
-      {slot(control)}
+      <div className="ui-section-head">{label}</div>
+      {control}
     </div>
   )
 
   return (
     <div className="flex min-w-0 flex-col gap-3 p-2">
-      {slot(
-        field(
-          'Name',
-          kit.textInput({
-            bindValue: name,
-            maxLength: 60,
-            placeholder: 'Name',
-            'aria-label': 'Name',
-            onKeyDown: event => {
-              if (event.key === 'Enter') void save()
-            },
-          }),
-        ),
+      {field(
+        'Name',
+        kit.textInput({
+          bindValue: name,
+          maxLength: 60,
+          placeholder: 'Name',
+          'aria-label': 'Name',
+          onKeyDown: event => {
+            if (event.key === 'Enter') void save()
+          },
+        }),
       )}
       <When source={() => isTopLevel(agent()?.role)}>
         {() =>
@@ -143,25 +141,19 @@ function editorForAgent(parts: Parts, id: string, done: () => void) {
           )
         }
       </When>
-      {slot(field('Saved folders', folderChecklist(parts, { selected: () => folders.get(), toggle: toggleFolder, onAdded: onAddedFolder })))}
-      {slot(
-        advancedBlock(parts, id, agent, {
-          computer: () => computer.get(),
-          setComputer: next => computer.set(next),
-          budget: () => budget.get(),
-          setBudget: next => budget.set(next),
-        }),
-      )}
+      {field('Saved folders', folderChecklist(parts, { selected: () => folders.get(), toggle: toggleFolder, onAdded: onAddedFolder }))}
+      {advancedBlock(parts, id, agent, {
+        computer: () => computer.get(),
+        setComputer: next => computer.set(next),
+        budget: () => budget.get(),
+        setBudget: next => budget.set(next),
+      })}
       <div className="flex w-full flex-col gap-2 border-t border-neutral-800 pt-3">
         <div className="flex w-full items-center justify-between gap-2">
-          {slot(kit.secondaryAction({ size: 'md', class: 'touch:h-10', onClick: pause }, () => (paused() ? 'Resume' : 'Pause')))}
-          {slot(kit.confirmButton({ action: { ...remove, label: 'Delete' }, size: 'md', class: 'touch:h-10' }))}
+          {kit.secondaryAction({ size: 'md', class: 'touch:h-10', onClick: pause }, () => (paused() ? 'Resume' : 'Pause'))}
+          {kit.confirmButton({ action: { ...remove, label: 'Delete' }, size: 'md', class: 'touch:h-10' })}
         </div>
-        {slot(
-          kit.primaryAction({ size: 'md', class: 'ui-sheet-primary w-full', disabled: () => saving.get(), onClick: () => void save() }, () =>
-            saving.get() ? 'Saving…' : 'Save',
-          ),
-        )}
+        {kit.primaryAction({ size: 'md', class: 'ui-sheet-primary w-full', disabled: () => saving.get(), onClick: () => void save() }, () => (saving.get() ? 'Saving…' : 'Save'))}
       </div>
     </div>
   )

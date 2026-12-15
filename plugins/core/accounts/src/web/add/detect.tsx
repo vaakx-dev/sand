@@ -1,4 +1,4 @@
-import { Watch, reactView } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { plural } from '@sand/util'
 import type { Kit } from '@sand/ui-kit/contract'
 import { sig } from '@sand/reactive'
@@ -8,8 +8,7 @@ import type { LoginControl } from '../state'
 
 const shortUrl = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/v1\/?$/, '')
 
-const isAdded = (control: LoginControl, server: DetectedServer) =>
-  !!control.state.get()?.accounts.some(account => account.kind === 'server' && account.url === server.url)
+const isAdded = (control: LoginControl, server: DetectedServer) => !!control.state.get()?.accounts.some(account => account.kind === 'server' && account.url === server.url)
 
 const foundRow = (kit: Kit, control: LoginControl, server: DetectedServer, add: (server: DetectedServer) => void) => {
   const { metaLine, secondaryAction, settingsRow } = kit
@@ -34,7 +33,7 @@ export const detectStep = (kit: Kit, control: LoginControl, add: (server: Detect
     found.set(await control.detect())
   }
   void look()
-  return reactView(
+  return (
     <Watch source={found}>
       {list => {
         if (!list) return sheetStep(loadingState({ flush: true, text: 'Looking for Ollama and LM Studio on this PC…' }))
@@ -46,6 +45,6 @@ export const detectStep = (kit: Kit, control: LoginControl, add: (server: Detect
           ),
         )
       }}
-    </Watch>,
+    </Watch>
   )
 }

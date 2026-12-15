@@ -1,6 +1,6 @@
 import { settingMark } from '@sand/settings/contract'
 import { type Sig, useSignal } from '@sand/reactive'
-import { DeviceRow, DeviceSection, reactView } from '@sand/device-screen/web'
+import { DeviceRow, DeviceSection } from '@sand/device-screen/web'
 import { Button, Input } from '@sand/ui'
 import { useEffect, useState } from 'react'
 import type { SshConnectOptions, SshLinkState, SshMachines, SshState } from '../contract'
@@ -124,5 +124,6 @@ function SshSection({ ssh, state, onMount }: SectionProps) {
   )
 }
 
-export const sshSection = (ssh: SshMachines, state: Sig<SshState>, onMount: SectionProps['onMount']) =>
-  reactView(<SshSection ssh={ssh} state={state} onMount={onMount} />)
+export const sshSection = (ssh: SshMachines, state: Sig<SshState>, onMount: SectionProps['onMount']) => (
+  <SshSection ssh={ssh} state={state} onMount={onMount} />
+)

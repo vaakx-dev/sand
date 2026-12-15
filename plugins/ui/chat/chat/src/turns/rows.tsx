@@ -1,6 +1,6 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Item, OpenStates, Place, Row, Rows } from '@sand/transcript/contract'
-import { slot, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import type { Shown, ShownItem, TurnHead } from './fold'
 import type { ShownWait } from '../wait'
 import { turnRow, waitingRow } from './header'
@@ -27,11 +27,9 @@ const placed = (inner: Row, place: Place): Row<{ inner: unknown; place: Place }>
     <Watch source={() => (data.get().place.railed ? 'flow-root border-l border-neutral-800 pl-3' : '')}>
       {look => (
         <div className={look}>
-          {slot(
-            inner.view(
-              data.map(value => value.inner),
-              data.map(value => value.place),
-            ),
+          {inner.view(
+            data.map(value => value.inner),
+            data.map(value => value.place),
           )}
         </div>
       )}

@@ -1,4 +1,3 @@
-import { slot, reactView } from '@sand/web-client/web/contract'
 import type { ContextMenu, Kit } from '@sand/ui-kit/contract'
 import { sig } from '@sand/reactive'
 import { loginShared, type LoginAccount } from '../contract'
@@ -26,14 +25,13 @@ const shareSwitch = ({ toggleSwitch }: Kit, account: LoginAccount, control: Logi
   })
 }
 
-const serverDetail = ({ dot }: Kit, account: LoginAccount) =>
-  reactView(
-    <span className="flex min-w-0 items-center gap-2">
-      {slot(dot(account.error ? 'danger' : 'success'))}
-      <span className="truncate">{slot(account.url ?? '')}</span>
-      {slot(account.error ? <span className="truncate text-danger-400">{account.error}</span> : null)}
-    </span>,
-  )
+const serverDetail = ({ dot }: Kit, account: LoginAccount) => (
+  <span className="flex min-w-0 items-center gap-2">
+    {dot(account.error ? 'danger' : 'success')}
+    <span className="truncate">{account.url ?? ''}</span>
+    {account.error ? <span className="truncate text-danger-400">{account.error}</span> : null}
+  </span>
+)
 
 const detail = (kit: Kit, account: LoginAccount) => {
   if (account.env) return `API key from ${account.env}`
@@ -67,9 +65,7 @@ export const SHARE_NOTE = 'Turn an account’s switch on to share it with your P
 export const shareable = (account: LoginAccount) => account.signedIn && !account.env
 
 const renameButton = ({ icon, iconButton }: Kit, account: LoginAccount, { rename }: RowActions) =>
-  account.signIn
-    ? iconButton({ size: 'sm', title: 'Rename', 'aria-label': `Rename ${account.label}`, onClick: () => rename(account) }, icon('pencil', 'sm'))
-    : null
+  account.signIn ? iconButton({ size: 'sm', title: 'Rename', 'aria-label': `Rename ${account.label}`, onClick: () => rename(account) }, icon('pencil', 'sm')) : null
 
 const rowControls = ({ kit, control, actions }: Rows, account: LoginAccount) => {
   const { quietButton } = kit
@@ -90,7 +86,7 @@ const signedInRow = (rows: Rows, account: LoginAccount, pooled: boolean) => {
   return kit.settingsRow({ ...menu.target(spec), ...look, title: account.label }, ...rowControls(rows, account), menu.button(spec))
 }
 
-const brokenDetail = (account: LoginAccount) => (account.error ? reactView(<span className="text-danger-400">{account.error}</span>) : 'Not signed in')
+const brokenDetail = (account: LoginAccount) => (account.error ? <span className="text-danger-400">{account.error}</span> : 'Not signed in')
 
 const brokenRow = ({ kit, control, actions }: Rows, account: LoginAccount, pooled: boolean) => {
   const { secondaryAction, settingsRow } = kit
@@ -101,7 +97,6 @@ const brokenRow = ({ kit, control, actions }: Rows, account: LoginAccount, poole
   )
 }
 
-const accountRow = (rows: Rows, account: LoginAccount, pooled = false) =>
-  account.signedIn ? signedInRow(rows, account, pooled) : brokenRow(rows, account, pooled)
+const accountRow = (rows: Rows, account: LoginAccount, pooled = false) => (account.signedIn ? signedInRow(rows, account, pooled) : brokenRow(rows, account, pooled))
 
 export { accountRow, type Rows }

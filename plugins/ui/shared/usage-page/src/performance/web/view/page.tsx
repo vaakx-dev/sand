@@ -1,7 +1,6 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import { useSignal } from '@sand/reactive'
 import { useState } from 'react'
-import { Control } from '../../../integrations/root'
 import { ranges } from '../../contract'
 import type { Model } from '../model'
 import { failedRow, offRow, pcCard } from './pc'
@@ -37,7 +36,7 @@ function Machines({ kit, model }: Props) {
     <div className="flex flex-col gap-5">
       {!!cards.length && <div className={'grid grid-cols-1 items-start gap-5 ' + (cards.length > 1 ? 'lg:grid-cols-2' : '')}>{cards}</div>}
       {!!failed.length && <div className="flex flex-col gap-2">{failed}</div>}
-      {waiting && !cards.length && !failed.length && <Control build={() => kit.loadingState()} />}
+      {waiting && !cards.length && !failed.length && kit.loadingState()}
       {!!off.length && <div className="flex flex-col gap-2">{off}</div>}
     </div>
   )
@@ -48,22 +47,18 @@ export function PerformancePage({ kit, model }: Props) {
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-4 pb-12 sm:px-6">
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <Control
-              build={() =>
-                kit.toggleSwitch({
-                  on: () => model.guard() === true,
-                  disabled: () => model.guard() === undefined,
-                  'aria-label': 'Memory guard',
-                  onClick: () => void model.setGuard(!model.guard()),
-                })
-              }
-            />
+            {kit.toggleSwitch({
+              on: () => model.guard() === true,
+              disabled: () => model.guard() === undefined,
+              'aria-label': 'Memory guard',
+              onClick: () => void model.setGuard(!model.guard()),
+            })}
             <div className="flex min-w-0 flex-col text-sm">
               <span className="font-medium text-neutral-100">Memory guard</span>
               <p className="text-sm text-neutral-400">When a PC runs very low on memory, sand stops the chat using the most</p>
             </div>
           </div>
-          <Control build={() => rangeChoice(kit, model)} />
+          {rangeChoice(kit, model)}
         </div>
         <Machines kit={kit} model={model} />
       </div>

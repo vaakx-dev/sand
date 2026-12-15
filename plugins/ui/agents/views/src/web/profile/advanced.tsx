@@ -1,4 +1,4 @@
-import { reactView, slot, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import { agentUpdatePatch, type AgentSummary, type ChosenComputer, type Computer } from '@sand/agents/contract'
 import { pcs } from '@sand/devices-contract'
 import { pageZod } from '@sand/host-hub/contract'
@@ -48,10 +48,7 @@ function computerRow(parts: Parts, value: () => Computer, onPick: (computer: Cho
       trigger: press => kit.pickerButton({ ...press, 'aria-label': 'Computer', field: true }, () => computerLabel(computerChoices(parts), value())),
       items: close =>
         computerChoices(parts).map(choice =>
-          kit.choiceItem(
-            { selected: () => value() === choice.value, onClick: pick(close, choice.value) },
-            reactView(<span className="flex-1 truncate">{slot(choice.label)}</span>),
-          ),
+          kit.choiceItem({ selected: () => value() === choice.value, onClick: pick(close, choice.value) }, <span className="flex-1 truncate">{choice.label}</span>),
         ),
     }),
   )
@@ -81,22 +78,18 @@ function limitRow(parts: Parts, agent: AgentRef, current: () => number | null, o
     else draft.set(shownLimit(current()))
   }
   return kit.settingsRow(
-    { title: 'Monthly limit', detail: reactView(<span className="ui-metric">{slot(() => spentLine(agent()))}</span>) },
-    reactView(
-      <div className="flex items-center gap-1 text-sm text-neutral-400">
-        <span>{'$'}</span>
-        {slot(
-          kit.textInput({
-            bindValue: draft,
-            inputMode: 'decimal',
-            placeholder: 'No limit',
-            'aria-label': 'Monthly limit in dollars',
-            class: 'ui-metric w-24',
-            onChange: () => void commit(),
-          }),
-        )}
-      </div>,
-    ),
+    { title: 'Monthly limit', detail: <span className="ui-metric">{<Watch source={() => spentLine(agent())}>{value => value}</Watch>}</span> },
+    <div className="flex items-center gap-1 text-sm text-neutral-400">
+      <span>{'$'}</span>
+      {kit.textInput({
+        bindValue: draft,
+        inputMode: 'decimal',
+        placeholder: 'No limit',
+        'aria-label': 'Monthly limit in dollars',
+        class: 'ui-metric w-24',
+        onChange: () => void commit(),
+      })}
+    </div>,
   )
 }
 
@@ -113,8 +106,8 @@ function advancedBlock(parts: Parts, id: string, agent: AgentRef, draft?: Advanc
           <div className="flex min-w-0 flex-col gap-2">
             <div className="ui-section-head text-neutral-400">Advanced</div>
             <div className="flex min-w-0 flex-col">
-              {slot(computerRow(parts, computer, setComputer))}
-              {slot(limitRow(parts, agent, budget, setBudget))}
+              {computerRow(parts, computer, setComputer)}
+              {limitRow(parts, agent, budget, setBudget)}
             </div>
           </div>
         ) : null

@@ -1,4 +1,4 @@
-import { Watch, reactView } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { plural } from '@sand/util'
 import type { Sig } from '@sand/reactive'
@@ -13,7 +13,7 @@ const runningNote = (pc: PcView) => {
 
 export const pcStatusLine = ({ dot, statusLine }: Kit, row: Sig<PcView>, fleet: Fleet, prefix: () => string = () => '') =>
   statusLine({
-    mark: reactView(<Watch source={row.map(pc => statusTone(pc.status))}>{dot}</Watch>),
+    mark: <Watch source={row.map(pc => statusTone(pc.status))}>{dot}</Watch>,
     text: () => [prefix(), statusText(row.get().status, fleet.target.get()), runningNote(row.get())].filter(Boolean).join(' · '),
     title: () => statusText(row.get().status, fleet.target.get()),
   })

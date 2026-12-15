@@ -1,4 +1,3 @@
-import { bridgeDispose, bridgeNotify, bridgeObserve, bridgeTrack, bridgeUntrack } from './bridge'
 import { disposeAll, enterScope, exitScope, registerInScope } from './scope'
 
 let activeEffect: Effect | null = null
@@ -75,7 +74,7 @@ export function untrack<T>(fn: () => T): T {
   const prev = activeEffect
   activeEffect = null
   try {
-    return bridgeUntrack(fn)
+    return fn()
   } finally {
     activeEffect = prev
   }
@@ -163,9 +162,7 @@ export class Effect {
       const errors: unknown[] = []
 
       try {
-        const observed = bridgeObserve(this.fn, () => this.notify())
-        cleanup = observed.value
-        registerInScope(observed.dispose)
+        cleanup = this.fn()
       } catch (error) {
         errors.push(error)
       } finally {
@@ -271,7 +268,6 @@ export class Sig<T> {
   }
 
   get(): T {
-    bridgeTrack(this)
     if (activeEffect) {
       this.subs.add(activeEffect)
       activeEffect.addDep(this)
@@ -313,7 +309,6 @@ export class Sig<T> {
     try {
       for (const subscriber of Array.from(this.subs)) subscriber.notify()
       for (const listener of Array.from(this.listeners)) listener()
-      bridgeNotify(this)
     } finally {
       notificationDepth--
     }
@@ -324,7 +319,6 @@ export class Sig<T> {
     for (const subscriber of this.subs) subscriber.removeDep(this)
     this.subs.clear()
     this.listeners.clear()
-    bridgeDispose(this)
   }
 
   map<U>(fn: (value: T) => U): Derive<U> {

@@ -1,9 +1,8 @@
 import type { ImageBlock } from '@sand/chats/contract'
 import { clock, media, useSignal } from '@sand/reactive'
 import type { ToolViews } from '@sand/transcript/contract'
-import { Button, DomBridge, mountReact, useSandTheme } from '@sand/ui'
-import type { Kit } from '@sand/ui-kit/contract'
-import { useCallback, useMemo } from 'react'
+import { Button, useSandTheme } from '@sand/ui'
+import { useMemo } from 'react'
 import { sceneNames, type Theme, themeName, type ThemeTrialEntry } from '../../contract'
 import type { ThemeModel } from '../model'
 
@@ -16,24 +15,15 @@ const countdown = (ms: number) => {
 
 function Shot({ views, thread, block, label, height }: { views: ToolViews; thread: string; block: ImageBlock | undefined; label: string; height: number }) {
   const { tokens } = useSandTheme()
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      if (!block) return
-      const el = views.image(block, thread, {
+  if (!block) return null
+  return (
+    <div style={{ display: 'flex', minWidth: 0, flexShrink: 1, flexDirection: 'column', gap: 6 }}>
+      {views.image(block, thread, {
         class: 'block w-auto max-w-full rounded-md ring-1 ring-neutral-700',
         maxHeight: height,
         alt: `${label} screenshot`,
         props: { style: { height: `${height}px` } },
-      })
-      container.appendChild(el)
-      return () => el.remove()
-    },
-    [views, thread, block, label, height],
-  )
-  if (!block) return null
-  return (
-    <div style={{ display: 'flex', minWidth: 0, flexShrink: 1, flexDirection: 'column', gap: 6 }}>
-      <DomBridge mount={mount} style={{ display: 'contents' }} />
+      })}
       <span style={{ fontSize: 12, color: tokens.colorMuted }}>{label}</span>
     </div>
   )
@@ -120,9 +110,6 @@ function TrialCardView({ views, model, entry, thread }: { views: ToolViews; mode
   )
 }
 
-export const trialCard = (_kit: Kit, views: ToolViews, model: ThemeModel, entry: ThemeTrialEntry, thread: string): HTMLElement => {
-  const host = document.createElement('div')
-  host.style.display = 'contents'
-  mountReact(<TrialCardView views={views} model={model} entry={entry} thread={thread} />, host)
-  return host
-}
+export const trialCard = (views: ToolViews, model: ThemeModel, entry: ThemeTrialEntry, thread: string) => (
+  <TrialCardView views={views} model={model} entry={entry} thread={thread} />
+)

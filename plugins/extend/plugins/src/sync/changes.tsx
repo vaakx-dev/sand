@@ -1,4 +1,4 @@
-import { When, Rows, reactView } from '@sand/web-client/web/contract'
+import { When, Rows } from '@sand/web-client/web/contract'
 import type { PluginOffer } from '@sand/host-plugin-sync/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { plural } from '@sand/util'
@@ -30,18 +30,16 @@ const groupSection = (kit: Kit, source: SyncSource, group: Sig<OfferGroup>, busy
   const { settingsSection } = kit
   return settingsSection(
     { title: () => offerSummary(group.get()), action: groupActions(kit, source, group, busy) },
-    reactView(
-      <Rows<PluginOffer> items={derive(() => group.get().offers)} identify={offer => `${offer.plugin}:${offer.kind}`}>
-        {offer => offerRow(kit, source, offer, busy)}
-      </Rows>,
-    ),
+    <Rows<PluginOffer> items={derive(() => group.get().offers)} identify={offer => `${offer.plugin}:${offer.kind}`}>
+      {offer => offerRow(kit, source, offer, busy)}
+    </Rows>,
   )
 }
 
 export const changesSection = (kit: Kit, source: SyncSource) => {
   const busy = () => source.busy.get() !== undefined
   const groups = derive(() => groupOffers(source.state.get()?.offers ?? []))
-  return reactView(
+  return (
     <When source={() => groups.get().length > 0}>
       {() => (
         <div className="flex flex-col gap-6">
@@ -50,6 +48,6 @@ export const changesSection = (kit: Kit, source: SyncSource) => {
           </Rows>
         </div>
       )}
-    </When>,
+    </When>
   )
 }

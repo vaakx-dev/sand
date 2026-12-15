@@ -1,4 +1,3 @@
-import { slot, reactView } from '@sand/web-client/web/contract'
 import type { ToolRenderer, ToolView, ToolViews } from '@sand/transcript/contract'
 import { plural } from '@sand/util'
 
@@ -21,13 +20,13 @@ function done(tool: ToolView): boolean {
 }
 
 function linkRow({ title, url }: Link) {
-  return reactView(
-    <div className="min-w-0">
+  return (
+    <div key={url} className="min-w-0">
       <a className="block truncate text-neutral-100 no-underline hover:underline" href={url} target="_blank" rel="noopener noreferrer">
         {title}
       </a>
       <div className="truncate text-neutral-500">{url}</div>
-    </div>,
+    </div>
   )
 }
 
@@ -43,7 +42,7 @@ function searchView(views: ToolViews): ToolRenderer {
     body(tool) {
       if (tool.result?.isError) return views.errorBody(tool)
       const rows = links(tool)
-      return rows.length ? reactView(<div className="flex max-h-96 flex-col gap-2 overflow-auto text-xs">{slot(rows.map(linkRow))}</div>) : undefined
+      return rows.length ? <div className="flex max-h-96 flex-col gap-2 overflow-auto text-xs">{rows.map(linkRow)}</div> : undefined
     },
   }
 }
@@ -70,12 +69,16 @@ function fetchView(views: ToolViews): ToolRenderer {
       if (!tool.result) return undefined
       if (tool.result.isError) return views.errorBody(tool)
       const { title, shown, hidden } = page(views.resultText(tool.result))
-      return reactView(
+      return (
         <div className="text-sm text-neutral-400">
-          {slot(title && <div className="mb-1 font-semibold text-neutral-100">{title}</div>)}
-          {slot(shown.map(part => reactView(<p className="mb-2 whitespace-pre-line wrap-anywhere">{part}</p>)))}
-          {slot(hidden > 0 && <div className="text-xs text-neutral-500">{`${plural(hidden, 'more paragraph')} not shown`}</div>)}
-        </div>,
+          {title && <div className="mb-1 font-semibold text-neutral-100">{title}</div>}
+          {shown.map((part, index) => (
+            <p key={index} className="mb-2 whitespace-pre-line wrap-anywhere">
+              {part}
+            </p>
+          ))}
+          {hidden > 0 && <div className="text-xs text-neutral-500">{`${plural(hidden, 'more paragraph')} not shown`}</div>}
+        </div>
       )
     },
   }

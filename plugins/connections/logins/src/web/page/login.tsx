@@ -1,4 +1,4 @@
-import { DeviceRow, DeviceSection, reactView } from '@sand/device-screen/web'
+import { DeviceRow, DeviceSection } from '@sand/device-screen/web'
 import { useComputed } from '@sand/reactive'
 import { Button } from '@sand/ui'
 import { useState } from 'react'
@@ -31,7 +31,9 @@ function LoginPage({ parts, shown }: { parts: PageParts; shown: Login }) {
       <DeviceSection title="Details">
         <EditForm
           save="Save"
-          ready={v => !!(v.name?.trim() && (!website || v.site?.trim()) && (v.name.trim() !== login.name || (website && v.site?.trim() !== login.site)))}
+          ready={v =>
+            !!(v.name?.trim() && (!website || v.site?.trim()) && (v.name.trim() !== login.name || (website && v.site?.trim() !== login.site)))
+          }
           submit={v => parts.model.change(login.id, { name: v.name!.trim(), ...(website && { site: v.site!.trim() }) })}
         >
           <Field name="name" label="Name" defaultValue={login.name} />
@@ -63,4 +65,4 @@ function LoginPage({ parts, shown }: { parts: PageParts; shown: Login }) {
     </div>
   )
 }
-export const loginPage = (parts: PageParts, shown: Login) => reactView(<LoginPage {...{ parts, shown }} />)
+export const loginPage = (parts: PageParts, shown: Login) => <LoginPage {...{ parts, shown }} />

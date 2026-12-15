@@ -2,7 +2,6 @@ import type { ToolBadge, ToolRenderer, ToolView, ToolViews } from '@sand/transcr
 import type { Kit } from '@sand/ui-kit/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import { oneLine, tildeHome } from '@sand/util'
-import { slot } from '@sand/web-client/web/contract'
 import type { ChildState, ChildWatch } from './children'
 
 type AgentAction = 'list' | 'search' | 'get' | 'create' | 'send' | 'update' | 'stop' | 'delete' | 'wait'
@@ -55,7 +54,7 @@ function detailRows(views: ToolViews, tool: ToolView): React.ReactElement[] {
     const value = tildeHome(views.field(tool.call.input, key))
     if (!value || seen.has(label)) return []
     seen.add(label)
-    return [<dt className="text-neutral-500">{slot(label)}</dt>, <dd className="wrap-anywhere text-neutral-100">{slot(value)}</dd>]
+    return [<dt className="text-neutral-500">{label}</dt>, <dd className="wrap-anywhere text-neutral-100">{value}</dd>]
   })
 }
 
@@ -75,10 +74,7 @@ function labelFor(views: ToolViews, tool: ToolView, action: AgentAction, target:
     case 'list':
     case 'search': {
       const scope =
-        views.field(tool.call.input, 'query') ||
-        views.field(tool.call.input, 'role') ||
-        views.field(tool.call.input, 'project') ||
-        tildeHome(views.field(tool.call.input, 'cwd'))
+        views.field(tool.call.input, 'query') || views.field(tool.call.input, 'role') || views.field(tool.call.input, 'project') || tildeHome(views.field(tool.call.input, 'cwd'))
       return [action, scope].filter(Boolean).join(' ')
     }
     case 'get':
@@ -105,13 +101,11 @@ function detailBody(views: ToolViews, tool: ToolView): React.ReactElement | unde
   if (!text && rows.length === 0) return undefined
   return (
     <div className="text-sm">
-      {slot(text && <div className="whitespace-pre-wrap wrap-anywhere text-neutral-400">{slot(text)}</div>)}
-      {slot(
-        rows.length > 0 && (
-          <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs" style={{ gridTemplateColumns: 'auto 1fr' }}>
-            {slot(rows)}
-          </dl>
-        ),
+      {text && <div className="whitespace-pre-wrap wrap-anywhere text-neutral-400">{text}</div>}
+      {rows.length > 0 && (
+        <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs" style={{ gridTemplateColumns: 'auto 1fr' }}>
+          {rows}
+        </dl>
       )}
     </div>
   )

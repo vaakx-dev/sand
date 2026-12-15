@@ -1,4 +1,4 @@
-import { onMedia } from '@vaakx-dev/vrui'
+import { onMedia } from '@sand/reactive'
 import { definePlugin, type Dispose } from 'drydock'
 import { lightScheme, sand, sandLight, theme } from './contract'
 

@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react'
 import type { UserContent } from '@sand/chats/contract'
 import type { Sig } from '@sand/reactive'
 import { service } from 'drydock'
@@ -23,8 +24,8 @@ export interface Shelf {
   rejected(): boolean
   pick(source?: PickSource): void
   paste(text: string): boolean
-  view(): HTMLElement
-  drops(area: () => Element | null | undefined): HTMLElement
+  view(): ReactElement
+  drops(area: () => Element | null | undefined): ReactElement
 }
 
 export interface Progress {

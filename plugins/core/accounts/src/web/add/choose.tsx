@@ -1,4 +1,3 @@
-import { slot, reactView } from '@sand/web-client/web/contract'
 import type { Kit, Surface } from '@sand/ui-kit/contract'
 import type { LoginAccount, LoginState } from '../../contract'
 import { accountLogo } from '../names'
@@ -57,25 +56,23 @@ const whereFound = (state: LoginState | undefined, step: Step) => {
 
 export const chooseStep = (kit: Kit, state: LoginState | undefined, go: (step: Step) => void, surface: Surface) => {
   const { listRow, settingsSection } = kit
-  return reactView(
+  return (
     <div className="flex flex-col gap-4">
-      {slot(
-        groupsFor(state).map(group =>
-          settingsSection(
-            { title: group.label },
-            ...group.options.map(option =>
-              listRow({
-                surface,
-                lead: accountLogo(kit, option.logo),
-                title: option.title,
-                meta: option.detail,
-                trail: whereFound(state, option.step),
-                onClick: () => go(option.step),
-              }),
-            ),
+      {groupsFor(state).map(group =>
+        settingsSection(
+          { title: group.label },
+          ...group.options.map(option =>
+            listRow({
+              surface,
+              lead: accountLogo(kit, option.logo),
+              title: option.title,
+              meta: option.detail,
+              trail: whereFound(state, option.step),
+              onClick: () => go(option.step),
+            }),
           ),
         ),
       )}
-    </div>,
+    </div>
   )
 }

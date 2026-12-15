@@ -1,20 +1,5 @@
-import { sig, useSignal } from '@sand/reactive'
 import { createContext, useContext, type ReactNode } from 'react'
 import { sandDarkTheme, sandLightTheme, type SandThemeMode } from '../theme'
-
-const detectInitialMode = (): SandThemeMode => {
-  if (typeof document === 'undefined') return 'dark'
-  if (document.documentElement.classList.contains('dark')) return 'dark'
-  if (document.documentElement.style.colorScheme === 'light') return 'light'
-  if (document.documentElement.style.colorScheme === 'dark') return 'dark'
-  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
-}
-
-export const activeThemeMode = sig<SandThemeMode>(detectInitialMode())
-
-export function setActiveThemeMode(mode: SandThemeMode): void {
-  activeThemeMode.set(mode)
-}
 
 const SandThemeContext = createContext<SandThemeMode>('dark')
 
@@ -29,7 +14,6 @@ export function SandThemeProvider({ mode = 'dark', children }: SandThemeProvider
   return (
     <SandThemeContext.Provider value={mode}>
       <div
-        data-sand-theme={mode}
         style={{
           position: 'relative',
           display: 'flex',
@@ -47,11 +31,6 @@ export function SandThemeProvider({ mode = 'dark', children }: SandThemeProvider
       </div>
     </SandThemeContext.Provider>
   )
-}
-
-export function LiveSandThemeProvider({ children }: { children: ReactNode }) {
-  const mode = useSignal(activeThemeMode)
-  return <SandThemeProvider mode={mode}>{children}</SandThemeProvider>
 }
 
 export function useSandTheme() {

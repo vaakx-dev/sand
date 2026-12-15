@@ -1,4 +1,4 @@
-import { When, menuTarget, slot, Watch, reactView, Rows } from '@sand/web-client/web/contract'
+import { When, menuTarget, Watch, Rows } from '@sand/web-client/web/contract'
 import type { Version, VersionSource, VersionTarget } from '@sand/host-plugin-versions/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import type { Kit, MenuSpec } from '@sand/ui-kit/contract'
@@ -37,19 +37,19 @@ const versionRow = (kit: Kit, source: VersionsSource, target: () => VersionTarge
       ],
     }
   }
-  return reactView(
+  return (
     <div className="flex min-h-8 items-center gap-3" ref={menuTarget(menu.target(spec))}>
-      {slot(menu.view())}
+      {menu.view()}
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-        <span className="tabular-nums">{slot(rowTitle(() => exactTime(version.get().at)))}</span>
-        {slot(metaLine(() => sources[version.get().source]))}
+        <span className="tabular-nums">{rowTitle(() => exactTime(version.get().at))}</span>
+        {metaLine(() => sources[version.get().source])}
       </div>
       <When source={good}>{() => metaLine('Last good start')}</When>
       <Watch source={current}>
         {isCurrent => (isCurrent ? choiceCheck(true) : quietButton({ size: 'sm', disabled: busy, onClick: restore }, 'Restore'))}
       </Watch>
-      {slot(menu.button(spec, { size: 'sm' }))}
-    </div>,
+      {menu.button(spec, { size: 'sm' })}
+    </div>
   )
 }
 
@@ -60,7 +60,7 @@ const versionsOf = (source: VersionsSource, key: string) => {
 
 export const historyToggle = (kit: Kit, source: VersionsSource, key: string, open: Sig<boolean>) => {
   const { versions } = versionsOf(source, key)
-  return reactView(
+  return (
     <When source={() => versions.get().length > 0}>
       {() =>
         kit.quietButton(
@@ -70,25 +70,23 @@ export const historyToggle = (kit: Kit, source: VersionsSource, key: string, ope
           kit.chevron(() => open.get()),
         )
       }
-    </When>,
+    </When>
   )
 }
 
 export const historyDetail = (kit: Kit, source: VersionsSource, key: string, open: Sig<boolean>) => {
   const { target, versions } = versionsOf(source, key)
-  return reactView(
+  return (
     <When source={() => open.get() && versions.get().length > 0}>
       {() =>
         kit.rowDetail(
-          reactView(
-            <div className="flex flex-col">
-              <Rows items={versions} identify={version => version.id}>
-                {version => versionRow(kit, source, () => target.get(), version)}
-              </Rows>
-            </div>,
-          ),
+          <div className="flex flex-col">
+            <Rows items={versions} identify={version => version.id}>
+              {version => versionRow(kit, source, () => target.get(), version)}
+            </Rows>
+          </div>,
         )
       }
-    </When>,
+    </When>
   )
 }

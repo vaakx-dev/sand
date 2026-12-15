@@ -1,5 +1,4 @@
 import { useSignal } from '@sand/reactive'
-import { DomNode } from '@sand/ui'
 import { useMemo } from 'react'
 import type { ViewerModel } from './model'
 import type { Kit } from '@sand/ui-kit/contract'
@@ -24,7 +23,7 @@ export function ViewerTools({ kit, model }: { kit: Kit; model: ViewerModel }) {
       <div className="hidden items-center gap-2 tabular-nums md:flex">
         <span className="min-w-0 truncate text-xs text-neutral-500">{[shown && details(shown), count].filter(Boolean).join(' · ')}</span>
       </div>
-      <DomNode node={controls} />
+      {controls}
     </div>
   )
 }

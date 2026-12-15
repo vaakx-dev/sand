@@ -1,4 +1,4 @@
-import { reactView, slot, Watch, When } from '@sand/web-client/web/contract'
+import { Watch, When } from '@sand/web-client/web/contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
 import type { Theme } from '@sand/ui-theme/contract'
 import type { Choice, Kit } from '@sand/ui-kit/contract'
@@ -29,8 +29,6 @@ const SOURCE: Face = { kind: 'source' }
 
 const READABLE_TEXT_PX = 12
 
-let shown = 0
-
 const CHOICES: Choice<Showing>[] = [
   { value: 'diagram', label: 'Diagram' },
   { value: 'source', label: 'Source' },
@@ -47,7 +45,7 @@ const fittedDiagram = (picture: Picture, expand: () => void, rememberHeight: (px
   return (
     <div className="overflow-x-auto" onClick={expand}>
       <div className="cursor-zoom-in" style={{ minWidth: `${narrowestPx}px` }}>
-        {slot(diagram.node)}
+        <div className="contents" ref={host => host?.replaceChildren(diagram.node.cloneNode(true))} />
       </div>
     </div>
   )
@@ -62,7 +60,7 @@ const fullScreenDiagram = (kit: Kit, title: string, picture: Picture): SheetSpec
     title,
     onKeyDown: keys(zoom.control.shortcuts),
     head: () => kit.zoomControls(zoom.control),
-    body: () => kit.zoomStage(zoom, {}, diagram.node),
+    body: () => kit.zoomStage(zoom, {}, <div className="contents" ref={host => host?.replaceChildren(diagram.node.cloneNode(true))} />),
   }
 }
 
@@ -77,7 +75,7 @@ const faceView = (kit: Kit, diagrams: Diagrams, source: string, face: Face, { re
           className={['flex items-center justify-center rounded-lg bg-neutral-950', !height && 'h-24'].filter(Boolean).join(' ')}
           {...(height && { style: { height: `${height}px` } })}
         >
-          {slot(kit.spinner())}
+          {kit.spinner()}
         </div>
       )
     }
@@ -86,68 +84,69 @@ const faceView = (kit: Kit, diagrams: Diagrams, source: string, face: Face, { re
     case 'failed':
       return (
         <div className="flex flex-col gap-1">
-          {slot(sourceBlock(kit, source))}
-          {slot(kit.errorText(face.error))}
+          {sourceBlock(kit, source)}
+          {kit.errorText(face.error)}
         </div>
       )
     case 'unloaded':
       return (
         <div className="flex flex-col items-start gap-2">
-          {slot(kit.errorText(face.error))}
-          {slot(kit.secondaryAction({ size: 'sm', onClick: retry }, 'Try again'))}
-          {slot(sourceBlock(kit, source))}
+          {kit.errorText(face.error)}
+          {kit.secondaryAction({ size: 'sm', onClick: retry }, 'Try again')}
+          {sourceBlock(kit, source)}
         </div>
       )
   }
 }
 
-const diagramView = ({ kit, diagrams, fullScreen }: Parts, source: string, title: string) =>
-  kit.ownedByNode(() => {
-    const showing = sig<Showing>('diagram')
-    const near = sig(false)
-    const drawing = sig<Face>(diagrams.cached(source) ?? WAITING)
-    const draw = (theme: Theme) =>
-      void diagrams.draw(source, theme).then(drawn => {
-        if (diagrams.theme.get() === theme) drawing.set(drawn)
-      })
-    const retry = () => {
-      drawing.set(WAITING)
-      draw(diagrams.theme.get())
-    }
-    const expand = () => {
-      const face = drawing.get()
-      if (face.kind === 'drawn') fullScreen(fullScreenDiagram(kit, title, face))
-    }
-    effect(() => {
-      if (near.get()) draw(diagrams.theme.get())
+const diagramView = ({ kit, diagrams, fullScreen }: Parts, source: string, title: string) => {
+  const showing = sig<Showing>('diagram')
+  const near = sig(false)
+  const drawing = sig<Face>(diagrams.cached(source) ?? WAITING)
+  const draw = (theme: Theme) =>
+    void diagrams.draw(source, theme).then(drawn => {
+      if (diagrams.theme.get() === theme) drawing.set(drawn)
     })
-    const face = derive(() => (showing.get() === 'source' ? SOURCE : drawing.get()))
-    const observe = (element: HTMLDivElement | null) => {
-      if (!element) return
-      const { scope } = collectScope(() => onceNearView(element, () => near.set(true)))
-      return () => disposeAll(scope)
-    }
-    const readable = () => drawing.get().kind === 'drawn' || drawing.get().kind === 'waiting'
-    const expandable = () => face.get().kind === 'drawn'
-    return reactView(
-      <div className="flex min-w-0 flex-col gap-1" data-diagram={String(++shown)} ref={observe}>
-        <Watch source={face}>{value => faceView(kit, diagrams, source, value, { retry, expand })}</Watch>
-        <div className="flex items-center gap-1">
-          <When source={readable}>
-            {() =>
-              kit.segmented(
-                CHOICES,
-                () => showing.get(),
-                choice => showing.set(choice),
-                { label: 'Show as' },
-              )
-            }
-          </When>
-          {slot(kit.copyButton({ text: () => source }))}
-          <When source={expandable}>{() => kit.iconButton({ title: 'Open full screen', 'aria-label': 'Open full screen', onClick: expand }, kit.icon('expand'))}</When>
-        </div>
-      </div>,
-    )
-  })
+  const retry = () => {
+    drawing.set(WAITING)
+    draw(diagrams.theme.get())
+  }
+  const expand = () => {
+    const face = drawing.get()
+    if (face.kind === 'drawn') fullScreen(fullScreenDiagram(kit, title, face))
+  }
+  const face = derive(() => (showing.get() === 'source' ? SOURCE : drawing.get()))
+  const observe = (element: HTMLDivElement | null) => {
+    if (!element) return
+    const { scope } = collectScope(() => {
+      onceNearView(element, () => near.set(true))
+      effect(() => {
+        if (near.get()) draw(diagrams.theme.get())
+      })
+    })
+    return () => disposeAll(scope)
+  }
+  const readable = () => drawing.get().kind === 'drawn' || drawing.get().kind === 'waiting'
+  const expandable = () => face.get().kind === 'drawn'
+  return (
+    <div className="flex min-w-0 flex-col gap-1" ref={observe}>
+      <Watch source={face}>{value => faceView(kit, diagrams, source, value, { retry, expand })}</Watch>
+      <div className="flex items-center gap-1">
+        <When source={readable}>
+          {() =>
+            kit.segmented(
+              CHOICES,
+              () => showing.get(),
+              choice => showing.set(choice),
+              { label: 'Show as' },
+            )
+          }
+        </When>
+        {kit.copyButton({ text: () => source })}
+        <When source={expandable}>{() => kit.iconButton({ title: 'Open full screen', 'aria-label': 'Open full screen', onClick: expand }, kit.icon('expand'))}</When>
+      </div>
+    </div>
+  )
+}
 
 export { diagramView }

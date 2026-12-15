@@ -1,6 +1,6 @@
 import { settingMark } from '@sand/settings/contract'
 import { type Sig, useSignal } from '@sand/reactive'
-import { DeviceRow, DeviceSection, reactView } from '@sand/device-screen/web'
+import { DeviceRow, DeviceSection } from '@sand/device-screen/web'
 import { Switch } from '@sand/ui'
 import { useState, useEffect } from 'react'
 import { type Access, access } from './integrations/access'
@@ -47,4 +47,4 @@ function Location({ sharing, toggle }: SectionParts) {
   )
 }
 
-export const locationSection = (parts: SectionParts) => reactView(<Location {...parts} />)
+export const locationSection = (parts: SectionParts) => <Location {...parts} />

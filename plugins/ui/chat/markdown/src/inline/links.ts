@@ -1,3 +1,4 @@
+import { embed } from '../integrations/dom'
 import { label } from '../blocks/refs'
 import { anchor, labelText, linkLabel, type Inline } from '../nodes'
 import type { InlineScope, Scope } from '../scope'
@@ -38,7 +39,9 @@ const safeUrl = (raw: string) => {
 const schemeCard = ({ href, children }: Link, scope: Scope) => {
   const [, name = '', target = ''] = schemed.exec(href.trim()) ?? []
   const found = name && scope.scheme(name.toLowerCase())
-  return found ? found.render(target, children) : undefined
+  if (!found) return undefined
+  const title = children.map(child => typeof child === 'string' ? child : child.textContent).join('')
+  return embed(found.render(target, children), `card:${href}:${title}`)
 }
 
 const plainLink = ({ href, children, title }: Link, scope: Scope): Node => {
@@ -67,7 +70,10 @@ const linkToken = (link: Link, span: Span, scope: InlineScope) => {
 
 const imageLink = (src: string, alt: string, scope: Scope, title?: string) => plainLink({ href: src, children: [`▣ ${alt || 'image'}`], title: title ?? src }, scope)
 
-const picture = (src: string, alt: string, scope: Scope, title?: string) => scope.image?.(src, alt) ?? imageLink(src, alt, scope, title)
+const picture = (src: string, alt: string, scope: Scope, title?: string) => {
+  const image = scope.image?.(src, alt)
+  return image == null ? imageLink(src, alt, scope, title) : embed(image, `image:${src}:${alt}`)
+}
 
 const trimUrl = (url: string) => {
   let trimmed = url.replace(/[?!.,:;*_~'"]+$/, '')

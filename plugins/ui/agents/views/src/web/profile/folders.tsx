@@ -1,5 +1,5 @@
 import type { SavedFolder } from '@sand/folders/contract'
-import { slot, When, Rows } from '@sand/web-client/web/contract'
+import { When, Rows } from '@sand/web-client/web/contract'
 import { derive, sig } from '@sand/reactive'
 import type { Parts } from '../parts'
 
@@ -36,18 +36,16 @@ function addFolderBar(parts: Parts, onAdded?: (folder: SavedFolder) => void) {
 
   return (
     <div className="flex items-center gap-2">
-      {slot(
-        kit.textInput({
-          bindValue: path,
-          placeholder: 'Add folder path…',
-          'aria-label': 'Add folder path',
-          class: 'flex-1',
-          onKeyDown: event => {
-            if (event.key === 'Enter') void submit()
-          },
-        }),
-      )}
-      {slot(kit.secondaryAction({ disabled: () => !path.get().trim() || adding.get(), onClick: () => void submit() }, () => (adding.get() ? 'Adding…' : 'Add')))}
+      {kit.textInput({
+        bindValue: path,
+        placeholder: 'Add folder path…',
+        'aria-label': 'Add folder path',
+        class: 'flex-1',
+        onKeyDown: event => {
+          if (event.key === 'Enter') void submit()
+        },
+      })}
+      {kit.secondaryAction({ disabled: () => !path.get().trim() || adding.get(), onClick: () => void submit() }, () => (adding.get() ? 'Adding…' : 'Add'))}
     </div>
   )
 }
@@ -77,7 +75,7 @@ function folderChecklist(parts: Parts, { selected, toggle, onAdded }: FolderChec
         )}
       </When>
       <When source={() => available.get().length === 0}>{() => kit.secondaryText('No saved folders yet.')}</When>
-      {slot(addFolderBar(parts, onAdded))}
+      {addFolderBar(parts, onAdded)}
     </div>
   )
 }
@@ -97,7 +95,7 @@ function foldersBlock(parts: Parts, id: string, selected: () => string[]) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="ui-section-head text-neutral-400">Saved folders</div>
-      {slot(folderChecklist(parts, { selected, toggle, onAdded }))}
+      {folderChecklist(parts, { selected, toggle, onAdded })}
     </div>
   )
 }

@@ -1,4 +1,3 @@
-import { reactView, slot } from '@sand/web-client/web/contract'
 import type { ToolBadge, ToolRenderer, ToolView, ToolViews } from '@sand/transcript/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { plural } from '@sand/util'
@@ -36,8 +35,8 @@ export const previewView = ({ codeBlock, fold, metaLine }: Kit, { errorBody, fie
     const { logged } = report(tool)
     return (
       <div>
-        {slot(screenshot && <div className="mb-2">{slot(image(screenshot, tool.thread, { class: 'block max-h-80 max-w-full rounded-md', maxHeight: thumbnailHeight }))}</div>)}
-        {slot(logged.length ? fold({ lines: logged.length }, codeBlock({}, reactView(<>{slot(consoleLines(logged))}</>))) : metaLine('No console output'))}
+        {screenshot && <div className="mb-2">{image(screenshot, tool.thread, { class: 'block max-h-80 max-w-full rounded-md', maxHeight: thumbnailHeight })}</div>}
+        {logged.length ? fold({ lines: logged.length }, codeBlock({}, consoleLines(logged))) : metaLine('No console output')}
       </div>
     )
   },

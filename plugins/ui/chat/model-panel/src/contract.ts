@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { SessionSettings, SettingsPatch } from '@sand/model/contract'
 import type { Subject } from '@sand/ui-shell/contract'
 import { type Dispose, service } from 'drydock'
@@ -9,7 +10,7 @@ export interface ModelTarget {
 }
 
 export interface ModelButton {
-  view(target: ModelTarget): HTMLElement
+  view(target: ModelTarget): ReactNode
   open(): boolean
   reveal(show: () => void): Dispose
 }

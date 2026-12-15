@@ -1,8 +1,8 @@
+import { markdownLinks } from '../../link'
 import type { Markdown } from '@sand/markdown/contract'
-import { Button, DomBridge, EmptyState, useSandTheme } from '@sand/ui'
+import { Button, EmptyState, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import { bytes, plural } from '@sand/util'
-import { useCallback } from 'react'
 import type { OpenFile } from '../../../contract'
 import { htmlProblem } from './html'
 import { HtmlFrame } from './integrations/frame'
@@ -50,28 +50,20 @@ function OutputText({ text, color }: { text: string; color: string }) {
 
 function MarkdownBlock({ place, source, images = new Map<string, string>() }: { place: Place; source: string; images?: Map<string, string> }) {
   const { tokens } = useSandTheme()
-  const mount = useCallback(
-    (host: HTMLDivElement) => {
-      if (!place.parts.markdown) return
-      const files = { link: (target: string, label: (Node | string)[]) => place.file.link(target, label), mention: () => undefined }
-      const image = (src: string, alt: string) => {
-        const attached = src.startsWith('attachment:') ? images.get(src.slice('attachment:'.length)) : undefined
-        if (!attached) return undefined
-        const node = document.createElement('img')
-        node.src = attached
-        node.alt = alt
-        node.style.cssText = 'max-width:100%;border-radius:6px'
-        return node
-      }
-      const nodes = place.parts.markdown.nodes(source, { files, image, size: 'reading' })
-      host.replaceChildren(...nodes)
-      return () => host.replaceChildren()
-    },
-    [place, source, images],
+  const { markdown } = place.parts
+  if (!markdown) return <OutputText text={source} color={tokens.color} />
+  const files = markdownLinks(place.file)
+  const image = (src: string, alt: string) => {
+    const attached = src.startsWith('attachment:') ? images.get(src.slice('attachment:'.length)) : undefined
+    if (!attached) return undefined
+    return <img src={attached} alt={alt} style={{ maxWidth: '100%', borderRadius: 6 }} />
+  }
+  return (
+    <div
+      style={{ minWidth: 0, color: tokens.color, fontSize: 14, lineHeight: 1.6 }}
+      ref={node => node?.replaceChildren(...markdown.nodes(source, { files, image, size: 'reading' }))}
+    />
   )
-
-  if (!place.parts.markdown) return <OutputText text={source} color={tokens.color} />
-  return <DomBridge mount={mount} style={{ minWidth: 0, color: tokens.color, fontSize: 14, lineHeight: 1.6 }} />
 }
 
 function OutputView({ place, output }: { place: Place; output: Output }) {
@@ -115,17 +107,6 @@ function OutputView({ place, output }: { place: Place; output: Output }) {
 function CodeCellView({ place, cell }: { place: Place; cell: Extract<Cell, { kind: 'code' }> }) {
   const { tokens } = useSandTheme()
   const { kit, markdown } = place.parts
-  const mountCode = useCallback(
-    (host: HTMLDivElement) => {
-      const pre = document.createElement('pre')
-      pre.style.cssText = 'margin:0;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;white-space:pre'
-      if (markdown) pre.append(...markdown.highlight(cell.source, place.notebook.language))
-      else pre.textContent = cell.source
-      host.replaceChildren(pre)
-      return () => host.replaceChildren()
-    },
-    [markdown, cell.source, place.notebook.language],
-  )
 
   return (
     <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column', gap: 8 }}>
@@ -134,19 +115,21 @@ function CodeCellView({ place, cell }: { place: Place; cell: Extract<Cell, { kin
       </div>
       <div
         style={{
-          position: 'relative',
           borderRadius: 6,
           border: `1px solid ${tokens.borderColor}`,
           backgroundColor: tokens.backgroundElevated,
           padding: 12,
         }}
       >
-        <div style={{ position: 'absolute', top: 6, right: 6 }}>
+        <div className="mb-1 flex justify-end">
           <Button size="sm" variant="ghost" onClick={() => kit.copyText(cell.source)}>
             Copy
           </Button>
         </div>
-        <DomBridge mount={mountCode} style={{ color: tokens.color }} />
+        <pre
+          style={{ margin: 0, overflowX: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace', fontSize: 12, whiteSpace: 'pre', color: tokens.color }}
+          ref={node => node?.replaceChildren(...(markdown?.highlight(cell.source, place.notebook.language) ?? [cell.source]))}
+        />
       </div>
       {cell.outputs.map((shown, idx) => (
         <div key={idx} style={{ display: 'flex', minWidth: 0, flexDirection: 'column', gap: 4 }}>

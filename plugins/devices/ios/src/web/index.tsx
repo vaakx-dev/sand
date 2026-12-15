@@ -1,4 +1,3 @@
-import { reactView } from '@sand/device-screen/web'
 import { wire } from '@sand/devices-contract'
 import { panel } from '@sand/panel/contract'
 import { shell, type Subject } from '@sand/ui-shell/contract'
@@ -38,8 +37,7 @@ export default definePlugin({
       return sinks
     }
 
-    const pipHost = reactView(pip.view)
-    ctx.effect(() => ctx.shell.mount('overlay', pipHost, 31))
+    ctx.effect(() => ctx.shell.mount('overlay', pip.view, 31))
 
     let activePanelView = false
 
@@ -98,7 +96,7 @@ export default definePlugin({
           </div>
         )
       }
-      return reactView(<DevicePanel />)
+      return <DevicePanel />
     }
 
     ctx.effect(() =>

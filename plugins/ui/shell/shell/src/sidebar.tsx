@@ -1,68 +1,31 @@
 import { derive, effect, useComputed, useSignal, whenSettled } from '@sand/reactive'
-import { DomBridge, HybridNode, useSandTheme } from '@sand/ui'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSandTheme } from '@sand/ui'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { drawerPositionStyle, useDrawerSlideRef } from './drawer'
 import type { Model } from './model'
 import { Brand, FootRow, GroupList, NavList, QuietNavList } from './rows'
 import type { Built, Nav } from './screens'
 import { syncBarSurface } from './viewport'
 
-function BackToChatsButton({ model }: { model: Model }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const btn = model.kit.backButton({ title: 'Back to chats', onClick: () => model.leaveNav() })
-      container.appendChild(btn)
-      return () => btn.remove()
-    },
-    [model],
-  )
-  return <DomBridge mount={mount} style={{ display: 'contents' }} />
-}
-
-function HideSidebarButton({ model }: { model: Model }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const btn = model.kit.closeButton({ title: 'Hide the sidebar', onClick: () => model.setDrawer(false) })
-      container.appendChild(btn)
-      return () => btn.remove()
-    },
-    [model],
-  )
-  return <DomBridge mount={mount} style={{ display: 'contents' }} />
-}
-
 function ScreenList({ model, nav }: { model: Model; nav: Nav }) {
   const { tokens } = useSandTheme()
   return (
     <div style={{ display: 'flex', minHeight: 0, flex: 1, flexDirection: 'column' }}>
       <div style={{ marginTop: -8, display: 'flex', height: 48, flexShrink: 0, alignItems: 'center', gap: 4 }}>
-        <BackToChatsButton model={model} />
+        {model.kit.backButton({ title: 'Back to chats', onClick: () => model.leaveNav() })}
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 14, fontWeight: 600, color: tokens.color }}>
           {nav.label}
         </span>
       </div>
       <div style={{ display: 'flex', minHeight: 0, flex: 1, flexDirection: 'column' }}>
-        <HybridNode value={nav.body} />
+        {nav.body}
       </div>
     </div>
   )
 }
 
-function useContextMenuHost(model: Model) {
-  const menu = useMemo(() => model.kit.contextMenu(), [model.kit])
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const el = menu.view()
-      container.appendChild(el)
-      return () => el.remove()
-    },
-    [menu],
-  )
-  return { menu, view: <DomBridge mount={mount} style={{ display: 'contents' }} /> }
-}
-
 function AppList({ model, hidden }: { model: Model; hidden: boolean }) {
-  const { menu, view } = useContextMenuHost(model)
+  const menu = useMemo(() => model.kit.contextMenu(), [model.kit])
   return (
     <div style={{ display: hidden ? 'none' : 'flex', minHeight: 0, flex: 1, flexDirection: 'column' }}>
       <Brand model={model} phone={false} />
@@ -87,18 +50,18 @@ function AppList({ model, hidden }: { model: Model; hidden: boolean }) {
       </div>
       <QuietNavList model={model} phone={false} />
       <FootRow model={model} />
-      {view}
+      {menu.view()}
     </div>
   )
 }
 
 function PhoneList({ model }: { model: Model }) {
-  const { menu, view } = useContextMenuHost(model)
+  const menu = useMemo(() => model.kit.contextMenu(), [model.kit])
   return (
     <div style={{ display: 'flex', minHeight: 0, flex: 1, flexDirection: 'column' }}>
       <div style={{ display: 'flex', height: 48, flexShrink: 0, alignItems: 'center', justifyContent: 'space-between', paddingLeft: 12, paddingRight: 12 }}>
         <Brand model={model} phone={true} />
-        <HideSidebarButton model={model} />
+        {model.kit.closeButton({ title: 'Hide the sidebar', onClick: () => model.setDrawer(false) })}
       </div>
       <div
         className="overflow-y-auto"
@@ -124,7 +87,7 @@ function PhoneList({ model }: { model: Model }) {
       <div style={{ flexShrink: 0, paddingLeft: 12, paddingRight: 12, paddingBottom: 8 }}>
         <FootRow model={model} />
       </div>
-      {view}
+      {menu.view()}
     </div>
   )
 }

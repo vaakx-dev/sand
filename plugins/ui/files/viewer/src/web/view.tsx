@@ -1,10 +1,10 @@
-import { derive, registerInScope, type ReadableSignal, useComputed, useSignal } from '@sand/reactive'
-import { DomBridge, EmptyState, Icon, IconButton, mountReact, SandThemeProvider, type SandThemeMode, useSandTheme } from '@sand/ui'
+import { useComputed } from '@sand/reactive'
+import { EmptyState, Icon, IconButton, useSandTheme } from '@sand/ui'
 import type { Shell } from '@sand/ui-shell/contract'
 import { bytes, errorMessage, tildeHome } from '@sand/util'
 import { Maximize2 } from 'lucide'
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { FileContent, FoundFile, OpenFile } from '../contract'
+import { type ReactNode, useEffect, useState } from 'react'
+import type { FoundFile, OpenFile } from '../contract'
 import type { Formats } from './formats'
 import { type OfferCtx, UnshownFile } from './offer'
 import type { OpenFiles } from './state'
@@ -12,7 +12,6 @@ import type { OpenFiles } from './state'
 export interface ViewParts {
   ctx: OfferCtx
   shell: Shell
-  themeMode: ReadableSignal<SandThemeMode>
   formats: Formats
   files: OpenFiles
   opened(thread: string, file: FoundFile): OpenFile
@@ -23,7 +22,7 @@ export interface Where {
   cwd(): string | undefined
 }
 
-type RenderedState = { kind: 'loading' } | { kind: 'ready'; content: FileContent } | { kind: 'failed'; error: string }
+type RenderedState = { kind: 'loading' } | { kind: 'ready'; content: ReactNode } | { kind: 'failed'; error: string }
 
 const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, '')
 
@@ -33,29 +32,6 @@ const placeOf = (path: string, cwd: string | undefined) => {
   const folder = folderOf(path)
   if (!cwd || !`${comparable(folder)}/`.startsWith(`${comparable(cwd)}/`)) return tildeHome(folder)
   return folder.slice(cwd.length + 1) || (cwd.split(/[\\/]/).pop() ?? cwd)
-}
-
-function isDomNode(value: unknown): value is Node {
-  return typeof Node !== 'undefined' && value instanceof Node
-}
-
-function LegacyFileNode({ node }: { node: Node }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      container.replaceChildren(node)
-      return () => {
-        if (node.parentNode === container) container.removeChild(node)
-      }
-    },
-    [node],
-  )
-  return <DomBridge mount={mount} style={{ display: 'flex', minHeight: 0, minWidth: 0, flex: 1, flexDirection: 'column' }} />
-}
-
-export function renderFileContent(content: FileContent): ReactNode {
-  if (content === null || content === undefined || typeof content === 'boolean') return null
-  if (isDomNode(content)) return <LegacyFileNode node={content} />
-  return content as ReactNode
 }
 
 export function RenderedFile({ ctx, formats, file }: { ctx: OfferCtx; formats: Formats; file: OpenFile }) {
@@ -82,7 +58,7 @@ export function RenderedFile({ ctx, formats, file }: { ctx: OfferCtx; formats: F
 
   if (!format) return <UnshownFile ctx={ctx} file={file} />
   if (state.kind === 'ready') {
-    return <div style={{ display: 'flex', minHeight: 0, minWidth: 0, flex: 1, flexDirection: 'column' }}>{renderFileContent(state.content)}</div>
+    return <div style={{ display: 'flex', minHeight: 0, minWidth: 0, flex: 1, flexDirection: 'column' }}>{state.content}</div>
   }
   if (state.kind === 'failed') {
     return <EmptyState title={state.error} />
@@ -90,45 +66,24 @@ export function RenderedFile({ ctx, formats, file }: { ctx: OfferCtx; formats: F
   return <div style={{ padding: 16, fontSize: 12, color: tokens.colorMuted }}>Loading…</div>
 }
 
-function FullScreenBody({ parts, file }: { parts: ViewParts; file: OpenFile }) {
-  const mode = useSignal(parts.themeMode)
-  return (
-    <SandThemeProvider mode={mode}>
-      <div style={{ display: 'flex', minHeight: 0, flex: 1, flexDirection: 'column', overflow: 'auto' }}>
-        <RenderedFile ctx={parts.ctx} formats={parts.formats} file={file} />
-      </div>
-    </SandThemeProvider>
-  )
-}
-
 function openFullScreen(parts: ViewParts, thread: string, file: FoundFile) {
   parts.shell.sheet({
     label: `Full screen ${file.name}`,
     title: () => file.name,
     look: 'viewer',
-    body: () => {
-      const host = document.createElement('div')
-      host.style.cssText = 'display:flex;min-height:0;flex:1;flex-direction:column;overflow:auto'
-      const unmount = mountReact(<FullScreenBody parts={parts} file={parts.opened(thread, file)} />, host, { withProvider: false })
-      registerInScope(unmount)
-      return host
-    },
+    body: () => (
+      <div style={{ display: 'flex', minHeight: 0, flex: 1, flexDirection: 'column', overflow: 'auto' }}>
+        <RenderedFile ctx={parts.ctx} formats={parts.formats} file={parts.opened(thread, file)} />
+      </div>
+    ),
   })
-}
-
-function useDerived<T>(fn: () => T): T {
-  const fnRef = useRef(fn)
-  fnRef.current = fn
-  const derived = useMemo(() => derive(() => fnRef.current()), [])
-  useEffect(() => () => derived.dispose(), [derived])
-  return useSignal(derived)
 }
 
 export function FileTabView({ parts, where }: { parts: ViewParts; where: Where }) {
   const { tokens } = useSandTheme()
   const thread = useComputed(() => where.thread())
   const cwd = useComputed(() => where.cwd())
-  const shown = useDerived(() => parts.files.of(where.thread()))
+  const shown = useComputed(() => parts.files.of(where.thread()))
 
   if (!shown) return null
   if (shown.kind === 'finding') {

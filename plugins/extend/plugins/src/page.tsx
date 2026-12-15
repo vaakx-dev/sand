@@ -1,4 +1,3 @@
-import { slot, reactView } from '@sand/web-client/web/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { PluginsContext } from './context'
 import { historySections } from './history/section'
@@ -32,15 +31,14 @@ const rowActions = (kit: Kit, { library, versions, report }: PageSources): RowAc
   keep: plugin => library.keep(plugin.name),
 })
 
-export const pluginsPage = (kit: Kit, sources: PageSources): HTMLElement =>
-  reactView(
-    <div className="flex flex-col gap-6">
-      {slot(changesSection(kit, sources.sync))}
-      {slot(catalogSection(kit, sources.library, rowActions(kit, sources)))}
-      {slot(historySections(kit, sources.versions))}
-      {slot(installedSection(kit, sources.sync))}
-    </div>,
-  )
+export const pluginsPage = (kit: Kit, sources: PageSources) => (
+  <div className="flex flex-col gap-6">
+    {changesSection(kit, sources.sync)}
+    {catalogSection(kit, sources.library, rowActions(kit, sources))}
+    {historySections(kit, sources.versions)}
+    {installedSection(kit, sources.sync)}
+  </div>
+)
 
 export const openPluginsPage = (ctx: PluginsContext) => {
   const sources: PageSources = {

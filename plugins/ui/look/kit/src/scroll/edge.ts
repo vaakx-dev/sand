@@ -1,10 +1,11 @@
-import { collectScope, div, intersectionObserver, onRaf, onTimeout } from '@vaakx-dev/vrui'
+import { intersectionObserver, onRaf, onTimeout } from '@sand/reactive'
+import { createRef } from 'react'
 
 const ahead = '75% 0px 0px 0px'
 const idleDelay = 400
 
 export const topEdge = (grow: () => boolean, trim: () => void) => {
-  const sentinel = div({ class: 'anchor-none' })
+  const sentinel = createRef<HTMLDivElement>()
   let near = false
   let queued = false
   let stopIdle: (() => void) | undefined
@@ -12,17 +13,15 @@ export const topEdge = (grow: () => boolean, trim: () => void) => {
   const pump = () => {
     if (queued || !near) return
     queued = true
-    collectScope(() =>
-      onRaf(() => {
-        queued = false
-        if (near && sentinel.isConnected && grow()) pump()
-      }),
-    )
+    onRaf(() => {
+      queued = false
+      if (near && sentinel.current?.isConnected && grow()) pump()
+    })
   }
 
   const watch = (scroller: HTMLElement) =>
     intersectionObserver(
-      sentinel,
+      sentinel.current!,
       entries => {
         near = entries.at(-1)?.isIntersecting ?? false
         pump()
@@ -37,7 +36,6 @@ export const topEdge = (grow: () => boolean, trim: () => void) => {
         if (!near) trim()
       },
       idleDelay,
-      sentinel,
     )
   }
 

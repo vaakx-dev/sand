@@ -1,3 +1,5 @@
+import { createElement } from 'react'
+import type { Inline } from '../nodes'
 import type { Kit } from '@sand/ui-kit/contract'
 import { tildeHome } from '@sand/util'
 import { block, codeLines } from '../integrations/dom'
@@ -5,21 +7,20 @@ import { indentOf } from '../blocks/rules'
 import type { CodeRenderer, StreamingCode } from '../contract'
 import { highlight } from './highlight'
 
-const fingerprint = (value: string) => {
-  let hash = 0
-  for (let index = 0; index < value.length; index++) hash = (Math.imul(hash, 31) + value.charCodeAt(index)) | 0
-  return `${value.length}:${(hash >>> 0).toString(36)}`
-}
-
 const notYet = () => ''
 
-export const codeBlock = (kit: Kit, code: string, language: string) =>
-  kit.ownedByNode(() => block(kit.codeBlock({ copy: () => code, language, class: 'whitespace-pre' }, highlight(tildeHome(code), language)), fingerprint(code)))
+const codeView = (kit: Kit, language: string, copy: () => string, parts: Inline[], key: string | symbol) => {
+  const content = createElement('span', { ref: (node: HTMLSpanElement | null) => node?.replaceChildren(...parts) })
+  return block(kit.codeBlock({ copy, language, class: 'whitespace-pre' }, content), key)
+}
 
-export const renderedCode = (renderer: CodeRenderer, code: string) => block(renderer.render(code))
+export const codeBlock = (kit: Kit, code: string, language: string) =>
+  codeView(kit, language, () => code, highlight(tildeHome(code), language), `code:${language}:${code}`)
+
+export const renderedCode = (renderer: CodeRenderer, code: string) => block(renderer.render(code), `render:${renderer.language}:${code}`)
 
 export const streamingCodeBlock = (kit: Kit, code: string, language = '') =>
-  kit.ownedByNode(() => block(kit.codeBlock({ copy: notYet, language, class: 'whitespace-pre' }, tildeHome(code)), 'streaming'))
+  codeView(kit, language, notYet, [tildeHome(code)], `streaming:${language}:${code}`)
 
 export interface LiveCodeBlock extends StreamingCode {
   at(source: string): void
@@ -27,9 +28,7 @@ export interface LiveCodeBlock extends StreamingCode {
 
 export const liveCodeBlock = (kit: Kit, language: string, indent: number, closing: RegExp, initialLines: string[]): LiveCodeBlock => {
   const { lines, tail, append, update } = codeLines()
-  const node = kit.ownedByNode(() =>
-    block(kit.codeBlock({ copy: notYet, language, class: 'whitespace-pre' }, lines, tail), 'streaming-live'),
-  )
+  const node = codeView(kit, language, notYet, [lines, tail], Symbol('live-code'))
   let consumed = ''
   let lineBuf = initialLines.at(-1) ?? ''
   let lineDedented = true

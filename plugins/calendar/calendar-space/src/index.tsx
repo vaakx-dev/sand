@@ -1,7 +1,6 @@
 import { lazyValues, useComputed } from '@sand/reactive'
 import { shell, type Route, type Screen, type Shell } from '@sand/ui-shell/contract'
 import { joinDisposers } from '@sand/util'
-import { Surface } from './integrations/root'
 import { definePlugin } from 'drydock'
 import { inject } from './context'
 import { calendarModel } from './model'
@@ -31,16 +30,8 @@ export default definePlugin({
       }
       return {
         ready: () => screens.settled(loadScreen),
-        head: () => (
-          <Surface>
-            <Slot place="head" />
-          </Surface>
-        ),
-        main: () => (
-          <Surface>
-            <Slot place="main" />
-          </Surface>
-        ),
+        head: () => <Slot place="head" />,
+        main: () => <Slot place="main" />,
       }
     }
 

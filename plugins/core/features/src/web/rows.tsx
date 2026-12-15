@@ -1,4 +1,4 @@
-import { When, reactView } from '@sand/web-client/web/contract'
+import { When } from '@sand/web-client/web/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Feature, FeatureChoice } from '../contract'
 import type { FeatureStore } from './store'
@@ -33,8 +33,7 @@ const available = (features: Feature[], id: string): boolean => {
   return found.chosen && found.needs.every(need => available(features, need))
 }
 
-const labelOf = ({ features, addons }: FeatureChoice, id: string) =>
-  features.find(feature => feature.id === id)?.label ?? addons.find(addon => addon.id === id)?.label ?? id
+const labelOf = ({ features, addons }: FeatureChoice, id: string) => features.find(feature => feature.id === id)?.label ?? addons.find(addon => addon.id === id)?.label ?? id
 
 const missing = (features: Feature[], feature: Feature) => feature.needs.filter(need => !available(features, need))
 
@@ -57,7 +56,7 @@ const busy = (store: FeatureStore) => Boolean(store.applying.get())
 
 const working = (kit: Kit, store: FeatureStore, id: string) => {
   const applying = () => id in (store.applying.get() ?? {})
-  return reactView(<When source={applying}>{() => kit.spinner()}</When>, { when: applying })
+  return <When source={applying}>{() => kit.spinner()}</When>
 }
 
 const featureSwitch = (kit: Kit, store: FeatureStore, { features }: FeatureChoice, feature: Feature) => {

@@ -1,8 +1,9 @@
+import { markdownLinks } from './link'
 import type { Markdown } from '@sand/markdown/contract'
-import { Button, DomBridge, Icon, useSandTheme } from '@sand/ui'
+import { Button, Icon, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import { Check, Copy } from 'lucide'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { extensionOf, type FileFormat, type OpenFile } from '../contract'
 import { PictureStage } from './picture'
 
@@ -46,14 +47,13 @@ function CodeBlockView({ kit, markdown, file, text }: { kit: Kit; markdown: Mark
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12 }}>
       <div
         style={{
-          position: 'relative',
           borderRadius: 6,
           border: `1px solid ${tokens.borderColor}`,
           backgroundColor: tokens.backgroundElevated,
           overflow: 'hidden',
         }}
       >
-        <div style={{ position: 'absolute', top: 6, right: 6, zIndex: 2 }}>
+        <div className="flex justify-end px-2 pt-1">
           <Button
             size="sm"
             variant="ghost"
@@ -88,7 +88,7 @@ function CodeBlockView({ kit, markdown, file, text }: { kit: Kit; markdown: Mark
             {shown.map((_, index) => index + 1).join('\n')}
           </span>
           {highlighted ? (
-            <span style={{ flexShrink: 0 }} dangerouslySetInnerHTML={{ __html: highlighted }} />
+            <span style={{ flexShrink: 0 }} ref={node => node?.replaceChildren(...highlighted)} />
           ) : (
             <span style={{ flexShrink: 0, color: tokens.color }}>{code}</span>
           )}
@@ -99,16 +99,14 @@ function CodeBlockView({ kit, markdown, file, text }: { kit: Kit; markdown: Mark
   )
 }
 
-function MarkdownFileView({ kit, markdown, file, text }: { kit: Kit; markdown: Markdown; file: OpenFile; text: string }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const files = { link: (target: string, label: (Node | string)[]) => file.link(target, label), mention: () => undefined }
-      container.replaceChildren(kit.prose(...markdown.nodes(text, { files, size: 'reading' })))
-      return () => container.replaceChildren()
-    },
-    [kit, markdown, file, text],
+function MarkdownFileView({ markdown, file, text }: { markdown: Markdown; file: OpenFile; text: string }) {
+  return (
+    <div
+      className="min-w-0 text-sm leading-relaxed text-neutral-100 wrap-anywhere"
+      style={{ padding: 16 }}
+      ref={node => node?.replaceChildren(...markdown.nodes(text, { files: markdownLinks(file), size: 'reading' }))}
+    />
   )
-  return <DomBridge mount={mount} style={{ padding: 16 }} />
 }
 
 function ImageFileView({ src, name }: { src: string; name: string }) {
@@ -140,7 +138,7 @@ const markdownFormat = (parts: BuiltinParts): FileFormat => ({
     const text = await file.content()
     const found = parts.markdown()
     if (!found) return <CodeBlockView kit={parts.kit} markdown={undefined} file={file} text={text} />
-    return <MarkdownFileView kit={parts.kit} markdown={found} file={file} text={text} />
+    return <MarkdownFileView markdown={found} file={file} text={text} />
   },
 })
 

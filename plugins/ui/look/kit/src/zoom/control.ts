@@ -1,5 +1,6 @@
+import type { Value } from '../live'
 import { joinDisposers } from '@sand/util'
-import { derive, read, sig, type Derive, type MaybeReactive } from '@vaakx-dev/vrui'
+import { derive, read, sig, type Derive } from '@sand/reactive'
 import { zoomGesture, type Point, type WheelUse, type ZoomChange } from '../gesture/zoom'
 
 interface ZoomRange {
@@ -18,8 +19,8 @@ interface ZoomStage {
 
 interface ZoomControlParts {
   range?: ZoomRange
-  fitted?: MaybeReactive<number>
-  start?: MaybeReactive<number>
+  fitted?: Value<number>
+  start?: Value<number>
 }
 
 type Chosen = 'start' | 'fit' | number
@@ -115,4 +116,4 @@ class ZoomControl {
   }
 }
 
-export { ZoomControl, type ZoomControlParts, type ZoomRange, type ZoomStage }
+export { ZoomControl, type ZoomRange }

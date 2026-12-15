@@ -35,7 +35,6 @@ function commandFor(kind: string, args: string[], env: Record<string, string | u
 function staticCommands(env: Record<string, string | undefined> = process.env): StaticCheck[] {
   return [
     { name: 'tsrs', command: commandFor('tsrs', ['--noEmit'], env) },
-    { name: 'vrui-check', command: [process.execPath, '--bun', 'vrui-check'] },
     { name: 'deps', command: [process.execPath, 'scripts/deps.ts'] },
     { name: 'comments', command: [process.execPath, 'scripts/comments.ts'] },
   ]

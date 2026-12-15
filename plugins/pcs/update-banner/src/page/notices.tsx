@@ -1,4 +1,5 @@
-import { When, slot, Watch, reactView } from '@sand/web-client/web/contract'
+import { Fragment } from 'react'
+import { When, Watch } from '@sand/web-client/web/contract'
 import type { HomeNotice } from '@sand/host-updates/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { derive, sig } from '@sand/reactive'
@@ -18,12 +19,17 @@ const noticesOf = (fleet: Fleet): PcNotice[] => {
 
 const details = (kit: Kit, text: string) => {
   const open = sig(false)
-  return reactView(
+  return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1 text-xs text-neutral-500">
         <Watch source={open}>
           {expanded => (
-            <button type="button" className="cursor-pointer rounded-sm underline hover:text-neutral-100" aria-expanded={expanded} onClick={() => open.set(!expanded)}>
+            <button
+              type="button"
+              className="cursor-pointer rounded-sm underline hover:text-neutral-100"
+              aria-expanded={expanded}
+              onClick={() => open.set(!expanded)}
+            >
               Details
             </button>
           )}
@@ -31,7 +37,7 @@ const details = (kit: Kit, text: string) => {
         <When source={open}>{() => kit.copyButton({ text: () => text, surface: 'raised' })}</When>
       </div>
       <When source={open}>{() => <pre className="font-mono text-xs whitespace-pre-wrap wrap-anywhere text-neutral-500">{text}</pre>}</When>
-    </div>,
+    </div>
   )
 }
 
@@ -43,12 +49,18 @@ const noticeCard = (kit: Kit, fleet: Fleet, { key, pc, notice }: PcNotice) =>
 
 export const noticesSection = (kit: Kit, fleet: Fleet) => {
   const notices = derive(() => noticesOf(fleet))
-  return reactView(
+  return (
     <Watch source={notices.map(list => list.map(({ key, notice }) => `${key}/${notice.id}/${notice.details}`).join())}>
       {() => {
         const list = notices.get()
-        return list.length ? reactView(<div className="flex flex-col gap-2">{slot(list.map(found => noticeCard(kit, fleet, found)))}</div>) : null
+        return list.length ? (
+          <div className="flex flex-col gap-2">
+            {list.map(found => (
+              <Fragment key={`${found.key}/${found.notice.id}`}>{noticeCard(kit, fleet, found)}</Fragment>
+            ))}
+          </div>
+        ) : null
       }}
-    </Watch>,
+    </Watch>
   )
 }

@@ -1,7 +1,7 @@
 import { type Entry, notificationField, notificationTag } from '@sand/chats/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { ago, capital, exactTime } from '@sand/util'
-import { reactView, slot, When } from '@sand/web-client/web/contract'
+import { When } from '@sand/web-client/web/contract'
 import { sig } from '@sand/reactive'
 import type { RendererRegistry } from '../contract'
 import { stepBody, stepLine } from './line'
@@ -21,7 +21,7 @@ const instantOf = (stamp: string, fallback: number) => {
 }
 
 const prose = ({ fold }: Kit, text: string) =>
-  fold({ lines: text.split('\n').length, chars: text.length }, reactView(<div className="whitespace-pre-wrap wrap-anywhere text-neutral-400">{slot(text)}</div>))
+  fold({ lines: text.split('\n').length, chars: text.length }, <div className="whitespace-pre-wrap wrap-anywhere text-neutral-400">{text}</div>)
 
 export const notificationRenderer = (kit: Kit, registry: Pick<RendererRegistry, 'noticeKind'>) => (entry: Entry, conversation: string) => {
   const text = String(entry.data)
@@ -37,25 +37,21 @@ export const notificationRenderer = (kit: Kit, registry: Pick<RendererRegistry, 
   const title = shape?.title?.(text) ?? [`${capital(kind)} ${outcomes[status] ?? status}`, label].filter(Boolean).join(' ')
   return (
     <div className="my-2">
-      {slot(
-        stepLine(
-          {
-            mark: (
-              <span className={['inline-flex', failed ? 'text-danger-400' : 'text-neutral-500'].filter(Boolean).join(' ')}>{slot(kit.icon(shape?.icon ?? 'bell', 'xs'))}</span>
-            ),
-            label: title,
-            title,
-            meta: (
-              <span className="ui-metric flex shrink-0" title={exactTime(at)}>
-                {slot(kit.metaLine(ago(at)))}
-              </span>
-            ),
-            expanded: open,
-            actions: [result && kit.copyButton({ text: () => result }), shape?.actions?.(text, conversation)],
-            onToggle: () => open.update(value => !value),
-          },
-          <When source={open}>{() => stepBody(prose(kit, result || 'No reply'))}</When>,
-        ),
+      {stepLine(
+        {
+          mark: <span className={['inline-flex', failed ? 'text-danger-400' : 'text-neutral-500'].filter(Boolean).join(' ')}>{kit.icon(shape?.icon ?? 'bell', 'xs')}</span>,
+          label: title,
+          title,
+          meta: (
+            <span className="ui-metric flex shrink-0" title={exactTime(at)}>
+              {kit.metaLine(ago(at))}
+            </span>
+          ),
+          expanded: open,
+          actions: [result && kit.copyButton({ text: () => result }), shape?.actions?.(text, conversation)],
+          onToggle: () => open.update(value => !value),
+        },
+        <When source={open}>{() => stepBody(prose(kit, result || 'No reply'))}</When>,
       )}
     </div>
   )

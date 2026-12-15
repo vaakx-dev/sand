@@ -1,6 +1,6 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import { sig, untrack, useSignal, type Sig } from '@sand/reactive'
-import { Rows, slot, When } from '@sand/web-client/web/contract'
+import { Rows, When } from '@sand/web-client/web/contract'
 import type { BranchLists } from './branches'
 import type { Row } from '@sand/transcript/contract'
 import type { RefObject } from 'react'
@@ -46,10 +46,10 @@ function Column({ kit, view, children }: { kit: Kit; view: ThreadView; children:
 
 export const threadColumn = (kit: Kit, view: ThreadView, list: RefObject<HTMLDivElement | null>, watch: WatchRow) => (
   <Column kit={kit} view={view}>
-    <When source={view.more}>{() => <div className="anchor-none flex h-10 items-center justify-center text-neutral-500">{slot(kit.spinner())}</div>}</When>
+    <When source={view.more}>{() => <div className="anchor-none flex h-10 items-center justify-center text-neutral-500">{kit.spinner()}</div>}</When>
     <div ref={list} className="pb-3">
       <Rows<Row> items={view.rows} identify={row => row.key}>
-        {row => <div ref={node => (node ? watch(node) : undefined)}>{slot(renderRow(row))}</div>}
+        {row => <div ref={node => (node ? watch(node) : undefined)}>{renderRow(row)}</div>}
       </Rows>
     </div>
   </Column>

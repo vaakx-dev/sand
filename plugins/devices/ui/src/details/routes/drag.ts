@@ -1,5 +1,5 @@
 import type { PointerEvent as Press } from 'react'
-import { onDocument, onTimeout, sig } from '@sand/reactive'
+import { listen, onTimeout, sig } from '@sand/reactive'
 import { dropIndexAt } from './integrations/rows'
 
 export interface Dragging {
@@ -23,15 +23,15 @@ export const routeDrag = (moved: (from: number, drop: number) => void) => {
   let list: HTMLElement | undefined
   let stop: (() => void) | undefined
 
-  const follow = (owner: HTMLElement, from: number) => {
+  const follow = (from: number) => {
     dragging.set({ from, drop: from })
     const stops = [
-      onDocument<PointerEvent>(owner, 'pointermove', event => {
+      listen<PointerEvent>(document, 'pointermove', event => {
         event.preventDefault()
         if (list) dragging.set({ from, drop: dropIndexAt(list, event.clientY) })
       }),
-      onDocument(owner, 'pointerup', () => finish(true)),
-      onDocument(owner, 'pointercancel', () => finish(false)),
+      listen(document, 'pointerup', () => finish(true)),
+      listen(document, 'pointercancel', () => finish(false)),
     ]
     const finish = (drop: boolean) => {
       stop = undefined
@@ -45,11 +45,10 @@ export const routeDrag = (moved: (from: number, drop: number) => void) => {
 
   const press = (index: number, event: Press) => {
     stop?.()
-    const owner = event.currentTarget
-    if (!(owner instanceof HTMLElement) || event.button !== 0) return
+    if (event.button !== 0) return
     if (event.pointerType !== 'touch') {
       event.preventDefault()
-      return follow(owner, index)
+      return follow(index)
     }
     const { clientX, clientY } = event
     const stops: (() => void)[] = []
@@ -61,15 +60,14 @@ export const routeDrag = (moved: (from: number, drop: number) => void) => {
       onTimeout(
         () => {
           cancel()
-          follow(owner, index)
+          follow(index)
         },
         holdMs,
-        owner,
       ),
-      onDocument<PointerEvent>(owner, 'pointermove', move => {
+      listen<PointerEvent>(document, 'pointermove', move => {
         if (Math.hypot(move.clientX - clientX, move.clientY - clientY) > slop) cancel()
       }),
-      onDocument(owner, 'pointerup', cancel),
+      listen(document, 'pointerup', cancel),
     )
   }
 

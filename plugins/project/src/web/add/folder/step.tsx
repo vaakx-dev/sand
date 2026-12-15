@@ -1,4 +1,4 @@
-import { slot, Rows, reactView, Watch } from '@sand/web-client/web/contract'
+import { Rows, Watch } from '@sand/web-client/web/contract'
 import type { PcView } from '@sand/devices-contract'
 import type { ProjectGroup } from '@sand/web-client/contract'
 import { derive, type Derive, type Pulse, type Sig } from '@sand/reactive'
@@ -25,19 +25,19 @@ const otherProjects = (ctx: ProjectsContext, groups: Derive<ProjectGroup[]>, bri
       onClick: () => bring(group.get().id),
     })
   }
-  return reactView(
+  return (
     <Watch source={derive(() => groups.get().length > 0)}>
       {shown =>
         shown ? (
           <div className="flex flex-col gap-1">
-            {slot(sectionHeading('On your other PCs'))}
+            {sectionHeading('On your other PCs')}
             <Rows items={groups} identify={group => group.id}>
               {row}
             </Rows>
           </div>
         ) : null
       }
-    </Watch>,
+    </Watch>
   )
 }
 
@@ -47,14 +47,14 @@ export const folderStep = (ctx: ProjectsContext, changes: Pulse, pc: PcView, bri
   const start = form.path.get()
   const others = changes.read(() => (form.path.get() === start ? elsewhere(ctx, pc.id) : []))
   const step = changes.read(() => plan(ctx.projects, form))
-  const note = reactView(
+  const note = (
     <Watch source={step}>
       {({ note: text, error }) => {
         if (!text) return null
         const shown = tildeHome(text)
         return error ? errorText(shown) : sheetText(shown)
       }}
-    </Watch>,
+    </Watch>
   )
   const field = textInput({
     bindValue: form.path,
@@ -66,28 +66,24 @@ export const folderStep = (ctx: ProjectsContext, changes: Pulse, pc: PcView, bri
     onMount: node => node.focus(),
   })
   return {
-    body: reactView(
+    body: (
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
-          {slot(field)}
-          {slot(note)}
+          {field}
+          {note}
         </div>
-        {slot(
-          matchChoice(
-            ctx,
-            form,
-            derive(() => step.get()),
-          ),
+        {matchChoice(
+          ctx,
+          form,
+          derive(() => step.get()),
         )}
-        {slot(
-          otherProjects(
-            ctx,
-            derive(() => others.get()),
-            bring,
-          ),
+        {otherProjects(
+          ctx,
+          derive(() => others.get()),
+          bring,
         )}
-        {slot(folderList(ctx, changes, form, () => others.get().length > 0))}
-      </div>,
+        {folderList(ctx, changes, form, () => others.get().length > 0)}
+      </div>
     ),
     action: derive(() => ({ ...step.get(), busy: 'Adding…' })),
   }

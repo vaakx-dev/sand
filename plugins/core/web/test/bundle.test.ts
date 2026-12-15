@@ -42,6 +42,9 @@ test('the page loads the entry and its shared chunks up front, and code imported
   for (const token of ['touch\\:pb-safe', 'dark\\:sm\\:text-info-500', 'focus-visible\\:ring-2', 'hover\\:bg-neutral-800', 'prose-heading']) {
     expect(css).toContain('.' + token)
   }
+  expect(css).toContain('[data-sand-theme=dark]')
+  expect(css).toContain(':root[data-sand-theme=light]')
+  expect(css).toContain('var(--sand-color-info-500)')
   for (const path of modules) expect(html).toContain(`<link rel="modulepreload" href="${path}">`)
   expect(holding('shared-marker').every(path => upFront.includes(path))).toBe(true)
   expect(holding('lazy-marker')).toHaveLength(1)

@@ -1,5 +1,5 @@
 import { joinDisposers } from '@sand/util'
-import { listen } from '@vaakx-dev/vrui'
+import { listen } from '@sand/reactive'
 
 interface Point {
   x: number
@@ -116,4 +116,4 @@ const zoomGesture = (node: EventTarget, target: ZoomTarget, { wheel, points }: Z
   )
 }
 
-export { zoomGesture, type Point, type Points, type WheelUse, type ZoomChange, type ZoomOptions, type ZoomTarget }
+export { zoomGesture, type Point, type WheelUse, type ZoomChange, type ZoomTarget }

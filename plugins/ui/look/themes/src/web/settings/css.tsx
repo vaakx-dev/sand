@@ -63,7 +63,7 @@ function CssPageView({ model }: { model: ThemeModel }) {
           ))}
         </div>
         <p style={{ margin: '10px 12px 12px 12px', fontSize: 12, color: tokens.colorMuted }}>
-          Colours are CSS variables like var(--vrui-color-accent-500) and var(--vrui-color-neutral-900).
+          Colours are CSS variables like var(--sand-color-accent-500) and var(--sand-color-neutral-900).
         </p>
       </Section>
     </div>

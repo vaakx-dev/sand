@@ -1,37 +1,15 @@
-import { sig } from '@sand/reactive'
 import { mount } from './mount'
+import { sig } from '@sand/reactive'
 import type { ScheduleItem } from '@sand/agent-schedule/contract'
-import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { parseHTML } from 'linkedom'
+import { beforeAll, expect, test } from 'bun:test'
 import type { Parts } from '../src/web/parts'
-
-const { document, window } = parseHTML('<html><body></body></html>')
 
 let schedulesBlock: typeof import('../src/web/schedules').schedulesBlock
 let kit: typeof import('../../../look/kit/src/kit').kit
 
 beforeAll(async () => {
-  Object.assign(globalThis, {
-    document,
-    window,
-    customElements: window.customElements,
-    Node: window.Node,
-    Element: window.Element,
-    HTMLElement: window.HTMLElement,
-    SVGElement: window.SVGElement,
-    DocumentFragment: window.DocumentFragment,
-    Comment: window.Comment,
-    Text: window.Text,
-  })
   kit = (await import('../../../look/kit/src/kit')).kit
   schedulesBlock = (await import('../src/web/schedules')).schedulesBlock
-})
-
-afterAll(async () => {
-  await new Promise<void>(resolve => setImmediate(resolve))
-  for (const name of ['document', 'customElements', 'window', 'Node', 'Element', 'HTMLElement', 'SVGElement', 'DocumentFragment', 'Comment', 'Text']) {
-    Reflect.deleteProperty(globalThis, name)
-  }
 })
 
 function fakeParts(schedules: () => ScheduleItem[]): Parts {

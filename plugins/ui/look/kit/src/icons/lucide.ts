@@ -1,4 +1,5 @@
-import { icon as lucideIcon, type IconNode, type IconSize as AnyIconSize } from '@vaakx-dev/vrui'
+import { Icon, type LucideIconNode as IconNode } from '@sand/ui'
+import { createElement } from 'react'
 import {
   AlarmClock,
   AlarmClockOff,
@@ -250,4 +251,7 @@ const known = (name: string) => {
   return node ?? CircleHelp
 }
 
-export const icon = (name: IconName, size: AnyIconSize = 'md', fill = false) => lucideIcon(known(name), { size, strokeWidth: 1.75, fill })
+const sizes = { xs: 12, sm: 14, md: 16, lg: 20 }
+
+export const icon = (name: IconName, size: IconSize | number = 'md', fill = false) =>
+  createElement(Icon, { node: known(name), size: typeof size === 'number' ? size : sizes[size], style: fill ? { fill: 'currentColor' } : undefined })

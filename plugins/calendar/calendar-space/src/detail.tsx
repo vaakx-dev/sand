@@ -1,4 +1,3 @@
-import { Control, Surface } from './integrations/root'
 import { sig } from '@sand/reactive'
 import type { ReactNode } from 'react'
 import { type Answer, type Attendee, type Calendar, type Occurrence, type Person, type Response, type Scope } from '@sand/calendar/contract'
@@ -28,9 +27,7 @@ const order: Answer[] = ['accepted', 'tentative', 'declined']
 
 const line = (kit: Kit, glyph: string, text: ReactNode) => (
   <div className="flex items-start gap-3">
-    <span className="flex h-5 shrink-0 items-center text-neutral-500">
-      <Control build={() => kit.icon(glyph, 'sm')} />
-    </span>
+    <span className="flex h-5 shrink-0 items-center text-neutral-500">{kit.icon(glyph, 'sm')}</span>
     <div className="flex min-w-0 flex-1 flex-col">{text}</div>
   </div>
 )
@@ -56,16 +53,12 @@ const answering = (kit: Kit, { event, respond }: DetailParts) => {
   return (
     <div className="flex flex-col gap-2 pt-2">
       <p className="text-sm text-neutral-400">Going?</p>
-      <Control
-        build={() =>
-          kit.segmented(
-            order.map(value => ({ value, label: answerLabels[value] })),
-            () => chosen.get(),
-            choose,
-            { label: 'Your answer', fill: true },
-          )
-        }
-      />
+      {kit.segmented(
+        order.map(value => ({ value, label: answerLabels[value] })),
+        () => chosen.get(),
+        choose,
+        { label: 'Your answer', fill: true },
+      )}
     </div>
   )
 }
@@ -104,41 +97,31 @@ export const detailSheet = (kit: Kit, parts: DetailParts): SheetSpec => {
     title: event.title,
 
     ...(writable && {
-      head: () => (
-        <Surface>
-          <Control build={() => kit.iconButton({ title: 'Edit', 'aria-label': 'Edit', surface: 'raised', onClick: edit }, kit.icon('pencil'))} />
-        </Surface>
-      ),
+      head: () => kit.iconButton({ title: 'Edit', 'aria-label': 'Edit', surface: 'raised', onClick: edit }, kit.icon('pencil')),
     }),
     body: () => (
-      <Surface>
-        <>
-          {line(
-            kit,
-            'clock',
-            <>
-              {spanLabel(event)}
-              {event.recurrence && quiet(repeatText(event.recurrence.rule))}
-            </>,
-          )}
-          {event.location && line(kit, 'pin', event.location)}
-          {!!guests.length && line(kit, 'users', guests)}
-          {calendar && parts.showCalendar && line(kit, 'calendar', calendar.name)}
-          {event.notes && (
-            <div className="whitespace-pre-wrap">
-              <p className="text-sm text-neutral-400">{event.notes}</p>
-            </div>
-          )}
-          {invited && writable && answering(kit, parts)}
-        </>
-      </Surface>
+      <>
+        {line(
+          kit,
+          'clock',
+          <>
+            {spanLabel(event)}
+            {event.recurrence && quiet(repeatText(event.recurrence.rule))}
+          </>,
+        )}
+        {event.location && line(kit, 'pin', event.location)}
+        {!!guests.length && line(kit, 'users', guests)}
+        {calendar && parts.showCalendar && line(kit, 'calendar', calendar.name)}
+        {event.notes && (
+          <div className="whitespace-pre-wrap">
+            <p className="text-sm text-neutral-400">{event.notes}</p>
+          </div>
+        )}
+        {invited && writable && answering(kit, parts)}
+      </>
     ),
     ...(writable && {
-      foot: (close: () => void) => (
-        <Surface>
-          <Control build={() => removal(kit, parts, close)} />
-        </Surface>
-      ),
+      foot: (close: () => void) => removal(kit, parts, close),
     }),
   }
 }

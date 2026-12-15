@@ -44,7 +44,6 @@
     "@sand/toasts": "workspace:*",
     "@sand/tools": "workspace:*",
     "@sand/transfers": "workspace:*",
-    "@sand/ui": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/util": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",

@@ -1,4 +1,4 @@
-import { keyval } from '@sand/keyval'
+import { keyval } from '@sand/util/keyval'
 import { addressParam } from '@sand/web-client/contract'
 import { SHARED_DATABASE, SHARED_KEY, SHARED_PARAM, SHARED_STORE, type Shared } from '@sand/web/contract'
 

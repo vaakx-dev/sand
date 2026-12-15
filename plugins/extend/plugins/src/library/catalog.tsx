@@ -1,4 +1,4 @@
-import { When, Rows, Watch, reactView, slot } from '@sand/web-client/web/contract'
+import { When, Rows, Watch } from '@sand/web-client/web/contract'
 import type { PluginEntry } from '@sand/host-plugin-library/contract'
 import { settingMark } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
@@ -14,32 +14,29 @@ const areaSection = (kit: Kit, group: Sig<AreaGroup>, actions: RowActions) => {
   const { settingsSection } = kit
   return settingsSection(
     { title: () => group.get().title },
-    reactView(
-      <Rows<PluginEntry> items={derive(() => group.get().plugins)} identify={plugin => plugin.name}>
-        {plugin => reactView(<Watch source={plugin.map(rowKey)}>{() => pluginRow(kit, plugin.get(), actions)}</Watch>)}
-      </Rows>,
-    ),
+    <Rows<PluginEntry> items={derive(() => group.get().plugins)} identify={plugin => plugin.name}>
+      {plugin => <Watch source={plugin.map(rowKey)}>{() => pluginRow(kit, plugin.get(), actions)}</Watch>}
+    </Rows>,
   )
 }
 
-const toolbar = ({ searchField, segmented }: Kit, filter: PluginFilter) =>
-  reactView(
-    <div className="flex flex-wrap items-center gap-3">
-      <div className="flex min-w-48 flex-1">
-        {slot(searchField({ placeholder: 'Search plugins', 'aria-label': 'Search plugins', bindValue: filter.query }))}
-      </div>
-      <Watch source={filter.choices}>
-        {choices => (choices.length ? segmented(choices, filter.active, value => filter.origin.set(value), { label: 'Show' }) : null)}
-      </Watch>
-    </div>,
-  )
+const toolbar = ({ searchField, segmented }: Kit, filter: PluginFilter) => (
+  <div className="flex flex-wrap items-center gap-3">
+    <div className="flex min-w-48 flex-1">
+      {searchField({ placeholder: 'Search plugins', 'aria-label': 'Search plugins', bindValue: filter.query })}
+    </div>
+    <Watch source={filter.choices}>
+      {choices => (choices.length ? segmented(choices, filter.active, value => filter.origin.set(value), { label: 'Show' }) : null)}
+    </Watch>
+  </div>
+)
 
 export const catalogSection = (kit: Kit, source: LibrarySource, actions: RowActions) => {
   const { emptyState, loadingState } = kit
   const filter = pluginFilter(source, kit)
-  return reactView(
+  return (
     <div {...settingMark(catalogItem.id)} className="flex flex-col gap-4">
-      {slot(toolbar(kit, filter))}
+      {toolbar(kit, filter)}
       <div className="flex flex-col gap-6">
         <Rows items={filter.groups} identify={group => group.area}>
           {group => areaSection(kit, group, actions)}
@@ -49,6 +46,6 @@ export const catalogSection = (kit: Kit, source: LibrarySource, actions: RowActi
       <When source={() => !filter.loading.get() && filter.groups.get().length === 0}>
         {() => emptyState({ text: 'Nothing matches.', action: { label: 'Clear search', run: filter.clear } })}
       </When>
-    </div>,
+    </div>
   )
 }

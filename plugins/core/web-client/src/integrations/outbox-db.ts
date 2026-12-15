@@ -1,4 +1,4 @@
-import { keyval } from '@sand/keyval'
+import { keyval } from '@sand/util/keyval'
 import type { OutboxItem } from '../contract'
 import type { OutboxSaved } from '../outbox/outbox'
 

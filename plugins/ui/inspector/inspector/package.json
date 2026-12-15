@@ -27,7 +27,6 @@
     "@sand/toasts": "workspace:*",
     "@sand/ui": "workspace:*",
     "@sand/ui-shell": "workspace:*",
-    "@sand/ui-theme": "workspace:*",
     "@sand/usage": "workspace:*",
     "@sand/util": "workspace:*",
     "@sand/web-client": "workspace:*",

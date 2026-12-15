@@ -1,5 +1,5 @@
 import type { Slide } from '@sand/ui'
-import type { AnyAside, Swipe, Way } from './contract'
+import type { Aside, Swipe, Way } from './contract'
 import type { Model } from './model'
 import type { Axis } from './slides'
 
@@ -37,7 +37,7 @@ const rightSwipe = (model: Model) => (model.backOf(model.screen()) ? backSwipe(m
 
 const reachOf = (model: Model, axis: Axis) => (axis === 'y' ? model.height.get() : model.width.get())
 
-const coverSwipe = (model: Model, spec: AnyAside) => {
+const coverSwipe = (model: Model, spec: Aside) => {
   model.preloadAside(spec.id)
   return slideSwipe({
     slide: model.coverSlide(spec.id),
@@ -49,9 +49,9 @@ const coverSwipe = (model: Model, spec: AnyAside) => {
   })
 }
 
-const coverTo = (model: Model, spec: AnyAside | undefined) => spec && coverSwipe(model, spec)
+const coverTo = (model: Model, spec: Aside | undefined) => spec && coverSwipe(model, spec)
 
-const coveredSwipe = (model: Model, cover: AnyAside, way: Way) =>
+const coveredSwipe = (model: Model, cover: Aside, way: Way) =>
   way === dismissWay[model.axisOf(cover)] ? coverSwipe(model, cover) : undefined
 
 const openingSwipe = (model: Model, way: Way) => {

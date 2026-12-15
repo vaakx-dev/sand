@@ -1,4 +1,4 @@
-import { When, Watch, reactView } from '@sand/web-client/web/contract'
+import { When, Watch } from '@sand/web-client/web/contract'
 import type { SheetSpec } from '@sand/ui-shell/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { plural } from '@sand/util'
@@ -36,21 +36,19 @@ export const updateSheet = (kit: Kit, fleet: Fleet, close: () => void): SheetSpe
     label: 'Update sand',
     look: 'bare',
     title,
-    head: () =>
-      reactView(
-        <When source={() => mode.get() === 'choose' && !!notes()}>
-          {() => quietButton({ surface: 'raised', onClick: () => openTab(notes() ?? '') }, 'Release notes')}
-        </When>,
-      ),
-    body: () =>
-      reactView(
-        <Watch source={mode}>
-          {current => {
-            if (current === 'run') return progressBody(kit, fleet, close)
-            if (current === 'choose') return chooseBody(kit, fleet, close)
-            return sheetBody({}, loadingState({ flush: true, text: 'Looking for a newer sand…' }))
-          }}
-        </Watch>,
-      ),
+    head: () => (
+      <When source={() => mode.get() === 'choose' && !!notes()}>
+        {() => quietButton({ surface: 'raised', onClick: () => openTab(notes() ?? '') }, 'Release notes')}
+      </When>
+    ),
+    body: () => (
+      <Watch source={mode}>
+        {current => {
+          if (current === 'run') return progressBody(kit, fleet, close)
+          if (current === 'choose') return chooseBody(kit, fleet, close)
+          return sheetBody({}, loadingState({ flush: true, text: 'Looking for a newer sand…' }))
+        }}
+      </Watch>
+    ),
   }
 }

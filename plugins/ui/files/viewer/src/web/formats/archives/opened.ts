@@ -6,7 +6,7 @@ interface Inside {
   archive: OpenFile
   entry: Entry
   content: Uint8Array<ArrayBuffer>
-  link(target: string, label: (Node | string)[]): Node | undefined
+  link: OpenFile['link']
 }
 
 const SNIFFED_BYTES = 8192

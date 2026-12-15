@@ -1,7 +1,7 @@
 import type { Kit, ContextMenu } from '@sand/ui-kit/contract'
-import { slot, menuTarget } from '@sand/web-client/web/contract'
+import { menuTarget } from '@sand/web-client/web/contract'
 import { read, useComputed, type ReactiveValue } from '@sand/reactive'
-import type { HybridContent as Child } from '@sand/ui'
+import type { ReactNode as Child } from 'react'
 import { actionRow } from './row'
 
 type MaybeReactive<T> = T | ReactiveValue<T>
@@ -21,14 +21,14 @@ export interface StepLineProps {
 }
 
 const marks: Record<StepState, (kit: Kit, name?: string) => Child> = {
-  done: ({ icon }, name = 'check') => <span className="inline-flex text-neutral-500">{slot(icon(name, 'xs'))}</span>,
-  failed: ({ icon }, name = 'x') => <span className="inline-flex text-danger-400">{slot(icon(name, 'xs'))}</span>,
+  done: ({ icon }, name = 'check') => <span className="inline-flex text-neutral-500">{icon(name, 'xs')}</span>,
+  failed: ({ icon }, name = 'x') => <span className="inline-flex text-danger-400">{icon(name, 'xs')}</span>,
   running: ({ spinner }) => spinner('xs'),
 }
 
 export const stepMark = (kit: Kit, state: StepState, name?: string) => marks[state](kit, name)
 
-export const stepBody = (...content: Child[]) => <div className="mt-1 mb-3 min-w-0 text-xs sm:pl-5">{slot(content)}</div>
+export const stepBody = (...content: Child[]) => <div className="mt-1 mb-3 min-w-0 text-xs sm:pl-5">{content}</div>
 
 function StepButton({ mark, label, title = '', meta, expanded, onToggle }: StepLineProps) {
   const open = useComputed(() => read(expanded))
@@ -41,9 +41,9 @@ function StepButton({ mark, label, title = '', meta, expanded, onToggle }: StepL
       title={tooltip}
       onClick={onToggle}
     >
-      <span className="inline-flex w-3 shrink-0 justify-center">{slot(mark)}</span>
-      <span className="flex min-w-0 items-baseline gap-2">{slot(label)}</span>
-      {slot(meta)}
+      <span className="inline-flex w-3 shrink-0 justify-center">{mark}</span>
+      <span className="flex min-w-0 items-baseline gap-2">{label}</span>
+      {meta}
     </button>
   )
 }
@@ -54,6 +54,6 @@ export const stepLine = (props: StepLineProps, ...body: Child[]) => (
       <StepButton {...props} />
       {props.actions && actionRow({ shownOnTouch: () => read(props.expanded), space: 'freed' }, props.actions)}
     </div>
-    {slot(body)}
+    {body}
   </div>
 )

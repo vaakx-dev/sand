@@ -1,6 +1,6 @@
 import { wire, wireHello } from '@sand/devices-contract'
+import { collectScope, onTimeout } from '@sand/reactive'
 import { errorMessage } from '@sand/util'
-import { collectScope, onTimeout } from '@vaakx-dev/vrui'
 import { type Context, scopeError, type ScopeView, scopeStatus } from 'drydock'
 import type { BundledExtension } from 'sand:extensions'
 import { type BrowserState, webExtensionsReport } from '../contract'

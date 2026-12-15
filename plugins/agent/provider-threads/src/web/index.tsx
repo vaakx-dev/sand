@@ -1,4 +1,3 @@
-import { slot, reactView } from '@sand/web-client/web/contract'
 import { transcript } from '@sand/transcript/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { models } from '@sand/web-client/contract'
@@ -20,7 +19,7 @@ export default definePlugin({
         found &&
         found.entry('handoff', entry => {
           const handoff = entry.data as HandoffEntry
-          return ctx.kit.markerLine({ icon: 'via' }, reactView(<span title={`${handoff.tokens} bytes of context`}>{slot(text(handoff))}</span>))
+          return ctx.kit.markerLine({ icon: 'via' }, <span title={`${handoff.tokens} bytes of context`}>{text(handoff)}</span>)
         }),
     )
   },

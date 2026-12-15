@@ -5,7 +5,7 @@ import type { IconName } from '@sand/ui-kit/contract'
 import type { Held } from '@sand/attachments/web/contract'
 import type { DraftTarget } from '@sand/web-client/contract'
 import { type Sig } from '@sand/reactive'
-import type { HybridContent as Child } from '@sand/ui'
+import type { ReactNode as Child } from 'react'
 import { event, service, type Context, type Dispose } from 'drydock'
 
 export type ComposerSlot = 'above' | 'banner' | 'start' | 'end' | 'tab'

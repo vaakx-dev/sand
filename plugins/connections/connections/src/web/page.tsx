@@ -1,6 +1,6 @@
 import { wire, wireHello } from '@sand/devices-contract'
 import { settingMark } from '@sand/settings/contract'
-import { DeviceSection, DeviceRow, reactView } from '@sand/device-screen/web'
+import { DeviceSection, DeviceRow } from '@sand/device-screen/web'
 import { useSignal } from '@sand/reactive'
 import { Button } from '@sand/ui'
 import { Fragment } from 'react'
@@ -83,5 +83,5 @@ export const openConnectionsPage = (ctx: Context<{ wire: typeof wire }>) => {
   ctx.effect(() => ctx.wire.on(connectionsWire, value => model.state.set(value)))
   ctx.effect(() => ctx.wire.on(connectionFlowWire, model.ended))
   ctx.effect(() => model.cancel)
-  return () => reactView(<Connections model={model} />)
+  return () => <Connections model={model} />
 }

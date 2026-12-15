@@ -1,12 +1,15 @@
-import { mount, textarea } from '@vaakx-dev/vrui'
-
 const fallback = (text: string) => {
-  const field = textarea({ value: text, readOnly: true, class: 'fixed inset-0 opacity-0' })
-  const unmount = mount(document.body, field)
-  field.select()
-  const copied = document.execCommand('copy')
-  unmount()
-  return copied
+  const field = document.createElement('textarea')
+  field.value = text
+  field.readOnly = true
+  field.className = 'fixed inset-0 opacity-0'
+  document.body.append(field)
+  try {
+    field.select()
+    return document.execCommand('copy')
+  } finally {
+    field.remove()
+  }
 }
 
 const writeItem = (formats: Record<string, string>) => {

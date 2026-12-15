@@ -1,4 +1,3 @@
-import { reactView } from '@sand/device-screen/web'
 import { useComputed, useSignal } from '@sand/reactive'
 import { Banner, Button } from '@sand/ui'
 import type { Ui } from '../ui'
@@ -23,7 +22,13 @@ function Connection({ ui, state }: { ui: Ui; state: ConnectionState }) {
             </Button>
           )}
           {!connecting && (
-            <Button size="sm" variant="ghost" onFocus={ui.open.prefetch.why} onPointerEnter={ui.open.prefetch.why} onClick={() => ui.open.why(state.pc.get())}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onFocus={ui.open.prefetch.why}
+              onPointerEnter={ui.open.prefetch.why}
+              onClick={() => ui.open.why(state.pc.get())}
+            >
               Why?
             </Button>
           )}
@@ -34,4 +39,4 @@ function Connection({ ui, state }: { ui: Ui; state: ConnectionState }) {
     </Banner>
   )
 }
-export const connectionBanner = (ui: Ui, state: ConnectionState) => reactView(<Connection ui={ui} state={state} />)
+export const connectionBanner = (ui: Ui, state: ConnectionState) => <Connection ui={ui} state={state} />

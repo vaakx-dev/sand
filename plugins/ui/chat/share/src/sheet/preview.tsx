@@ -1,4 +1,3 @@
-import { DomNode } from '@sand/ui'
 import type { IconName, Kit } from '@sand/ui-kit/contract'
 import { bytes, plural } from '@sand/util'
 import type { Shared } from '@sand/web/contract'
@@ -25,7 +24,7 @@ function Card({ lead, title, meta }: { lead: ReactNode; title: string; meta: str
 
 function Tile({ kit, name }: { kit: Kit; name: IconName }) {
   const icon = useMemo(() => kit.icon(name), [kit, name])
-  return <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-neutral-700 text-neutral-400"><DomNode node={icon} /></span>
+  return <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-neutral-700 text-neutral-400">{icon}</span>
 }
 
 function Thumbnail({ file }: { file: File }) {

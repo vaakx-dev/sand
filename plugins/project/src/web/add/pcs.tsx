@@ -1,4 +1,4 @@
-import { Rows, reactView } from '@sand/web-client/web/contract'
+import { Rows } from '@sand/web-client/web/contract'
 import type { PcView } from '@sand/devices-contract'
 import type { SshHost } from '@sand/devices-ssh/contract'
 import { derive, type Derive, type Sig } from '@sand/reactive'
@@ -43,7 +43,7 @@ export const pcsStep = (
       onClick: () => connect(host.get()),
     })
   return {
-    body: reactView(
+    body: (
       <div className="flex flex-col">
         <Rows items={sorted} identify={pc => pc.id}>
           {row}
@@ -51,7 +51,7 @@ export const pcsStep = (
         <Rows items={hosts} identify={host => host.id}>
           {hostRow}
         </Rows>
-      </div>,
+      </div>
     ),
   }
 }

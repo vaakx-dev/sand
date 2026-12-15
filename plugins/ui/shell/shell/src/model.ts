@@ -3,10 +3,11 @@ import type { Kit } from '@sand/ui-kit/contract'
 import type { SystemBars } from '@sand/web/contract'
 import { createElement } from 'react'
 import { screenKey } from './address'
-import type { AnyAside, Fold, NavItem, Place, Route, RouteSpec, ShellElement, ShellSection } from './contract'
+import type { Aside, Fold, NavItem, Place, Route, RouteSpec, ShellSection } from './contract'
 import { routeHistory } from './history'
 import { layerStack } from './layer'
 import { shellLayout } from './layout'
+import type { Placed } from './places'
 import { registry } from './registry'
 import { shellSlides } from './slides'
 import { keyboardArea } from './viewport'
@@ -14,11 +15,6 @@ import { keyboardArea } from './viewport'
 interface ShellOptions {
   loadDeferred?: (group?: string | readonly string[]) => Promise<void>
   systemBars?: SystemBars
-}
-
-interface Placed {
-  view: ShellElement
-  order: number
 }
 
 const PHONE_WIDTH = 600
@@ -36,14 +32,14 @@ const ASIDE_GROUPS: Record<string, string | readonly string[]> = {
   stash: 'chat',
 }
 
-type AsideToggle = Pick<AnyAside, 'id' | 'kind' | 'label' | 'icon' | 'order'>
+type AsideToggle = Pick<Aside, 'id' | 'kind' | 'label' | 'icon' | 'order'>
 
 const DEFERRED_ASIDES: readonly AsideToggle[] = [
   { id: 'inspector', kind: 'card', label: 'Details', icon: 'info', order: 10 },
   { id: 'panel', kind: 'panel', label: 'Side panel', icon: 'panel', order: 20 },
 ]
 
-const deferredCover = (spec: AsideToggle): AnyAside => ({
+const deferredCover = (spec: AsideToggle): Aside => ({
   ...spec,
   shows: () => true,
   render: () =>
@@ -62,7 +58,7 @@ const shellModel = (kit: Kit, { loadDeferred = () => Promise.resolve(), systemBa
   const navs = registry<NavItem>()
   const sections = registry<ShellSection>()
   const routes = registry<RouteSpec>()
-  const asides = registry<AnyAside>()
+  const asides = registry<Aside>()
   const places: Record<Place, ReturnType<typeof registry<Placed>>> = { overlay: registry(), top: registry() }
   const toggledFolds = stored<string[]>('sand.shell.toggled-groups', [])
   const openFolders = stored<Record<string, boolean>>('sand.shell.open-folders', {})
@@ -113,7 +109,7 @@ const shellModel = (kit: Kit, { loadDeferred = () => Promise.resolve(), systemBa
     untrack(cancelLoadingCover)
   })
 
-  const asideShown = (spec: Pick<AnyAside, 'id' | 'kind'>) => {
+  const asideShown = (spec: Pick<Aside, 'id' | 'kind'>) => {
     if (!phone.get()) return layout.shownOnDesk(spec)
     return spec.kind === 'card' ? phoneCard.get()?.id === spec.id : slides.coverId.get() === spec.id
   }
@@ -221,4 +217,4 @@ const shellModel = (kit: Kit, { loadDeferred = () => Promise.resolve(), systemBa
 
 type Model = ReturnType<typeof shellModel>
 
-export { shellModel, type AsideToggle, type Model, type Placed }
+export { shellModel, type AsideToggle, type Model }

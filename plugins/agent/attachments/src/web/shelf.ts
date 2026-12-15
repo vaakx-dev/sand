@@ -54,10 +54,8 @@ export const createShelf = (ctx: ShelfContext, attachable: Derive<boolean>, uplo
         kit: ctx.kit,
         media: ctx.get(mediaView),
         tray,
-        connect(host) {
-          pickers.connect(host)
-          effect(uploadFiles)
-        },
+        pickers: pickers.view,
+        startUploads: () => effect(uploadFiles),
       }),
     drops: area => drops(ctx.kit, { attachable: () => attachable.get(), add }, area),
   }

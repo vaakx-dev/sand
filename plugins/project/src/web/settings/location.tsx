@@ -1,4 +1,4 @@
-import { menuTarget, slot, reactView } from '@sand/web-client/web/contract'
+import { menuTarget } from '@sand/web-client/web/contract'
 import type { SavedFolder } from '@sand/folders/contract'
 import type { ContextMenu } from '@sand/ui-kit/contract'
 import { tildeHome } from '@sand/util'
@@ -12,22 +12,27 @@ function locationMenu(ctx: ProjectsContext, menu: ContextMenu, folder: SavedFold
 }
 
 function pcLabel(ctx: ProjectsContext, location: FolderLocation, online: boolean) {
-  if (ctx.pcs.list().length <= 1) return []
-  return [ctx.kit.dot(online ? 'success' : 'neutral'), reactView(<span className="shrink-0">{slot(ctx.pcs.name(location.device))}</span>)]
+  if (ctx.pcs.list().length <= 1) return null
+  return (
+    <>
+      {ctx.kit.dot(online ? 'success' : 'neutral')} <span className="shrink-0">{ctx.pcs.name(location.device)}</span>
+    </>
+  )
 }
 
 function locationLine(ctx: ProjectsContext, menu: ContextMenu, folder: SavedFolder, location: FolderLocation) {
   const online = ctx.pcs.online(location.device)
-  return reactView(
+  return (
     <div
+      key={`${location.device}/${location.path}`}
       className={['flex min-w-0 items-center gap-2', !online ? 'text-neutral-500' : ''].filter(Boolean).join(' ')}
       ref={locationMenu(ctx, menu, folder, location)}
     >
-      {slot(pcLabel(ctx, location, online))}
+      {pcLabel(ctx, location, online)}
       <span className="min-w-0 truncate" title={tildeHome(location.path)}>
         {tildeHome(location.path)}
       </span>
-    </div>,
+    </div>
   )
 }
 

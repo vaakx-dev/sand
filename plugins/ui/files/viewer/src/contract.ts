@@ -3,8 +3,6 @@ import type { MarkdownFiles } from '@sand/markdown/contract'
 import { service, type Dispose } from 'drydock'
 import type { CSSProperties, ReactNode } from 'react'
 
-export type FileContent = HTMLElement | ReactNode
-
 export interface FoundFile {
   path: string
   name: string
@@ -21,13 +19,13 @@ export interface OpenFile extends FoundFile {
   blob(): Promise<Blob>
   bytes(): Promise<Uint8Array<ArrayBuffer>>
   content(): Promise<string>
-  link(target: string, label: (Node | string)[]): Node | undefined
+  link(target: string): (() => void) | undefined
 }
 
 export interface FileFormat {
   id: string
   extensions: readonly string[]
-  render(file: OpenFile): Promise<FileContent>
+  render(file: OpenFile): Promise<ReactNode>
 }
 
 export interface FormatAddon {
@@ -50,7 +48,7 @@ export interface Picture {
 export interface FileViewer {
   open(thread: string, mention: string): void
   files(thread: string): MarkdownFiles
-  render(file: OpenFile): FileContent
+  render(file: OpenFile): ReactNode
   picture(picture: Picture): ReactNode
   format(format: FileFormat): Dispose
 }

@@ -69,7 +69,7 @@ export const settingsScreen = (kit: Kit, parts: ScreenParts, route: () => Route)
   const current = () => page.get()?.id
 
   return {
-    head: () => () => page.get()?.label ?? 'Settings',
+    head: () => kit.barTitle(() => page.get()?.label ?? 'Settings'),
     ready: () => loads.ready(page.get()),
     back: () => {
       const found = parent.get()

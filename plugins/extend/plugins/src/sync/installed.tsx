@@ -1,4 +1,4 @@
-import { When, Rows, reactView } from '@sand/web-client/web/contract'
+import { When, Rows } from '@sand/web-client/web/contract'
 import type { InstalledPlugin } from '@sand/host-plugin-sync/contract'
 import { settingMark } from '@sand/settings/contract'
 import type { Kit } from '@sand/ui-kit/contract'
@@ -23,20 +23,18 @@ const pluginRow = ({ settingsRow, toggleSwitch }: Kit, source: SyncSource, plugi
 export const installedSection = (kit: Kit, source: SyncSource) => {
   const { emptyState, loadingState, settingsSection } = kit
   const plugins = derive(() => source.state.get()?.plugins ?? [])
-  return reactView(
+  return (
     <When source={source.shared}>
       {() =>
         settingsSection(
           { ...settingMark(sharingItem.id), title: 'Sharing with your other PCs' },
-          reactView(
-            <Rows items={plugins} identify={plugin => plugin.name}>
-              {plugin => pluginRow(kit, source, plugin)}
-            </Rows>,
-          ),
-          reactView(<When source={() => source.state.get() === undefined}>{() => loadingState({ flush: true })}</When>),
-          reactView(<When source={() => source.state.get()?.plugins.length === 0}>{() => emptyState({ text: 'No customised or added plugins' })}</When>),
+          <Rows items={plugins} identify={plugin => plugin.name}>
+            {plugin => pluginRow(kit, source, plugin)}
+          </Rows>,
+          <When source={() => source.state.get() === undefined}>{() => loadingState({ flush: true })}</When>,
+          <When source={() => source.state.get()?.plugins.length === 0}>{() => emptyState({ text: 'No customised or added plugins' })}</When>,
         )
       }
-    </When>,
+    </When>
   )
 }

@@ -1,12 +1,9 @@
-import { reactView } from '@sand/web-client/web/contract'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { Kit } from '@sand/ui-kit/contract'
-import { collectScope, disposeAll, type Disposer } from '@sand/reactive'
+import { drawWidget, removeWidget } from '../widgets'
 import { remove, reply } from './commands'
 import { quoteSpans } from './field'
 import { quoteRow } from './row'
-
-const owned = new WeakMap<HTMLElement, Disposer>()
 
 class QuoteWidget extends WidgetType {
   constructor(
@@ -21,15 +18,14 @@ class QuoteWidget extends WidgetType {
   }
 
   toDOM(view: EditorView) {
-    const at = () => view.posAtDOM(row)
-    const { value: row, scope } = collectScope(() => reactView(quoteRow(this.kit, this.text, { reply: () => reply(view, at()), remove: () => remove(view, at()) })))
-    owned.set(row, () => disposeAll(scope))
-    return row
+    return drawWidget(view, 'div', row => {
+      const at = () => view.posAtDOM(row)
+      return quoteRow(this.kit, this.text, { reply: () => reply(view, at()), remove: () => remove(view, at()) })
+    })
   }
 
-  override destroy(row: HTMLElement) {
-    owned.get(row)?.()
-    owned.delete(row)
+  override destroy(host: HTMLElement) {
+    removeWidget(host)
   }
 }
 

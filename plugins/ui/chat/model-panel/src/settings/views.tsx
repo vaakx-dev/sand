@@ -1,4 +1,4 @@
-import { When, slot, Watch } from '@sand/web-client/web/contract'
+import { When, Watch } from '@sand/web-client/web/contract'
 import { favouritesPage } from './favourites'
 import type { Page } from './page'
 import { picksSection } from './picks'
@@ -7,8 +7,8 @@ import { sourcesKey, sourcesSection } from './sources'
 
 const withProblem = (page: Page, body: () => React.ReactElement) => () => (
   <div className="flex flex-col gap-6">
-    <When source={page.problem.map(Boolean)}>{() => <div className="px-1">{slot(page.ctx.kit.errorText(() => page.problem.get()))}</div>}</When>
-    {slot(body())}
+    <When source={page.problem.map(Boolean)}>{() => <div className="px-1">{page.ctx.kit.errorText(() => page.problem.get())}</div>}</When>
+    {body()}
   </div>
 )
 

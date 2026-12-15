@@ -1,4 +1,3 @@
-import { reactView, slot } from '@sand/web-client/web/contract'
 import type { ToolBadge, ToolRenderer, ToolView, ToolViews } from '../../contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { tildeHome } from '@sand/util'
@@ -14,7 +13,7 @@ const parse = (text: string) => {
 export const shellRenderer = ({ codeBlock, fold, metaLine, statusLabel }: Kit, { errorBody, field, resultText, truncatedNote }: ToolViews): ToolRenderer => {
   const command = (tool: ToolView) => field(tool.call.input, 'command')
   const multiline = (tool: ToolView) =>
-    command(tool).includes('\n') && <div className="mb-2">{slot(codeBlock({}, reactView(<span className="text-neutral-500">{'$ '}</span>), tildeHome(command(tool))))}</div>
+    command(tool).includes('\n') && <div className="mb-2">{codeBlock({}, <span className="text-neutral-500">{'$ '}</span>, tildeHome(command(tool)))}</div>
   return {
     icon: 'term',
     verb: 'Ran',
@@ -38,8 +37,8 @@ export const shellRenderer = ({ codeBlock, fold, metaLine, statusLabel }: Kit, {
       if (tool.result.isError)
         return (
           <div>
-            {slot(multiline(tool))}
-            {slot(errorBody(tool))}
+            {multiline(tool)}
+            {errorBody(tool)}
           </div>
         )
       const { output, stopped } = parse(resultText(tool.result))
@@ -48,12 +47,10 @@ export const shellRenderer = ({ codeBlock, fold, metaLine, statusLabel }: Kit, {
       const shown = lines.slice(hidden).join('\n')
       return (
         <div>
-          {slot(multiline(tool))}
-          {slot(hidden > 0 && truncatedNote(hidden, 'before'))}
-          {slot(
-            shown ? fold({ lines: lines.length - hidden, chars: shown.length }, codeBlock({}, tildeHome(shown))) : <div className="flex">{slot(metaLine('No output'))}</div>,
-          )}
-          {slot(stopped && <div className="mt-1 flex">{slot(metaLine(`Stopped: ${stopped}`))}</div>)}
+          {multiline(tool)}
+          {hidden > 0 && truncatedNote(hidden, 'before')}
+          {shown ? fold({ lines: lines.length - hidden, chars: shown.length }, codeBlock({}, tildeHome(shown))) : <div className="flex">{metaLine('No output')}</div>}
+          {stopped && <div className="mt-1 flex">{metaLine(`Stopped: ${stopped}`)}</div>}
         </div>
       )
     },

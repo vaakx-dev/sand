@@ -1,7 +1,7 @@
 import type { WaitReason } from '@sand/engine/contract'
 import type { Route } from '@sand/ui-shell/contract'
 import { draftRouteKind } from '@sand/web-client/contract'
-import type { HybridContent as Child } from '@sand/ui'
+import type { ReactNode as Child } from 'react'
 import { type Dispose, service } from 'drydock'
 
 export const draftRoute = draftRouteKind
@@ -53,7 +53,7 @@ export interface Waiting {
 
 export interface WaitLine {
   kind: WaitReason['kind']
-  render(waiting: Waiting): HTMLElement
+  render(waiting: Waiting): Child
 }
 
 export interface WaitLines {

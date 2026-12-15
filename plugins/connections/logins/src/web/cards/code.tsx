@@ -1,4 +1,3 @@
-import { reactView } from '@sand/device-screen/web'
 import type { Sig } from '@sand/reactive'
 import { Button, Input } from '@sand/ui'
 import { useState } from 'react'
@@ -51,9 +50,9 @@ function Code({ ctx, target, request }: { ctx: CardContext; target: Target; requ
 }
 export const codeCard = (ctx: CardContext, answer: Sig<AskStatus | undefined>, session: string, request: CodeRequest) => {
   const target = { session, id: request.id }
-  return reactView(
+  return (
     <AskCard {...{ ctx, answer, target }} glyph="shield" label={`${request.name} sign-in code`} reason={request.prompt}>
       <Code {...{ ctx, target, request }} />
-    </AskCard>,
+    </AskCard>
   )
 }

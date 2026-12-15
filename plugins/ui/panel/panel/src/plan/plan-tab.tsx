@@ -2,13 +2,12 @@ import { planEdit, planLimit } from '@sand/agent-plan/contract'
 import type { Wire } from '@sand/devices-contract'
 import type { Markdown } from '@sand/markdown/contract'
 import { derive, type Sig, useComputed, useSignal } from '@sand/reactive'
-import { Button, DomBridge, TextArea, useSandTheme } from '@sand/ui'
+import { Button, TextArea, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Subject } from '@sand/ui-shell/contract'
 import { byOrder, errorMessage } from '@sand/util'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TasksSection } from '../contract'
-import { renderPanelContent } from '../panel-view'
 import { CommandsSection, type CommandsModel } from './commands'
 
 export interface PlanTabDeps {
@@ -18,17 +17,6 @@ export interface PlanTabDeps {
   plans(agent: string): string | undefined
   commands: CommandsModel
   sections: Sig<TasksSection[]>
-}
-
-function MarkdownBlock({ markdown, text }: { markdown: Markdown; text: string }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      container.replaceChildren(...markdown.nodes(text, { size: 'compact' }))
-      return () => container.replaceChildren()
-    },
-    [markdown, text],
-  )
-  return <DomBridge mount={mount} />
 }
 
 function PlanEditor({ deps, agent }: { deps: PlanTabDeps; agent: string }) {
@@ -106,7 +94,7 @@ function PlanEditor({ deps, agent }: { deps: PlanTabDeps; agent: string }) {
           }}
           style={{ cursor: 'pointer', fontSize: 13, lineHeight: '20px', color: tokens.color }}
         >
-          <MarkdownBlock markdown={deps.markdown} text={current} />
+          <div ref={node => node?.replaceChildren(...deps.markdown.nodes(current, { size: 'compact' }))} />
         </div>
       ) : (
         <div
@@ -142,7 +130,7 @@ export function PlanTabView({ deps, subject }: { deps: PlanTabDeps; subject: () 
         <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column', gap: 20 }}>
           {activeSections.map(section => (
             <div key={section.id} style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>
-              {renderPanelContent(section.render(subject))}
+              {section.render(subject)}
             </div>
           ))}
         </div>

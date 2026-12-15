@@ -1,6 +1,5 @@
 import type { Kit } from '@sand/ui-kit/contract'
 import { useSignal } from '@sand/reactive'
-import { Control } from '../integrations/root'
 import type { UsageModel } from '../model'
 import { ForecastSection } from './forecast'
 import { PlansSection } from './plans'
@@ -17,8 +16,8 @@ function Body({ kit, model }: Props) {
   const busy = useSignal(model.busy)
   const notices = useSignal(model.notices)
   if (!usage) {
-    if (busy) return <Control build={() => kit.loadingState()} />
-    return notices.length ? null : <Control build={() => kit.emptyState({ text: 'No usage yet.' })} />
+    if (busy) return kit.loadingState()
+    return notices.length ? null : kit.emptyState({ text: 'No usage yet.' })
   }
   return (
     <div className="flex flex-col gap-10">

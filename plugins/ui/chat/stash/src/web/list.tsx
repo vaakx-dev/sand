@@ -1,4 +1,4 @@
-import { reactView, slot, Rows } from '@sand/web-client/web/contract'
+import { Rows } from '@sand/web-client/web/contract'
 import { contentName } from '@sand/attachments/web/contract'
 import type { ComposerView } from '@sand/composer/contract'
 import type { Shell } from '@sand/ui-shell/contract'
@@ -35,28 +35,24 @@ const deleteAction = (remove: ListParts['remove'], entry: Entry) => ({
 
 const row = ({ kit, here, phone, remove, take }: ListParts, entry: Entry, close: () => void) => (
   <div className="group flex min-w-0 items-center gap-1 rounded-md pr-1 hover:bg-neutral-700">
-    {slot(
-      kit.plainButton(
-        {
-          class: 'flex min-w-0 flex-1 flex-col px-2 py-1.5 text-left',
-          onClick: () => {
-            close()
-            take(entry)
-            here.restore({ text: entry.text, content: entry.content })
-          },
+    {kit.plainButton(
+      {
+        class: 'flex min-w-0 flex-1 flex-col px-2 py-1.5 text-left',
+        onClick: () => {
+          close()
+          take(entry)
+          here.restore({ text: entry.text, content: entry.content })
         },
-        reactView(<span className="min-w-0 truncate text-sm text-neutral-100">{slot(titleOf(entry))}</span>),
-        kit.metaLine(metaOf(entry)),
-      ),
+      },
+      <span className="min-w-0 truncate text-sm text-neutral-100">{titleOf(entry)}</span>,
+      kit.metaLine(metaOf(entry)),
     )}
-    {slot(
-      kit.closeButton({
-        size: 'sm',
-        title: 'Delete',
-        class: () => (phone() ? '' : 'opacity-0 group-hover:opacity-100'),
-        onClick: event => kit.confirm(event)(deleteAction(remove, entry)),
-      }),
-    )}
+    {kit.closeButton({
+      size: 'sm',
+      title: 'Delete',
+      class: () => (phone() ? '' : 'opacity-0 group-hover:opacity-100'),
+      onClick: event => kit.confirm(event)(deleteAction(remove, entry)),
+    })}
   </div>
 )
 

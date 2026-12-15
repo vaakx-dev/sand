@@ -1,6 +1,6 @@
-import { onRaf, sig } from '@vaakx-dev/vrui'
+import { onRaf, sig } from '@sand/reactive'
 import { anchorOf, atEnd, shiftBy, toAnchor, toEnd, type Anchor } from './end'
-import { scrollIntent } from './intent'
+import { scrollIntent } from '@sand/ui'
 import { rowSizes } from './sizes'
 
 export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
@@ -43,7 +43,7 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     stopEnd = onRaf(() => {
       stopEnd = undefined
       if (pinned && !paused) keep(true)
-    }, scroller)
+    })
   }
 
   const raisedByUser = () => intent.raising() && scroller.scrollTop < top
@@ -81,7 +81,7 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
       stopEnd = onRaf(() => {
         stopEnd = undefined
         if (!paused) backToPlace()
-      }, scroller)
+      })
     },
   }
 }

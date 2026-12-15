@@ -1,4 +1,4 @@
-import { reactView, Rows, slot, When } from '@sand/web-client/web/contract'
+import { Rows, When } from '@sand/web-client/web/contract'
 import type { ModelInfo } from '@sand/accounts/contract'
 import { favouritesOf } from '@sand/model-picker/contract'
 import { derive, sig, untrack, type Sig } from '@sand/reactive'
@@ -62,20 +62,14 @@ export const favouritesPage = (page: Page) => {
   }
   return (
     <div className="flex flex-col gap-6">
-      {slot(
-        settingsSection(
-          {},
-          reactView(
-            <When source={() => known.get() && !models.get().length}>
-              {() => emptyState({ text: 'No favourites yet.', action: { label: 'Choose an account', run: () => page.go(LIST) } })}
-            </When>,
-          ),
-          reactView(
-            <Rows items={models} identify={model => model.id}>
-              {row => favouriteRow(page, row, unstar)}
-            </Rows>,
-          ),
-        ),
+      {settingsSection(
+        {},
+        <When source={() => known.get() && !models.get().length}>
+          {() => emptyState({ text: 'No favourites yet.', action: { label: 'Choose an account', run: () => page.go(LIST) } })}
+        </When>,
+        <Rows items={models} identify={model => model.id}>
+          {row => favouriteRow(page, row, unstar)}
+        </Rows>,
       )}
     </div>
   )

@@ -1,5 +1,5 @@
 import { onIntent, useComputed, useSignal } from '@sand/reactive'
-import { DomBridge, EmptyState, Input, ListRow, Section, useSandTheme } from '@sand/ui'
+import { EmptyState, Input, ListRow, Section, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SettingsGroup, SettingsPage } from './contract'
@@ -15,18 +15,6 @@ export interface ListParts {
 }
 
 export const listLabel = 'Settings pages'
-
-function KitIcon({ kit, name, size }: { kit: Kit; name: string; size?: 'sm' | 'md' }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const el = kit.icon(name, size)
-      container.appendChild(el)
-      return () => el.remove()
-    },
-    [kit, name, size],
-  )
-  return <DomBridge mount={mount} style={{ display: 'contents' }} />
-}
 
 function PageButton({ kit, page, parts }: { kit: Kit; page: SettingsPage; parts: ListParts }) {
   const { tokens } = useSandTheme()
@@ -45,7 +33,7 @@ function PageButton({ kit, page, parts }: { kit: Kit; page: SettingsPage; parts:
         <ListRow
           title={page.label}
           subtitle={summary || undefined}
-          leading={<KitIcon kit={kit} name={page.icon ?? 'gear'} size="md" />}
+          leading={kit.icon(page.icon ?? 'gear', 'md')}
           trailing={
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               {dot ? <span style={{ width: 7, height: 7, borderRadius: 9999, backgroundColor: tokens.accentBg }} /> : null}
@@ -87,7 +75,7 @@ function PageButton({ kit, page, parts }: { kit: Kit; page: SettingsPage; parts:
       onFocus={intent.onFocusIn}
     >
       <span style={{ display: 'inline-flex', flexShrink: 0, color: active ? tokens.color : tokens.colorMuted }}>
-        <KitIcon kit={kit} name={page.icon ?? 'gear'} />
+        {kit.icon(page.icon ?? 'gear')}
       </span>
       <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{page.label}</span>
       {dot ? <span style={{ width: 7, height: 7, borderRadius: 9999, backgroundColor: tokens.accentBg, flexShrink: 0 }} /> : null}
@@ -127,7 +115,7 @@ function ResultButton({ kit, found, parts, clear }: { kit: Kit; found: Found; pa
       onFocus={intent.onFocusIn}
     >
       <span style={{ display: 'inline-flex', flexShrink: 0, color: tokens.colorMuted }}>
-        <KitIcon kit={kit} name={found.page.icon ?? 'gear'} />
+        {kit.icon(found.page.icon ?? 'gear')}
       </span>
       <div style={{ display: 'flex', minWidth: 0, flex: 1, flexDirection: 'column', textAlign: 'left' }}>
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{found.label}</span>

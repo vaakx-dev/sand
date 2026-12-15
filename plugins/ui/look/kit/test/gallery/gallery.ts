@@ -1,4 +1,4 @@
-import { type BunPlugin } from 'bun'
+import { pageScript } from '../../src/pages/build'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { chromium, type Browser } from 'playwright'
@@ -11,29 +11,11 @@ const html = `<!doctype html>
 <body><script type="module" src="/page.js"></script></body>
 </html>`
 
-const sources: Record<string, string> = {
-  drydock: Bun.resolveSync('drydock/browser', import.meta.dir),
-  '@vaakx-dev/vrui': Bun.resolveSync('@vaakx-dev/vrui', import.meta.dir),
-}
-
-const fromSource: BunPlugin = {
-  name: 'from-source',
-  setup: build => {
-    build.onResolve({ filter: /^(drydock|@vaakx-dev\/vrui)$/ }, ({ path }) => ({ path: sources[path]! }))
-  },
-}
-
-const bundle = async () => {
-  const built = await Bun.build({ entrypoints: [join(import.meta.dir, 'page.ts')], target: 'browser', plugins: [fromSource] })
-  if (!built.success) throw new AggregateError(built.logs, 'the gallery page does not build')
-  return built.outputs[0]!.text()
-}
-
 let server: ReturnType<typeof Bun.serve>
 let browser: Browser
 
 beforeAll(async () => {
-  const script = await bundle()
+  const script = await pageScript(join(import.meta.dir, 'page.tsx'))
   server = Bun.serve({
     port: 0,
     fetch: request =>
@@ -59,9 +41,15 @@ describe.each(widths)('at %ipx wide', width => {
     })
     await page.goto(server.url.href)
     await page.getByRole('heading', { name: 'Kit' }).waitFor()
-    const sections = await page.locator('section[aria-label]').evaluateAll(nodes => nodes.map(node => [node.getAttribute('aria-label'), node.getBoundingClientRect().height] as const))
+    const sections = await page
+      .locator('section[aria-label]')
+      .evaluateAll(nodes => nodes.map(node => [node.getAttribute('aria-label'), node.getBoundingClientRect().height] as const))
     expect(sections.filter(([, height]) => height === 0)).toEqual([])
-    const pageRightOf = (text: string) => page.locator('section[aria-label="Work row"]').getByText(text, { exact: true }).evaluate(node => Math.round(node.getBoundingClientRect().right))
+    const pageRightOf = (text: string) =>
+      page
+        .locator('section[aria-label="Work row"]')
+        .getByText(text, { exact: true })
+        .evaluate(node => Math.round(node.getBoundingClientRect().right))
     expect(await pageRightOf('#214')).toBe(await pageRightOf('12m'))
     await page.getByRole('button', { name: /Waiting/ }).click()
     await page.getByRole('menu').waitFor()
@@ -86,7 +74,7 @@ test('a touch menu taller than a landscape phone stays on screen and scrolls to 
   const menu = page.getByRole('menu')
   await menu.waitFor()
   await page.waitForTimeout(300)
-  const title = menu.getByText('Fix the flaky cache test', { exact: true })
+  const title = page.getByRole('dialog').getByText('Fix the flaky cache test', { exact: true })
   expect(await title.evaluate(node => node.getBoundingClientRect().top >= 0)).toBe(true)
   const last = menu.getByRole('menuitem', { name: 'Delete' })
   await last.scrollIntoViewIfNeeded()
@@ -102,5 +90,19 @@ test('pressing the more button again closes its menu', async () => {
   await page.getByRole('menu').waitFor()
   await more.click()
   await page.getByRole('menu').waitFor({ state: 'detached' })
+  await page.close()
+}, 30_000)
+
+test('bound fields update their label and the action follows both controls', async () => {
+  const page = await browser.newPage()
+  await page.goto(server.url.href)
+  const save = page.getByRole('button', { name: 'Save' })
+  expect(await save.isDisabled()).toBe(true)
+  await page.getByRole('textbox', { name: 'Name' }).fill('Harbor')
+  await page.getByText('Harbor', { exact: true }).waitFor()
+  expect(await save.isDisabled()).toBe(true)
+  await page.getByText('Publish', { exact: true }).click()
+  expect(await page.getByRole('switch').isChecked()).toBe(true)
+  expect(await save.isEnabled()).toBe(true)
   await page.close()
 }, 30_000)

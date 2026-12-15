@@ -1,6 +1,6 @@
 import type { PagePairing } from '@sand/devices-contract'
 import { useComputed, useSignal, type Sig } from '@sand/reactive'
-import { reactView } from '@sand/device-screen/web'
+
 import { busyCard, type CardParts, deniedCard, expiredCard, failedCard, removedCard, waitingCard, wrongKindCard } from './cards'
 
 const cardOf = (parts: CardParts, state: PagePairing, error: string) => {
@@ -28,5 +28,5 @@ export function pairingCover(parts: CardParts, asking: Sig<boolean>, error: Sig<
       </div>
     )
   }
-  return reactView(<Cover />)
+  return <Cover />
 }

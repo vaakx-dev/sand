@@ -1,4 +1,4 @@
-import { When, Rows, reactView } from '@sand/web-client/web/contract'
+import { When, Rows } from '@sand/web-client/web/contract'
 import { derive, type Pulse, type Sig } from '@sand/reactive'
 import type { ProjectsContext } from '../../context'
 import { absolute, join, split } from '../paths'
@@ -44,7 +44,7 @@ export const folderList = (ctx: ProjectsContext, changes: Pulse, form: FolderFor
       onMouseDown: keepFocus,
       onClick: () => form.path.set(item.get().fill),
     })
-  return reactView(
+  return (
     <When source={() => rows.get().length > 0}>
       {() => (
         <div className="flex flex-col gap-1">
@@ -56,6 +56,6 @@ export const folderList = (ctx: ProjectsContext, changes: Pulse, form: FolderFor
           </div>
         </div>
       )}
-    </When>,
+    </When>
   )
 }

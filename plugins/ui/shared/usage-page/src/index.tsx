@@ -4,14 +4,13 @@ import { shell, type Shell } from '@sand/ui-shell/contract'
 import { limits, limitsChange, models, modelsChange } from '@sand/web-client/contract'
 import { collectScope, derive, disposeAll, lazyValues, pulse, scoped, sig, useComputed, useSignal, type Lazy } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
-import type { ReactElement } from 'react'
-import { Control, Surface } from './integrations/root'
+import type { ReactElement, ReactNode } from 'react'
 import { definePlugin } from 'drydock'
 import { type UsageView, usageViews } from './contract'
 import { pcList } from './pcs'
 
 interface Layout {
-  main: ReactElement
+  main: ReactNode
   action?: ReactElement
 }
 type Page = () => Layout
@@ -80,7 +79,7 @@ export default definePlugin({
           ...view,
           body: async () => {
             const build = await view.body()
-            return () => ({ main: <Control build={build} /> })
+            return () => ({ main: build() })
           },
         }
         views.set([...views.get(), tab].toSorted((first, second) => first.order - second.order))
@@ -100,16 +99,12 @@ export default definePlugin({
       return (
         <div className={column + ' flex min-w-0 flex-1 items-center justify-between gap-2'}>
           <span className="contents" onPointerEnter={prefetchAll} onFocus={prefetchAll}>
-            <Control
-              build={() =>
-                ctx.kit.segmented(
-                  all.map(view => ({ value: view.id, label: view.label })),
-                  chosen,
-                  id => frame.open({ kind, ...(id !== kind && { id }) }, { replace: true }),
-                  { label: 'Usage views' },
-                )
-              }
-            />
+            {ctx.kit.segmented(
+              all.map(view => ({ value: view.id, label: view.label })),
+              chosen,
+              id => frame.open({ kind, ...(id !== kind && { id }) }, { replace: true }),
+              { label: 'Usage views' },
+            )}
           </span>
           {action}
         </div>
@@ -138,16 +133,8 @@ export default definePlugin({
                 scoped(loaded.subscribe(show))
                 scoped(() => stop())
                 show()
-                const Head = () => {
-                  return (
-                    <Surface>
-                      <Header frame={frame} chosen={chosen} action={useSignal(layout)?.action} />
-                    </Surface>
-                  )
-                }
-                function Main() {
-                  return <Surface>{useSignal(layout)?.main}</Surface>
-                }
+                const Head = () => <Header frame={frame} chosen={chosen} action={useSignal(layout)?.action} />
+                const Main = () => useSignal(layout)?.main ?? null
                 return { head: () => <Head />, ready: () => bodies.settled(view().body), main: () => <Main /> }
               },
               prefetch: route => bodies.prefetch(viewOf(route.id).body),

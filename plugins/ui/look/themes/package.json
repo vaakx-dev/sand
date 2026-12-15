@@ -39,7 +39,6 @@
     "@sand/tools": "workspace:*",
     "@sand/transcript": "workspace:*",
     "@sand/ui": "workspace:*",
-    "@sand/ui-kit": "workspace:*",
     "@sand/ui-shell": "workspace:*",
     "@sand/ui-theme": "workspace:*",
     "@sand/util": "workspace:*",

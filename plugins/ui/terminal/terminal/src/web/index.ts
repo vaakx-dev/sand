@@ -1,6 +1,5 @@
 import { pcHello, wire } from '@sand/devices-contract'
 import { terminalExit, terminalGrid, terminalOutput, terminalsChange } from '@sand/devices-terminal/contract'
-import { sig } from '@sand/reactive'
 import type { SandThemeMode } from '@sand/ui'
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Subject } from '@sand/ui-shell/contract'
@@ -21,7 +20,6 @@ export default definePlugin({
   description: "A live terminal drawer along the bottom of a chat, in the thread's folder on the thread's PC",
   inject: { kit, shell, wire },
   apply(ctx) {
-    const themeMode = sig<SandThemeMode>(modeOf(ctx.get(theme)))
     const colorsOf = (found: Theme | undefined) => terminalColors(modeOf(found))
     const shelves = new Map<string, Shelf>()
     const folders = new Map<string, string>()
@@ -60,7 +58,6 @@ export default definePlugin({
     })
     ctx.effect(() => onPageShown(shown => tabs().forEach(tab => tab.visible(shown))))
     ctx.watch(theme, found => {
-      themeMode.set(modeOf(found))
       tabs().forEach(tab => tab.paint(colorsOf(found)))
     })
     ctx.effect(() =>
@@ -71,8 +68,8 @@ export default definePlugin({
         icon: 'term',
         order: 30,
         shows: route => Boolean(ctx.shell.subjectOf(route)?.cwd),
-        head: route => drawerHead({ kit: ctx.kit, shell: ctx.shell, themeMode, shelfOf }, route),
-        render: route => drawer({ kit: ctx.kit, shell: ctx.shell, themeMode, shelfOf }, route),
+        head: route => drawerHead({ kit: ctx.kit, shell: ctx.shell, shelfOf }, route),
+        render: route => drawer({ kit: ctx.kit, shell: ctx.shell, shelfOf }, route),
       }),
     )
   },

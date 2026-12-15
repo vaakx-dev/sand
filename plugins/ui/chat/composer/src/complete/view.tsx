@@ -1,5 +1,5 @@
 import type { Kit } from '@sand/ui-kit/contract'
-import { reactView, slot, Rows, When } from '@sand/web-client/web/contract'
+import { Rows, When } from '@sand/web-client/web/contract'
 import { prevent, type Sig } from '@sand/reactive'
 import type { Suggestion } from './merge'
 import type { Completion } from './model'
@@ -17,7 +17,7 @@ const keyOf = (row: Row) => (row.kind === 'group' ? `group:${row.title}` : `${ro
 const pathLabel = (value: string, partial?: boolean) => {
   const bare = value.replace(/\/$/, '')
   const cut = bare.lastIndexOf('/') + 1
-  return [<span className="text-neutral-500">{slot(bare.slice(0, cut))}</span>, bare.slice(cut), partial && <span className="text-neutral-500">{'/'}</span>]
+  return [<span className="text-neutral-500">{bare.slice(0, cut)}</span>, bare.slice(cut), partial && <span className="text-neutral-500">{'/'}</span>]
 }
 
 const itemRow = (kit: Kit, completion: Completion, { trigger, item }: Suggestion, index: () => number) => {
@@ -30,11 +30,9 @@ const itemRow = (kit: Kit, completion: Completion, { trigger, item }: Suggestion
       active: () => completion.box.isSelected(index()),
       onMouseDown: prevent(),
     },
-    reactView(
-      <span className="min-w-0 max-w-64 shrink-0 truncate">
-        {slot(item.path ? pathLabel(item.label, item.partial) : [!item.icon && <span className="text-neutral-500">{slot(trigger.char)}</span>, item.label])}
-      </span>,
-    ),
+    <span className="min-w-0 max-w-64 shrink-0 truncate">
+      {item.path ? pathLabel(item.label, item.partial) : [!item.icon && <span className="text-neutral-500">{trigger.char}</span>, item.label]}
+    </span>,
     item.description && metaLine(item.description),
   )
 }
@@ -58,7 +56,7 @@ export const completionView = (kit: Kit, completion: Completion) => {
       {row => rowView(kit, completion, row)}
     </Rows>,
     <When source={() => !completion.items.get().length && Boolean(completion.hint.get())}>
-      {() => <div className="px-2">{slot(emptyState({ text: () => completion.hint.get() ?? '' }))}</div>}
+      {() => <div className="px-2">{emptyState({ text: () => completion.hint.get() ?? '' })}</div>}
     </When>,
   ]
 }

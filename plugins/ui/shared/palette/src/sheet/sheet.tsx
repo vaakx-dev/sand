@@ -1,8 +1,8 @@
 import { collectScope, disposeAll, effect, sig, untrack, useSignal, type Sig } from '@sand/reactive'
-import { Banner, Button, DomBridge, EmptyState, FaceMark, Input, useSandTheme } from '@sand/ui'
+import { Banner, Button, EmptyState, FaceMark, Input, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { SheetLook, Shell } from '@sand/ui-shell/contract'
-import { useCallback, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { PaletteCard, PaletteExcerpt, PaletteItem, PalettePage, PaletteReview } from '../contract'
 import { pageModel, type PageModel } from './model'
 import type { PageMemory, PageNav } from './nav'
@@ -38,43 +38,6 @@ const pageNav = (stack: Sig<PalettePage[]>, fail: (error: unknown) => void): Pag
       return memory
     },
   }
-}
-
-function KitIcon({ kit, name, size }: { kit: Kit; name: string; size?: 'sm' | 'md' }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const el = kit.icon(name, size)
-      container.appendChild(el)
-      return () => el.remove()
-    },
-    [kit, name, size],
-  )
-  return <DomBridge mount={mount} style={{ display: 'contents' }} />
-}
-
-function KitAvatar({ kit, name, look }: { kit: Kit; name: string; look?: PaletteItem['avatarIcon'] }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      const el = kit.projectIcon(name, look)
-      container.appendChild(el)
-      return () => el.remove()
-    },
-    [kit, name, look],
-  )
-  return <DomBridge mount={mount} style={{ display: 'contents' }} />
-}
-
-function KitRowBody({ kit, item }: { kit: Kit; item: PaletteItem }) {
-  const mount = useCallback(
-    (container: HTMLDivElement) => {
-      if (!item.row) return
-      const el = kit.rowBody(item.row)
-      container.appendChild(el)
-      return () => el.remove()
-    },
-    [kit, item],
-  )
-  return <DomBridge mount={mount} style={{ display: 'contents' }} />
 }
 
 function ExcerptLine({ excerpt }: { excerpt: PaletteExcerpt }) {
@@ -234,7 +197,7 @@ function PaletteHead({ kit, model, look }: { kit: Kit; model: PageModel; look: S
               }}
               onClick={() => model.searching.set(true)}
             >
-              <KitIcon kit={kit} name="search" size="md" />
+              {kit.icon('search', 'md')}
             </button>
           ) : null}
         </div>
@@ -247,7 +210,7 @@ function PaletteHead({ kit, model, look }: { kit: Kit; model: PageModel; look: S
           ) : null}
           <div style={{ display: 'flex', minWidth: 0, flex: 1, alignItems: 'center', gap: 8 }}>
             <span style={{ display: 'inline-flex', flexShrink: 0, color: tokens.colorMuted }}>
-              <KitIcon kit={kit} name="search" />
+              {kit.icon('search')}
             </span>
             <input
               ref={inputRef}
@@ -307,7 +270,7 @@ function PaletteCardView({ kit, card }: { kit: Kit; card: PaletteCard }) {
     >
       {card.label ? <span style={{ fontSize: 11, fontWeight: 600, color: tokens.colorMuted }}>{card.label}</span> : null}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        {card.icon ? <KitIcon kit={kit} name={card.icon} /> : null}
+        {card.icon ? kit.icon(card.icon) : null}
         <span
           style={{
             fontSize: 13,
@@ -413,16 +376,16 @@ function PaletteRowItem({
       onClick={() => model.box.choose(position)}
     >
       {item.row ? (
-        <KitRowBody kit={kit} item={item} />
+        kit.rowBody(item.row)
       ) : (
         <>
           {item.face ? (
             <FaceMark id={item.face.id} tint={item.face.tint} size={16} />
           ) : item.avatar ? (
-            <KitAvatar kit={kit} name={item.avatar} look={item.avatarIcon} />
+            kit.projectIcon(item.avatar, item.avatarIcon)
           ) : item.icon ? (
             <span style={{ display: 'inline-flex', flexShrink: 0, color: item.danger ? tokens.danger : tokens.colorMuted }}>
-              <KitIcon kit={kit} name={item.icon} />
+              {kit.icon(item.icon)}
             </span>
           ) : null}
           <div style={{ display: 'flex', minWidth: 0, flex: 1, flexDirection: 'column', gap: 1 }}>

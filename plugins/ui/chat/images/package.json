@@ -20,7 +20,6 @@
     "@sand/ui-shell": "workspace:*",
     "@sand/web-client": "workspace:*",
     "@sand/reactive": "workspace:*",
-    "@sand/ui": "workspace:*",
     "react": "^19.3.1",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1"
   }

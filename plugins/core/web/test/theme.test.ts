@@ -9,7 +9,7 @@ describe('mobile system bar metadata', () => {
     const html = page({ entry: '/app.js', preload: [], assets: new Map(), bundled: [], problems: [], failed: {} }, 'test-pc', [])
     expect(html).toContain(`<meta name="theme-color" media="(prefers-color-scheme: light)" content="${light.background}">`)
     expect(html).toContain(`<meta name="theme-color" content="${dark.background}">`)
-    expect(html).toContain(`html,body{color-scheme:light dark;background:${dark.background};`)
+    expect(html).toContain(`html,body{background:${dark.background};`)
     expect(html).toContain(`html,body{background:${light.background};`)
   })
 

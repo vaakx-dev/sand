@@ -1,4 +1,4 @@
-import { reactView, slot, Watch } from '@sand/web-client/web/contract'
+import { Watch } from '@sand/web-client/web/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { bytes } from '@sand/util'
 import { derive } from '@sand/reactive'
@@ -23,7 +23,7 @@ const localStatus = (kit: Kit, model: VoiceModel, retry: () => void) => {
     <div className="flex flex-col gap-2 rounded-lg bg-neutral-800 px-3 py-3 text-sm">
       <div className="flex items-center gap-2">
         <span className="flex-1 text-neutral-100">Downloading the speech model</span>
-        <span className="tabular-nums text-neutral-400">{slot(() => `${bytes(progress.get().done)} of ${bytes(progress.get().total)}`)}</span>
+        <span className="tabular-nums text-neutral-400">{<Watch source={() => `${bytes(progress.get().done)} of ${bytes(progress.get().total)}`}>{value => value}</Watch>}</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-neutral-700" role="progressbar" aria-label="Download progress">
         <Watch source={progress}>{value => <span className="block h-full bg-accent-500 transition-all" style={{ width: `${(value.done / value.total) * 100}%` }} />}</Watch>
@@ -50,7 +50,7 @@ const localStatus = (kit: Kit, model: VoiceModel, retry: () => void) => {
     }
   }
 
-  return kit.pageSection({ title: localModel.name }, reactView(<Watch source={status}>{view}</Watch>))
+  return kit.pageSection({ title: localModel.name }, <Watch source={status}>{view}</Watch>)
 }
 
 export { localStatus }
