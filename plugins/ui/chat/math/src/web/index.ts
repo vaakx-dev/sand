@@ -9,8 +9,11 @@ export default definePlugin({
   description: 'Typesets LaTeX formulas with KaTeX for the markdown in the chat',
   inject: { kit },
   apply(ctx) {
+    const mounted = performance.now()
     const styledRenderer = async () => {
-      await owned(ctx, () => new Promise<void>(resolve => whenSettled(resolve)))
+      if (!navigator.userActivation?.hasBeenActive) {
+        await owned(ctx, () => new Promise<void>(resolve => whenSettled(resolve, mounted)))
+      }
       const loading = import('./render').catch(error => {
         ctx.report(error)
         throw error
