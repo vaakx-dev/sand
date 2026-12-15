@@ -34,6 +34,7 @@ export interface Dictation {
 
 export interface ComposerView {
   restore(saved: ComposerContent): void
+  onSend(handler: () => void, signal: AbortSignal): void
   beginDictation(): Promise<Dictation>
 }
 

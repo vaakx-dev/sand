@@ -103,6 +103,27 @@ const twoThreads = () => {
   return { open, arrived, target }
 }
 
+test('only an accepted Send ends draft input, before the composer clears', async () => {
+  const { target } = twoThreads()
+  const model = createModel(target, [], sig(undefined), unsaved)
+  const submitted: string[] = []
+  const input = new AbortController()
+  model.onSend(() => submitted.push(model.text.get()), input.signal)
+  model.text.set('First words')
+  const release = model.holds.add(() => 'Not ready')
+  await model.send()
+  expect(submitted).toEqual([])
+  release()
+  void model.send()
+  expect(submitted).toEqual(['First words'])
+  expect(model.text.get()).toBe('')
+  input.abort()
+  model.text.set('Next message')
+  await model.send()
+  await delivered(model)
+  expect(submitted).toEqual(['First words'])
+})
+
 test('a message sent again after its answer was lost reaches sand once', async () => {
   const { target, delivered: sent } = sandLosingFirstAnswer()
   const model = createModel(target, [], sig(undefined), unsaved)

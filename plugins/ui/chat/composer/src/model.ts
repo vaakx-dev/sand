@@ -41,11 +41,18 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
   const empty = derive(() => !text.get().trim() && !attachments.get().length)
   const blocked = derive(() => Boolean(shelf.get()?.rejected()))
   const holds = createHolds()
+  const submissions = new EventTarget()
+  const onSend = (handler: () => void, signal: AbortSignal) => submissions.addEventListener('send', handler, { signal })
   const clear = () => {
     text.set('')
     attached.set([])
     records.list.set([])
     picked.set({})
+  }
+
+  const sent = () => {
+    submissions.dispatchEvent(new Event('send'))
+    clear()
   }
 
   const fill = (draft: Saved) => {
@@ -123,7 +130,7 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
 
   const sendPrompt = (send: Send) => {
     failure.set(undefined)
-    if (unchanged(send.draft)) clear()
+    if (unchanged(send.draft)) sent()
     outgoing.add(send)
   }
 
@@ -166,6 +173,8 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
     blocked,
     holds,
     send,
+    onSend,
+    sent,
     sendTo,
     resend,
     sending: outgoing.sending,
