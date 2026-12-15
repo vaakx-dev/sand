@@ -41,6 +41,29 @@ test('each package keeps the version it depends on when two versions of a librar
   expect(await versionSeenFrom(nestedX, 'z')).toBe('2.0.0')
 })
 
+test('an asset policy keeps entry points and licenses, fails on stale globs and only drops optional edges', async () => {
+  const root = join(temp, 'assets')
+  const library = join(root, 'node_modules', 'library')
+  await writePackage(root, { name: 'root' })
+  await writePackage(library, { name: 'library', optionalDependencies: { native: '*' } })
+  await writePackage(join(root, 'node_modules', 'native'), { name: 'native' })
+  await Bun.write(join(library, 'dist', 'LICENSE_worker'), 'license')
+  await Bun.write(join(library, 'dist', 'worker.js'), 'worker')
+  await Bun.write(join(library, 'dist', 'demo.js'), 'demo')
+  const assets = { library: { served: ['dist/worker.js'], files: [], omitOptional: ['native'] } }
+  const deps = (dependencies: string[]) => runtimeDeps(root, { packages: [{ name: 'app', dir: root, dependencies }], assets })
+  const files = await moduleFiles(await deps(['library']))
+  expect(files.map(file => file.path)).toEqual([
+    'node_modules/library/dist/LICENSE_worker',
+    'node_modules/library/dist/worker.js',
+    'node_modules/library/index.js',
+    'node_modules/library/package.json',
+  ])
+  expect((await deps(['library', 'native'])).map(dep => dep.name)).toEqual(['library', 'native'])
+  assets.library.served = ['dist/*.wasm']
+  await expect(moduleFiles(await deps(['library']))).rejects.toThrow('node_modules/library/dist/*.wasm')
+})
+
 test('two workspace packages that need different versions of one library stop the build', async () => {
   const source = join(temp, 'direct')
   await Bun.write(join(source, 'package.json'), JSON.stringify({ name: 'root', workspaces: ['a', 'b'] }))

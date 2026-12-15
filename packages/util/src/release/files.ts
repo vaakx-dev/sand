@@ -50,20 +50,46 @@ const topFile = async (root: string, name: string) => {
   return info?.isFile() ? { file, mtime: Math.floor(info.mtimeMs) } : undefined
 }
 
-const walkModule = async (folder: string, path: string, found: AppFile[], include?: Include) => {
+const legalFile = /^(licen[cs]e|notice|copying|copyright)([._-]|$)/i
+
+interface ModuleFolder {
+  path: string
+  dir: string
+  files?: string[]
+}
+
+const walkModule = async (folder: string, path: string, found: AppFile[], include?: Include, allowed?: Include) => {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     if (skipped(entry.name)) continue
     const file = join(folder, entry.name)
     const child = `${path}/${entry.name}`
     if (include && !include(child)) continue
-    if (entry.isDirectory()) await walkModule(file, child, found, include)
-    else if (entry.isFile() && !entry.name.endsWith('.map')) found.push({ path: child, bytes: await Bun.file(file).bytes() })
+    if (entry.isDirectory()) await walkModule(file, child, found, include, allowed)
+    else if (entry.isFile() && !entry.name.endsWith('.map') && (!allowed || legalFile.test(entry.name) || allowed(child))) {
+      found.push({ path: child, bytes: await Bun.file(file).bytes() })
+    }
   }
 }
 
-export const moduleFiles = async (deps: { path: string; dir: string }[], include?: Include): Promise<AppFile[]> => {
+export const moduleFiles = async (deps: ModuleFolder[], include?: Include): Promise<AppFile[]> => {
   const found: AppFile[] = []
-  for (const { path, dir } of deps) await walkModule(dir, path, found, include)
+  for (const { path, dir, files } of deps) {
+    if (!files) {
+      await walkModule(dir, path, found, include)
+      continue
+    }
+    const patterns = files.map(pattern => ({ pattern, glob: new Bun.Glob(pattern) }))
+    const missing = new Set(patterns)
+    const allowed = (child: string) => {
+      const name = child.slice(path.length + 1)
+      if (name === 'package.json') return true
+      const matching = patterns.filter(({ glob }) => glob.match(name))
+      for (const glob of matching) missing.delete(glob)
+      return matching.length > 0
+    }
+    await walkModule(dir, path, found, include, allowed)
+    for (const { pattern } of missing) throw new Error(`No files match ${path}/${pattern}`)
+  }
   return found.sort(byPath)
 }
 

@@ -8,6 +8,15 @@
   },
   "sand": {
     "feature": "file-viewer",
+    "assets": {
+      "pdfjs-dist": {
+        "served": ["build/pdf.worker.min.mjs", "cmaps/*.bcmap", "standard_fonts/*.{pfb,ttf}", "wasm/*.{wasm,js}", "iccs/*.icc"],
+        "omitOptional": ["@napi-rs/canvas"]
+      },
+      "sql.js": {
+        "served": ["dist/worker.sql-wasm.js", "dist/sql-wasm.wasm"]
+      }
+    },
     "runtime": "./src/runtime/index.ts",
     "web": "./src/web/index.tsx",
     "webTier": "defer:panel",

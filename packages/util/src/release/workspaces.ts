@@ -12,6 +12,14 @@ interface WorkspacePackage {
 
 const dependencies = z.record(z.string(), z.string()).default({})
 
+const assets = z.record(z.string(), z.object({
+  files: z.array(z.string()).default([]),
+  served: z.array(z.string()).default([]),
+  omitOptional: z.array(z.string()).default([]),
+}))
+
+export type ModuleAssets = z.output<typeof assets>
+
 const manifest = z.object({
   name: z.string().optional(),
   version: z.string().optional(),
@@ -23,7 +31,7 @@ const manifest = z.object({
   dependencies,
   optionalDependencies: dependencies,
   workspaces: z.union([z.array(z.string()), z.object({ packages: z.array(z.string()) })]).optional(),
-  sand: z.object({ feature: z.string().optional(), features: z.record(z.string(), z.json()).optional() }).optional(),
+  sand: z.object({ assets: assets.optional(), feature: z.string().optional(), features: z.record(z.string(), z.json()).optional() }).optional(),
 })
 
 export type Manifest = z.output<typeof manifest>

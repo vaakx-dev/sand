@@ -17,6 +17,7 @@ import {
   pdfAssetsRoute,
   sqliteRoute,
 } from '../contract'
+import manifest from '../../package.json' with { type: 'json' }
 import { follower } from './follow'
 import { describe } from './found'
 import { trailOf } from './history'
@@ -25,8 +26,7 @@ import { locate } from './locate'
 import { fileResponse, isFile, streamLink, streamResponse } from './route'
 import { showTool } from './tool'
 
-const PDF_SERVED = ['build/pdf.worker.min.mjs', 'cmaps/*.bcmap', 'standard_fonts/*.{pfb,ttf}', 'wasm/*.{wasm,js}', 'iccs/*.icc']
-const SQLITE_SERVED = ['dist/worker.sql-wasm.js', 'dist/sql-wasm.wasm']
+const { assets } = manifest.sand
 
 const finder = (sessions: () => Sessions | undefined) => async (thread: string, mention: string, cwd?: string) => {
   const session = sessions()?.open(thread)
@@ -46,8 +46,8 @@ export default definePlugin({
     ctx.effect(() => followed.close)
 
     const respondTiff = decoderResponse()
-    const respondPdf = libraryFiles({ route: pdfAssetsRoute, library: 'pdfjs-dist', files: PDF_SERVED, from: import.meta.dir })
-    const respondSqlite = libraryFiles({ route: sqliteRoute, library: 'sql.js', files: SQLITE_SERVED, from: import.meta.dir })
+    const respondPdf = libraryFiles({ route: pdfAssetsRoute, library: 'pdfjs-dist', files: assets['pdfjs-dist'].served, from: import.meta.dir })
+    const respondSqlite = libraryFiles({ route: sqliteRoute, library: 'sql.js', files: assets['sql.js'].served, from: import.meta.dir })
 
     const found = async ({ thread, mention }: { thread: string; mention: string }): Promise<Found> => {
       const file = await find(thread, mention)
