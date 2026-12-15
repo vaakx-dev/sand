@@ -7,7 +7,7 @@ const wifi = 'http://192.168.0.2:4317'
 
 const connectAndLeave = async (pc: ReturnType<typeof fakePc>, device: ReturnType<typeof aDevice>) => {
   const { connection } = connectTo(pc, [wifi], false, device)
-  await until(() => connected(connection))
+  await until(() => connected(connection) && device.resume.load(pc.id))
   connection.close()
 }
 
