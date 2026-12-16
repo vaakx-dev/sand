@@ -192,6 +192,13 @@ async function start(): Promise<Harness> {
   }
 }
 
+test('oversized entries report the exact excess without saving partial text', async () => {
+  harness = await start()
+  const bot = harness.conversation('bot')
+  await expect(harness.runTool(bot, { action: 'save', kind: 'rule', topic: 'style', text: 'a'.repeat(517) })).rejects.toThrow(/517 characters.*500.*trim 17/)
+  expect((await harness.ask(memoryList, { agentId: bot.id })).entries).toEqual([])
+})
+
 test('role gating gives private memory to bot agents and denies thread and sub agents', async () => {
   harness = await start()
   const bot = harness.conversation('bot')

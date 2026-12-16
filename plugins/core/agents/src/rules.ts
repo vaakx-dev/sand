@@ -26,7 +26,7 @@ function isActiveStatus(status: AgentStatus): boolean {
 type RoleNode = Pick<Agent, 'id' | 'role' | 'parent'>
 
 function validateParentAllowsChild(parent: RoleNode): void {
-  if (parent.role === 'sub') throw new Error(`Subagent ${parent.id} cannot own children`)
+  if (parent.role === 'sub') throw new Error('Subagents cannot own children. Ask the parent agent to create them.')
 }
 
 function validateCreateRole(role: AgentRole, parentId: string | undefined, roster: ReadonlyMap<string, RoleNode>): void {

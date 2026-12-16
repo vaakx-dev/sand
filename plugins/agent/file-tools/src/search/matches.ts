@@ -11,6 +11,7 @@ interface Query {
   glob: string
   output: Output
   context: number
+  literal?: boolean
   ignoreCase?: boolean
   includeIgnored?: boolean
   signal: AbortSignal
@@ -59,9 +60,10 @@ const shown = (output: Output) => {
   }
 }
 
-async function* matches({ binary, pattern, root, glob, output, context, ignoreCase, includeIgnored, signal }: Query) {
+async function* matches({ binary, pattern, literal, root, glob, output, context, ignoreCase, includeIgnored, signal }: Query) {
   const single = await isFile(root)
   const args = ['--no-heading', '--with-filename', '--color', 'never', '--max-filesize', '1M', '--engine', 'auto', ...outputArgs(output, context)]
+  if (literal) args.push('--fixed-strings')
   if (ignoreCase) args.push('--ignore-case')
   if (!single && glob !== '**/*') args.push('--glob', glob)
   args.push(...scope(includeIgnored), '--regexp', pattern)

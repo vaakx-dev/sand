@@ -35,11 +35,13 @@ test('a script calls tools, keeps their results to itself and returns only what 
     thread,
     `const pages = await Promise.all([1, 2].map(page => tools.words({ page })))
     try { await tools.mcp__sand__words({ page: 3 }) } catch (error) { console.log(error.message) }
+    globalThis.print("pages", pages.length)
+    print("done")
     return pages.map(page => page.trim().split(' ').length - 2)`,
   )
 
   expect(failed).toBe(false)
-  expect(text).toBe('No page 3\n[\n  1000,\n  2000\n]')
+  expect(text).toBe('No page 3\npages 2\ndone\n[\n  1000,\n  2000\n]')
   expect(saved?.status).toBe('done')
   expect(saved?.calls.map(({ call }) => call.input)).toEqual([{ page: 1 }, { page: 2 }, { page: 3 }])
   expect(saved?.calls.map(({ result }) => result?.isError === true)).toEqual([false, false, true])

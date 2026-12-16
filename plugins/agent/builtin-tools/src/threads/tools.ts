@@ -4,6 +4,7 @@ import {
   agentDelete,
   agentGet,
   agentList,
+  agentNameSchema,
   agentRoleSchema,
   agentSend,
   agentStatuses,
@@ -45,7 +46,7 @@ const notifySchema = z
   .describe('Pass false for no callback, true to notify yourself, or one or more target agent ids.')
 
 const mutableFields = {
-  name: z.string().trim().min(1).max(60).optional().describe('Agent display name'),
+  name: agentNameSchema(z).optional().describe('Agent display name (max 60 characters)'),
   initial: z.string().trim().min(1).max(2).optional().describe('Avatar initial (1-2 characters)'),
   color: botColorSchema(z).optional().describe('Avatar color'),
   group: z.string().trim().min(1).max(60).nullable().optional().describe('Sidebar group name, or null to clear'),
@@ -102,7 +103,7 @@ const searchInput = z.object({
 })
 
 const getInput = z.object({
-  agentId: z.string().min(1).describe('Target agent id'),
+  agentId: z.string().trim().optional().describe('Target agent id (defaults to yourself)'),
 })
 
 const createInput = z
@@ -428,7 +429,8 @@ const agentGetTool: McpTool<typeof getInput> = {
   access: 'read',
   act: () => ({ effect: 'read', uses: 'agents' }),
   group: group.name,
-  async run({ agentId }, { call }) {
+  async run(input, { call, actor }) {
+    const agentId = required(input.agentId || actor?.id, 'agentId')
     const found = await call(agentGet, { agentId })
     return found ? agentDetailText(found) : `No agent ${agentId}.`
   },

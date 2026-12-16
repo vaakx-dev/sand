@@ -67,6 +67,18 @@ test('search shows context lines, matching files or counts per file', async () =
   expect(await run(grep, { pattern: 'a$', path: 'notes', output: 'count' })).toBe('words.txt: 4')
 })
 
+test('literal search keeps regex punctuation and reports clamped context', async () => {
+  const path = 'notes/sample.txt'
+  await writeFile(join(cwd, path), 'before\n'.repeat(21) + '[sample]\n' + 'after\n'.repeat(21))
+  const query = { pattern: '[sample', path }
+  await expect(run(grep, query)).rejects.toThrow(/unclosed character class.*literal: true/)
+  const result = String(await run(grep, grep.input.parse({ ...query, literal: true, context: 25 })))
+  expect(result.split('\n')).toHaveLength(42)
+  expect(result).toStartWith('Context reduced from 25 to 20 lines.\nsample.txt:2- before')
+  expect(result).toContain('sample.txt:22: [sample]')
+  expect(result).toEndWith('sample.txt:42- after')
+})
+
 test('read lists a folder, marking subfolders with a slash', async () => {
   const read = readTool(() => ({ isMedia: () => false, isVideo: () => false, fromFile: () => Promise.reject(), fromBytes: () => Promise.reject(), readVideo: () => Promise.reject() }))
   expect(await run(read, { path: '.' })).toBe('notes/\nsrc/')

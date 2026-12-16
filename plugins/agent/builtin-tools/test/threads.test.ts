@@ -37,6 +37,13 @@ function run(name: string, input: Record<string, unknown>) {
   return runWith(sand, name, input)
 }
 
+test('agent creation needs a role and both name inputs report the exact excess', () => {
+  expect(() => run('agent_create', {})).toThrow(/Required.*thread, bot, or sub/)
+  const name = 'a'.repeat(63)
+  expect(() => run('agent_create', { role: 'thread', name })).toThrow(/63 characters.*60.*trim 3/)
+  expect(() => run('agent_update', { name })).toThrow(/63 characters.*60.*trim 3/)
+})
+
 test('split agent tools create, get, search, send, wait, update, stop, delete, and read history', async () => {
   const created = String(
     await run('agent_create', {
@@ -58,6 +65,9 @@ test('split agent tools create, get, search, send, wait, update, stop, delete, a
 
   const details = String(await run('agent_get', { agentId }))
   expect(details).toContain(`${agentId} [thread] "Ping": idle`)
+  expect(await runWith(sand, 'agent_get', {}, { id: agentId })).toBe(details)
+  expect(await runWith(sand, 'agent_get', { agentId: '' }, { id: agentId })).toBe(details)
+  await expect(run('agent_get', {})).rejects.toThrow('agentId')
   expect(details).toContain('model: fake/m')
   expect(details).toContain('spend: spent $0.00')
 

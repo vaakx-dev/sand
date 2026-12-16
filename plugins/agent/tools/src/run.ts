@@ -2,8 +2,7 @@ import { secretMark, type ToolCallBlock, type ToolResultBlock, type ToolResultCo
 import type { Conversation } from '@sand/engine/contract'
 import type { Act, Gate, Tool, ToolContext, ToolOutput } from './contract'
 import { elide, errorMessage, plural, untilAborted } from '@sand/util'
-import { z } from 'zod'
-import { spec } from './catalog/spec'
+import { invalidInputText } from './validation'
 
 interface Hooks {
   gate: Gate | undefined
@@ -39,9 +38,6 @@ const refusedText = (tool: Tool, { effect }: Act) => `${tool.name} isn't availab
 const timerFor = (timeoutMs: number, deadline: AbortController) => (Number.isFinite(timeoutMs) ? setTimeout(() => deadline.abort(), timeoutMs) : undefined)
 
 const withHint = (content: ToolResultContent[], hint: string | undefined): ToolResultContent[] => (hint ? [...content, { type: 'text', text: hint }] : content)
-
-const invalidInputText = (tool: Tool, error: z.ZodError) =>
-  `Invalid input:\n${z.prettifyError(error)}\n\nExpected input schema:\n${JSON.stringify(spec(tool).inputSchema)}`
 
 export const actOf = (tool: Tool, input: unknown, conversation: Conversation): Act => tool.act?.(input, conversation) ?? { effect: tool.effect ?? 'run' }
 

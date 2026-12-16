@@ -1,3 +1,4 @@
+import { lengthError } from '@sand/util'
 import type { Effort, Speed } from '@sand/accounts/contract'
 import { promptInput, type Prompt, type Session } from '@sand/chats/contract'
 import type { Conversation, SendResult, WaitReason, WaitUntil } from '@sand/engine/contract'
@@ -161,7 +162,8 @@ const agentCaps = capKeys
 const RECENT_CHILDREN_LIMIT = 4
 const MAX_AGENT_HOPS = 5
 
-const agentRoleSchema = schema(z => z.enum(agentRoles))
+const agentNameSchema = schema(z => z.string().trim().min(1).max(60, { error: lengthError }))
+const agentRoleSchema = schema(z => z.enum(agentRoles, { error: issue => issue.input === undefined ? 'Required. Choose thread, bot, or sub.' : undefined }))
 const topLevelRoleSchema = schema(z => z.enum(topLevelRoles))
 const childRoleSchema = schema(z => z.enum(childRoles))
 const botColorSchema = schema(z => z.enum(botColors))
@@ -172,7 +174,7 @@ const tokenCapSchema = schema(z => z.number().int().min(0).max(1_000_000_000_000
 const agentMutableFields = schema(z =>
   z.object({
     role: agentRoleSchema(z),
-    name: z.string().trim().min(1).max(60),
+    name: agentNameSchema(z),
     initial: z.string().trim().min(1).max(2),
     color: botColorSchema(z),
     group: z.string().trim().min(1).max(60).nullable(),
@@ -351,6 +353,7 @@ export {
   agentNotify,
   agentRemove,
   agentRemoveWire,
+  agentNameSchema,
   agentRoleSchema,
   agentRoles,
   agentSend,

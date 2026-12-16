@@ -57,8 +57,36 @@ test('changes no file when any change fails', async () => {
       { path: 'a.ts', old_string: 'one', new_string: '1' },
       { path: 'b.ts', old_string: 'missing', new_string: 'x' },
     ]),
-  ).rejects.toThrow('Edit 2 of 2: old_string not found in b.ts. No files were changed.')
+  ).rejects.toThrow('edits[1]: old_string not found in b.ts. No files were changed.')
   expect(await text('a.ts')).toBe('one\ntwo\nthree\n')
+})
+
+test('shared paths and empty shorthand batches preserve ordered edits and reject ambiguous requests', async () => {
+  const path = 'a.ts'
+  const change = { old_string: 'one', new_string: 'first' }
+  const single = { path, ...change, replace_all: true }
+  const batch = edit.input.parse({ path, edits: [change, { path, old_string: 'first', new_string: 'one' }] })
+  await run(batch.edits!)
+  expect(await text(path)).toBe('one\ntwo\nthree\n')
+  expect(edit.input.parse({ ...single, edits: [] })).toEqual(single)
+  for (const item of [null, true, false, 1, [], {}, { ...change, path: 'b.ts' }, { ...change, path: null }]) {
+    expect(edit.input.safeParse({ path, edits: [change, item] }).success).toBe(false)
+  }
+  for (const extra of [single, { old_string: 'one' }, { new_string: '' }, { replace_all: false }]) {
+    expect(edit.input.safeParse({ path, edits: [change], ...extra }).success).toBe(false)
+  }
+  expect(edit.input.safeParse({ path, edits: [] }).success).toBe(false)
+})
+
+test('mismatches preview the staged file but never write it', async () => {
+  const path = 'a.ts'
+  await expect(run([
+    { path, old_string: 'two', new_string: 'second' },
+    { path: 'b.ts', old_string: 'beta', new_string: 'B' },
+    { path, old_string: 'one\ntwo', new_string: 'both' },
+  ])).rejects.toThrow(/edits\[2\].*not found.*earlier edit.*No files were changed.*1: one\n2: second/s)
+  expect(await text(path)).toBe('one\ntwo\nthree\n')
+  await expect(run([{ path, old_string: 'o', new_string: 'x' }])).rejects.toThrow(/edits\[0\].*replace_all: true.*1: one\n2: two/s)
 })
 
 test('keeps every byte outside the replaced text in any encoding, and refuses text the encoding cannot hold', async () => {
