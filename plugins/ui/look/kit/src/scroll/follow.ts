@@ -1,5 +1,5 @@
 import { onRaf, sig } from '@sand/reactive'
-import { anchorOf, atEnd, shiftBy, toAnchor, toEnd, type Anchor } from './end'
+import { anchorOf, atEnd, shiftBy, toAnchor, toEnd } from './end'
 import { scrollIntent } from '@sand/ui'
 import { rowSizes } from './sizes'
 
@@ -8,7 +8,6 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
   const intent = scrollIntent(scroller)
   let pinned = true
   let top = 0
-  let anchor: Anchor | undefined
   let paused = false
   let stopEnd: (() => void) | undefined
 
@@ -17,11 +16,10 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     stopEnd = undefined
   }
 
-  const settle = (value: boolean, kept?: Anchor) => {
+  const settle = (value: boolean) => {
     if (paused) return
     pinned = value
     top = scroller.scrollTop
-    anchor = value ? undefined : (kept ?? anchorOf(scroller, rowList))
     away.set(!value)
   }
 
@@ -29,11 +27,11 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     cancelEnd()
     if (value) toEnd(scroller)
     else shiftBy(scroller, shift)
-    const unchanged = !value && shift === 0 && anchor?.row.isConnected && scroller.scrollTop === top
-    settle(value, unchanged ? anchor : undefined)
+    settle(value)
   }
 
   const maintain = (shift = 0) => {
+    if (paused) return
     const position = scroller.scrollTop
     if (pinned && position < top && !atEnd(scroller)) {
       if (intent.raising()) return keep(false, shift)
@@ -47,7 +45,6 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
   const scheduleEnd = () => {
     if (paused) return
     pinned = true
-    anchor = undefined
     away.set(false)
     if (stopEnd) return
     if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return keep(true)
@@ -57,17 +54,12 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     })
   }
 
-  const backToPlace = () => {
-    if (pinned || !anchor?.row.isConnected) return keep(true)
-    toAnchor(scroller, anchor)
-    settle(false, anchor)
-  }
-
   return {
     away,
     pinned: () => pinned,
     watch: rowSizes(scroller, maintain, () => !pinned),
     scrolled() {
+      if (paused) return
       if (scroller.scrollTop < top && intent.raising()) return keep(false)
       if (pinned) return maintain()
       keep(atEnd(scroller))
@@ -77,12 +69,11 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
       return () => {
         if (paused) return
         if (pinned) return keep(true)
-        if (!kept?.row.isConnected) return settle(false)
-        toAnchor(scroller, kept)
-        settle(false, kept)
+        if (kept?.row.isConnected) toAnchor(scroller, kept)
+        settle(false)
       }
     },
-    moved: (kept?: Anchor) => settle(pinned, kept),
+    moved: () => settle(pinned),
     intend: intent.intend,
     toEnd: () => keep(true),
     scheduleEnd,
@@ -92,13 +83,8 @@ export const followEnd = (scroller: HTMLElement, rowList: HTMLElement) => {
     },
     resume() {
       paused = false
-      if (pinned || !anchor?.row.isConnected) return scheduleEnd()
-      if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return backToPlace()
-      cancelEnd()
-      stopEnd = onRaf(() => {
-        stopEnd = undefined
-        if (!paused) backToPlace()
-      })
+      intent.reset()
+      keep(true)
     },
   }
 }

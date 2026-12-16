@@ -73,8 +73,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const showing = () => untrack(() => view.visible.get())
 
   const anchored = (change: () => void) => {
-    const kept = keepAnchor(scroller, list.current!, () => flushSync(change))
-    follow.moved(kept)
+    keepAnchor(scroller, list.current!, () => flushSync(change))
+    follow.moved()
   }
 
   const onScroll = () => {
@@ -471,8 +471,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
       }),
     )
     const unchanged = showing() && lastSnapshot && sameKey(lastSnapshot, snapshotOf(ctx.threads.get(id)))
-    if (unchanged) {
-      if (follow.pinned()) follow.scheduleEnd()
+    if (unchanged && history.atEnd) {
       edge.pump()
       return
     }
@@ -480,6 +479,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
   }
 
   const hide = () => {
+    view.restore = undefined
     follow.pause()
     stop?.()
     stop = undefined

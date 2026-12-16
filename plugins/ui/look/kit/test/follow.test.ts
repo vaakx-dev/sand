@@ -81,6 +81,7 @@ const chat = () => {
 
   return {
     follow,
+    scroller,
     rowList,
     fromEnd: () => height - VIEW_PX - top,
     wheel: (deltaPx: number, scrolledPx = deltaPx) => input(Object.assign(new window.Event('wheel'), { deltaY: deltaPx }), scrolledPx),
@@ -115,6 +116,31 @@ test('the slightest upward wheel step or touch drag at the end lets go at once, 
     expect(shown.fromEnd()).toBe(raised + STREAMED_PX)
     expect(shown.follow.away.get()).toBe(true)
   }
+})
+
+test('a click in a reply does not turn a layout shift into an upward gesture', () => {
+  const shown = chat()
+  shown.rowList.dispatchEvent(new window.Event('pointerdown', { bubbles: true }))
+  document.dispatchEvent(new window.Event('pointerup'))
+  shown.scroller.scrollTop -= READING_PX
+  shown.stream(STREAMED_PX)
+  expect(shown.fromEnd()).toBe(0)
+})
+
+test('reopening a parked chat drops the old gesture and follows subsequent layout changes', () => {
+  const shown = chat()
+  shown.wheel(-READING_PX)
+  shown.follow.pause()
+  shown.scroller.scrollTop = 0
+  shown.stream(STREAMED_PX)
+  shown.follow.resume()
+  expect(shown.fromEnd()).toBe(0)
+  shown.scroller.scrollTop -= READING_PX
+  shown.stream(STREAMED_PX)
+  expect(shown.fromEnd()).toBe(0)
+  shown.drag(1, -READING_PX)
+  shown.stream(STREAMED_PX)
+  expect(shown.fromEnd()).toBe(READING_PX + STREAMED_PX)
 })
 
 test('scrolling down close to the end never snaps to it; only reaching the end follows the stream again', () => {

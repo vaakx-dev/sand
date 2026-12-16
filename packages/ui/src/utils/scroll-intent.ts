@@ -67,7 +67,8 @@ export function scrollIntent(scroller: HTMLElement) {
     pending = undefined
   }
 
-  const press = () => {
+  const press = (event: PointerEvent) => {
+    if (event.target !== scroller || event.offsetX < scroller.clientWidth) return
     holding = true
     toward('up')
   }
@@ -89,11 +90,20 @@ export function scrollIntent(scroller: HTMLElement) {
       if (candidate && event.detail === 'up' && inputAt - candidate.at < INTENT_MS) candidate.accept()
     }),
     listen(scroller, 'pointerdown', press),
+    listen(scroller, 'pointermove', (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse' || !event.buttons || !event.movementY) return
+      toward(event.movementY < 0 ? 'up' : 'down')
+    }),
     listen(document, 'pointerup', release),
     listen(document, 'pointercancel', release),
   ]
 
   return {
+    reset() {
+      holding = false
+      pending = undefined
+      inputAt = -Infinity
+    },
     raising: () => holding || (way === 'up' && performance.now() - inputAt < INTENT_MS),
     onLateRelay(accept: () => void) {
       pending = { at: performance.now(), accept }
