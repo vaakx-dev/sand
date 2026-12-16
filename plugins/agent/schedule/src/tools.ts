@@ -3,7 +3,7 @@ import { systemZone } from '@sand/schedules/contract'
 import { joinDisposers } from '@sand/util'
 import { checkPattern } from '@sand/watches/contract'
 import { z } from 'zod'
-import { scheduleAdd, scheduleList, schedulePause, scheduleRemove, scheduleRetry, scheduleWatchKinds } from './contract'
+import { scheduleAdd, scheduleList, scheduleName, schedulePause, scheduleRemove, scheduleRetry, scheduleWatchKinds } from './contract'
 import { scheduleLine, scheduleListText, watchKindsText } from './text'
 
 const DEFAULT_LIMIT = 30
@@ -31,7 +31,7 @@ const watchKindsInput = z.object({
 
 const addRoutineInput = z.object({
   agentId: z.string().min(1).optional().describe('Target agent id (default: current agent)'),
-  name: z.string().trim().min(1).max(60).describe('Short name the user sees'),
+  name: scheduleName(z),
   instructions: z.string().trim().min(1).describe('What to do when triggered'),
   at: z.string().optional().describe('Run once at a local time like 2026-11-04 18:00'),
   in_minutes: z.number().int().min(1).optional().describe('Run once, this many minutes from now'),
@@ -44,7 +44,7 @@ const addRoutineInput = z.object({
 
 const addWatchInput = z.object({
   agentId: z.string().min(1).optional().describe('Target agent id (default: current agent)'),
-  name: z.string().trim().min(1).max(60).describe('Short name the user sees'),
+  name: scheduleName(z),
   instructions: z.string().trim().min(1).describe('What to do when triggered'),
   watchKind: z.string().min(1).describe('Watch kind name from schedule_watch_kinds'),
   input: z.record(z.string(), z.unknown()).describe('Watch kind fields'),

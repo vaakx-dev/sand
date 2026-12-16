@@ -12,6 +12,13 @@ import { createScheduleService } from '../src/service'
 import { scheduleAddRoutineTool, scheduleAddWatchTool, scheduleListTool, scheduleManageTool, scheduleWatchKindsTool } from '../src/tools'
 import { wakeAgent } from '../src/watch'
 
+test('routine and watch names report how much to trim', () => {
+  const name = 'a'.repeat(61)
+  for (const tool of [scheduleAddRoutineTool, scheduleAddWatchTool]) {
+    expect(() => tool.input.parse({ name, instructions: 'Check', kind: 'files', in_minutes: 5 })).toThrow(/61 characters.*60.*trim 1 character/)
+  }
+})
+
 function createFakeStores() {
   const scheduleMap = new Map<string, Schedule>()
   const watchMap = new Map<string, Watch>()

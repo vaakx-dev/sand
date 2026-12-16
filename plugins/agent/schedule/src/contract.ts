@@ -1,3 +1,4 @@
+import { lengthError } from '@sand/util'
 import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { type LastRun, type Missed, systemZone, type When } from '@sand/schedules/contract'
 import { checkPattern, type Filter, type Pace } from '@sand/watches/contract'
@@ -61,6 +62,7 @@ interface AgentSchedules {
 
 const scheduleKinds = ['routine', 'watch'] as const
 const callers = 'any'
+const scheduleName = schema(z => z.string().trim().min(1).max(60, { error: lengthError }).describe('Short name the user sees (max 60 characters)'))
 const agentIdField = schema(z => z.string().min(1).optional().describe('Target agent id (default: current agent)'))
 const patternSchema = schema(z => z.string().min(1).superRefine(checkPattern))
 
@@ -68,7 +70,7 @@ const scheduleAddRoutineInput = schema(z =>
   z.object({
     kind: z.literal('routine'),
     agentId: agentIdField(z),
-    name: z.string().trim().min(1).max(60).describe('Short name the user sees'),
+    name: scheduleName(z),
     instructions: z.string().trim().min(1).describe('What to do when due'),
     at: z.string().optional().describe('Once, at a local time like 2026-11-04 18:00'),
     in_minutes: z.number().int().min(1).optional().describe('Once, this many minutes from now'),
@@ -84,7 +86,7 @@ const scheduleAddWatchInput = schema(z =>
   z.object({
     kind: z.literal('watch'),
     agentId: agentIdField(z),
-    name: z.string().trim().min(1).max(60).describe('Short name the user sees'),
+    name: scheduleName(z),
     instructions: z.string().trim().min(1).describe('What to do when the watch triggers'),
     watchKind: z.string().min(1).describe('Watcher kind from schedule_watch_kinds'),
     input: z.record(z.string(), z.unknown()),
@@ -147,6 +149,7 @@ export {
   scheduleAddWatchInput,
   scheduleKinds,
   scheduleList,
+  scheduleName,
   schedulePause,
   scheduleRemove,
   scheduleRetry,

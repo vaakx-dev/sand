@@ -1,3 +1,4 @@
+import { lengthError } from '@sand/util'
 import type { Conversation } from '@sand/engine/contract'
 import type { Tool, ToolContext } from '@sand/tools/contract'
 import { isAbsolute, resolve } from 'node:path'
@@ -47,7 +48,7 @@ const writeInput = z.object({
   topic: z.string().max(40).optional().describe('Short 1-3 word label for save (max 40 chars)'),
   text: z
     .string()
-    .max(ENTRY_LIMIT)
+    .max(ENTRY_LIMIT, { error: lengthError })
     .optional()
     .describe('Concise, durable statement that changes future action (max 500 chars); skip chat history, closed discussions, task-local state, and facts tools can look up'),
   id: z.string().optional().describe('An entry to edit with save, to drop, or to keep'),
