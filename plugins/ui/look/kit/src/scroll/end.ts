@@ -41,10 +41,8 @@ export const anchorOf = (scroller: HTMLElement, rowList: HTMLElement): Anchor | 
 
 export const toAnchor = (scroller: HTMLElement, { row, offset }: Anchor) => shiftBy(scroller, offsetOf(scroller, row) - offset)
 
-export const keepAnchor = (scroller: HTMLElement, rowList: HTMLElement, change: () => void): Anchor | undefined => {
+export const keepAnchor = (scroller: HTMLElement, rowList: HTMLElement, change: () => void) => {
   const anchor = anchorOf(scroller, rowList)
   change()
-  if (!anchor?.row.isConnected) return undefined
-  toAnchor(scroller, anchor)
-  return anchor
+  if (anchor?.row.isConnected) toAnchor(scroller, anchor)
 }

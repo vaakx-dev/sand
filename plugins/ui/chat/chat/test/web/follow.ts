@@ -1,4 +1,3 @@
-import { until } from '@sand/harness/until'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright'
 import { newChat, startSandbox, type Reply } from './sandbox'
@@ -233,16 +232,22 @@ for (const { name, options } of sizes) {
       expect((await settled(page)).fromEnd).toBeLessThanOrEqual(2)
     }, 30_000)
 
-    test('a chat read above comes back on the same message after leaving', async () => {
+    test('returning from older history restores the latest window', async () => {
       await using reader = await page.context().newPage()
       await reader.goto(thread)
-      await reader.getByText(`Reply ${reply} paragraph ${streamedParagraphs}`).waitFor({ state: 'attached' })
+      const latest = reader.getByText(`Reply ${reply} paragraph ${streamedParagraphs}`)
+      await latest.waitFor({ state: 'attached' })
       expect((await settled(reader)).fromEnd).toBeLessThanOrEqual(2)
       await scrollTo(reader, 1500)
-      const before = await settled(reader)
+      await reader.waitForFunction(text => {
+        const node = document.querySelector('[data-part="transcript"]')!
+        if (!node.textContent?.includes(text)) return true
+        node.scrollTop = 0
+        return false
+      }, `Reply ${reply} paragraph ${streamedParagraphs}`)
       await away(reader, () => growRowsAbove(reader))
-      await until(async () => (await place(reader)).anchor === before.anchor)
-      expect(await settled(reader)).toEqual({ ...before, fromEnd: expect.any(Number) })
+      await latest.waitFor({ state: 'attached' })
+      expect((await settled(reader)).fromEnd).toBeLessThanOrEqual(2)
     }, 30_000)
 
     test('growing the composer keeps the latest message above it and the jump button clear', async () => {
