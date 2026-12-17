@@ -13,7 +13,7 @@ const turns = [user('u1'), thinking('u1:0'), text('u1:1'), text('u1:2'), user('u
 describe('unfolding', () => {
   test('names the turn whose "Worked for" fold hides the item', () => {
     expect(unfolding(turns, 'u1:0', options)).toEqual({ kind: 'turn', key: 'turn:u1' })
-    expect(unfolding(turns, 'u1:1', options)).toEqual({ kind: 'turn', key: 'turn:u1' })
+    expect(unfolding(turns, 'u1:1', options)).toEqual({ kind: 'shown' })
   })
 
   test('leaves shown items and open turns alone', () => {
