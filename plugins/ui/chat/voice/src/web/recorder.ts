@@ -16,8 +16,28 @@ interface Recording {
   cancel(): void
 }
 
+const STARTUP_MS = 2000
+
 function canRecord() {
   return window.isSecureContext && typeof navigator.mediaDevices?.getUserMedia === 'function' && typeof AudioContext === 'function'
+}
+
+function microphone(stream: MediaStream) {
+  let context: AudioContext | undefined
+  try {
+    context = new AudioContext({ sampleRate })
+    return { context, source: context.createMediaStreamSource(stream) }
+  } catch (error) {
+    if (context) void context.close()
+    if (!(error instanceof RangeError || (error instanceof DOMException && error.name === 'NotSupportedError'))) throw error
+  }
+  context = new AudioContext()
+  try {
+    return { context, source: context.createMediaStreamSource(stream) }
+  } catch (error) {
+    void context.close()
+    throw error
+  }
 }
 
 async function processor(context: AudioContext) {
@@ -25,77 +45,97 @@ async function processor(context: AudioContext) {
   return new AudioWorkletNode(context, 'speech', { channelCount: 1, channelCountMode: 'explicit' })
 }
 
-async function connect(context: AudioContext, source: MediaStreamAudioSourceNode, append: (samples: Float32Array) => void, interrupt: () => void) {
-  const node = await processor(context).catch(() => undefined)
+function connect({ context, source }: ReturnType<typeof microphone>, node: AudioWorkletNode | undefined, append: (samples: Float32Array) => void, interrupt: () => void, cleanup: (() => void)[]) {
   if (!node) {
-    const fallback = context.createScriptProcessor(256, 1, 1)
+    const fallback = context.createScriptProcessor(2048, 1, 1)
     fallback.onaudioprocess = event => append(event.inputBuffer.getChannelData(0))
+    cleanup.push(() => {
+      fallback.onaudioprocess = null
+      fallback.disconnect()
+    })
     source.connect(fallback).connect(context.destination)
-    return async () => { fallback.disconnect() }
+    return async () => {}
   }
   const drained = Promise.withResolvers<void>()
   node.port.onmessage = ({ data }: MessageEvent<Float32Array | null>) => data ? append(data) : drained.resolve()
   node.onprocessorerror = interrupt
+  cleanup.push(() => {
+    drained.resolve()
+    node.onprocessorerror = null
+    node.port.onmessage = null
+    node.port.close()
+    node.disconnect()
+  })
   source.connect(node).connect(context.destination)
   return async () => {
     const clear = onTimeout(drained.resolve, 500)
-    node.port.postMessage('flush')
-    await drained.promise
-    clear()
-    node.port.close()
-    node.disconnect()
+    try {
+      node.port.postMessage('flush')
+      await drained.promise
+    } finally {
+      clear()
+    }
   }
 }
 
 async function record(capture: Capture): Promise<Recording> {
   const { signal } = capture
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
-  let context: AudioContext | undefined
+  const dispose: (() => void)[] = []
+  const interrupted = Promise.withResolvers<void>()
+  let starting = true
   let stopping = false
   const cleanup = once(() => {
     stopping = true
-    detach()
+    interrupted.resolve()
+    for (const release of dispose.reverse()) release()
     for (const track of stream.getTracks()) track.stop()
-    if (context) void context.close()
   })
-  const detach = listen(signal, 'abort', cleanup)
+  dispose.push(listen(signal, 'abort', cleanup))
   const interrupt = () => {
     if (stopping) return
     stopping = true
-    capture.interrupted('Microphone interrupted. Transcribing the audio captured so far.')
+    interrupted.resolve()
+    if (!starting) capture.interrupted('Microphone interrupted. Transcribing the audio captured so far.')
   }
   try {
     signal.throwIfAborted()
-    let source: MediaStreamAudioSourceNode
-    try {
-      context = new AudioContext({ sampleRate })
-      source = context.createMediaStreamSource(stream)
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'NotSupportedError')) throw error
-      if (context) void context.close()
-      context = new AudioContext()
-      source = context.createMediaStreamSource(stream)
-    }
+    const graph = microphone(stream)
+    const { context } = graph
+    dispose.push(() => void context.close())
     const segments = new Segments(capture.roll)
     let meter = 0
-    const append = (samples: Float32Array) => {
+    const converter = resampler(context.sampleRate, samples => {
       if (signal.aborted) return
       segments.append(samples)
       meter += samples.length
       if (meter < sampleRate * 0.08) return
       meter = 0
       capture.level(Math.min(1, rms(samples) * 8))
-    }
-    const converter = resampler(context.sampleRate, append)
-    const flush = await connect(context, source, converter.feed, interrupt)
+    })
+    const node = await processor(context).catch(() => undefined)
+    if (signal.aborted) node?.port.close()
     signal.throwIfAborted()
-    await context.resume()
-    signal.throwIfAborted()
-    for (const track of stream.getAudioTracks()) {
-      listen(track, 'mute', interrupt)
-      listen(track, 'ended', interrupt)
-      if (track.muted || track.readyState === 'ended') throw new Error('The microphone is muted or disconnected.')
+    const flush = connect(graph, node, converter.feed, interrupt, dispose)
+    const tracks = stream.getAudioTracks()
+    const live = Promise.withResolvers<void>()
+    const check = () => {
+      if (tracks.some(track => track.readyState === 'ended')) return interrupt()
+      if (!tracks.some(track => track.muted)) live.resolve()
     }
+    for (const track of tracks) {
+      dispose.push(listen(track, 'mute', () => { if (!starting) interrupt() }), listen(track, 'unmute', check), listen(track, 'ended', interrupt))
+    }
+    check()
+    const clear = onTimeout(interrupt, STARTUP_MS)
+    try {
+      await Promise.race([Promise.all([context.resume(), live.promise]), interrupted.promise])
+    } finally {
+      clear()
+    }
+    signal.throwIfAborted()
+    if (stopping || tracks.some(track => track.muted)) throw new Error('The microphone did not start. Check the audio device and try again.')
+    starting = false
     let finished: Promise<Blob | undefined> | undefined
     const finish = async () => {
       stopping = true

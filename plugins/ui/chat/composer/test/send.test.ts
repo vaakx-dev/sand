@@ -217,6 +217,23 @@ test('a message removed while its files upload is never sent, and its failed upl
   expect(model.failure.get()).toBeUndefined()
 })
 
+test('an empty draft keeps Stop available while the mic is active and another chat cannot discard it', async () => {
+  const { target, open } = twoThreads()
+  let stops = 0
+  const model = createModel({ ...target, running: () => true, stoppable: () => true, interrupt: async () => { stops++ } }, [], sig(undefined), unsaved)
+  const input = new AbortController()
+  model.beforeSend(async () => { throw new Error('Unexpected submission') }, input.signal)
+  model.onSend(() => input.abort(), input.signal)
+  expect(model.stopTurn.get()).toBe(true)
+  await model.send()
+  expect(stops).toBe(1)
+  open.set('second')
+  model.text.set('Different chat')
+  await model.send()
+  expect(input.signal.aborted).toBe(false)
+  input.abort()
+})
+
 test('Send waits for draft input once, even before the first words, and never sends into another chat', async () => {
   const { target, open } = twoThreads()
   const model = createModel(target, [], sig(undefined), unsaved)
@@ -224,12 +241,14 @@ test('Send waits for draft input once, even before the first words, and never se
   const ready = Promise.withResolvers<boolean>()
   model.beforeSend(() => ready.promise, input.signal)
   const sending = model.send()
+  expect(model.preparing.get()).toBe(true)
   await model.send()
   expect(model.sending()).toEqual([])
   model.text.set('Complete message')
   input.abort()
   ready.resolve(true)
   await sending
+  expect(model.preparing.get()).toBe(false)
   expect(model.sending()).toMatchObject([{ conversation: 'first', prompt: 'Complete message' }])
   const next = new AbortController()
   model.beforeSend(async () => true, next.signal)

@@ -29,7 +29,7 @@ export interface ComposerContent {
 export interface Dictation {
   release(): void
   update(text: string): boolean
-  commit(text: string): boolean | 'edited'
+  commit(text: string, replaceSuffix?: string): boolean | 'edited'
   cancel(): void
 }
 

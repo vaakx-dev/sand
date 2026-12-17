@@ -14,8 +14,11 @@ const draft = () => {
   let current = true
   let prepare: (() => Promise<boolean>) | undefined
   const committed: string[] = []
+  const sent = new EventTarget()
   const here: ComposerView = {
-    onSend() {},
+    onSend(handler, signal) {
+      sent.addEventListener('send', handler, { signal })
+    },
     beforeSend(handler, signal) {
       prepare = handler
       signal.addEventListener('abort', () => { prepare = undefined })
@@ -41,10 +44,96 @@ const draft = () => {
   }
   const send = async () => {
     if (prepare && !await prepare()) return
+    sent.dispatchEvent(new Event('send'))
     return committed.join(' ')
   }
   return { here, words, send, committed, switch: () => (current = !current) }
 }
+
+test.each(['timeout', 'failure', 'retry'])('Send uses the visible draft on %s and detaches late callbacks', async kind => {
+  const field = draft()
+  field.committed.push('Visible draft')
+  const delayed = Promise.withResolvers<string>()
+  const requested = Promise.withResolvers<void>()
+  let calls = 0
+  let stopped = 0
+  const voice = session({
+    capture: async () => ({ ...recording, finish: async () => { stopped++; return clip } }),
+    warn() {},
+    model: { warm: async () => {}, async transcribe() {
+      calls++
+      requested.resolve()
+      if (kind !== 'timeout') throw new Error('Offline')
+      return delayed.promise
+    } },
+  })
+  await voice.start(field.here, 'cloud')
+  if (kind === 'retry') {
+    await voice.finish()
+    expect(voice.phase.get()).toBe('retry')
+  }
+  const sending = field.send()
+  expect(stopped).toBe(1)
+  await requested.promise
+  if (kind === 'timeout') jest.advanceTimersByTime(9000)
+  expect(await sending).toBe('Visible draft')
+  expect(voice.phase.get()).toBe('idle')
+  expect(calls).toBe(1)
+  field.committed.length = 0
+  delayed.resolve('Stale words')
+  await delayed.promise
+  await Promise.resolve()
+  expect(await field.send()).toBe('')
+})
+
+test('discard resets immediately during permission and while waiting for recognition', async () => {
+  const field = draft()
+  const permission = Promise.withResolvers<Recording>()
+  const delayed = Promise.withResolvers<string>()
+  const voice = session({
+    capture: () => permission.promise, warn() {},
+    model: { warm: async () => {}, transcribe: () => delayed.promise },
+  })
+  const starting = voice.start(field.here, 'local')
+  await Promise.resolve()
+  voice.discard()
+  expect(voice.phase.get()).toBe('idle')
+  permission.resolve(recording)
+  await starting
+  await voice.start(field.here, 'cloud')
+  const finishing = voice.finish()
+  await Promise.resolve()
+  voice.discard()
+  expect(voice.phase.get()).toBe('idle')
+  delayed.resolve('Stale')
+  await finishing
+  expect(field.words).toEqual([])
+})
+
+test('a failed background pass warns once and bounds the backlog until explicit retry', async () => {
+  const field = draft()
+  let roll!: () => void
+  let calls = 0
+  const warning = Promise.withResolvers<void>()
+  const voice = session({
+    capture: async input => { roll = () => input.roll(clip, false); return recording },
+    warn: () => warning.resolve(),
+    model: { warm: async () => {}, async transcribe() {
+      if (++calls === 1) throw new Error('Unauthorized')
+      return 'Recovered'
+    } },
+  })
+  await voice.start(field.here, 'cloud')
+  roll()
+  await warning.promise
+  expect(voice.phase.get()).toBe('recording')
+  roll(); roll(); roll()
+  await voice.finish()
+  expect(voice.phase.get()).toBe('retry')
+  expect(calls).toBe(1)
+  await voice.finish()
+  expect(field.committed).toHaveLength(5)
+})
 
 const clip = new Blob(['whole recording'])
 

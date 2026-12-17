@@ -25,6 +25,7 @@ interface VoiceOptions {
 interface Upload {
   destination?: Destination
   preview?: boolean
+  prompt?: string
   transfer: string
   chunks: number
   size: number
@@ -79,30 +80,30 @@ const createVoice = async ({ folder, transfers, settings: initial, save, openaiK
     if (settings.destination === 'local') await local.warm()
   }
 
-  const inCloud = (file: string) => {
+  const inCloud = (file: string, prompt?: string) => {
     const account = openai()
     if (!account) throw new Error(NO_KEY)
-    return transcribeInCloud({ ...account, model: settings.model }, Bun.file(file))
+    return transcribeInCloud({ ...account, model: settings.model }, Bun.file(file), prompt)
   }
 
-  const transcribeFile = (file: string, preview: boolean) => {
+  const transcribeFile = (file: string, preview: boolean, prompt?: string) => {
     switch (settings.destination) {
       case 'off':
         throw new Error(OFF)
       case 'local':
         return local.transcribe(file, preview)
       case 'cloud':
-        return inCloud(file)
+        return inCloud(file, prompt)
     }
   }
 
-  const transcribe = async ({ transfer, chunks, size, destination, preview = false }: Upload) => {
+  const transcribe = async ({ transfer, chunks, size, destination, prompt, preview = false }: Upload) => {
     try {
       if (settings.destination === 'off') throw new Error(OFF)
       const file = await transfers.received(transfer, chunks, size)
       if (!file) throw new Error('The recording was empty')
       if ((destination && destination !== settings.destination) || (preview && settings.destination !== 'local')) throw new Error('Voice settings changed. Restore the original destination before retrying.')
-      return { text: await transcribeFile(file, preview) }
+      return { text: await transcribeFile(file, preview, prompt) }
     } finally {
       await transfers.release(transfer)
     }

@@ -19,10 +19,11 @@ const refusal = async (response: Response) => {
   return `The speech service answered HTTP ${response.status}${detail ? `: ${detail}` : ''}`
 }
 
-const transcribeInCloud = async ({ url, key, model }: Service, audio: Blob) => {
+const transcribeInCloud = async ({ url, key, model }: Service, audio: Blob, prompt?: string) => {
   const form = new FormData()
   form.append('file', audio, 'speech.wav')
   form.append('model', model)
+  if (prompt) form.append('prompt', prompt)
   form.append('response_format', 'json')
   const response = await fetch(`${trimSlash(url)}/audio/transcriptions`, {
     method: 'POST',

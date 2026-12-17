@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { voiceState, voiceTranscribe, voiceUse } from '../src/contract'
 
 interface Heard {
+  prompt: FormDataEntryValue | null
   key: string | null
   model: FormDataEntryValue | null
   audio: Uint8Array
@@ -21,7 +22,7 @@ const service = Bun.serve({
     if (!new URL(request.url).pathname.endsWith('/audio/transcriptions')) return Response.json({ data: [] })
     const form = await request.formData()
     const file = form.get('file')
-    heard.push({ key: request.headers.get('authorization'), model: form.get('model'), audio: file instanceof Blob ? await file.bytes() : new Uint8Array() })
+    heard.push({ prompt: form.get('prompt'), key: request.headers.get('authorization'), model: form.get('model'), audio: file instanceof Blob ? await file.bytes() : new Uint8Array() })
     return Response.json({ text: ' Meet me at the library at noon. ' })
   },
 })
@@ -65,7 +66,10 @@ test('recordings go nowhere until the user picks a place, then only there, with 
   await expect(first.ask(voiceTranscribe, { ...local, destination: 'local', preview: true })).rejects.toThrow('Voice settings changed')
   expect(await first.ask(voiceState, {})).toMatchObject({ destination: 'cloud', model: 'whisper-test', openai: { url: service.url.href } })
   expect(await transcribe(first)).toEqual({ text: 'Meet me at the library at noon.' })
-  expect(heard).toEqual([{ key: 'Bearer sk-test', model: 'whisper-test', audio: speech }])
+  expect(heard).toEqual([{ prompt: null, key: 'Bearer sk-test', model: 'whisper-test', audio: speech }])
+  const next = await uploadBlob((path, init) => first.fetch(path, init), new Blob([speech]))
+  await first.ask(voiceTranscribe, { ...next, destination: 'cloud', prompt: 'Meet me at the library' })
+  expect(heard.at(-1)?.prompt).toBe('Meet me at the library')
   const settings = await savedSettings(first)
   expect(settings).toEqual({ destination: 'cloud', model: 'whisper-test' })
   await first.app.dispose()
@@ -75,6 +79,6 @@ test('recordings go nowhere until the user picks a place, then only there, with 
   expect(await transcribe(again)).toEqual({ text: 'Meet me at the library at noon.' })
   await again.ask(voiceUse, { destination: 'off' })
   await expect(transcribe(again)).rejects.toThrow('Voice is off')
-  expect(heard).toHaveLength(2)
+  expect(heard).toHaveLength(3)
   await again.app.dispose()
 })

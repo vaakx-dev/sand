@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, jest, test } from 'bun:test'
 import { sampleRate } from '../src/audio'
 import { pcmOf } from '../src/runtime/local/wav'
 import { record } from '../src/web/recorder'
@@ -10,6 +10,67 @@ function replace(target: object, key: string, value: unknown) {
   Object.defineProperty(target, key, { value, configurable: true })
   return () => original ? Object.defineProperty(target, key, original) : Reflect.deleteProperty(target, key)
 }
+
+test.each(['RangeError', 'NotSupportedError', 'timeout', 'interrupted'])('capture startup and cleanup: %s', async mode => {
+  jest.useFakeTimers()
+  let closed = 0
+  let released = 0
+  let disconnected = 0
+  let buffer = 0
+  const track = Object.assign(new EventTarget(), { muted: true, stop() { released++ } })
+  const resumed = Promise.withResolvers<void>()
+  const stream = { getAudioTracks: () => [track], getTracks: () => [track] }
+  const port = new MessageChannel()
+  const node = { port: port.port1, onprocessorerror: () => {}, disconnect() { disconnected++ } }
+  const resetDevices = replace(navigator, 'mediaDevices', { getUserMedia: async () => stream })
+  const resetNode = replace(globalThis, 'AudioWorkletNode', class { constructor() { return node } })
+  const resetContext = replace(globalThis, 'AudioContext', class {
+    sampleRate = 48000
+    audioWorklet = { addModule() { if (mode !== 'interrupted') throw new Error('Unavailable') } }
+    constructor(options?: AudioContextOptions) {
+      if (options) throw mode === 'NotSupportedError' ? new DOMException('Unsupported', mode) : new RangeError()
+    }
+    createMediaStreamSource() { return { connect: () => ({ connect() {} }) } }
+    createScriptProcessor(size: number) { buffer = size; return { disconnect() { disconnected++ } } }
+    resume() {
+      resumed.resolve()
+      if (mode === 'timeout' || mode === 'interrupted') return new Promise(() => {})
+    }
+    close() { closed++ }
+  })
+  try {
+    const taking = record({ signal: new AbortController().signal, roll() {}, level() {}, interrupted() { throw new Error('Unexpected interrupt') } })
+    await resumed.promise
+    track.muted = false
+    track.dispatchEvent(new Event('unmute'))
+    if (mode === 'interrupted') node.onprocessorerror()
+    if (mode === 'timeout') jest.advanceTimersByTime(2000)
+    if (mode === 'timeout' || mode === 'interrupted') await expect(taking).rejects.toThrow('did not start')
+    else {
+      const take = await taking
+      expect(buffer).toBe(2048)
+      take.cancel()
+      take.cancel()
+    }
+    expect([closed, released, disconnected]).toEqual([1, 1, 1])
+    expect(port.port1.onmessage).toBeNull()
+  } finally {
+    resetDevices()
+    resetNode()
+    resetContext()
+    port.port1.close()
+    port.port2.close()
+    jest.useRealTimers()
+  }
+})
+
+test('a noisy pause after sustained speech rolls without overlap', () => {
+  const cuts: boolean[] = []
+  const segments = new Segments((_clip, overlap) => cuts.push(overlap))
+  segments.append(new Float32Array(sampleRate * 19).fill(0.12))
+  segments.append(new Float32Array(sampleRate / 2).fill(0.015))
+  expect(cuts).toEqual([false])
+})
 
 test('mute, device loss and processor failures drain queued PCM once before releasing the mic', async () => {
   for (const reason of ['mute', 'ended', 'error', 'stop', 'cancel']) {

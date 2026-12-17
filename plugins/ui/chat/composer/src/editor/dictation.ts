@@ -8,6 +8,30 @@ interface Editor {
 
 const touches = (char: string | undefined) => char && !/\s/.test(char)
 
+function tokens(text: string) {
+  return [...text.matchAll(/[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu)].map(match => ({
+    word: match[0].toLowerCase().replaceAll('’', "'"), at: match.index,
+  }))
+}
+
+function remainder(preview: string, edited: string, text: string) {
+  const before = tokens(preview)
+  const after = tokens(text)
+  const corrected = tokens(edited)
+  let matched = 0
+  while (matched < before.length && matched < after.length) {
+    const word = after[matched]!.word
+    if (word !== before[matched]!.word && (corrected.length !== before.length || word !== corrected[matched]!.word)) break
+    matched++
+  }
+  if (matched < before.length) {
+    const suffix = before.slice(-2)
+    const at = after.findIndex((_, i) => i >= matched && suffix.length === 2 && suffix.every((token, j) => token.word === after[i + j]?.word))
+    if (at >= 0) return { text: text.slice(after[at + suffix.length]?.at ?? text.length), uncertain: false }
+  }
+  return { text: text.slice(after[matched]?.at ?? text.length), uncertain: matched < before.length }
+}
+
 export const dictation = (view: Editor, current: () => boolean) => {
   let document = view.state.doc
   let { from, to } = view.state.selection.main
@@ -51,13 +75,17 @@ export const dictation = (view: Editor, current: () => boolean) => {
 
   const target = {
     update: (text: string) => change(text, false),
-    commit(text: string): boolean | 'edited' {
+    commit(text: string, replaceSuffix?: string): boolean | 'edited' {
       if (!writable()) return false
-      const edited = conflict && !text.startsWith(preview)
+      let edited = false
       if (conflict) {
+        const tail = remainder(preview, document.sliceString(from, to), text)
         conflict = false
         from = to = Math.max(from, to)
-        text = edited ? '' : text.slice(preview.length).trimStart()
+        text = tail.text
+        edited = tail.uncertain
+      } else if (replaceSuffix && from >= replaceSuffix.length && document.sliceString(from - replaceSuffix.length, from) === replaceSuffix) {
+        from -= replaceSuffix.length
       }
       if (text && !change(text, false)) return false
       from = to

@@ -191,7 +191,7 @@ export const field = ({ ctx, model, slots, plus, actions, typed, placeholder, as
             }
           </Watch>
           <div className="min-w-0 flex-1 cursor-text pr-2" onMouseDown={focusText}>
-            {editor.node}
+            <Watch source={model.preparing}>{busy => <div inert={busy}>{editor.node}</div>}</Watch>
           </div>
           <div className="-ml-2 mt-4 flex min-w-0 items-center gap-1">
             {plusView(ctx.kit, plus, { choose, attachable: () => Boolean(model.shelf.get()?.attachable()), touch: () => coarse.get() })}

@@ -49,6 +49,7 @@ export const voiceTranscribe = request('voice.transcribe', {
   input: z => z.object({
     destination: z.enum(['local', 'cloud']).optional(),
     preview: z.boolean().optional(),
+    prompt: z.string().max(512).optional(),
     transfer: z.string().min(1),
     size: z.number().int().positive(),
     chunks: z.number().int().positive(),

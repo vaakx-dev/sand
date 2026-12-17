@@ -17,7 +17,7 @@ let sand: Awaited<ReturnType<typeof startSandbox>>
 let browser: Browser
 
 beforeAll(async () => {
-  sand = await startSandbox([{ text: 'Ready.' }, { text: 'Done.' }])
+  sand = await startSandbox([{ text: 'Ready.' }, { text: 'Done.' }], { features: ['voice'] })
   browser = await chromium.launch()
 }, 60_000)
 
@@ -68,6 +68,7 @@ test('a late draft read cannot bring back the first word after Send', async () =
   await page.clock.install()
   await page.goto(await sand.pairedUrl())
   await page.waitForURL(/view=draft/)
+  await page.locator('[data-voice]').waitFor({ state: 'visible' })
   const box = page.getByRole('textbox', { name: 'Message' }).first()
   const send = page.getByRole('button', { name: 'Send', exact: true })
   await box.fill('begin')

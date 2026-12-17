@@ -1,5 +1,6 @@
 import { composer } from '@sand/composer/contract'
 import { wire } from '@sand/devices-contract'
+import { listen } from '@sand/reactive'
 import { settings } from '@sand/settings/contract'
 import { toastsOf } from '@sand/toasts/contract'
 import { kit } from '@sand/ui-kit/contract'
@@ -22,6 +23,12 @@ export default definePlugin({
     const toasts = toastsOf(ctx)
     const dictation = session({ model, warn: (title, detail) => toasts.show({ tone: 'warning', title, detail }) })
     ctx.effect(() => dictation.discard)
+    ctx.effect(() => listen<KeyboardEvent>(window, 'keydown', event => {
+      if (event.key !== 'Escape' || event.isComposing || ctx.kit.hasOpenLayer() || dictation.phase.get() === 'idle') return
+      event.preventDefault()
+      event.stopPropagation()
+      dictation.discard()
+    }, true))
     const openSettings = () => ctx.get(settings)?.open(PAGE)
     ctx.watch(settings, found =>
       found?.page({

@@ -120,9 +120,11 @@ const micButton = ({ kit, model, here, toasts, openSettings, dictation }: MicPar
           <span className="inline-flex items-center gap-1 text-xs text-neutral-400">
             <Watch source={level}>{value => <span className="inline-block w-1 rounded-full bg-danger-500" style={{ height: 3 + value * 15 }} />}</Watch>
             {kit.elapsed(() => since.get())}
-            {kit.iconButton({ size: 'sm', title: 'Cancel', 'aria-label': 'Cancel dictation', onClick: discard }, kit.icon('x', 'sm'))}
           </span>
         )}
+      </When>
+      <When source={() => phase.get() !== 'idle' && phase.get() !== 'retry'}>
+        {() => kit.iconButton({ size: 'sm', title: 'Cancel', 'aria-label': 'Cancel dictation', onClick: discard }, kit.icon('x', 'sm'))}
       </When>
       <When source={() => phase.get() === 'retry'}>
         {() => <>

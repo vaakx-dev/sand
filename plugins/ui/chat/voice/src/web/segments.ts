@@ -68,6 +68,7 @@ class Segments {
   readonly #roll: (clip: Blob | undefined, overlap: boolean) => void
   #length = 0
   #quiet = 0
+  #speech = 0
   #overlap = 0
 
   constructor(roll: (clip: Blob | undefined, overlap: boolean) => void) {
@@ -81,9 +82,11 @@ class Segments {
       this.#samples.set(input.subarray(offset, offset + count), this.#length)
       this.#length += count
       offset += count
-      if (this.#length < SEEK || this.#length % FRAME) continue
-      const frame = this.#samples.subarray(this.#length - FRAME, this.#length)
-      this.#quiet = rms(frame) < 0.006 ? this.#quiet + FRAME : 0
+      if (this.#length % FRAME) continue
+      const energy = rms(this.#samples.subarray(this.#length - FRAME, this.#length))
+      this.#speech += (energy - this.#speech) * (energy > this.#speech ? 0.1 : 0.01)
+      if (this.#length < SEEK) continue
+      this.#quiet = energy < Math.max(0.006, this.#speech * 0.25) ? this.#quiet + FRAME : 0
       if (this.#quiet >= PAUSE) this.#cut(PAUSE / 2, 0)
       else if (this.#length === LIMIT) this.#cut(overlapSamples, overlapSamples)
     }

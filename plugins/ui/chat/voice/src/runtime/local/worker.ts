@@ -33,6 +33,22 @@ interface Loaded {
 
 const options = { transcriptStyle: 'verbatim', timestamps: 'none' } as const
 
+function quietMiddle(pcm: Float32Array) {
+  const middle = Math.floor(pcm.length / 2)
+  const half = sampleRate / 20
+  let quietest = Infinity
+  let split = middle
+  for (let offset = 0; offset <= sampleRate; offset += sampleRate / 50) {
+    for (const center of [middle - offset, middle + offset]) {
+      const energy = pcm.subarray(center - half, center + half).reduce((sum, value) => sum + value * value, 0)
+      if (energy >= quietest) continue
+      quietest = energy
+      split = center
+    }
+  }
+  return split
+}
+
 const [entry = '', modelFile = ''] = process.argv.slice(2)
 
 const send = (reply: Reply) => process.send?.(reply)
@@ -88,10 +104,10 @@ const start = async () => {
     if (result.aborted) throw new Error('Transcription stopped.')
     if (!result.truncated) return result.text.trim()
     if (pcm.length < 4 * sampleRate) throw new Error('The speech engine stopped before the end of the recording. Try again.')
-    const middle = Math.floor(pcm.length / 2)
-    const left = await transcribe(pcm.subarray(0, middle + overlapSamples / 2), signal)
-    const right = await transcribe(pcm.subarray(middle - overlapSamples / 2), signal)
-    return [left, afterOverlap(left, right)].join(' ').trim()
+    const middle = quietMiddle(pcm)
+    const left = await transcribe(pcm.slice(0, middle + overlapSamples / 2), signal)
+    const right = await transcribe(pcm.slice(middle - overlapSamples / 2), signal)
+    return afterOverlap(left, right)
   }
 
   let running: { id: number; controller: AbortController } | undefined
