@@ -200,8 +200,15 @@ const samePrefixItems = (cached: Item[], items: Item[], length: number) => {
 const sameNested = (a: ToolCallBlock[], b: ToolCallBlock[]) => a === b || (a.length === 0 && b.length === 0)
 
 const buildCachedTurn = (turn: Turn, options: FoldOptions): CachedTurn => {
-  const shown = shownTurn(turn, false, options)
-  const heads = shown.flatMap(entry => entry.kind === 'turn' ? [{ key: entry.key, expanded: options.open(entry.key) }] : [])
+  const heads: CachedTurn['heads'] = []
+  const shown = shownTurn(turn, false, {
+    ...options,
+    open(key) {
+      const expanded = options.open(key)
+      heads.push({ key, expanded })
+      return expanded
+    },
+  })
   return { turn, heads, shown }
 }
 
