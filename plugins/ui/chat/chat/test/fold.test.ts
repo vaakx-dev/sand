@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ToolCallBlock } from '@sand/chats/contract'
 import type { Item } from '@sand/transcript/contract'
-import { foldTurns, type FoldOptions } from '../src/turns/fold'
+import { foldTurns, TurnFolder, type FoldOptions } from '../src/turns/fold'
 
 const options: FoldOptions = { older: false, running: false, waiting: false, streaming: false, started: undefined, nested: [], open: () => false }
 
@@ -41,12 +41,12 @@ describe('foldTurns', () => {
       expect(shownKeys(items)).toEqual(['notified', 'first reply', 'steer', 'second reply'])
     })
 
-    test('while text followed by more work stays folded', () => {
+    test('short progress before more work and a steer', () => {
       const items = [text('narration', 2_000), thinking('t1', 3_000), steer, text('reply', 6_000)]
-      expect(shownKeys(items)).toEqual(['notified', 'steer', 'reply'])
+      expect(shownKeys(items)).toEqual(['notified', 'narration', 'steer', 'reply'])
     })
 
-    test('a formatted reply sent with a tool call, but not a short narration', () => {
+    test('both short and formatted messages sent with tool calls', () => {
       const said = (key: string, body: string, at: number): Item => ({ kind: 'text', key, text: body, streaming: false, at })
       const call = (key: string, at: number): Item => ({ kind: 'tools', key, start: at, end: at, running: false, steps: [{ kind: 'tool', key: `${key}:0`, tool: { call: { type: 'tool_call', id: key, name: 'sleep', input: {} }, status: 'done', thread: 't' } }] })
       const items = [
@@ -57,8 +57,35 @@ describe('foldTurns', () => {
         custom('notified again', 4_000),
         text('second reply', 5_000),
       ]
-      expect(shownKeys(items)).toEqual(['notified', 'formatted reply', 'notified again', 'second reply'])
+      expect(shownKeys(items)).toEqual(['notified', 'narration', 'formatted reply', 'notified again', 'second reply'])
     })
+  })
+
+  test('work splits around live messages and stays independently expandable in history', () => {
+    const call = (key: string, start: number): Item => ({
+      kind: 'tools', key, start, end: start + 500, running: false,
+      steps: [{ kind: 'tool', key, tool: { call: { type: 'tool_call', id: key, name: 'read', input: { path: key } }, status: 'done', thread: 't' } }],
+    })
+    const folder = new TurnFolder()
+    const live = { ...options, running: true, streaming: true, started: 1000 }
+    const items = [user('question', 1000), call('first', 1100), text('update', 3000), call('second', 3000), text('progress', 6000), call('third', 6000)]
+    const streaming: Item = { kind: 'text', key: 'update', text: 'Checking', streaming: true, at: 2500 }
+    expect(folder.fold([...items.slice(0, 2), streaming], live).at(-1)).toMatchObject({ item: streaming, rail: false })
+    const active = folder.fold(items, live)
+    expect(active.map(entry => entry.key)).toEqual(['question', 'turn:question', 'update', 'turn:update', 'progress', 'turn:progress'])
+    expect(active.filter(entry => entry.kind === 'turn')).toMatchObject([
+      { phase: 'done', start: 1000, end: 3000, summary: 'read 1 file' },
+      { phase: 'done', start: 3000, end: 6000, summary: 'read 1 file' },
+      { phase: 'working', start: 6000, summary: 'read 1 file' },
+    ])
+    const history = [...items, text('answer', 9000), user('next', 10000)]
+    const closed = folder.fold(history, options)
+    expect(closed.map(entry => entry.key)).toEqual([...active.map(entry => entry.key), 'answer', 'next'])
+    expect(closed[5]).toMatchObject({ phase: 'done', start: 6000, end: 9000 })
+    expect(new TurnFolder().fold(structuredClone(history), options)).toEqual(closed)
+    const opened = folder.fold(history, { ...options, open: key => key === 'turn:update' })
+    expect(opened.filter(entry => entry.kind === 'item' && entry.rail).map(entry => entry.key)).toEqual(['second'])
+    expect(folder.fold(history, options)).toEqual(closed)
   })
 
   test('calls made inside a script count like top-level ones', () => {

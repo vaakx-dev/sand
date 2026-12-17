@@ -47,13 +47,6 @@ interface Turn {
   body: Item[]
 }
 
-interface Replies {
-  replies: Set<number>
-  next: Item | undefined
-}
-
-const REPLY_LENGTH = 280
-
 const opens = (item: Item) => item.opens !== undefined
 
 const timeOf = (item: Item) => {
@@ -82,35 +75,12 @@ const tail = (body: Item[]) => body.findLastIndex(item => !trailing(item)) + 1
 
 const answered = (body: Item[]) => body[tail(body) - 1]?.kind === 'text'
 
-const closes = (next: Item | undefined) => next === undefined || pinned(next)
-
-const substantial = (text: string) => {
-  const trimmed = text.trim()
-  return trimmed.includes('\n') || trimmed.length >= REPLY_LENGTH
-}
-
-const replying = (item: Item, next: Item | undefined) => item.kind === 'text' && (closes(next) || substantial(item.text))
-
-const repliesOf = (body: Item[]) =>
-  body.reduceRight<Replies>(
-    ({ replies, next }, item, index) => ({
-      replies: replying(item, next) ? replies.add(index) : replies,
-      next: item.kind === 'notice' ? next : item,
-    }),
-    { replies: new Set(), next: undefined },
-  ).replies
-
 const begun = (body: Item[]) => body.some(item => item.kind === 'text' || item.kind === 'tools')
 
 const phaseOf = (body: Item[], running: boolean, options: FoldOptions): TurnPhase => {
   if (!running) return 'done'
   if (options.waiting) return 'waiting'
   return begun(body) ? 'working' : 'thinking'
-}
-
-const timedOf = (turn: Turn) => {
-  const worked = turn.body.slice(0, tail(turn.body))
-  return turn.head ? [turn.head, ...worked] : worked
 }
 
 const runningStarts = (item: Item) =>
@@ -129,38 +99,57 @@ const thoughtsOf = (item: Item): LiveThought[] => {
 
 const newestThought = (work: Item[]) => work.flatMap(thoughtsOf).findLast(({ body }) => body)
 
-const headOf = (turn: Turn, work: Item[], running: boolean, options: FoldOptions): TurnHead => {
-  const items = turn.head ? [turn.head, ...turn.body] : turn.body
-  const times = timedOf(turn).flatMap(item => timeOf(item) ?? [])
-  const first = turn.head ? timeOf(turn.head) : times[0]
-  const phase = phaseOf(turn.body, running, options)
-  return {
-    kind: 'turn',
-    key: `turn:${items[0]!.key}`,
-    phase,
-    start: running ? (options.started ?? first) : first,
-    end: Math.max(0, ...times),
-    summary: summaryOf(work, options.nested),
-    stepStarted: phase === 'working' ? stepStartedOf(work) : undefined,
-    thought: running ? newestThought(work) : undefined,
-  }
-}
-
-const shownTurn = (turn: Turn, running: boolean, options: FoldOptions): Shown[] => {
-  const from = tail(turn.body)
-  const replies = repliesOf(turn.body)
-  const isWork = (item: Item, index: number) => index < from && !pinned(item) && !replies.has(index)
-  const work = turn.body.filter(isWork)
-  const cut = !turn.head && options.older
-  const head = !cut && (running || work.length) ? headOf(turn, work, running, options) : undefined
-  const expanded = head !== undefined && options.open(head.key)
+function shownTurn(turn: Turn, running: boolean, options: FoldOptions): Shown[] {
   const shown: Shown[] = []
-  if (turn.head) shown.push({ kind: 'item', key: turn.head.key, item: turn.head, rail: false, last: false })
-  if (head) shown.push(head)
-  turn.body.forEach((item, index) => {
-    const rail = isWork(item, index)
-    if (!rail || expanded) shown.push({ kind: 'item', key: item.key, item, rail, last: false })
-  })
+  const body = turn.body
+  const end = tail(body)
+  let boundary = turn.head
+  let from = 0
+
+  function show(item: Item, rail = false) {
+    shown.push({ kind: 'item', key: item.key, item, rail, last: false })
+  }
+
+  function group(to: number, reply?: Item) {
+    const items = body.slice(from, to)
+    const work = items.filter(item => !pinned(item))
+    const active = running && (reply ? to + 1 : to) === end
+    if ((!boundary && options.older) || (!active && !work.length)) {
+      for (const item of items) if (pinned(item)) show(item)
+      return
+    }
+    const first = boundary ?? body[0]!
+    const key = `turn:${first.key}`
+    const start = first.kind === 'tools' ? first.start : timeOf(first)
+    const phase = phaseOf(body, active, options)
+    shown.push({
+      kind: 'turn',
+      key,
+      phase,
+      start: active && !from ? (options.started ?? start) : start,
+      end: Math.max(start ?? 0, reply ? timeOf(reply) ?? 0 : 0, ...work.map(item => timeOf(item) ?? 0)),
+      summary: summaryOf(work, options.nested),
+      stepStarted: phase === 'working' ? stepStartedOf(work) : undefined,
+      thought: active ? newestThought(work) : undefined,
+    })
+    const expanded = options.open(key)
+    for (const item of items) {
+      if (pinned(item)) show(item)
+      else if (expanded) show(item, true)
+    }
+  }
+
+  if (boundary) show(boundary)
+  for (let index = 0; index < end; index++) {
+    const item = body[index]!
+    if (item.kind !== 'text') continue
+    group(index, item)
+    show(item)
+    boundary = item
+    from = index + 1
+  }
+  if (from < end || !end) group(end)
+  for (const item of body.slice(end)) show(item)
   return shown
 }
 
@@ -179,8 +168,7 @@ export const foldTurns = (items: Item[], options: FoldOptions): Shown[] => {
 
 interface CachedTurn {
   turn: Turn
-  headKey: string | undefined
-  expanded: boolean
+  heads: { key: string; expanded: boolean }[]
   shown: Shown[]
 }
 
@@ -211,12 +199,17 @@ const samePrefixItems = (cached: Item[], items: Item[], length: number) => {
 
 const sameNested = (a: ToolCallBlock[], b: ToolCallBlock[]) => a === b || (a.length === 0 && b.length === 0)
 
-const turnHeadKey = (shown: Shown[]) => shown.find((entry): entry is TurnHead => entry.kind === 'turn')?.key
-
 const buildCachedTurn = (turn: Turn, options: FoldOptions): CachedTurn => {
-  const shown = shownTurn(turn, false, options)
-  const headKey = turnHeadKey(shown)
-  return { turn, headKey, expanded: headKey !== undefined && options.open(headKey), shown }
+  const heads: CachedTurn['heads'] = []
+  const shown = shownTurn(turn, false, {
+    ...options,
+    open(key) {
+      const expanded = options.open(key)
+      heads.push({ key, expanded })
+      return expanded
+    },
+  })
+  return { turn, heads, shown }
 }
 
 const flattenPrefix = (turns: CachedTurn[]) => {
@@ -257,11 +250,8 @@ export class TurnFolder {
     if (cached && cached.older === options.older && sameNested(cached.nested, options.nested) && samePrefixItems(cached.items, items, cut)) {
       let changed = false
       for (const entry of cached.turns) {
-        if (entry.headKey === undefined) continue
-        const expanded = options.open(entry.headKey)
-        if (expanded === entry.expanded) continue
-        entry.expanded = expanded
-        entry.shown = shownTurn(entry.turn, false, options)
+        if (!entry.heads.some(head => options.open(head.key) !== head.expanded)) continue
+        Object.assign(entry, buildCachedTurn(entry.turn, options))
         changed = true
       }
       if (changed) Object.assign(cached, flattenPrefix(cached.turns))
