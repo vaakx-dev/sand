@@ -41,8 +41,37 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
   const empty = derive(() => !text.get().trim() && !attachments.get().length)
   const blocked = derive(() => Boolean(shelf.get()?.rejected()))
   const holds = createHolds()
+  const input = sig<{ conversation: string | undefined; prepare(): Promise<boolean> } | undefined>(undefined)
+  const activeInput = derive(() => {
+    const current = input.get()
+    return current?.conversation === target.conversation() ? current : undefined
+  })
+  const beforeSend = (prepare: () => Promise<boolean>, signal: AbortSignal) => {
+    const entry = { conversation: target.conversation(), prepare }
+    input.set(entry)
+    signal.addEventListener('abort', () => {
+      if (input.get() === entry) input.set(undefined)
+    }, { once: true })
+  }
+  const preparing = sig(false)
+  const stopTurn = derive(() => empty.get() && stoppable.get() && delivery.get() === 'now')
+  const prepareInput = async () => {
+    const current = activeInput.get()
+    if (preparing.get() || !current) return false
+    preparing.set(true)
+    try {
+      return await current.prepare() && current.conversation === target.conversation() && !blocked.get() && !holds.reason.get()
+    } finally {
+      preparing.set(false)
+    }
+  }
   const submissions = new EventTarget()
-  const onSend = (handler: () => void, signal: AbortSignal) => submissions.addEventListener('send', handler, { signal })
+  const onSend = (handler: () => void, signal: AbortSignal) => {
+    const conversation = target.conversation()
+    submissions.addEventListener('send', () => {
+      if (target.conversation() === conversation) handler()
+    }, { signal })
+  }
   const clear = () => {
     text.set('')
     attached.set([])
@@ -142,7 +171,9 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
   const sendTo = (to: Destination, message: Message) => outgoing.add({ id: crypto.randomUUID(), to, draft: message, at: Date.now() })
 
   const send = async () => {
-    if (blocked.get() || holds.reason.get()) return
+    if (preparing.get() || blocked.get() || holds.reason.get()) return
+    if (stopTurn.get()) return target.interrupt().catch(error => fail(errorMessage(error)))
+    if (activeInput.get() && (!(await prepareInput()) || empty.get())) return
     const value = text.get().trim()
     const withAttachments = attachments.get().length > 0
     const command = value.startsWith(commandChar) ? triggers.named(value.slice(1)) : undefined
@@ -174,6 +205,11 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
     holds,
     send,
     onSend,
+    beforeSend,
+    activeInput,
+    preparing,
+    stopTurn,
+    prepareInput,
     sent,
     sendTo,
     resend,

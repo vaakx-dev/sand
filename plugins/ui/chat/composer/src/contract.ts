@@ -29,12 +29,14 @@ export interface ComposerContent {
 export interface Dictation {
   release(): void
   update(text: string): boolean
+  commit(text: string, replaceSuffix?: string): boolean | 'edited'
   cancel(): void
 }
 
 export interface ComposerView {
   restore(saved: ComposerContent): void
   onSend(handler: () => void, signal: AbortSignal): void
+  beforeSend(prepare: () => Promise<boolean>, signal: AbortSignal): void
   beginDictation(): Promise<Dictation>
 }
 
