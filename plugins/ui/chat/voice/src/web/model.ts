@@ -21,9 +21,12 @@ const voiceModel = (ctx: Context, wire: Wire) => {
   })
 
   const transcribe = async (speech: Blob, destination: 'local' | 'cloud', preview = false, signal?: AbortSignal) => {
-    const uploaded = await uploadBlob((path, init) => wire.fetch(path, init), speech, { signal })
-    signal?.throwIfAborted()
-    return (await wire.call(voiceTranscribe, { ...uploaded, destination, preview }, undefined, { timeout: 10 * 60_000 })).text
+    const deadline = AbortSignal.timeout(30_000)
+    const upload = signal ? AbortSignal.any([signal, deadline]) : deadline
+    const uploaded = await uploadBlob((path, init) => wire.fetch(path, init), speech, { signal: upload })
+    upload.throwIfAborted()
+    const timeout = preview ? 30_000 : 180_000
+    return (await wire.call(voiceTranscribe, { ...uploaded, destination, preview }, undefined, { timeout })).text
   }
 
   return {

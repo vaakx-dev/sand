@@ -42,7 +42,7 @@ const cloudForm = (kit: Kit, model: VoiceModel, { saved, accounts }: CloudLinks)
       {kit.field({ label: 'Model' }, kit.textInput({ bindValue: name, placeholder: 'gpt-4o-mini-transcribe', onKeyDown: keys({ Enter: () => void save() }) }))}
       {kit.errorText(() => error.get())}
       <div className="flex">{kit.primaryAction({ disabled: () => !ready(), onClick: () => void save() }, 'Save and use')}</div>
-      {kit.secondaryText(`Sends to ${address}`)}
+      {kit.secondaryText(`Audio goes to ${address} in segments while you dictate. Cancel stops future uploads.`)}
     </div>
   )
 

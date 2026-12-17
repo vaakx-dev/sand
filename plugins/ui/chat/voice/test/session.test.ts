@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, jest, test } from 'bun:test'
 import type { ComposerView } from '@sand/composer/contract'
 import { session } from '../src/web/session'
-import { previewOf, type Recording } from '../src/web/recorder'
+import type { Recording } from '../src/web/recorder'
+import { previewOf, Segments } from '../src/web/segments'
 import { pcmOf } from '../src/runtime/local/wav'
 import { sampleRate } from '../src/audio'
 
@@ -11,9 +12,14 @@ afterEach(() => jest.useRealTimers())
 const draft = () => {
   const words: string[] = []
   let current = true
-  const composer = new EventTarget()
+  let prepare: (() => Promise<boolean>) | undefined
+  const committed: string[] = []
   const here: ComposerView = {
-    onSend: (handler, signal) => composer.addEventListener('send', handler, { signal }),
+    onSend() {},
+    beforeSend(handler, signal) {
+      prepare = handler
+      signal.addEventListener('abort', () => { prepare = undefined })
+    },
     restore() {},
     async beginDictation() {
       return {
@@ -21,16 +27,23 @@ const draft = () => {
           if (current) words.push(text)
           return current
         },
+        commit(text) {
+          if (current) {
+            committed.push(text)
+            words.push(text)
+          }
+          return current
+        },
         release() {},
         cancel: () => words.splice(0),
       }
     },
   }
-  const send = () => {
-    composer.dispatchEvent(new Event('send'))
-    return words.splice(0)
+  const send = async () => {
+    if (prepare && !await prepare()) return
+    return committed.join(' ')
   }
-  return { here, words, send, switch: () => (current = !current) }
+  return { here, words, send, committed, switch: () => (current = !current) }
 }
 
 const clip = new Blob(['whole recording'])
@@ -91,7 +104,7 @@ test('Send during microphone permission cancels capture as soon as it opens', as
   })
   const starting = voice.start(field.here, 'cloud')
   await Promise.resolve()
-  field.send()
+  await field.send()
   expect(voice.phase.get()).toBe('idle')
   live = true
   permission.resolve({ ...recording, cancel: () => { live = false } })
@@ -100,40 +113,27 @@ test('Send during microphone permission cancels capture as soon as it opens', as
   expect(voice.phase.get()).toBe('idle')
 })
 
-test.each(['preview', 'final', 'failure'])('Send keeps visible words and ignores a late %s', async pass => {
+test('Send joins an in-flight stop instead of sending a partial draft', async () => {
   const field = draft()
   const pending = Promise.withResolvers<string>()
-  const started = Promise.withResolvers<AbortSignal | undefined>()
-  const warnings: string[] = []
-  let recordingNow = true
   const voice = session({
-    capture: async () => ({ ...recording, cancel: () => { recordingNow = false } }),
-    warn: title => warnings.push(title),
+    capture: async () => recording,
+    warn: title => { throw new Error(title) },
     model: {
       warm: async () => {},
-      transcribe(_audio, _destination, partial, signal) {
-        if (partial && !field.words.length) return Promise.resolve('Visible words')
-        started.resolve(signal)
-        return pending.promise
-      },
+      transcribe: (_audio, _destination, partial) => partial ? Promise.resolve('Visible words') : pending.promise,
     },
   })
   await voice.start(field.here, 'local')
   jest.advanceTimersByTime(800)
   await Promise.resolve()
-  if (pass === 'preview') jest.advanceTimersByTime(800)
-  const finishing = pass === 'preview' ? undefined : voice.finish()
-  const signal = await started.promise
-  expect(field.send()).toEqual(['Visible words'])
-  expect(recordingNow).toBe(false)
-  expect(signal?.aborted).toBe(true)
+  const stopping = voice.finish()
+  const sending = field.send()
+  expect(voice.phase.get()).toBe('transcribing')
+  pending.resolve('Visible words and the last sentence.')
+  await stopping
+  expect(await sending).toBe('Visible words and the last sentence.')
   expect(voice.phase.get()).toBe('idle')
-  if (pass === 'failure') pending.reject(new Error('Disconnected'))
-  else pending.resolve('Too late')
-  await finishing
-  expect(field.words).toEqual([])
-  expect(voice.phase.get()).toBe('idle')
-  expect(warnings).toEqual([])
 })
 
 test('an interrupted cloud recording survives disconnect, and a late result waits for the original draft without reuploading', async () => {
@@ -180,4 +180,101 @@ test('successive preview windows meet at a quiet gap without losing PCM samples'
   expect(first.end).toBeGreaterThan(8 * sampleRate)
   expect(first.end).toBeLessThan(8.2 * sampleRate)
   expect(pcmOf(await first.audio.bytes()).length + pcmOf(await last.audio.bytes()).length).toBe(audio.length)
+})
+
+test.each(['error', 'empty', 'flush'])('Stop preserves the live draft after a failed final pass: %s', async result => {
+  const { here, committed } = draft()
+  let stops = 0
+  const clip = new Blob(['audio'])
+  const voice = session({
+    warn() {},
+    capture: async () => ({
+      preview: () => ({ audio: clip, end: 1, sealed: false }),
+      async finish() {
+        stops++
+        if (result === 'flush') throw new Error('Audio device closed')
+        return clip
+      },
+      cancel() {},
+    }),
+    model: {
+      warm: async () => {},
+      async transcribe(_audio, _destination, preview) {
+        if (preview) return 'Keep these words'
+        if (result === 'error') throw new Error('Lost connection')
+        return ''
+      },
+    },
+  })
+  await voice.start(here, 'local')
+  jest.advanceTimersByTime(800)
+  await Promise.resolve()
+  await Promise.all([voice.finish(), voice.finish()])
+  expect(stops).toBe(1)
+  expect(committed).toEqual(['Keep these words'])
+  expect(voice.phase.get()).toBe('idle')
+})
+
+test('stopping before the first sample leaves the draft alone and the microphone ready', async () => {
+  const { here, words } = draft()
+  const warnings: string[] = []
+  const voice = session({
+    capture: async () => ({ ...recording, finish: async () => undefined }),
+    warn: message => warnings.push(message),
+    model: { warm: async () => {}, transcribe: async () => 'Unexpected words' },
+  })
+  await voice.start(here, 'local')
+  await voice.finish()
+  expect(voice.phase.get()).toBe('idle')
+  expect(words).toEqual([])
+  expect(warnings).toEqual([])
+})
+
+test.each(['stop', 'send'])('continuous recording through the old cutoff commits in order on %s mid-rollover', async action => {
+  const field = draft()
+  const warnings: string[] = []
+  const paused = Promise.withResolvers<string>()
+  let captures = 0
+  let releases = 0
+  let pass = 0
+  let segments: Segments | undefined
+  const voice = session({
+    capture: async ({ roll }) => {
+      captures++
+      const buffer = new Segments(roll)
+      segments = buffer
+      return { preview: from => buffer.preview(from), finish: async () => buffer.finish(), cancel: () => { releases++ } }
+    },
+    warn: title => warnings.push(title),
+    model: {
+      warm: async () => {},
+      async transcribe(audio) {
+        expect(audio.size).toBeLessThan(25 * sampleRate * 2)
+        pass++
+        if (pass === 14) return paused.promise
+        return pass === 1 ? 'Start word 1' : 'Word ' + (pass - 1) + ', word ' + pass
+      },
+    },
+  })
+  await voice.start(field.here, 'cloud')
+  const second = new Float32Array(sampleRate).fill(0.1)
+  for (let n = 0; n < 329; n++) {
+    segments!.append(second)
+    jest.advanceTimersByTime(1000)
+    await Promise.resolve()
+  }
+  expect(field.committed).toHaveLength(13)
+  expect(voice.phase.get()).toBe('recording')
+  expect(captures).toBe(1)
+  expect(releases).toBe(0)
+  const done = action === 'stop' ? voice.finish() : field.send()
+  expect(voice.phase.get()).toBe('transcribing')
+  paused.resolve('Word 13, word 14')
+  const result = await done
+  const expected = 'Start ' + Array.from({ length: 15 }, (_, index) => 'word ' + (index + 1)).join(' ')
+  expect(field.committed.join(' ')).toBe(expected)
+  if (action === 'send') expect(result).toBe(expected)
+  expect(releases).toBe(1)
+  expect(warnings).toEqual([])
+  expect(voice.phase.get()).toBe('idle')
 })

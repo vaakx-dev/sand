@@ -41,6 +41,29 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
   const empty = derive(() => !text.get().trim() && !attachments.get().length)
   const blocked = derive(() => Boolean(shelf.get()?.rejected()))
   const holds = createHolds()
+  const input = sig<{ conversation: string | undefined; prepare(): Promise<boolean> } | undefined>(undefined)
+  const activeInput = derive(() => {
+    const current = input.get()
+    return current?.conversation === target.conversation() ? current : undefined
+  })
+  const beforeSend = (prepare: () => Promise<boolean>, signal: AbortSignal) => {
+    const entry = { conversation: target.conversation(), prepare }
+    input.set(entry)
+    signal.addEventListener('abort', () => {
+      if (input.get() === entry) input.set(undefined)
+    }, { once: true })
+  }
+  let preparing = false
+  const prepareInput = async () => {
+    const current = activeInput.get()
+    if (preparing || !current) return false
+    preparing = true
+    try {
+      return await current.prepare() && current.conversation === target.conversation() && !blocked.get() && !holds.reason.get()
+    } finally {
+      preparing = false
+    }
+  }
   const submissions = new EventTarget()
   const onSend = (handler: () => void, signal: AbortSignal) => submissions.addEventListener('send', handler, { signal })
   const clear = () => {
@@ -143,6 +166,7 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
 
   const send = async () => {
     if (blocked.get() || holds.reason.get()) return
+    if (activeInput.get() && (!(await prepareInput()) || empty.get())) return
     const value = text.get().trim()
     const withAttachments = attachments.get().length > 0
     const command = value.startsWith(commandChar) ? triggers.named(value.slice(1)) : undefined
@@ -174,6 +198,9 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
     holds,
     send,
     onSend,
+    beforeSend,
+    activeInput,
+    prepareInput,
     sent,
     sendTo,
     resend,

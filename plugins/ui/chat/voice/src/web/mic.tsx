@@ -64,8 +64,8 @@ const waitingTitle = (state: VoiceState | undefined) => {
 }
 
 const lookOf = (phase: Phase, state: VoiceState | undefined, ready: boolean): Look => {
-  if (!canRecord()) return 'blocked'
   if (phase !== 'idle') return phase
+  if (!canRecord()) return 'blocked'
   if (ready) return 'ready'
   return state?.destination === 'local' && PREPARING.has(state.local.status) ? 'preparing' : 'setup'
 }

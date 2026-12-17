@@ -1,6 +1,7 @@
 import { availableParallelism } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { sampleRate } from '../../audio'
+import { afterOverlap, overlapSamples } from '../../boundary'
 import type { Ask, Reply } from './messages'
 import { pcmOf } from './wav'
 
@@ -81,11 +82,16 @@ const start = async () => {
     return loaded.session.run(pcm, { ...options, signal })
   }
 
-  const transcribe = async (pcm: Float32Array, signal: AbortSignal) => {
+  async function transcribe(pcm: Float32Array, signal: AbortSignal): Promise<string> {
     signal.throwIfAborted()
     const result = await loaded.session.run(pcm, { ...options, signal }).catch((error: unknown) => againOnCpu(pcm, signal, error))
-    if (result.aborted || result.truncated) throw new Error('The speech engine stopped before the end of the recording. Try again.')
-    return result.text.trim()
+    if (result.aborted) throw new Error('Transcription stopped.')
+    if (!result.truncated) return result.text.trim()
+    if (pcm.length < 4 * sampleRate) throw new Error('The speech engine stopped before the end of the recording. Try again.')
+    const middle = Math.floor(pcm.length / 2)
+    const left = await transcribe(pcm.subarray(0, middle + overlapSamples / 2), signal)
+    const right = await transcribe(pcm.subarray(middle - overlapSamples / 2), signal)
+    return [left, afterOverlap(left, right)].join(' ').trim()
   }
 
   let running: { id: number; controller: AbortController } | undefined

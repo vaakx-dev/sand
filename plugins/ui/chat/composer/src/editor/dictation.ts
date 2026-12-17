@@ -11,8 +11,8 @@ const touches = (char: string | undefined) => char && !/\s/.test(char)
 export const dictation = (view: Editor, current: () => boolean) => {
   let document = view.state.doc
   let { from, to } = view.state.selection.main
-  const original = document.sliceString(from, to)
-  let preview = false
+  let original = document.sliceString(from, to)
+  let preview = ''
   let writing = false
   let conflict = false
 
@@ -27,8 +27,10 @@ export const dictation = (view: Editor, current: () => boolean) => {
     document = view.state.doc
   }
 
+  const writable = () => current() && !view.composing && view.state.doc.eq(document)
+
   const change = (text: string, restore: boolean) => {
-    if (conflict || !current() || view.composing || !view.state.doc.eq(document)) return false
+    if (conflict || !writable()) return false
     const prefix = touches(document.sliceString(Math.max(0, from - 1), from)) ? ' ' : ''
     const suffix = touches(document.sliceString(to, to + 1)) ? ' ' : ''
     const insert = restore ? original : `${prefix}${text}${suffix}`
@@ -43,12 +45,26 @@ export const dictation = (view: Editor, current: () => boolean) => {
     }
     to = end
     document = view.state.doc
-    preview = !restore
+    preview = restore ? '' : text
     return true
   }
 
   const target = {
     update: (text: string) => change(text, false),
+    commit(text: string): boolean | 'edited' {
+      if (!writable()) return false
+      const edited = conflict && !text.startsWith(preview)
+      if (conflict) {
+        conflict = false
+        from = to = Math.max(from, to)
+        text = edited ? '' : text.slice(preview.length).trimStart()
+      }
+      if (text && !change(text, false)) return false
+      from = to
+      original = ''
+      preview = ''
+      return edited ? 'edited' : true
+    },
     cancel: () => {
       if (preview) change('', true)
     },

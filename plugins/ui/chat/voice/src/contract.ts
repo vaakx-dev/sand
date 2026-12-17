@@ -27,8 +27,6 @@ export interface Transcript {
   text: string
 }
 
-export const maxRecordingMs = 5 * 60_000
-
 export const defaultCloudModel = 'gpt-4o-mini-transcribe'
 
 const cloudChoice = (z: Zod) => z.object({ destination: z.literal('cloud'), model: z.string().trim().min(1) })

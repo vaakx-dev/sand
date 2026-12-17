@@ -216,3 +216,27 @@ test('a message removed while its files upload is never sent, and its failed upl
   expect(model.text.get()).toBe('')
   expect(model.failure.get()).toBeUndefined()
 })
+
+test('Send waits for draft input once, even before the first words, and never sends into another chat', async () => {
+  const { target, open } = twoThreads()
+  const model = createModel(target, [], sig(undefined), unsaved)
+  const input = new AbortController()
+  const ready = Promise.withResolvers<boolean>()
+  model.beforeSend(() => ready.promise, input.signal)
+  const sending = model.send()
+  await model.send()
+  expect(model.sending()).toEqual([])
+  model.text.set('Complete message')
+  input.abort()
+  ready.resolve(true)
+  await sending
+  expect(model.sending()).toMatchObject([{ conversation: 'first', prompt: 'Complete message' }])
+  const next = new AbortController()
+  model.beforeSend(async () => true, next.signal)
+  const switched = model.send()
+  open.set('second')
+  model.text.set('Another draft')
+  await switched
+  expect(model.text.get()).toBe('Another draft')
+  next.abort()
+})
