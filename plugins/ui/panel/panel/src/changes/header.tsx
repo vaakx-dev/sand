@@ -5,6 +5,7 @@ import type { Subject } from '@sand/ui-shell/contract'
 import { ChevronDown, GitBranch, GitCommitHorizontal } from 'lucide'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { type Action, type ActionId, actionsFor, type GitFacts, nextAction, stateText } from './actions'
+import { schedulePullRefresh } from './pull-refresh'
 
 export type Failure = 'report' | 'raise'
 
@@ -13,8 +14,6 @@ export interface HeaderModel {
   renew(place: { device: string; cwd: string }): void
   run(subject: () => Subject, busy: Sig<string | undefined>): (id: ActionId, failure: Failure) => Promise<void>
 }
-
-const RENEW_MS = 2 * 60_000
 
 function branchBase(facts: GitFacts | undefined) {
   const local = facts?.local
@@ -37,9 +36,7 @@ export function GitHeader({ kit, model, subject }: { kit: Kit; model: HeaderMode
       const { device, cwd } = untrack(subject)
       if (cwd) model.renew({ device, cwd })
     }
-    renew()
-    const timer = setInterval(renew, RENEW_MS)
-    return () => clearInterval(timer)
+    return schedulePullRefresh(document, renew)
   }, [model, subject])
 
   if (!facts) return null
