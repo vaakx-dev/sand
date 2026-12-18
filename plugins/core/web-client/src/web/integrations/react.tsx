@@ -1,13 +1,34 @@
-import { collectScope, disposeAll, sig, useComputed, useSignal, type Derive, type ReadableSignal, type Sig } from '@sand/reactive'
+import { collectScope, disposeAll, effect, sig, type Cleanup, useComputed, useSignal, type Derive, type ReadableSignal, type Sig } from '@sand/reactive'
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 
 type Source<T> = ReadableSignal<T> | Derive<T> | (() => T)
 type WatchProps<T> = { source: Source<T>; children: (value: T) => ReactNode }
 
 function Branch<T>({ value, children }: { value: T; children: WatchProps<T>['children'] }) {
-  const { value: content, scope } = useMemo(() => collectScope(() => children(value)), [value, children])
-  useLayoutEffect(() => () => disposeAll(scope), [scope])
-  return content
+  const effects = useMemo(() => new Array<{ run: () => Cleanup; stop: () => void }>(), [value])
+  const render = useMemo(() => {
+    const runs: Array<() => Cleanup> = []
+    const branch = collectScope(() => children(value), run => {
+      const index = runs.push(run) - 1
+      return () => effects[index]?.stop()
+    })
+    return { ...branch, runs }
+  }, [value, children, effects])
+  useLayoutEffect(() => () => disposeAll(effects.splice(0).map(item => item.stop)), [effects])
+  useLayoutEffect(() => {
+    disposeAll(effects.splice(render.runs.length).map(item => item.stop))
+    render.runs.forEach((run, index) => {
+      const current = effects[index]
+      if (current) current.run = run
+      else {
+        const item = { run, stop: () => {} }
+        item.stop = effect(() => item.run())
+        effects.push(item)
+      }
+    })
+    return () => disposeAll(render.scope)
+  }, [effects, render])
+  return render.value
 }
 
 function ReadSignal<T>({ source, children }: WatchProps<T> & { source: ReadableSignal<T> }) {

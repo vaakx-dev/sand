@@ -5,20 +5,31 @@ export type ScopedValue<T> = {
   scope: Disposer[]
 }
 
-const scopeStack: Disposer[][] = []
+type CaptureEffect = (run: () => Disposer | void) => Disposer
 
-export function enterScope(): void {
-  scopeStack.push([])
+interface ScopeFrame {
+  disposers: Disposer[]
+  capture?: CaptureEffect
+}
+
+const scopeStack: ScopeFrame[] = []
+
+export function captureEffect(run: () => Disposer | void) {
+  return scopeStack.at(-1)?.capture?.(run)
+}
+
+export function enterScope(capture?: CaptureEffect): void {
+  scopeStack.push({ disposers: [], capture })
 }
 
 export function exitScope(): Disposer[] {
   const scope = scopeStack.pop()
   if (!scope) throw new Error('reactive: exitScope called without matching enterScope')
-  return scope
+  return scope.disposers
 }
 
 export function registerInScope(dispose: Disposer): void {
-  if (scopeStack.length) scopeStack[scopeStack.length - 1]!.push(dispose)
+  scopeStack.at(-1)?.disposers.push(dispose)
 }
 
 export function hasScope(): boolean {
@@ -38,8 +49,8 @@ export function disposeAll(disposers: Iterable<Disposer>): void {
   if (errors.length > 1) throw new AggregateError(errors, 'reactive: multiple disposers failed')
 }
 
-export function collectScope<T>(fn: () => T): ScopedValue<T> {
-  enterScope()
+export function collectScope<T>(fn: () => T, capture?: CaptureEffect): ScopedValue<T> {
+  enterScope(capture)
   try {
     return { value: fn(), scope: exitScope() }
   } catch (error) {

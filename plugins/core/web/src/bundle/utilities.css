@@ -67,9 +67,22 @@ svg { display: block; }
   @keyframes tip { from { opacity: 0; transform: scale(.97); } }
 }
 @utility animate-shimmer {
-  -webkit-text-fill-color: transparent;
-  background: linear-gradient(90deg, transparent, white, transparent) -4.5rem 0 / 4.5rem 100% no-repeat, linear-gradient(currentColor, currentColor);
-  background-clip: text;
-  animation: shimmer 2.2s steps(30) infinite;
-  @keyframes shimmer { to { background-position: calc(100% + 4.5rem) 0, 0 0; } }
+  position: relative;
+  & > [aria-hidden] {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    user-select: none;
+    color: white;
+    mask-image: linear-gradient(90deg, transparent calc(50% - 2.25rem), black, transparent calc(50% + 2.25rem));
+    animation: shimmer 2.2s linear infinite;
+    & > span {
+      display: block;
+      animation: shimmer 2.2s linear infinite reverse;
+    }
+  }
+}
+@keyframes shimmer {
+  from { transform: translateX(calc(-50% - 2.25rem)); }
+  to { transform: translateX(calc(50% + 2.25rem)); }
 }

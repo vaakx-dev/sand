@@ -11,16 +11,16 @@ const blur = (px: number) => `backdrop-filter: blur(${px}px) saturate(1.4); -web
 
 const noBlur = 'backdrop-filter: none; -webkit-backdrop-filter: none;'
 
-const phoneFrost = ({ side, panel }: Frost) => `
+const phoneFrost = ({ side, panel }: Frost, moving: boolean) => `
 @media (pointer: coarse), (max-width: 600px) {
   ${part('sidebar')}, ${part('app')} .bg-neutral-950 { background-color: ${mix(950, Math.min(96, side + 18))} !important; ${noBlur} }
   ${part('app')} .bg-neutral-800 { background-color: ${mix(800, Math.min(94, panel + 20))} !important; ${noBlur} }
-  ${part('aside')} { ${blur(12)} }
-  ${part('sheet')}, ${part('main')} > ${part('header')} { ${blur(10)} }
+  ${part('aside')} { ${moving ? noBlur : blur(12)} }
+  ${part('sheet')}, ${part('main')} > ${part('header')} { ${moving ? noBlur : blur(10)} }
 }
 `
 
-const frosted = (frost: Frost) => `
+const frosted = (frost: Frost, moving: boolean) => `
 ${part('app')} { background: transparent !important; }
 ${part('main')} { background: ${mix(900, frost.main)}; }
 ${part('sidebar')}, ${part('aside')}, ${part('app')} .bg-neutral-950 { background-color: ${mix(950, frost.side)} !important; ${blur(24)} }
@@ -31,11 +31,11 @@ ${part('main')} > ${part('header')} { background: ${mix(900, frost.head)}; ${blu
 ${part('main')} [data-fade] { background: linear-gradient(to top, ${mix(900, frost.main)} 55%, transparent) !important; }
 ${part('main')} [data-fade="top"] { background: linear-gradient(to bottom, ${mix(900, frost.main)}, transparent) !important; }
 ${part('sidebar')} [data-fade], ${part('aside')} [data-fade] { display: none; }
-${phoneFrost(frost)}
+${phoneFrost(frost, moving)}
 `
 
 const messages = `${part('user-message')} { background-color: color-mix(in oklab, ${colorVar('accent', 500)} 20%, ${mix(800, 72)}) !important; }`
 
 export const sceneCanvasStyle = 'position: fixed; inset: 0; z-index: -1; pointer-events: none; width: 100vw; height: 100vh;'
 
-export const pageCss = (theme: Theme) => [messages, theme.scene ? frosted(SCENE_FROST[theme.scene]) : '', theme.css ? safeCss(theme.css) : ''].join('\n')
+export const pageCss = (theme: Theme) => [messages, theme.scene ? frosted(SCENE_FROST[theme.scene], theme.motion !== 'still') : '', theme.css ? safeCss(theme.css) : ''].join('\n')
