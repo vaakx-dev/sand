@@ -104,7 +104,7 @@ export default definePlugin({
       if (!token) return undefined
       const hash = hashSecret(token)
       const device = registry.list().find(record => appToken(record) === hash)
-      return device && { device: device.id, token: hash, seen: request.headers.get('last-event-id') ?? undefined }
+      return device && { device: device.id, token: hash, headers: request.headers }
     }
 
     ctx.on(hostRuntimes, () => void routing.flush().catch(error => ctx.report(error)))

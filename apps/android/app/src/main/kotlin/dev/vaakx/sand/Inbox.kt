@@ -9,6 +9,7 @@ import java.net.URL
 
 private const val INBOX_PATH = "/notify/inbox"
 private const val CONNECT_TIMEOUT_MS = 5_000
+private const val HEARTBEAT_MS = 90_000
 private const val READ_TIMEOUT_MS = 150_000
 private const val ID_FIELD = "id: "
 private const val DATA_FIELD = "data: "
@@ -55,6 +56,7 @@ class Inbox(private val pc: Pc, private val token: String) {
         readTimeout = READ_TIMEOUT_MS
         setRequestProperty("Authorization", "Bearer $token")
         setRequestProperty("Accept", "text/event-stream")
+        setRequestProperty("Sand-Heartbeat-Ms", HEARTBEAT_MS.toString())
         seen?.let { setRequestProperty("Last-Event-ID", it) }
     }
 

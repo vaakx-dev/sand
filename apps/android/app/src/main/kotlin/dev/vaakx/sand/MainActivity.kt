@@ -150,17 +150,13 @@ class MainActivity : ComponentActivity() {
         web.onResume()
         Page.visible = true
         Notices.resume(this)
-        val (wasPaused, networkChanged) = synchronized(networkLock) {
-            val was = paused
-            val changed = networkChangedWhilePaused
+        val changed = synchronized(networkLock) {
+            val pending = networkChangedWhilePaused
             paused = false
             networkChangedWhilePaused = false
-            was to changed
+            pending
         }
-        if (wasPaused) {
-            if (networkChanged) networkChanged("resume")
-            else Page.networkChanged()
-        }
+        if (changed) networkChanged("resume")
     }
 
     override fun onPause() {

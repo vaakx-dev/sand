@@ -28,13 +28,14 @@ class Listener : Service() {
 
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            val previous = synchronized(pause) {
-                val prev = defaultNetwork
+            synchronized(pause) {
+                val previous = defaultNetwork
+                if (previous == network) return
+                if (previous != null) dropConnection()
+                waitMs = FIRST_WAIT_MS
                 defaultNetwork = network
                 pause.notifyAll()
-                prev
             }
-            if (previous != network) redial()
         }
 
         override fun onLost(network: Network) {
@@ -120,7 +121,7 @@ class Listener : Service() {
 
     private fun connected() {
         releaseWakeLock()
-        showConnection(this, R.string.listening)
+        if (running) showConnection(this, R.string.listening)
     }
 
     private fun listen() {
@@ -138,7 +139,7 @@ class Listener : Service() {
             }
             isConnected = false
             releaseWakeLock()
-            showConnection(this, R.string.reaching)
+            if (running) showConnection(this, R.string.reaching)
             if (ending == Ending.REFUSED) {
                 Notices.refused(this, token)
             } else if (defaultNetwork != null) {
