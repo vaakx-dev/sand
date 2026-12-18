@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, jest, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,6 +15,32 @@ const eventsIn = (text: string) =>
     .split('\n\n')
     .map(block => block.split('\n').find(line => line.startsWith('data: ')))
     .flatMap(line => (line ? [JSON.parse(line.slice('data: '.length)) as Notice] : []))
+
+test.each([
+  { requested: undefined, expected: 60_000 },
+  { requested: '90000', expected: 90_000 },
+  { requested: '150000', expected: 90_000 },
+  { requested: '1', expected: 60_000 },
+  { requested: 'invalid', expected: 60_000 },
+])('inbox heartbeat request $requested sends the next beat after $expected ms', async ({ requested, expected }) => {
+  const home = mkdtempSync(join(tmpdir(), 'sand-inbox-'))
+  const inbox = await Inbox.load(home)
+  jest.useFakeTimers()
+  try {
+    const headers = new Headers()
+    if (requested) headers.set('Sand-Heartbeat-Ms', requested)
+    const response = await inbox.open({ device: phone, token, headers })
+    jest.advanceTimersByTime(expected - 1)
+    await inbox.post(phone, notice('marker', 'Check the garden'))
+    jest.advanceTimersByTime(1)
+    inbox.close()
+    expect((await response.text()).split('\n\n').map(event => event.split('\n')[0])).toEqual([':', 'id: marker', ':', ''])
+  } finally {
+    inbox.close()
+    jest.useRealTimers()
+    rmSync(home, { recursive: true, force: true })
+  }
+})
 
 const reading = (response: Response) => {
   if (!response.body) throw new Error('The inbox answered without a stream')
@@ -48,11 +74,11 @@ test('a notice waits for the app, comes again until the app says it saw it, and 
 
     const restarted = await Inbox.load(home)
     await restarted.post(phone, notice('c', 'Sweep the path'))
-    const again = reading(await restarted.open({ device: phone, token, seen: 'a' }))
+    const again = reading(await restarted.open({ device: phone, token, headers: new Headers({ 'Last-Event-ID': 'a' }) }))
     expect((await again.until(2)).map(found => found.tag)).toEqual(['b', 'c'])
     await again.stop()
 
-    const caughtUp = reading(await restarted.open({ device: phone, token, seen: 'c' }))
+    const caughtUp = reading(await restarted.open({ device: phone, token, headers: new Headers({ 'Last-Event-ID': 'c' }) }))
     await restarted.post(phone, notice('d', 'Feed the cat'))
     expect((await caughtUp.until(1)).map(found => found.tag)).toEqual(['d'])
     await caughtUp.stop()

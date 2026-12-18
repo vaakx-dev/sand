@@ -19,12 +19,13 @@ interface Listener {
 interface Opening {
   device: string
   token: string
-  seen?: string
+  headers?: Headers
 }
 
 const KEEP_MS = 24 * 60 * 60 * 1000
 const MOST_HELD = 100
-const BEAT_MS = 90_000
+const DEFAULT_BEAT_MS = 60_000
+const MAX_BEAT_MS = 90_000
 const encoder = new TextEncoder()
 const BEAT = encoder.encode(':\n\n')
 const STREAM_HEADERS = { 'content-type': 'text/event-stream', 'cache-control': 'no-store' }
@@ -61,11 +62,14 @@ class Inbox {
     await this.#save()
   }
 
-  async open({ device, token, seen }: Opening) {
+  async open({ device, token, headers }: Opening) {
+    const seen = headers?.get('last-event-id') ?? undefined
+    const requested = Number(headers?.get('sand-heartbeat-ms'))
+    const beatMs = Number.isSafeInteger(requested) ? Math.min(MAX_BEAT_MS, Math.max(DEFAULT_BEAT_MS, requested)) : DEFAULT_BEAT_MS
     const unseen = fresh(unseenAfter(this.#held.get(device) ?? [], seen), Date.now())
     this.#held.set(device, unseen)
     await this.#save()
-    return new Response(this.#stream(device, token, unseen), { headers: STREAM_HEADERS })
+    return new Response(this.#stream(device, token, unseen, beatMs), { headers: STREAM_HEADERS })
   }
 
   async keep(tokenOf: (device: string) => string | undefined) {
@@ -80,11 +84,11 @@ class Inbox {
     for (const listener of this.#listeners) this.#end(listener)
   }
 
-  #stream(device: string, token: string, unseen: Held[]) {
+  #stream(device: string, token: string, unseen: Held[], beatMs: number) {
     let listener: Listener
     return new ReadableStream<Uint8Array>({
       start: stream => {
-        listener = { device, token, stream, beat: setInterval(() => stream.enqueue(BEAT), BEAT_MS) }
+        listener = { device, token, stream, beat: setInterval(() => stream.enqueue(BEAT), beatMs) }
         this.#listeners.add(listener)
         stream.enqueue(BEAT)
         for (const entry of unseen) stream.enqueue(eventOf(entry))
