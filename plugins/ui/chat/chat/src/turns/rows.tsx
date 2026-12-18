@@ -67,6 +67,17 @@ export interface DrawnRow {
   entry: string
 }
 
+const sameTurnHead = (a: TurnHead, b: TurnHead) =>
+  a === b ||
+  (a.key === b.key &&
+    a.phase === b.phase &&
+    a.start === b.start &&
+    a.end === b.end &&
+    a.summary === b.summary &&
+    a.stepStarted === b.stepStarted &&
+    a.thought?.key === b.thought?.key &&
+    a.thought?.body === b.thought?.body)
+
 export class RowCache {
   private turns = new Map<string, CachedTurnRow>()
   private items = new Map<string, CachedItemRows>()
@@ -83,7 +94,7 @@ export class RowCache {
         const waitKey = entry.phase === 'waiting' ? context.wait?.key : undefined
         const prev = this.turns.get(entry.key)
         const row =
-          prev && prev.head === entry && prev.waitKey === waitKey
+          prev && sameTurnHead(prev.head, entry) && prev.waitKey === waitKey
             ? prev.row
             : entry.phase === 'waiting' && context.wait
               ? waitingRow(entry, context, context.wait)
@@ -118,6 +129,10 @@ export class RowCache {
     this.items = nextItems
     this.placedRows = nextPlaced
     return drawn
+  }
+
+  invalidateTurn(key: string) {
+    this.turns.delete(key)
   }
 
   reset() {

@@ -1,5 +1,5 @@
 import type { Kit } from '@sand/ui-kit/contract'
-import { sig, untrack, useSignal, type Sig } from '@sand/reactive'
+import { scoped, sig, untrack, useSignal, type Sig } from '@sand/reactive'
 import { Rows } from '@sand/web-client/web/contract'
 import type { BranchLists } from './branches'
 import type { Row } from '@sand/transcript/contract'
@@ -8,6 +8,7 @@ import { useLayoutEffect, type RefObject } from 'react'
 export interface ThreadView {
   id: string
   rows: Sig<Row[]>
+  rowSignals: Map<string, Sig<Row>>
   rowEntries: string[]
   visible: Sig<boolean>
   more: boolean
@@ -21,6 +22,7 @@ export type WatchRow = (node: HTMLElement, key: string) => () => void
 export const threadView = (id: string, branches: BranchLists): ThreadView => ({
   id,
   rows: sig<Row[]>([]),
+  rowSignals: new Map(),
   rowEntries: [],
   visible: sig(false),
   more: false,
@@ -53,7 +55,14 @@ export const threadColumn = (kit: Kit, view: ThreadView, list: RefObject<HTMLDiv
   <Column kit={kit} view={view}>
     <div ref={list} className="pb-3">
       <Rows<Row> items={view.rows} identify={row => row.key}>
-        {row => <div ref={node => (node ? watch(node, untrack(() => row.get().key)) : undefined)}>{renderRow(row)}</div>}
+        {row => {
+          const key = untrack(() => row.get().key)
+          view.rowSignals.set(key, row)
+          scoped(() => {
+            if (view.rowSignals.get(key) === row) view.rowSignals.delete(key)
+          })
+          return <div ref={node => (node ? watch(node, key) : undefined)}>{renderRow(row)}</div>
+        }}
       </Rows>
     </div>
   </Column>

@@ -7,11 +7,16 @@ const fromEnd = (scroller: HTMLElement) => scroller.scrollHeight - scroller.clie
 export const atEnd = (scroller: HTMLElement) => fromEnd(scroller) <= endSlack
 
 export const toEnd = (scroller: HTMLElement) => {
-  if (!atEnd(scroller)) scroller.scrollTop = scroller.scrollHeight
+  const height = scroller.scrollHeight
+  if (height - scroller.clientHeight - scroller.scrollTop <= endSlack) return false
+  scroller.scrollTop = height
+  return true
 }
 
 export const shiftBy = (scroller: HTMLElement, shift: number) => {
-  if (Math.abs(shift) >= 1) scroller.scrollTop += shift
+  if (Math.abs(shift) < 1) return false
+  scroller.scrollTop += shift
+  return true
 }
 
 export const firstRowBelow = (rowList: HTMLElement, y: number) => {

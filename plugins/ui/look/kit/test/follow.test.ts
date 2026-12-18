@@ -188,3 +188,94 @@ test('scroll intent relayed from an embedded frame lets go on upward scroll and 
   expect(shown.fromEnd()).toBe(READING_PX + STREAMED_PX)
   expect(shown.follow.away.get()).toBe(true)
 })
+
+test('programmatic scroll-to-end ignores self-triggered scroll events and coalesces scheduleEnd with ResizeObserver while real upward scroll unpins immediately', () => {
+  const scroller = document.createElement('div')
+  const rowList = document.createElement('div')
+  scroller.append(rowList)
+  let height = START_PX
+  let top = START_PX - VIEW_PX
+  let layoutReads = 0
+  let scrollWrites = 0
+  Object.defineProperties(scroller, {
+    clientHeight: { get: () => VIEW_PX },
+    scrollHeight: {
+      get: () => {
+        layoutReads++
+        return height
+      },
+    },
+    scrollTop: {
+      get: () => top,
+      set: (value: number) => {
+        scrollWrites++
+        top = Math.min(Math.max(value, 0), height - VIEW_PX)
+      },
+    },
+  })
+
+  const rafQueue: FrameRequestCallback[] = []
+  let cancelled = 0
+  const host = globalThis as Record<string, unknown>
+  const hadWindow = 'window' in host
+  const targetWindow = (hadWindow ? host.window : window) as Record<string, unknown>
+  const prevRaf = targetWindow.requestAnimationFrame
+  const prevCancel = targetWindow.cancelAnimationFrame
+  targetWindow.requestAnimationFrame = (cb: FrameRequestCallback) => {
+    rafQueue.push(cb)
+    return rafQueue.length
+  }
+  targetWindow.cancelAnimationFrame = (id: number) => {
+    cancelled++
+    rafQueue[id - 1] = () => {}
+  }
+  if (!hadWindow) host.window = targetWindow
+
+  try {
+    const follow = followEnd(scroller, rowList)
+    const resize = resized.pop()!
+    follow.watch(rowList)
+
+    height += STREAMED_PX
+    layoutReads = 0
+    scrollWrites = 0
+    follow.scheduleEnd()
+    expect(rafQueue.length).toBe(1)
+    expect(layoutReads).toBe(0)
+
+    resize()
+    expect(cancelled).toBe(1)
+    expect(layoutReads).toBe(1)
+    expect(scrollWrites).toBe(1)
+    expect(height - VIEW_PX - top).toBe(0)
+
+    rafQueue.shift()!(16)
+    expect(layoutReads).toBe(1)
+    expect(scrollWrites).toBe(1)
+
+    expect(follow.scrolled()).toBe(false)
+    expect(layoutReads).toBe(1)
+    expect(scrollWrites).toBe(1)
+
+    height += STREAMED_PX
+    follow.toEnd()
+    scroller.dispatchEvent(Object.assign(new window.Event('wheel'), { deltaY: -READING_PX }))
+    top -= READING_PX
+    expect(follow.scrolled()).toBe(true)
+    expect(follow.pinned()).toBe(false)
+    expect(follow.away.get()).toBe(true)
+
+    const readsBeforeUnpinnedResize = layoutReads
+    const writesBeforeUnpinnedResize = scrollWrites
+    height += STREAMED_PX
+    resize()
+    expect(layoutReads).toBe(readsBeforeUnpinnedResize)
+    expect(scrollWrites).toBe(writesBeforeUnpinnedResize)
+  } finally {
+    if (prevRaf === undefined) Reflect.deleteProperty(targetWindow, 'requestAnimationFrame')
+    else targetWindow.requestAnimationFrame = prevRaf
+    if (prevCancel === undefined) Reflect.deleteProperty(targetWindow, 'cancelAnimationFrame')
+    else targetWindow.cancelAnimationFrame = prevCancel
+    if (!hadWindow) Reflect.deleteProperty(host, 'window')
+  }
+})
