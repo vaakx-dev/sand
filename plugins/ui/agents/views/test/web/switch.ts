@@ -79,7 +79,7 @@ for (const [name, viewport] of [
     await using context = await browser.newContext({ storageState: JSON.parse(state), viewport, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block' })
     const page = await context.newPage()
     await page.goto(new URL(sand.url).origin)
-    await page.getByRole('button', { name: 'New thread' }).first().waitFor({ state: 'attached' })
+    await page.getByRole('button', { name: mobile ? 'Show the sidebar' : 'New thread' }).first().waitFor()
     for (const pair of [bots, threads]) {
       for (const chatName of [...pair, ...pair]) {
         const chat = await open(page, chatName)
