@@ -21,14 +21,32 @@ class Listener : Service() {
     @Volatile private var running = true
     @Volatile private var inbox: Inbox? = null
     @Volatile private var waitMs = FIRST_WAIT_MS
+    @Volatile private var isConnected = false
+    @Volatile private var activeToken: String? = null
+    @Volatile private var defaultNetwork: Network? = null
     private var loop: Thread? = null
-    private var defaultNetwork: Network? = null
 
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            val previous = defaultNetwork
-            defaultNetwork = network
-            if (previous != null && previous != network) redial()
+            val previous = synchronized(pause) {
+                val prev = defaultNetwork
+                defaultNetwork = network
+                pause.notifyAll()
+                prev
+            }
+            if (previous != network) redial()
+        }
+
+        override fun onLost(network: Network) {
+            val lost = synchronized(pause) {
+                if (defaultNetwork != network) false
+                else {
+                    defaultNetwork = null
+                    pause.notifyAll()
+                    true
+                }
+            }
+            if (lost) dropConnection()
         }
     }
 
@@ -38,12 +56,19 @@ class Listener : Service() {
         super.onCreate()
         pc = Pc(this)
         wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_TAG).apply { setReferenceCounted(false) }
-        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        defaultNetwork = connectivity.activeNetwork
+        connectivity.registerDefaultNetworkCallback(network)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (Notices.token(this) == null || !foreground()) return stopped()
-        if (loop == null) loop = thread(name = WAKE_TAG) { listen() } else redial()
+        val token = Notices.token(this) ?: return stopped()
+        if (!foreground()) return stopped()
+        if (loop == null) {
+            loop = thread(name = WAKE_TAG) { listen() }
+        } else if (token != activeToken || (!isConnected && defaultNetwork != null)) {
+            redial()
+        }
         return START_STICKY
     }
 
@@ -51,12 +76,13 @@ class Listener : Service() {
         running = false
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         redial()
-        wakeLock.release()
+        releaseWakeLock()
         super.onDestroy()
     }
 
     private fun foreground() = try {
-        ServiceCompat.startForeground(this, CONNECTION_NOTICE, connectionNotice(this, R.string.reaching), ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
+        val state = if (isConnected) R.string.listening else R.string.reaching
+        ServiceCompat.startForeground(this, CONNECTION_NOTICE, connectionNotice(this, state), ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
         true
     } catch (error: IllegalStateException) {
         false
@@ -67,11 +93,24 @@ class Listener : Service() {
         return START_NOT_STICKY
     }
 
-    private fun redial() {
-        waitMs = FIRST_WAIT_MS
+    private fun releaseWakeLock() {
+        if (wakeLock.isHeld) wakeLock.release()
+    }
+
+    private fun dropConnection() {
         pc.forget()
         inbox?.drop()
+    }
+
+    private fun redial() {
+        waitMs = FIRST_WAIT_MS
+        dropConnection()
         synchronized(pause) { pause.notifyAll() }
+    }
+
+    private fun waitForNetwork(): Boolean = synchronized(pause) {
+        while (running && defaultNetwork == null) pause.wait()
+        running
     }
 
     private fun heard(heard: Heard) {
@@ -80,27 +119,32 @@ class Listener : Service() {
     }
 
     private fun connected() {
-        wakeLock.release()
+        releaseWakeLock()
         showConnection(this, R.string.listening)
     }
 
     private fun listen() {
         waitMs = FIRST_WAIT_MS
         while (running) {
+            if (!waitForNetwork()) break
             val token = Notices.token(this) ?: break
+            activeToken = token
             val attempt = Inbox(pc, token).also { inbox = it }
             wakeLock.acquire(ATTEMPT_HOLD_MS)
             val ending = attempt.listen(Notices.seen(this), ::heard) {
+                isConnected = true
                 waitMs = FIRST_WAIT_MS
                 connected()
             }
-            wakeLock.release()
+            isConnected = false
+            releaseWakeLock()
             showConnection(this, R.string.reaching)
-            if (ending == Ending.REFUSED) Notices.refused(this, token)
-            else {
+            if (ending == Ending.REFUSED) {
+                Notices.refused(this, token)
+            } else if (defaultNetwork != null) {
                 val delay = waitMs
                 waitMs = minOf(delay * 2, LONGEST_WAIT_MS)
-                synchronized(pause) { if (running) pause.wait(delay) }
+                synchronized(pause) { if (running && defaultNetwork != null) pause.wait(delay) }
             }
         }
         if (running) stopSelf()
