@@ -24,7 +24,7 @@ interface Opening {
 
 const KEEP_MS = 24 * 60 * 60 * 1000
 const MOST_HELD = 100
-const BEAT_MS = 30_000
+const BEAT_MS = 90_000
 const encoder = new TextEncoder()
 const BEAT = encoder.encode(':\n\n')
 const STREAM_HEADERS = { 'content-type': 'text/event-stream', 'cache-control': 'no-store' }

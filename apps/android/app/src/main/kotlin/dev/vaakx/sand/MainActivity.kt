@@ -62,8 +62,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private var start: ScriptHandler? = null
     private var wantedApk: Apk? = null
+    private val networkLock = Any()
     private var defaultNetwork: Network? = null
     private var paused = false
+    private var networkChangedWhilePaused = false
     private var stalledAt: Long? = null
     private var lastPath = "/"
     private var appliedBackground: Int? = null
@@ -82,16 +84,28 @@ class MainActivity : ComponentActivity() {
 
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            val previous = defaultNetwork
-            defaultNetwork = network
-            if (previous != network) networkChanged("available")
+            val changed = synchronized(networkLock) {
+                val previous = defaultNetwork
+                defaultNetwork = network
+                if (previous == network) false
+                else {
+                    if (paused) networkChangedWhilePaused = true
+                    !paused
+                }
+            }
+            if (changed) networkChanged("available")
         }
 
         override fun onLost(network: Network) {
-            if (defaultNetwork == network) {
-                defaultNetwork = null
-                networkChanged("lost")
+            val changed = synchronized(networkLock) {
+                if (defaultNetwork != network) false
+                else {
+                    defaultNetwork = null
+                    if (paused) networkChangedWhilePaused = true
+                    !paused
+                }
             }
+            if (changed) networkChanged("lost")
         }
     }
 
@@ -111,7 +125,9 @@ class MainActivity : ComponentActivity() {
         ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
             override fun shouldInterceptRequest(request: WebResourceRequest) = proxy.response(request)
         })
-        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        defaultNetwork = connectivity.activeNetwork
+        connectivity.registerDefaultNetworkCallback(network)
         onBackPressedDispatcher.addCallback(this) { back() }
         open(intent.getStringExtra(EXTRA_PATH) ?: "/")
         if (savedInstanceState == null) receive(intent)
@@ -123,15 +139,27 @@ class MainActivity : ComponentActivity() {
         receive(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        web.resumeTimers()
+    }
+
     override fun onResume() {
         super.onResume()
         Log.i(CONNECTION_LOG, "event=resume")
         web.onResume()
         Page.visible = true
         Notices.resume(this)
-        if (paused) {
+        val (wasPaused, networkChanged) = synchronized(networkLock) {
+            val was = paused
+            val changed = networkChangedWhilePaused
             paused = false
-            networkChanged("resume")
+            networkChangedWhilePaused = false
+            was to changed
+        }
+        if (wasPaused) {
+            if (networkChanged) networkChanged("resume")
+            else Page.networkChanged()
         }
     }
 
@@ -140,8 +168,13 @@ class MainActivity : ComponentActivity() {
         stalledAt = null
         web.onPause()
         Page.visible = false
-        paused = true
+        synchronized(networkLock) { paused = true }
         super.onPause()
+    }
+
+    override fun onStop() {
+        web.pauseTimers()
+        super.onStop()
     }
 
     override fun onDestroy() {

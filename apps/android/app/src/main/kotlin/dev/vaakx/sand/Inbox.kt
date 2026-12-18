@@ -9,7 +9,7 @@ import java.net.URL
 
 private const val INBOX_PATH = "/notify/inbox"
 private const val CONNECT_TIMEOUT_MS = 5_000
-private const val READ_TIMEOUT_MS = 75_000
+private const val READ_TIMEOUT_MS = 150_000
 private const val ID_FIELD = "id: "
 private const val DATA_FIELD = "data: "
 
