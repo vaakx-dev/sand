@@ -18,7 +18,7 @@ import {
   projectUpdate,
   sandHomeProject,
 } from '@sand/project/contract'
-import { type Pcs, pcsChange, type Wire } from '@sand/devices-contract'
+import { type Pcs, type Wire } from '@sand/devices-contract'
 import { folderName } from '@sand/util'
 import type { Context } from 'drydock'
 import { type ProjectEntry, type ProjectGroup, type ProjectRef, type Projects, type ProjectShown, projectsChange, quickProject, threadsChange } from '../contract'
@@ -87,7 +87,6 @@ export const createProjects = (ctx: Context, wire: Wire, pcs: Pcs, store: Store)
     if (list) set(pc, list)
     else forget(pc)
   })
-  ctx.on(pcsChange, icons.retryMissed)
   ctx.effect(() => icons.clear)
 
   const groupIcon = (found: ProjectGroup): ProjectLook | undefined => {

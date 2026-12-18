@@ -1,5 +1,5 @@
 import type { Entry, SessionSummary } from '@sand/chats/contract'
-import { pcHello, type Pcs, type Wire, wireHello, type WireListener } from '@sand/devices-contract'
+import { pcHello, type Pcs, pcsChange, type Wire, wireHello, type WireListener } from '@sand/devices-contract'
 import { type HelloField, type Request, type WireEvent } from '@sand/host-hub/contract'
 import {
   helloEfforts,
@@ -15,6 +15,7 @@ import { helloSkills, skillsChange as skillsUpdate, type SkillSummary } from '@s
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { createApp } from 'drydock'
 import { modelsChange, type Thread, type Threads, threadChange, threadSelect, threadsChange } from '../src/contract'
+import { createProjects } from '../src/data/projects'
 import { createModels } from '../src/data/models'
 import { createSkillIndex } from '../src/data/skills'
 import { applyHello } from '../src/threads/hello'
@@ -96,6 +97,30 @@ const fakePcs = (ids: string[] = ['home']): Pcs =>
     rename: async () => {},
     remove: async () => {},
   }) as unknown as Pcs
+
+test('missing project icons retry on home hello, not PC status updates', async () => {
+  const ctx = createApp()
+  const { wire } = fakeWire()
+  let requests = 0
+  wire.fetch = async () => {
+    requests++
+    return new Response(null, { status: 404 })
+  }
+  const { projects } = createProjects(ctx, wire, fakePcs([]), new Store(ctx, 'home'))
+  const iconFile = { hash: 'file', type: 'image/png', updated: 1 }
+  const group = { id: 'notes', name: 'Notes', iconFile, pinned: false, archived: false, updated: 1, locations: [] }
+  projects.groupIcon(group)
+  await nextTask()
+  for (let i = 0; i < 3; i++) {
+    ctx.emit(pcsChange)
+    projects.groupIcon(group)
+    await nextTask()
+  }
+  expect(requests).toBe(1)
+  ctx.emit(pcHello, 'home', false)
+  projects.groupIcon(group)
+  expect(requests).toBe(2)
+})
 
 const summary = (id: string, overrides: Partial<SessionSummary> = {}): SessionSummary => ({
   id,

@@ -43,7 +43,7 @@ export const fakePc = () => {
   const asked: string[] = []
   const nonces = new Set<string>()
   const resumes = new Set<string>()
-  const pc = { forged: false, removed: false }
+  const pc = { forged: false, removed: false, pings: 0 }
 
   const proofOf = async (clientNonce: string, nonce: string) => {
     const signature = await sign(identityProof(clientNonce, nonce, pcId), pc.forged ? forgedKeys.secretKey : pcKeys.secretKey)
@@ -78,6 +78,7 @@ export const fakePc = () => {
 
   const answer = async (url: string, handlers: SocketHandlers, socket: FakeSocket, admitted: Admitted, raw: string) => {
     const { type, id }: ClientMessage = JSON.parse(raw)
+    if (type === connectionPing.id) pc.pings++
     if (socket.silent) return
     if (type === hello.id && answers.get(url) === 'hang-hello') return
     if (type === connectionPing.id && socket.failPing) {
@@ -144,7 +145,7 @@ export const fakePc = () => {
     resumes.clear()
   }
 
-  return { id: pcId, transport, sockets, answers, probed, asked, pc, restart }
+  return { visible: true, id: pcId, transport, sockets, answers, probed, asked, pc, restart }
 }
 
 const opened: PcConnection[] = []
@@ -163,6 +164,7 @@ export const connectTo = (
   online = () => true,
 ) => {
   let wake: (cause: string) => void = () => {}
+  let changes = 0
   let shown: Freshness['state'] | undefined
   let change = Promise.withResolvers<void>()
   const connection: PcConnection = connect({
@@ -181,12 +183,13 @@ export const connectTo = (
     resume: device.resume,
     secure: false,
     onPc,
-    visible: () => true,
+    visible: () => pc.visible,
     greeting: () => ({ since: null }),
     greeted: () => {},
     event: () => {},
     changed: () =>
       queueMicrotask(() => {
+        changes++
         shown = connection.freshness().state
         change.resolve()
         change = Promise.withResolvers<void>()
@@ -196,7 +199,7 @@ export const connectTo = (
   const when = async (ready: () => boolean) => {
     while (!ready()) await change.promise
   }
-  return { connection, when, wake: (cause = 'visible') => wake(cause), shown: () => shown }
+  return { connection, when, changes: () => changes, wake: (cause = 'visible') => wake(cause), shown: () => shown }
 }
 
 export const connected = (connection: PcConnection) => connection.status().phase === 'connected'

@@ -1,16 +1,30 @@
 import type { WakeSource } from '@sand/devices-contract'
+import { timer } from '../time/timer'
+
+const TYPE_LOSS_DELAY_MS = 1000
 
 export const pageVisible = () => document.visibilityState === 'visible'
 
 const watchNetwork = (listener: (cause: string) => void, signal: AbortSignal) => {
   const { connection } = navigator as Navigator & { connection?: EventTarget & { type?: string } }
   if (!connection) return
-  let previous = connection.type
+  let previous = connection.type || undefined
+  const missing = timer()
+  signal.addEventListener('abort', missing.clear, { once: true })
   connection.addEventListener(
     'change',
     () => {
-      if (connection.type && connection.type === previous) return
-      previous = connection.type
+      const type = connection.type || undefined
+      missing.clear()
+      if (type === previous) return
+      if (!type) {
+        missing.set(TYPE_LOSS_DELAY_MS, () => {
+          previous = undefined
+          listener('network')
+        })
+        return
+      }
+      previous = type
       listener('network')
     },
     { signal },
@@ -24,13 +38,7 @@ export const browserWake = (): WakeSource => ({
     const { signal } = controller
     watchNetwork(listener, signal)
     for (const event of ['online', 'offline', 'focus', 'pageshow']) window.addEventListener(event, () => listener(event), { signal })
-    document.addEventListener(
-      'visibilitychange',
-      () => {
-        if (pageVisible()) listener('visible')
-      },
-      { signal },
-    )
+    document.addEventListener('visibilitychange', () => listener(pageVisible() ? 'visible' : 'hidden'), { signal })
     return () => controller.abort()
   },
 })

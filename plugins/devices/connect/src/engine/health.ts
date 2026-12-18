@@ -50,15 +50,15 @@ export const healthWatch = (target: HealthTarget) => {
     const ms = Date.now() - started
     if (wake) trace({ event: 'ping', route: link.route.kind, ms })
     target.measured(link, ms)
+    if (wake) target.changed()
     check()
   }
 
   const check = () => {
     const link = target.current()
-    if (!link || pending) return
+    if (!link || pending || !target.visible()) return
     const quiet = Date.now() - link.heard()
     if (quiet < quietAfter) return checkTimer.set(quietAfter - quiet, check)
-    if (!target.visible()) return checkTimer.set(quietAfter, check)
     void ping(link, false)
   }
 
@@ -69,7 +69,7 @@ export const healthWatch = (target: HealthTarget) => {
     },
     wake() {
       const link = target.current()
-      if (link && !pending?.wake) void ping(link, true)
+      if (link && target.visible() && !pending?.wake) void ping(link, true)
     },
     silent: (link: Link) => pending?.link === link && pending.silent,
     checking: (link: Link) => pending?.link === link && pending.wake,

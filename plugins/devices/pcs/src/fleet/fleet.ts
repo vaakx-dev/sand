@@ -33,16 +33,6 @@ export const createFleet = (options: FleetOptions) => {
     on: (event, listener) => listeners.on(event, (payload, pc) => pc === through && listener(payload), { from: 'all' }),
   })
 
-  const connected = new Set<string>()
-
-  const noteSeen = (pc: string) => {
-    const online = links.get(pc)?.connection.status().phase === 'connected'
-    const was = connected.has(pc)
-    if (online) connected.add(pc)
-    else connected.delete(pc)
-    if (online || was) known.saw(pc, Date.now(), online !== was)
-  }
-
   const learnName = (pc: string) => {
     const identity = links.get(pc)?.hellos.read(helloPc)
     if (identity && known.learn(identity)) options.changed()
@@ -69,7 +59,7 @@ export const createFleet = (options: FleetOptions) => {
           if (known.learn(identity)) options.changed()
         },
         changed() {
-          noteSeen(pc)
+          known.noteConnection(pc, links.get(pc)?.connection.status().phase === 'connected', Date.now())
           options.changed()
         },
       }),
@@ -79,7 +69,6 @@ export const createFleet = (options: FleetOptions) => {
   const drop = (pc: string) => {
     links.get(pc)?.connection.close()
     links.delete(pc)
-    connected.delete(pc)
     known.forget(pc)
   }
 

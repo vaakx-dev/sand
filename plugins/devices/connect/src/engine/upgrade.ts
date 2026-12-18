@@ -7,6 +7,7 @@ import { upgradeEvery } from '../timing'
 import type { Active } from './active'
 
 export interface UpgradeHost {
+  visible(): boolean
   current(): Active | undefined
   candidates(): Route[]
   usable(route: Route): boolean
@@ -28,7 +29,7 @@ export const upgrader = (host: UpgradeHost) => {
   const plan = () => {
     upgradeTimer.clear()
     const active = host.current()
-    if (active && better(active.opened.route).length) upgradeTimer.set(upgradeEvery, () => void run())
+    if (host.visible() && active && better(active.opened.route).length) upgradeTimer.set(upgradeEvery, () => void run())
   }
 
   let again = false
@@ -46,7 +47,8 @@ export const upgrader = (host: UpgradeHost) => {
 
   const upgradeOnce = async () => {
     const active = host.current()
-    if (!active) return
+    upgradeTimer.clear()
+    if (!active || !host.visible()) return
     const { route } = active.opened
     const leaving = !host.usable(route)
     const routes = better(route)
@@ -61,8 +63,7 @@ export const upgrader = (host: UpgradeHost) => {
       return
     }
     if (outcome.ok) return host.adopt(outcome.opened)
-    if (leaving) return host.lose(outcome.cause)
-    plan()
+    if (leaving) host.lose(outcome.cause)
   }
 
   const stop = () => {
