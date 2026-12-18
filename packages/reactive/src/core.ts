@@ -1,4 +1,4 @@
-import { disposeAll, enterScope, exitScope, registerInScope } from './scope'
+import { captureEffect, disposeAll, enterScope, exitScope, registerInScope } from './scope'
 
 let activeEffect: Effect | null = null
 let batchDepth = 0
@@ -236,6 +236,8 @@ export class Effect {
 }
 
 export function effect(fn: () => Cleanup): () => void {
+  const captured = captureEffect(fn)
+  if (captured) return captured
   const created = new Effect(fn)
   return () => created.dispose()
 }
@@ -269,7 +271,7 @@ export class Sig<T> {
 
   get(): T {
     if (activeEffect) {
-      this.subs.add(activeEffect)
+      this.sub(activeEffect)
       activeEffect.addDep(this)
     }
     return this._val
@@ -287,6 +289,10 @@ export class Sig<T> {
 
   update(fn: (value: T) => T): void {
     this.set(fn(this._val))
+  }
+
+  protected get observed(): boolean {
+    return this.subs.size > 0 || this.listeners.size > 0
   }
 
   sub(target: Effect): void {
@@ -377,24 +383,11 @@ export interface Derive<T> {
 
 export class Derive<T> {
   private _inner!: Sig<T>
-  private _effect!: Effect
+  private _effect?: Effect
 
-  constructor(fn: () => T) {
-    let initialized = false
-    const inner = new Sig<T>(undefined as T)
-    const computed = new Effect(
-      () => {
-        const next = fn()
-        if (!initialized) {
-          initialized = true
-          inner.set(next)
-        } else {
-          inner.set(next)
-        }
-      },
-      false,
-      true,
-    )
+  constructor(source: (() => T) | Sig<T>) {
+    const inner = source instanceof Sig ? source : new Sig<T>(undefined as T)
+    const computed = source instanceof Sig ? undefined : new Effect(() => inner.set(source()), false, true)
     const callable = (() => inner.get()) as Derive<T>
     Object.setPrototypeOf(callable, new.target.prototype)
     callable._inner = inner
@@ -412,7 +405,7 @@ export class Derive<T> {
   }
 
   dispose(): void {
-    this._effect.dispose()
+    this._effect?.dispose()
     this._inner.dispose()
   }
 

@@ -1,21 +1,18 @@
 import { calm, isPhone, seeded, type Pen, type Scene } from './draw'
 
-const sunCache = new Map<number, OffscreenCanvas>()
+const sunCache = new Map<number, ReturnType<typeof sunDisc>>()
 
-const sunDisc = (radius: number, t: number) => {
+const sunDisc = (radius: number) => {
   const scale = 2
   const pad = 80
   const width = radius * 2 + pad * 2
   const height = radius + pad
-  const layer = sunCache.get(radius) ?? new OffscreenCanvas(width * scale, height * scale)
-  sunCache.set(radius, layer)
+  const layer = new OffscreenCanvas(width * scale, height * scale)
   const g = layer.getContext('2d')
   if (!g) return { layer, width, height, ox: radius + pad, oy: radius + pad }
   const ox = radius + pad
   const oy = radius + pad
   g.setTransform(scale, 0, 0, scale, 0, 0)
-  g.clearRect(0, 0, width, height)
-  g.globalCompositeOperation = 'source-over'
   const fill = g.createLinearGradient(0, oy - radius, 0, oy)
   fill.addColorStop(0, '#ffe27a')
   fill.addColorStop(0.55, '#ff8a5b')
@@ -26,16 +23,26 @@ const sunDisc = (radius: number, t: number) => {
   g.beginPath()
   g.arc(ox, oy, radius, Math.PI, 0)
   g.fill()
-  g.shadowBlur = 0
-  g.globalCompositeOperation = 'destination-out'
+  return { layer, width, height, ox, oy }
+}
+
+const drawSun = (g: Pen, radius: number, x: number, horizon: number, t: number) => {
+  const sun = sunCache.get(radius) ?? sunDisc(radius)
+  sunCache.set(radius, sun)
+  const { layer, width, height, ox, oy } = sun
+  g.save()
+  g.translate(x - ox, horizon - oy)
+  g.beginPath()
+  g.rect(0, 0, width, height)
   const gap = radius / 7
   const shift = (t * 6) % gap
   for (let y = oy - radius * 0.55 + shift; y < oy; y += gap) {
     const k = (y - (oy - radius * 0.6)) / (radius * 0.6)
-    g.fillRect(ox - radius - 2, y, radius * 2 + 4, 1 + k * gap * 0.45)
+    g.rect(ox - radius - 2, y, radius * 2 + 4, 1 + k * gap * 0.45)
   }
-  g.globalCompositeOperation = 'source-over'
-  return { layer, width, height, ox, oy }
+  g.clip('evenodd')
+  g.drawImage(layer, 0, 0, width, height)
+  g.restore()
 }
 
 const ridge = (g: Pen, w: number, horizon: number, seed: number, amplitude: number, color: string) => {
@@ -71,8 +78,7 @@ export const sunset: Scene = (g, w, h, t, { neutral, accent }) => {
   }
 
   const sunX = phone ? w * 0.5 : w - 190
-  const sun = sunDisc(phone ? 84 : 150, t)
-  g.drawImage(sun.layer, sunX - sun.ox, horizon - sun.oy, sun.width, sun.height)
+  drawSun(g, phone ? 84 : 150, sunX, horizon, t)
   ridge(g, w, horizon, 2, phone ? 26 : 50, '#3a1458')
   ridge(g, w, horizon, 9, phone ? 14 : 26, '#24103f')
 

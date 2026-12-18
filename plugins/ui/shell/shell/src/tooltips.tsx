@@ -1,4 +1,4 @@
-import { listen, media, onRaf, onTimeout, resizeObserver, scoped, sig, untrack, useSignal } from '@sand/reactive'
+import { effect, listen, media, onRaf, onTimeout, resizeObserver, scoped, sig, untrack, useSignal } from '@sand/reactive'
 import { useSandTheme } from '@sand/ui'
 import { clip } from '@sand/util'
 import { useEffect, useRef, useState } from 'react'
@@ -219,18 +219,21 @@ export const createTooltips = () => {
   )
   listen(window, 'blur', close)
 
-  const observer = new MutationObserver(records => {
-    const retitled = retitledIn(records)
-    const movedNodes = records.some(({ type }) => type === 'childList')
-    for (const target of retitled) adoptTitles(target)
-    if (anchor && !anchor.isConnected) close()
-    else if (anchor && shown() && retitled.length) reveal(false)
-    if (point && movedNodes && !frame) frame = onRaf(underPointer)
+  effect(() => {
+    if (!hovers.get()) return
+    const observer = new MutationObserver(records => {
+      const retitled = retitledIn(records)
+      const movedNodes = records.some(({ type }) => type === 'childList')
+      for (const target of retitled) adoptTitles(target)
+      if (anchor && !anchor.isConnected) close()
+      else if (anchor && shown() && retitled.length) reveal(false)
+      if (point && movedNodes && !frame) frame = onRaf(underPointer)
+    })
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['title'] })
+    return () => observer.disconnect()
   })
-  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['title'] })
 
   scoped(() => {
-    observer.disconnect()
     close()
     frame?.()
     restoreTitles()

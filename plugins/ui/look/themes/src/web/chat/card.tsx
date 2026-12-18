@@ -1,10 +1,13 @@
 import type { ImageBlock } from '@sand/chats/contract'
-import { clock, media, useSignal } from '@sand/reactive'
+import { clock, onMedia, useSignal } from '@sand/reactive'
 import type { ToolViews } from '@sand/transcript/contract'
 import { Button, useSandTheme } from '@sand/ui'
-import { useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import { sceneNames, type Theme, themeName, type ThemeTrialEntry } from '../../contract'
 import type { ThemeModel } from '../model'
+
+type TrialViews = Pick<ToolViews, 'image'>
+type TrialModel = Pick<ThemeModel, 'state' | 'saved' | 'decide'>
 
 const sameTheme = (one: Theme | null, two: Theme | null) => JSON.stringify(one) === JSON.stringify(two)
 
@@ -13,7 +16,7 @@ const countdown = (ms: number) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function Shot({ views, thread, block, label, height }: { views: ToolViews; thread: string; block: ImageBlock | undefined; label: string; height: number }) {
+function Shot({ views, thread, block, label, height }: { views: TrialViews; thread: string; block: ImageBlock | undefined; label: string; height: number }) {
   const { tokens } = useSandTheme()
   if (!block) return null
   return (
@@ -29,18 +32,34 @@ function Shot({ views, thread, block, label, height }: { views: ToolViews; threa
   )
 }
 
-function TrialCardView({ views, model, entry, thread }: { views: ToolViews; model: ThemeModel; entry: ThemeTrialEntry; thread: string }) {
+function TrialCardView({ views, model, entry, thread }: { views: TrialViews; model: TrialModel; entry: ThemeTrialEntry; thread: string }) {
   const { tokens } = useSandTheme()
-  const narrowSig = useMemo(() => media('(max-width: 767px)'), [])
-  const nowSig = useMemo(() => clock(500), [])
-  const isNarrow = useSignal(narrowSig)
-  const now = useSignal(nowSig)
+  const [isNarrow, setNarrow] = useState(false)
+  useEffect(() => onMedia('(max-width: 767px)', setNarrow), [])
   const state = useSignal(model.state)
   const saved = useSignal(model.saved)
 
-  const live = state?.trial?.id === entry.trial
-  const left = live ? (state?.trial?.until ?? 0) - now : 0
-  const kept = !live && sameTheme(saved, entry.theme)
+  const until = state?.trial?.id === entry.trial ? state.trial.until : undefined
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (until === undefined) return
+    if (until <= Date.now()) {
+      setNow(Date.now())
+      return
+    }
+    const time = clock(500)
+    const update = () => {
+      const current = time.get()
+      setNow(current)
+      if (current >= until) time.dispose()
+    }
+    time.subscribe(update)
+    update()
+    return () => time.dispose()
+  }, [until])
+  const live = until !== undefined && now < until
+  const left = live ? until - now : 0
+  const kept = until === undefined && sameTheme(saved, entry.theme)
   const back = themeName(entry.previous)
   const scene = entry.theme.scene ? sceneNames[entry.theme.scene] : undefined
 
@@ -110,6 +129,6 @@ function TrialCardView({ views, model, entry, thread }: { views: ToolViews; mode
   )
 }
 
-export const trialCard = (views: ToolViews, model: ThemeModel, entry: ThemeTrialEntry, thread: string) => (
+export const trialCard = (views: TrialViews, model: TrialModel, entry: ThemeTrialEntry, thread: string) => (
   <TrialCardView views={views} model={model} entry={entry} thread={thread} />
 )

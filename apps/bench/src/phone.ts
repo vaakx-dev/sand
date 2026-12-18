@@ -43,7 +43,7 @@ const watch = ({ editable, composer }: { editable: string; composer: string }) =
   const shown = (element: Element | null) => {
     if (!element?.checkVisibility({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true })) return false
     const box = element.getBoundingClientRect()
-    return box.bottom > 0 && box.top < innerHeight && box.width > 0
+    return box.width > 0 && box.height > 0 && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight
   }
   const read = (element: Element | null) => shown(element) && !element?.closest(editable)
   const tracked = new Map<string, Set<Text>>()

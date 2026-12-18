@@ -142,6 +142,8 @@ for (const combo of combos)
         await page.setViewportSize({ width: 390, height: 844 })
         await page.waitForFunction(() => window.sand.get<Shell>({ id: 'shell' })?.state() === 'phone')
         await page.getByText('No features are on.').waitFor()
+        await page.addLocatorHandler(page.getByRole('button', { name: 'Skip for now' }), skip => skip.click())
+        await page.getByRole('button', { name: 'Show the sidebar' }).click()
         await page.getByRole('button', { name: 'Settings' }).first().waitFor()
       } else expect(await page.getByText('No features are on.').count()).toBe(0)
       await page.evaluate(() => window.sand.settled())
@@ -152,6 +154,38 @@ for (const combo of combos)
     },
     180_000,
   )
+
+test('the Devices clock runs only while the paired page shows Devices', async () => {
+  using _capacity = await slot()
+  await using sand = await startSandbox(`[features]\n${chosen(alone('phone').off!).join('\n')}\n`)
+  await using page = await browser.newPage()
+  await page.addInitScript(() => {
+    const intervals = new Set<number>()
+    const browser: Window = window
+    const start = browser.setInterval.bind(browser)
+    const stop = browser.clearInterval.bind(browser)
+    browser.setInterval = (handler, ms, ...args) => {
+      const id = start(handler, ms, ...args)
+      if (ms === 1000) intervals.add(id)
+      return id
+    }
+    browser.clearInterval = id => {
+      if (typeof id === 'number') intervals.delete(id)
+      stop(id)
+    }
+    Object.defineProperty(window, 'secondTimers', { get: () => intervals.size })
+  })
+  await page.goto(sand.url)
+  await settle(page)
+  const count = () => page.evaluate(() => Reflect.get(window, 'secondTimers'))
+  expect(await count()).toBe(0)
+  await page.evaluate(() => window.sand.get<Settings>({ id: 'settings' })!.open('devices'))
+  await page.getByText('Phones and browsers', { exact: true }).first().waitFor()
+  await page.waitForFunction(() => Reflect.get(window, 'secondTimers') === 1)
+  await page.evaluate(() => window.sand.get<Settings>({ id: 'settings' })!.close())
+  await page.locator('[data-part="settings"]').waitFor({ state: 'detached' })
+  expect(await count()).toBe(0)
+}, 90_000)
 
 test.concurrent(
   'turning a feature off reloads the page without errors from the old one',

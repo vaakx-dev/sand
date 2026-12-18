@@ -12,9 +12,10 @@ export const createMarks = (ui: Ui): PcMarks => {
   }
   const words = (pc: string) => {
     data.changes.version.get()
-    data.now.get()
     const view = ui.ctx.pcs.get(pc)
-    return view ? statusWords(view, data.nameOf, ui.device()) : 'Not one of your PCs'
+    if (!view) return 'Not one of your PCs'
+    const timed = view.status.phase === 'reconnecting' || (view.status.phase === 'offline' && view.seen)
+    return statusWords(view, data.nameOf, ui.device(), timed ? data.now.get() : undefined)
   }
   const kind = (pc: string): PcIcon => {
     data.changes.version.get()

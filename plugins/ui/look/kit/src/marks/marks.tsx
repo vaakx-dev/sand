@@ -1,4 +1,4 @@
-import { read } from '@sand/reactive'
+import { clock, read } from '@sand/reactive'
 import { CheckMark, FaceMark, StatusDot, type FaceState } from '@sand/ui'
 import { duration } from '@sand/util'
 import { useEffect, useRef, useState } from 'react'
@@ -16,30 +16,72 @@ export const badge = (tone: Tone, ...children: Child[]) => (
 
 export const dot = (tone: Tone) => <StatusDot tone={tone} />
 
-export const spinner = (size: IconSize = 'sm') => (
-  <span className="inline-flex shrink-0">
-    <span className="inline-flex animate-spin motion-reduce:hidden">{icon('loader', size)}</span>
-    <span className="hidden motion-reduce:inline-flex">{icon('working', size)}</span>
-  </span>
-)
+const visibleMarks = new Map<Element, (visible: boolean) => void>()
+let observer: IntersectionObserver | undefined
 
-function Clock({ start, ms, format }: { start: Value<number | undefined>; ms: number; format(ms: number): string }) {
-  const [now, setNow] = useState(Date.now)
+function useVisibleMark() {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [visible, setVisible] = useState(false)
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), ms)
-    return () => clearInterval(timer)
-  }, [ms])
-  return live(() => {
-    const at = read(start)
-    return at ? format(Math.max(0, now - at)) : ''
-  })
+    const node = ref.current!
+    observer ??= new IntersectionObserver(entries => {
+      for (const entry of entries) visibleMarks.get(entry.target)?.(entry.intersectionRatio > 0)
+    }, { threshold: 0.001 })
+    visibleMarks.set(node, setVisible)
+    observer.observe(node)
+    return () => {
+      observer?.unobserve(node)
+      visibleMarks.delete(node)
+      if (!visibleMarks.size) {
+        observer?.disconnect()
+        observer = undefined
+      }
+    }
+  }, [])
+  return { ref, visible }
 }
 
-export const elapsed = (start: Value<number | undefined>) => (
-  <span className="tabular-nums">
-    <Clock start={start} ms={1000} format={duration} />
-  </span>
-)
+function useAnimation() {
+  const { ref, visible } = useVisibleMark()
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    if (!visible) return
+    const update = () => setHidden(document.hidden)
+    update()
+    document.addEventListener('visibilitychange', update)
+    return () => document.removeEventListener('visibilitychange', update)
+  }, [visible])
+  return { ref, active: visible && !hidden }
+}
+
+function Spinner({ size }: { size: IconSize }) {
+  const { ref, active } = useAnimation()
+  return (
+    <span ref={ref} className="inline-flex shrink-0">
+      <span className="inline-flex animate-spin motion-reduce:hidden" style={{ animationPlayState: active ? 'running' : 'paused' }}>{icon('loader', size)}</span>
+      <span className="hidden motion-reduce:inline-flex">{icon('working', size)}</span>
+    </span>
+  )
+}
+
+export const spinner = (size: IconSize = 'sm') => <Spinner size={size} />
+
+function Clock({ start, ms, format }: { start: Value<number | undefined>; ms: number; format(ms: number): string }) {
+  const { ref, visible } = useVisibleMark()
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!visible) return
+    const time = clock(ms)
+    setNow(time.get())
+    return time.subscribe(() => setNow(time.get()))
+  }, [visible, ms])
+  return <span ref={ref} className="tabular-nums">{live(() => {
+    const at = read(start)
+    return at ? format(Math.max(0, now - at)) : ''
+  })}</span>
+}
+
+export const elapsed = (start: Value<number | undefined>) => <Clock start={start} ms={1000} format={duration} />
 const minute = 60_000
 
 const shortAge = (ms: number) => {
@@ -81,25 +123,12 @@ export const stepMark = (state: StepState) => {
 }
 
 function Shine({ children }: { children: Child[] }) {
-  const ref = useRef<HTMLSpanElement>(null)
-  const [active, setActive] = useState(false)
-  useEffect(() => {
-    let visible = false
-    const update = () => setActive(visible && !document.hidden)
-    const observer = new IntersectionObserver(entries => {
-      visible = entries.at(-1)?.isIntersecting ?? false
-      update()
-    })
-    observer.observe(ref.current!)
-    document.addEventListener('visibilitychange', update)
-    return () => {
-      observer.disconnect()
-      document.removeEventListener('visibilitychange', update)
-    }
-  }, [])
+  const { ref, active } = useAnimation()
+  const label = content(children)
   return (
     <span className={active ? 'animate-shimmer' : ''} ref={ref}>
-      {content(children)}
+      {label}
+      {active && <span aria-hidden="true"><span>{label}</span></span>}
     </span>
   )
 }

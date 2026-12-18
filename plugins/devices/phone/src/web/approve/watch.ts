@@ -26,7 +26,9 @@ export const approvals = (ui: Ui, adding: () => boolean) => {
 
   const current = derive(() => {
     if (!paired.get() || adding() || approval.get()) return undefined
-    return ui.data.requests.live(ui.data.now.get()).find(request => !later.get().has(request.id))?.id
+    const request = ui.data.requests.live(Date.now()).find(request => !later.get().has(request.id))
+    if (!request) return undefined
+    return request.expires > ui.data.now.get() ? request.id : undefined
   })
 
   effect(() => {

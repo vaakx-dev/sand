@@ -94,6 +94,8 @@ const growRowsAbove = (page: Page) =>
   })()`)
 
 const away = async (page: Page, meanwhile: () => Promise<unknown>) => {
+  const sidebar = page.getByRole('button', { name: 'Show the sidebar' }).first()
+  if (await sidebar.isVisible()) await sidebar.click()
   await page.getByRole('button', { name: 'New thread' }).first().dispatchEvent('click')
   await page.waitForURL(/view=draft/)
   await page.locator('[data-part="transcript"]:visible').waitFor({ state: 'hidden' })

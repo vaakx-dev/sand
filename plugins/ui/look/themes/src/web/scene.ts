@@ -5,7 +5,7 @@ import { sceneCanvasStyle } from './look'
 import { scenes, type Colors } from './scenes'
 
 const reducedMotion = '(prefers-reduced-motion: reduce)'
-const frameMs = 1000 / 30
+const coarsePointer = '(pointer: coarse)'
 const restingTime = 12
 
 export interface SceneRun {
@@ -22,6 +22,7 @@ export const runScene = ({ id, colors, mode, moving }: SceneRun) => {
   node.dataset.part = 'background'
   node.setAttribute('style', sceneCanvasStyle)
   const pen = node.getContext('2d')
+  const coarse = window.matchMedia(coarsePointer)
   let reduced = false
   let frame: (() => void) | undefined
   let last = 0
@@ -45,6 +46,7 @@ export const runScene = ({ id, colors, mode, moving }: SceneRun) => {
   const tick = (now: number) => {
     frame = undefined
     if (still()) return
+    const frameMs = 1000 / (coarse.matches ? 12 : 30)
     if (now - last >= frameMs) {
       last = now
       paint(now)
@@ -54,7 +56,10 @@ export const runScene = ({ id, colors, mode, moving }: SceneRun) => {
 
   const restart = () => {
     frame?.()
-    paint(performance.now())
+    frame = undefined
+    if (document.hidden) return
+    last = performance.now()
+    paint(last)
     if (!still()) frame = onRaf(tick)
   }
 
