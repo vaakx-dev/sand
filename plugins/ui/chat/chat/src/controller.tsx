@@ -1,7 +1,7 @@
 import { composer } from '@sand/composer/contract'
 import { pcsChange } from '@sand/devices-contract'
 import { panel } from '@sand/panel/contract'
-import { itemNode, itemSpot, type ItemSpot, type OpenStates, type ShownChat } from '@sand/transcript/contract'
+import { itemNode, itemSpot, type ItemSpot, type OpenStates, type Place, type ShownChat } from '@sand/transcript/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { errorMessage, joinDisposers } from '@sand/util'
 import { modelsChange, outboxChange, threadChange, threadsChange, type Thread } from '@sand/web-client/contract'
@@ -22,6 +22,7 @@ import { slimCount, slimIdsFor } from './slim'
 import { shownWait } from './wait'
 import { waitLines, type ChatLook } from './contract'
 import { emptyState, failed } from './states'
+import { StreamTracker } from './live/stream'
 import { TurnFolder, unfolding, type FoldOptions, type Unfold } from './turns/fold'
 import { RowCache, type TurnContext } from './turns/rows'
 import { threadColumn, threadView, type ThreadView } from './view'
@@ -33,7 +34,13 @@ interface Located {
 }
 
 const screensAtEnd = 1.5
-const STREAM_INTERVAL_MS = 50
+const DESKTOP_STREAM_INTERVAL_MS = 50
+const MOBILE_STREAM_INTERVAL_MS = 66
+
+const streamIntervalMs = () =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches
+    ? MOBILE_STREAM_INTERVAL_MS
+    : DESKTOP_STREAM_INTERVAL_MS
 
 const blank = (ctx: ChatContext, thread: Thread) =>
   !thread.entries.size && !(thread.loaded && thread.live.length) && !thread.pending.length && !outboxForThread(ctx, thread).length
@@ -44,6 +51,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const cache = itemCache(parts)
   const folder = new TurnFolder()
   const rowCache = new RowCache()
+  const stream = new StreamTracker()
   const baseStates = parts.openStates()
   const loadSlimFor = (key: string) => {
     const slimIds = slimIdsFor(loadPath(), key)
@@ -79,8 +87,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
 
   const onScroll = () => {
     if (!showing()) return
-    follow.scrolled()
-    edge.pump()
+    if (follow.scrolled()) edge.pump()
   }
   const fade = createRef<HTMLDivElement>()
   const scrollRef = createRef<HTMLDivElement>()
@@ -178,6 +185,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     const rows = rowsFor(thread)
     const context: TurnContext = { kit, rows, states, repaint, wait: shownWait(ctx.get(waitLines), thread) }
     const folded = folder.fold(itemsOf(thread), foldOptions(thread))
+    stream.record(thread.info.head, thread.live, folded)
     const drawn = rowCache.resolve(history.slice(folded, bounds), context)
     view.rowEntries = drawn.map(({ entry }) => entry)
     view.spacers = history.spacers
@@ -317,7 +325,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
   })
 
   let lastPaint = 0
-  let queued: (() => void) | undefined
+  let queued: { kind: 'raf' | 'timer'; stop(): void } | undefined
   let look: ChatLook = {}
   let lastSnapshot: unknown[] | undefined
   let lastPartsVersion = untrack(() => parts.version.get())
@@ -332,6 +340,13 @@ export const chatController = (ctx: ChatContext, id: string) => {
     outboxForThread(ctx, thread)
       .map(item => `${item.id}:${item.error ?? ''}`)
       .join()
+
+  const toolLogLines = (logs: Map<string, string[]>) => {
+    if (!logs.size) return 0
+    let total = 0
+    for (const lines of logs.values()) total += lines.length
+    return total
+  }
 
   const snapshotOf = (thread: Thread | undefined): unknown[] => {
     if (!thread) return [undefined]
@@ -352,6 +367,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
       thread.live.length,
       thread.tools.running.size,
       thread.tools.results.size,
+      toolLogLines(thread.tools.logs),
+      thread.context?.compacting ?? false,
       ctx.threads.older(id),
       subagents?.running ?? 0,
       subagents?.waiting ?? 0,
@@ -362,57 +379,113 @@ export const chatController = (ctx: ChatContext, id: string) => {
     ]
   }
 
+  let fullRenderPending = false
+
   const unqueue = () => {
-    queued?.()
+    queued?.stop()
     queued = undefined
     edge.cancel()
   }
 
+  const applyStreamPatch = (thread: Thread): 'patched' | 'noop' | 'full' => {
+    const patch = stream.plan(thread.info.head, thread.live, key => untrack(() => states.get(key).open.get()))
+    if (patch.kind === 'full') return 'full'
+    if (patch.kind === 'noop') return 'noop'
+    const rowSignal = view.rowSignals.get(patch.rowKey)
+    if (!rowSignal) return 'full'
+    const current = untrack(() => rowSignal.get())
+    if (patch.kind === 'text') {
+      const placed = current.data as { inner: unknown; place: Place }
+      rowSignal.set({ ...current, data: { inner: patch.item, place: placed.place } })
+      return 'patched'
+    }
+    rowCache.invalidateTurn(patch.rowKey)
+    rowSignal.set({ ...current, data: patch.head })
+    return 'patched'
+  }
+
   const render = (): void => {
+    const allowFastPatch = !fullRenderPending
+    fullRenderPending = false
     unqueue()
     const thread = ctx.threads.get(id)
+    const nextSnapshot = snapshotOf(thread)
+    const sameStructure = lastSnapshot !== undefined && sameKey(lastSnapshot, nextSnapshot)
     lastPaint = performance.now()
-    lastSnapshot = snapshotOf(thread)
+    lastSnapshot = nextSnapshot
     const problem = thread?.failed
-    if (problem && !thread.loaded && !thread.entries.size) return showSlot(`failed:${problem}`, () => failed(kit, problem, () => void ctx.threads.load(id)))
+    if (problem && !thread.loaded && !thread.entries.size) {
+      stream.reset()
+      return showSlot(`failed:${problem}`, () => failed(kit, problem, () => void ctx.threads.load(id)))
+    }
     const empty = thread?.loaded && !thread.turn && blank(ctx, thread) && look.empty
-    if (empty) return showSlot('empty', () => emptyState(kit, empty()))
+    if (empty) {
+      stream.reset()
+      return showSlot('empty', () => emptyState(kit, empty()))
+    }
     if (!thread || blank(ctx, thread)) {
+      stream.reset()
       hideThread()
       return slot.clear()
     }
     const wasShowing = showing()
     const tail = !wasShowing || follow.pinned()
+    const reset = tail && (!history.atEnd || history.full)
+    if (allowFastPatch && wasShowing && sameStructure && !reset && history.atEnd && thread.live.length) {
+      const result = applyStreamPatch(thread)
+      if (result === 'noop') return
+      if (result === 'patched') {
+        if (tail) follow.scheduleEnd()
+        if (ctx.threads.older(id)) edge.pump()
+        return
+      }
+    }
     slot.clear()
     view.visible.set(true)
     try {
       if (tail && history.full && list.current) measure(list.current)
       if (!tail) view.restore ??= follow.hold()
-      const reset = tail && (!history.atEnd || history.full)
       paint(thread, view, reset ? 'latest' : undefined)
     } catch (error) {
       console.error(`Failed to render thread ${id}`, error)
       const message = errorMessage(error)
+      stream.reset()
       return showSlot(`render:${message}`, () => failed(kit, message, () => render()))
     }
     if (tail) follow.scheduleEnd()
     edge.pump()
   }
 
-  const scheduleRender = () => {
-    queued ??= collectScope(() => onRaf(render)).value
+  const scheduleRender = (full = true) => {
+    if (full) fullRenderPending = true
+    if (queued?.kind === 'raf') return
+    queued?.stop()
+    queued = { kind: 'raf', stop: collectScope(() => onRaf(render)).value }
+  }
+
+  const renderFull = () => {
+    fullRenderPending = true
+    render()
   }
 
   const onThreadChange = (changed: string) => {
     if (changed !== id) return
-    if (!showing()) return render()
+    if (!showing()) return renderFull()
+    if (queued?.kind === 'raf') return
     const thread = ctx.threads.get(id)
-    const remaining = STREAM_INTERVAL_MS - (performance.now() - lastPaint)
-    if (!thread?.live.length || remaining <= 0 || !lastSnapshot || !sameKey(lastSnapshot, snapshotOf(thread))) return scheduleRender()
-    queued ??= collectScope(() => onTimeout(() => {
-      queued = undefined
-      scheduleRender()
-    }, remaining)).value
+    const remaining = streamIntervalMs() - (performance.now() - lastPaint)
+    const structural = !thread?.live.length || !lastSnapshot || !sameKey(lastSnapshot, snapshotOf(thread))
+    if (structural) return scheduleRender(true)
+    if (remaining <= 0) return scheduleRender(false)
+    queued ??= {
+      kind: 'timer',
+      stop: collectScope(() =>
+        onTimeout(() => {
+          queued = undefined
+          scheduleRender(false)
+        }, remaining),
+      ).value,
+    }
   }
 
   const onThreadsChange = () => {
@@ -427,6 +500,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     cache.reset()
     folder.reset()
     rowCache.reset()
+    stream.reset()
     if (showing()) scheduleRender()
   }
 
@@ -446,8 +520,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
       listen(document, 'selectionchange', selectionChanged),
       ctx.on(threadChange, onThreadChange),
       ctx.on(threadsChange, onThreadsChange),
-      ctx.on(outboxChange, render),
-      ctx.on(pcsChange, scheduleRender),
+      ctx.on(outboxChange, renderFull),
+      ctx.on(pcsChange, () => scheduleRender(true)),
       ctx.on(modelsChange, onModelsChange),
       ctx.watch(composer, found => {
         const sending = derive(() => sendingKey(found))
@@ -456,7 +530,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
           const next = sending.get()
           if (next === lastSending) return
           lastSending = next
-          untrack(render)
+          untrack(renderFull)
         })
       }),
       effect(() => {
@@ -475,7 +549,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
       edge.pump()
       return
     }
-    render()
+    renderFull()
   }
 
   const hide = () => {
@@ -510,7 +584,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     },
     prepare() {
       preparing = true
-      if (ready) render()
+      if (ready) renderFull()
     },
   }
 }
