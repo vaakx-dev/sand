@@ -12,7 +12,6 @@ export interface KnownPc {
 }
 
 const knownKey = 'sand.pcs'
-const seenPrecision = 30_000
 
 const optionalIcon = (value: unknown) => value === undefined || pcIcons.some(icon => icon === value)
 
@@ -42,6 +41,7 @@ const merged = (known: KnownPc | undefined, pc: KnownPc): KnownPc => {
 }
 
 export const knownPcs = () => {
+  const connected = new Set<string>()
   const saved = readStored(knownKey)
   const pcs = new Map((Array.isArray(saved) ? saved.filter(isKnown) : []).map(pc => [pc.id, pc]))
 
@@ -58,13 +58,17 @@ export const knownPcs = () => {
       save()
       return true
     },
-    saw(id: string, at: number, exact: boolean) {
+    noteConnection(id: string, online: boolean, at: number) {
       const known = pcs.get(id)
-      if (!known || (!exact && known.seen !== undefined && at - known.seen < seenPrecision)) return
+      if (!known || connected.has(id) === online) return
+      if (online) connected.add(id)
+      else connected.delete(id)
+      if (known.seen === at) return
       pcs.set(id, { ...known, seen: at })
       save()
     },
     forget(id: string) {
+      connected.delete(id)
       if (pcs.delete(id)) save()
     },
   }

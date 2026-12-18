@@ -29,7 +29,7 @@ test('the first route that answers is used without waiting on a better one', asy
   expect(status.phase === 'connected' && status.route.key).toBe(tailnet)
 })
 
-test('a PC that comes back after a restart is reconnected at once, without backing off', async () => {
+test('a restart gets a quick first try, then doubles the delay between retries', async () => {
   const pc = fakePc()
   jest.useFakeTimers()
   const { connection, when } = connectTo(pc, [wifi], false)
@@ -45,7 +45,9 @@ test('a PC that comes back after a restart is reconnected at once, without backi
   jest.advanceTimersByTime(restartRetry)
   await when(() => retrying(2))
   pc.answers.set(wifi, 'up')
-  jest.advanceTimersByTime(restartRetry)
+  jest.advanceTimersByTime(restartRetry * 2 - 1)
+  expect(retrying(2)).toBe(true)
+  jest.advanceTimersByTime(1)
   await when(() => connected(connection))
   expect(pc.probed).toHaveLength(3)
 })

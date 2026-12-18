@@ -1,5 +1,5 @@
 import { isPcUnavailable, pcHello, type Wire } from '@sand/devices-contract'
-import { collectScope, hasScope, onInterval, onTimeout, owned, registerInScope, sig, untrack } from '@sand/reactive'
+import { collectScope, hasScope, listen, onInterval, onTimeout, registerInScope, sig, untrack } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
 import type { Context } from 'drydock'
 import { type GitLive, type GitPlace, type GitStatus, gitLocalChange, gitRemoteChange, gitWatch, placeKey } from '../contract'
@@ -26,6 +26,7 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
     })
 
   const watch = ({ place }: Followed) => {
+    if (document.visibilityState !== 'visible') return
     const key = placeKey(place)
     void link.call(gitWatch, { cwd: place.cwd }, place.device).then(
       status => {
@@ -86,7 +87,19 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
   ctx.on(pcHello, device => {
     for (const entry of followed.values()) if (entry.place.device === device) watch(entry)
   })
-  owned(ctx, () => onInterval(() => followed.forEach(watch), renewMs))
+  ctx.effect(() => {
+    const renew = () => followed.forEach(watch)
+    let stop: (() => void) | undefined
+    const sync = () => {
+      stop?.()
+      stop = undefined
+      if (document.visibilityState !== 'visible') return
+      renew()
+      stop = onInterval(renew, renewMs)
+    }
+    sync()
+    return joinDisposers(listen(document, 'visibilitychange', sync), () => stop?.())
+  })
   ctx.effect(() => () => followed.forEach(entry => entry.idle?.()))
 
   return {

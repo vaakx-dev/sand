@@ -92,7 +92,6 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
       if (active?.opened.link !== link) return
       abandonDial()
       active.latency = latency
-      setStatus(connectedStatus(active))
     },
     silent(link) {
       if (active?.opened.link !== link) return
@@ -106,6 +105,7 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
   })
 
   const upgrade = upgrader({
+    visible: options.visible,
     current: () => active,
     candidates,
     usable: route => usableRoutes().some(known => known.key === route.key),
@@ -134,19 +134,20 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
 
   const retryDelay = () => {
     const restarting = lostAt !== undefined && Date.now() - lostAt < restartWindow
-    return restarting ? restartRetry : backoffDelay(failures, { baseMs: backoffBase, maxMs: backoffMax, jitter: [0.5, 1] })
+    if (restarting) return backoffDelay(failures, { baseMs: restartRetry, maxMs: backoffMax })
+    return backoffDelay(failures, { baseMs: backoffBase, maxMs: backoffMax, jitter: [0.5, 1] })
   }
 
   const scheduleRetry = (cause: string) => {
     const delay = retryDelay()
     failures++
     setStatus({ phase: 'reconnecting', attempt: failures, retryAt: Date.now() + delay, cause })
-    retryTimer.set(delay, () => void dialNow())
+    if (options.visible()) retryTimer.set(delay, () => void dialNow())
   }
 
   const offline = () => {
     setStatus({ phase: 'offline' })
-    retryTimer.set(offlineRetry, () => void dialNow())
+    if (options.visible()) retryTimer.set(offlineRetry, () => void dialNow())
   }
 
   const stuck = () => (wake.online() ? setStatus({ phase: 'blocked', reason: 'no-route' }) : offline())
@@ -168,7 +169,7 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
   }
 
   const dialNow = async () => {
-    if (closed || dialing) return
+    if (closed || dialing || !options.visible()) return
     retryTimer.clear()
     noteBlockedRoutes()
     const routes = candidates()
@@ -248,6 +249,13 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
 
   const woke = (cause?: string) => {
     if (closed) return
+    if (!options.visible()) {
+      retryTimer.clear()
+      upgrade.stop()
+      health.stop()
+      abandonDial()
+      return
+    }
     trace({ event: 'wake', trigger: wakeTrigger(cause) })
     const networkChange = cause === 'online' || cause === 'network'
     if (active) {
@@ -257,7 +265,7 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
         void dialNow()
       }
       health.wake()
-      if (!dialing) void upgrade.run()
+      if (!dialing && (networkChange || cause === 'visible' || cause === 'resume' || !cause)) void upgrade.run()
       return
     }
     failures = 0
