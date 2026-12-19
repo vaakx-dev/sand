@@ -48,9 +48,15 @@ export const editorOpen = request('editor.open', {
 })
 
 export const usageThread = request('usage.thread', {
-  input: z => z.object({ session: z.string(), root: z.string().optional() }),
+  input: z => z.object({ session: z.string(), root: z.string().optional(), watch: z.string().min(1).optional() }),
   output: type<ThreadUsage>(),
   callers: 'any',
 })
 
+export const usageThreadLeave = request('usage.thread.leave', {
+  input: z => z.object({ session: z.string(), watch: z.string().min(1) }),
+  output: type<void>(),
+})
+
+export const usageThreadDirty = wireEvent<string>('usage.thread.dirty')
 export const usageThreadChange = wireEvent<ThreadUsage>('usage.thread.change')

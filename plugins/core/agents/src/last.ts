@@ -8,7 +8,7 @@ function isVisibleMessage(message: Message): boolean {
   return message.role === 'assistant' || typedByPerson(message)
 }
 
-function lineOf({ id, data, at }: Entry): LastLine | undefined {
+function lineOf({ id, data, at }: Pick<Entry, 'id' | 'data' | 'at'>): LastLine | undefined {
   const message = data as Message
   if (!isVisibleMessage(message)) return undefined
   const said = message.role === 'user' ? saidText(message) : textOf(message.content, '\n')

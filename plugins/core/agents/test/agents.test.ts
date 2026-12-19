@@ -1,4 +1,4 @@
-import type { UsageRecord } from '@sand/accounts/contract'
+import { llm, type UsageRecord } from '@sand/accounts/contract'
 import {
   agentChange,
   agentChangeWire,
@@ -29,6 +29,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createApp } from 'drydock'
+import { createAgents } from '../src/agents'
 import { HopGuard } from '../src/hops'
 
 let sand: Sand | undefined
@@ -738,3 +740,103 @@ test('usage in one child cascades inherited root cap and budget limits to siblin
   expect((await ask(agentGet, { agentId: workerB.id }))?.limit).toMatchObject({ kind: 'tokensPerHour', stops: true })
 })
 
+
+test('internal entries preserve the roster and 15 simultaneous child steps publish one final parent', async () => {
+  const { app, sessions } = await start()
+  const service = app.get(agents)!
+  const parent = service.create({ role: 'bot', name: 'Project' })
+  const children = Array.from({ length: 15 }, (_, i) => service.create({ role: 'sub', parent: parent.id, name: 'Helper ' + i }))
+  const turns = children.map(child => fakeTurn(child.id, { status: 'running' }))
+  for (const turn of turns) app.emit(turnChange, turn)
+  const before = service.list()
+  const seen: AgentSummary[] = []
+  app.on(agentChange, summary => { seen.push(summary) })
+  for (const turn of turns) {
+    sessions.require(turn.session).append('message', { role: 'toolResult', content: [] })
+    app.emit(turnChange, { ...turn, step: 2 })
+  }
+  await Promise.resolve()
+  expect(service.list()).toBe(before)
+  expect(seen).toEqual([])
+  for (const turn of turns) {
+    const chat = sessions.require(turn.session)
+    chat.append('message', { role: 'toolResult', content: [] })
+    chat.append('usage', usageRecord(turn.id, 1))
+    app.emit(turnChange, { ...turn, step: 3 })
+  }
+  await Promise.resolve()
+  const parents = seen.filter(summary => summary.id === parent.id)
+  expect(parents).toHaveLength(1)
+  expect(parents[0]?.spent).toBe(15)
+  expect(parents[0]?.activeChildren.every(child => child.spent === 1)).toBe(true)
+})
+
+test('a queued parent includes a later nested turn under a sibling in the same flush', async () => {
+  const { app, sessions, turns, home } = await start(undefined, [[{ type: 'wait', ms: 1000 }, { type: 'text', text: 'Done' }]])
+  const service = app.get(agents)!
+  const parent = service.create({ role: 'bot', name: 'Library' })
+  const first = service.create({ role: 'sub', parent: parent.id, name: 'Reader' })
+  const second = service.create({ role: 'sub', parent: parent.id, name: 'Writer' })
+  const nested = sessions.agent({ parent: second.id, cwd: home, title: 'Index' })
+  await turns.send(nested, { prompt: 'Index', clientRequestId: 'index' })
+  const active = turns.current(nested)!
+  app.emit(turnChange, { ...active, status: 'completed', ended: Date.now() })
+  expect(service.get(parent.id)?.activeChildren).toEqual([])
+  const seen: AgentSummary[] = []
+  app.on(agentChange, summary => { if (summary.id === parent.id) seen.push(summary) })
+  service.update(first.id, { name: 'Editor' })
+  app.emit(turnChange, active)
+  const actual = service.list()
+  expect(seen).toHaveLength(1)
+  expect(seen[0]?.activeChildren.map(child => child.id)).toEqual([second.id])
+  const scope = createApp()
+  try {
+    const rebuilt = createAgents(scope, { ledger: app.get(ledger)!, root: join(home, 'agents'), llm: app.get(llm)!, models: app.get(modelSettings)!, sessions, turns })
+    expect(JSON.stringify(actual)).toBe(JSON.stringify(rebuilt.list()))
+  } finally {
+    await scope.dispose()
+    turns.interrupt(nested, active.id)
+  }
+})
+
+test('live projections match fresh ledger rebuilds across turns, nested usage, jobs, promotion and deletion', async () => {
+  const { app, sessions, turns, home } = await start(undefined, [[{ type: 'wait', ms: 400 }, { type: 'text', text: 'Report ready' }]], ['agent/jobs'])
+  const service = app.get(agents)!
+  const jobs = app.get(backgroundJobs)!
+  const compare = async () => {
+    const scope = createApp()
+    try {
+      scope.provide(backgroundJobs, jobs)
+      const rebuilt = createAgents(scope, { ledger: app.get(ledger)!, root: join(home, 'agents'), llm: app.get(llm)!, models: app.get(modelSettings)!, sessions, turns })
+      expect(JSON.stringify(service.list())).toBe(JSON.stringify(rebuilt.list()))
+    } finally {
+      await scope.dispose()
+    }
+  }
+  const parent = service.create({ role: 'bot', name: 'Library', tokensPerHour: 2_000_000 })
+  const child = service.create({ role: 'sub', parent: parent.id, name: 'Reader', model: 'fake/m' })
+  const chat = sessions.require(child.id)
+  const nested = sessions.agent({ parent: child.id, cwd: home, title: 'Index' })
+  await compare()
+  service.update(child.id, { name: 'Editor', group: 'Reports' })
+  chat.append('usage', usageRecord('direct', 0.75))
+  nested.append('usage', usageRecord('nested', 1.25))
+  await compare()
+  service.update(parent.id, { tokensPerHour: null })
+  const sent = await turns.send(chat, { prompt: 'Read', clientRequestId: 'read' })
+  expect(turns.current(chat)).toBeDefined()
+  await compare()
+  await turns.wait(sent.turn!, 'end')
+  await compare()
+  jobs.start({ parent: nested, label: 'Index files', command: 'index', cwd: home, started: 100, work: () => new Promise<string>(() => {}), outlives: () => false, read: () => '', output: () => '' })
+  expect(service.get(parent.id)?.activeJobs).toBe(1)
+  await compare()
+  service.update(child.id, { role: 'bot' })
+  await compare()
+  jobs.stopAll(nested.id)
+  await Bun.sleep(10)
+  expect(service.get(child.id)?.activeJobs).toBeUndefined()
+  await compare()
+  await service.remove(child.id)
+  await compare()
+})

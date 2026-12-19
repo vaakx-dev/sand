@@ -102,6 +102,10 @@ function discoverTargets(agent: AgentSummary, all: AgentSummary[]): AgentSummary
 }
 
 export {
+  activeActivityTime,
+  compareChildrenBy,
+  isActiveChild,
+  recentActivityTime,
   discoverTargets,
   isActiveStatus,
   partitionChildren,

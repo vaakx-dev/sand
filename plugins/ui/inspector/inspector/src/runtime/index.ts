@@ -2,11 +2,12 @@ import { llm } from '@sand/accounts/contract'
 import { type Entry, type Session, sessionEntry, sessionRemove, sessions, type Sessions } from '@sand/chats/contract'
 import { isPcUnavailable, peers } from '@sand/devices-contract'
 import { orchestrator } from '@sand/orchestrator/contract'
-import { server } from '@sand/server/contract'
-import { joinThreadUsage, threadFamily, threadUsage, type ThreadUsage } from '@sand/usage/contract'
-import { joinDisposers } from '@sand/util'
+import type { Caller } from '@sand/host-hub/contract'
+import { pageLeft, server } from '@sand/server/contract'
+import { joinThreadUsage, threadFamily, threadUsage } from '@sand/usage/contract'
+import { grouped, joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { editorOpen, editorsList, usageThread, usageThreadChange } from '../contract'
+import { editorOpen, editorsList, usageThread, usageThreadChange, usageThreadDirty, usageThreadLeave } from '../contract'
 import { detect } from './editors'
 import { openFolder } from './open'
 import { launch, system } from './system'
@@ -19,6 +20,16 @@ export default definePlugin({
   inject: { sessions },
   apply(ctx) {
     const cachedUsage = new Map<string, Entry[]>()
+    const viewers = new Map<string, Map<string, Caller>>()
+    const leave = (session: string, watch: string) => {
+      const watching = viewers.get(session)
+      watching?.delete(watch)
+      if (!watching?.size) {
+        viewers.delete(session)
+        pending.delete(session)
+      }
+      if (!viewers.size) cachedUsage.clear()
+    }
     const pending = new Map<string, number>()
     let generation = 0
     let stopped = false
@@ -47,48 +58,58 @@ export default definePlugin({
         })
 
     const usageOf = async (session: string, root = session) => {
-      const here = threadUsage({ sessions: cachedSessions, llm: ctx.get(llm) }, session, root)
+      const sessions = viewers.has(session) ? cachedSessions : ctx.sessions
+      const here = threadUsage({ sessions, llm: ctx.get(llm) }, session, root)
       const there = await Promise.all(awayFrom(session).map(({ thread, pc }) => usageThere(pc, thread, root)))
       return joinThreadUsage(here, there.filter(usage => usage !== undefined))
     }
 
-    const rootOf = (session: Session): string => {
-      const parent = session.parent ? ctx.sessions.open(session.parent) : undefined
-      return parent ? rootOf(parent) : session.id
-    }
-
-    const flush = (root: string) => {
-      pending.delete(root)
-      if (stopped) return
-      void usageOf(root).then(
-        usage => {
-          if (!stopped) ctx.get(server)?.broadcast(usageThreadChange, usage)
-        },
-        error => {
+    const schedule = (root: string) => {
+      const version = ++generation
+      pending.set(root, version)
+      void Bun.sleep(CHANGE_COALESCE_MS).then(async () => {
+        if (stopped || pending.get(root) !== version || !viewers.has(root)) return
+        try {
+          const usage = await usageOf(root)
+          if (!stopped && pending.get(root) === version && viewers.has(root)) ctx.get(server)?.broadcast(usageThreadChange, usage)
+        } catch (error) {
           if (!stopped) ctx.report(error)
-        },
-      )
+        } finally {
+          if (pending.get(root) === version) pending.delete(root)
+        }
+      })
     }
 
     const scheduleChanged = (session: Session) => {
       if (stopped) return
-      const root = rootOf(session)
-      const version = ++generation
-      pending.set(root, version)
-      void Bun.sleep(CHANGE_COALESCE_MS).then(() => {
-        if (stopped || pending.get(root) !== version) return
-        flush(root)
-      })
+      let current: Session | undefined = session
+      const seen = new Set<string>()
+      while (current && !seen.has(current.id)) {
+        seen.add(current.id)
+        if (viewers.has(current.id)) schedule(current.id)
+        if (!current.parent) {
+          if (ctx.get(orchestrator)?.starterOf(current.id)?.pc) ctx.get(server)?.broadcast(usageThreadDirty, current.id)
+          break
+        }
+        current = ctx.sessions.open(current.parent)
+      }
     }
 
-    const changedAway = ({ session }: ThreadUsage) => {
+    const changedAway = (session: string) => {
       const starter = ctx.get(orchestrator)?.starterOf(session)
       const parent = starter && ctx.sessions.open(starter.id)
       if (parent) scheduleChanged(parent)
     }
 
+    ctx.on(pageLeft, caller => {
+      for (const [session, watching] of viewers) {
+        for (const [watch, owner] of watching) if (owner === caller) leave(session, watch)
+      }
+    })
+
     ctx.effect(() => () => {
       stopped = true
+      viewers.clear()
       pending.clear()
       cachedUsage.clear()
     })
@@ -101,15 +122,20 @@ export default definePlugin({
     })
     ctx.on(sessionRemove, id => {
       cachedUsage.delete(id)
+      viewers.delete(id)
       pending.delete(id)
     })
-    ctx.watch(peers, found => found?.on(usageThreadChange, changedAway))
+    ctx.watch(peers, found => found?.on(usageThreadDirty, changedAway))
     ctx.watch(server, found =>
       found
         ? joinDisposers(
             found.handle(editorsList, () => detect(system)),
             found.handle(editorOpen, input => openFolder(input, system, launch)),
-            found.handle(usageThread, ({ session, root }) => usageOf(session, root)),
+            found.handle(usageThread, ({ session, root, watch }, caller) => {
+              if (watch) grouped(viewers, session, () => new Map()).set(watch, caller)
+              return usageOf(session, root)
+            }),
+            found.handle(usageThreadLeave, ({ session, watch }) => leave(session, watch)),
           )
         : undefined,
     )

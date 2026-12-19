@@ -5,7 +5,7 @@ import type { UsageHistory } from '../forecast/history'
 import type { UsageHistorySlimResponse, UsageSummarySlimResponse } from './compact'
 
 export * from '../records'
-export { billedCost } from './billed'
+export { billedCost, billingReader } from './billed'
 export {
   type CompactHistoryPeriod,
   type CompactModelRow,

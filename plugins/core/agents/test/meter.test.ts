@@ -89,6 +89,27 @@ const memorySessions = () => {
   return { put, append, sessions }
 }
 
+test('moving an unevaluated charged session invalidates its cached parent', () => {
+  const { sessions, put, append } = memorySessions()
+  const parent = { id: 'parent', paused: false, budget: null }
+  const child = { id: 'child', paused: false, budget: null }
+  const children: MeteredEntity[] = []
+  put({ id: child.id, kind: 'agent', parent: null })
+  const spend = createSpend<MeteredEntity>({
+    llm: fakeLlm({ 'fake/m': PRICE_ONE }), sessions, now: () => NOW,
+    ownerOf: place => place.id,
+    modelOf: () => 'fake/m',
+    childrenOf: id => id === parent.id ? children : [],
+  })
+  spend.add(append(child.id, recordOf('before', 1_000_000)))
+  expect(spend.of(parent).spent).toBe(0)
+  children.push(child)
+  spend.moved(child.id, parent.id)
+  expect(spend.of(parent)).toEqual({ spent: 1, spentOwn: 0 })
+  spend.add(append(child.id, recordOf('after', 500_000)))
+  expect(spend.of(parent).spent).toBe(1.5)
+})
+
 test('monthly budget triggers pre-turn estimate hold before budget hard-stop and ignores prior month spend', () => {
   const priorMonth = chargeOf('old', { at: MONTH - 1, cost: 50 })
   const current = chargeOf('cur', { at: MONTH + HOUR_MS, cost: 4 })
