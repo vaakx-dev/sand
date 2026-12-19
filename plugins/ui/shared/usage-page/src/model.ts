@@ -68,16 +68,18 @@ export const usageModel = (deps: UsageDeps) => {
     signature.get()
     return untrack(deps.pcs)
   })
+  const legacySummaryPcs = new Set<string>()
+  const legacyHistoryPcs = new Set<string>()
   const fleet = fleetLoader(
     deps.wire,
     () => pcs.get(),
-    () => summaryView(range.get(), origin.get()),
+    () => summaryView(range.get(), origin.get(), legacySummaryPcs),
     getNow,
   )
   const history = fleetLoader(
     deps.wire,
     () => pcs.get(),
-    () => historyView,
+    () => historyView(legacyHistoryPcs),
     getNow,
   )
   const checking = sig(false)

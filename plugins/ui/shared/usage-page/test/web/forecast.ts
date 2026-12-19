@@ -2,7 +2,7 @@ import { startSandbox } from '@sand/harness/sandbox'
 import type { Shell } from '@sand/ui-shell/contract'
 import { expect, test } from 'bun:test'
 import { chromium } from 'playwright'
-import { day, hourKey } from '@sand/usage/contract'
+import { day, encodeCompactHistory, encodeCompactSummary, hourKey, type UsageSummary } from '@sand/usage/contract'
 import { accounts as sample, history as steady, now } from '../forecast-fixture'
 
 test('mixed pricing keeps both forecast paths and phone rows fit even with large text', async () => {
@@ -24,7 +24,8 @@ test('mixed pricing keeps both forecast paths and phone rows fit even with large
       client.onMessage(message => {
         const { type, id } = JSON.parse(String(message))
         if (type === 'usage.history') return client.send(JSON.stringify({ type: 'result', id, result: { accounts, ...history } }))
-        if (type === 'usage.summary') summaries.add(id)
+        if (type === 'usage.history.slim') return client.send(JSON.stringify({ type: 'result', id, result: encodeCompactHistory({ accounts, ...history }, 'hist-rev-1', true) }))
+        if (type === 'usage.summary' || type === 'usage.summary.slim') summaries.add(id)
         server.send(message)
       })
       server.onMessage(message => {
@@ -151,14 +152,20 @@ test('usage page supports 24h range, clickable model isolation, and instant SWR 
       const server = client.connectToServer()
       client.onMessage(message => {
         const parsed = JSON.parse(String(message))
-        if (parsed.type === 'usage.history') {
+        if (parsed.type === 'usage.history' || parsed.type === 'usage.history.slim') {
           historyCalls++
-          return client.send(JSON.stringify({ type: 'result', id: parsed.id, result: { accounts: sample, ...steady } }))
+          const result =
+            parsed.type === 'usage.history.slim'
+              ? encodeCompactHistory({ accounts: sample, ...steady }, 'hist-rev-1', true)
+              : { accounts: sample, ...steady }
+          return client.send(JSON.stringify({ type: 'result', id: parsed.id, result }))
         }
-        if (parsed.type === 'usage.summary') {
+        if (parsed.type === 'usage.summary' || parsed.type === 'usage.summary.slim') {
           summaryCalls++
           const bucket = parsed.input?.bucket === 'hour' ? 'hour' : 'day'
-          return client.send(JSON.stringify({ type: 'result', id: parsed.id, result: summaryPayload(bucket === 'hour' ? 12.5 : 84.2, bucket) }))
+          const payload = summaryPayload(bucket === 'hour' ? 12.5 : 84.2, bucket) as UsageSummary
+          const result = parsed.type === 'usage.summary.slim' ? encodeCompactSummary(payload, `sum-${bucket}`) : payload
+          return client.send(JSON.stringify({ type: 'result', id: parsed.id, result }))
         }
         server.send(message)
       })

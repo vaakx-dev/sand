@@ -1,7 +1,24 @@
 import type { Limits, SourceInfo } from '@sand/accounts/contract'
 import type { Wire } from '@sand/devices-contract'
+import { nothingAnswers } from '@sand/host-hub/contract'
 import { collectScope, disposeAll, sig } from '@sand/reactive'
-import { day, hour, hourKey, startOfHour, usageChanged, usageHistory, usageSummary, type UsageHistory, type UsageSummary } from '@sand/usage/contract'
+import {
+  day,
+  encodeCompactHistory,
+  encodeCompactSummary,
+  hour,
+  hourKey,
+  startOfHour,
+  usageChanged,
+  usageHistory,
+  usageHistorySlim,
+  usageSummary,
+  usageSummarySlim,
+  type UsageHistory,
+  type UsageHistorySlimResponse,
+  type UsageSummary,
+  type UsageSummarySlimResponse,
+} from '@sand/usage/contract'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { HISTORY_FRESH_MS, SUMMARY_FRESH_MS } from '../src/data/fleet'
 import { flushCache, readCache, writeCache } from '../src/integrations/cache'
@@ -130,23 +147,38 @@ afterEach(() => {
 
 const createHarness = (overrides?: {
   now?: () => number
+  pcs?: { id: string; name: string; home: boolean; online: boolean }[]
   onSummary?: (input: unknown, pc?: string) => Promise<UsageSummary>
   onHistory?: (input: unknown, pc?: string) => Promise<UsageHistory>
+  onSummarySlim?: (input: unknown, pc?: string) => Promise<UsageSummarySlimResponse>
+  onHistorySlim?: (input: unknown, pc?: string) => Promise<UsageHistorySlimResponse>
   refreshLimits?: () => Promise<void>
   changedDebounceMs?: number
 }) => {
-  const calls: { type: 'summary' | 'history' | 'other'; input: unknown; pc?: string }[] = []
+  const calls: { type: 'summary' | 'history' | 'other'; slim: boolean; input: unknown; pc?: string }[] = []
   const listeners = new Set<(payload: void, pc: string) => void>()
-  const pcsSig = sig([{ id: home, name: 'Home', home: true, online: true }])
+  const pcsSig = sig(overrides?.pcs ?? [{ id: home, name: 'Home', home: true, online: true }])
   const limitsSig = sig<Limits[]>(planLimits)
   const sourcesSig = sig<SourceInfo[]>(planSources)
 
   const wire = {
     call: (req: unknown, input: unknown, pc?: string) => {
-      const kind = req === usageSummary ? 'summary' : req === usageHistory ? 'history' : 'other'
-      calls.push({ type: kind, input, pc })
-      if (kind === 'summary') return overrides?.onSummary ? overrides.onSummary(input, pc) : Promise.resolve(makeSummary(42))
-      if (kind === 'history') return overrides?.onHistory ? overrides.onHistory(input, pc) : Promise.resolve(makeHistory())
+      const slim = req === usageSummarySlim || req === usageHistorySlim
+      const kind = req === usageSummary || req === usageSummarySlim ? 'summary' : req === usageHistory || req === usageHistorySlim ? 'history' : 'other'
+      calls.push({ type: kind, slim, input, pc })
+      if (req === usageSummarySlim) {
+        if (overrides?.onSummarySlim) return overrides.onSummarySlim(input, pc)
+        const base = overrides?.onSummary ? overrides.onSummary(input, pc) : Promise.resolve(makeSummary(42))
+        return base.then(summary => encodeCompactSummary(summary, `rev-${summary.bucket}-${summary.total.cost}`))
+      }
+      if (req === usageSummary) return overrides?.onSummary ? overrides.onSummary(input, pc) : Promise.resolve(makeSummary(42))
+      if (req === usageHistorySlim) {
+        if (overrides?.onHistorySlim) return overrides.onHistorySlim(input, pc)
+        const base = overrides?.onHistory ? overrides.onHistory(input, pc) : Promise.resolve(makeHistory())
+        const includeAccounts = (input as { includeAccounts?: boolean }).includeAccounts
+        return base.then(hist => encodeCompactHistory(hist, 'hist-rev-1', includeAccounts))
+      }
+      if (req === usageHistory) return overrides?.onHistory ? overrides.onHistory(input, pc) : Promise.resolve(makeHistory())
       return Promise.resolve({})
     },
     on: (event: unknown, handler: (payload: void, pc: string) => void) => {
@@ -196,7 +228,7 @@ describe('usage model', () => {
 
       pendingHistory.resolve(makeHistory())
       await pendingHistory.promise
-      await Promise.resolve()
+      await Bun.sleep(0)
 
       expect(model.plans.get().map(plan => plan.label)).toEqual(['Antigravity', 'Codex'])
     } finally {
@@ -215,8 +247,7 @@ describe('usage model', () => {
     })
     const close = model.open()
     try {
-      await Promise.resolve()
-      await Promise.resolve()
+      await Bun.sleep(0)
       expect(model.usage.get()?.total.cost).toBe(120)
       expect(model.spendPending.get()).toBe(false)
 
@@ -230,7 +261,7 @@ describe('usage model', () => {
 
       pending24h.resolve(makeSummary(18, 'hour'))
       await pending24h.promise
-      await Promise.resolve()
+      await Bun.sleep(0)
 
       expect(model.busy.get()).toBe(false)
       expect(model.spendPending.get()).toBe(false)
@@ -247,39 +278,35 @@ describe('usage model', () => {
     const { model, calls, emitChanged, dispose } = createHarness({ now: () => clockMs })
 
     const close1 = model.open()
-    await Promise.resolve()
-    await Promise.resolve()
+    await Bun.sleep(0)
     expect(calls.filter(c => c.type === 'summary')).toHaveLength(1)
     expect(calls.filter(c => c.type === 'history')).toHaveLength(1)
     close1()
 
     clockMs += SUMMARY_FRESH_MS - 1_000
     const close2 = model.open()
-    await Promise.resolve()
+    await Bun.sleep(0)
     expect(calls.filter(c => c.type === 'summary')).toHaveLength(1)
     expect(calls.filter(c => c.type === 'history')).toHaveLength(1)
     close2()
 
     clockMs += 2_000
     const close3 = model.open()
-    await Promise.resolve()
-    await Promise.resolve()
+    await Bun.sleep(0)
     expect(calls.filter(c => c.type === 'summary')).toHaveLength(2)
     expect(calls.filter(c => c.type === 'history')).toHaveLength(1)
     close3()
 
     clockMs += HISTORY_FRESH_MS
     const close4 = model.open()
-    await Promise.resolve()
-    await Promise.resolve()
+    await Bun.sleep(0)
     expect(calls.filter(c => c.type === 'summary')).toHaveLength(3)
     expect(calls.filter(c => c.type === 'history')).toHaveLength(2)
     close4()
 
     emitChanged(home)
     const close5 = model.open()
-    await Promise.resolve()
-    await Promise.resolve()
+    await Bun.sleep(0)
     expect(calls.filter(c => c.type === 'summary')).toHaveLength(4)
     expect(calls.filter(c => c.type === 'history')).toHaveLength(3)
     close5()
@@ -295,15 +322,13 @@ describe('usage model', () => {
     })
     const close = model.open()
     try {
-      await Promise.resolve()
-      await Promise.resolve()
+      await Bun.sleep(0)
       expect(model.notices.get()).toHaveLength(1)
       expect(model.notices.get()[0]?.failure).toBe('timeout')
 
       failNext = false
       model.retryPc(home)
-      await Promise.resolve()
-      await Promise.resolve()
+      await Bun.sleep(0)
       expect(model.notices.get()).toHaveLength(0)
       expect(model.usage.get()?.total.cost).toBe(55)
 
@@ -380,8 +405,7 @@ describe('usage model', () => {
     })
     const close = model.open()
     try {
-      await Promise.resolve()
-      await Promise.resolve()
+      await Bun.sleep(0)
       expect(model.busy.get()).toBe(false)
       expect(model.usage.get()?.total.cost).toBe(100)
 
@@ -390,8 +414,7 @@ describe('usage model', () => {
 
       clockMs += 1_000
       model.range.set('24h')
-      await Promise.resolve()
-      await Promise.resolve()
+      await Bun.sleep(0)
       expect(model.busy.get()).toBe(false)
 
       clockMs += 1_000
@@ -401,7 +424,7 @@ describe('usage model', () => {
 
       pendingRefresh.resolve(makeSummary(999, 'day'))
       await pendingRefresh.promise
-      await Promise.resolve()
+      await Bun.sleep(0)
       expect(model.busy.get()).toBe(false)
       expect(model.usage.get()?.total.cost).toBe(100)
     } finally {
@@ -429,7 +452,7 @@ describe('usage model', () => {
 
       first.resolve(makeSummary(10))
       await first.promise
-      await Promise.resolve()
+      await Bun.sleep(0)
 
       const close2 = model.open()
       expect(calls.filter(c => c.type === 'summary')).toHaveLength(2)
@@ -437,7 +460,7 @@ describe('usage model', () => {
 
       second.resolve(makeSummary(20))
       await second.promise
-      await Promise.resolve()
+      await Bun.sleep(0)
       expect(model.usage.get()?.total.cost).toBe(20)
     } finally {
       close()
@@ -453,8 +476,7 @@ describe('usage model', () => {
     })
 
     const close1 = model.open()
-    await Promise.resolve()
-    await Promise.resolve()
+    await Bun.sleep(0)
     const beforeEmitSummary = calls.filter(c => c.type === 'summary').length
     const beforeEmitHistory = calls.filter(c => c.type === 'history').length
 
@@ -463,12 +485,98 @@ describe('usage model', () => {
 
     clockMs += 1_000
     const close2 = model.open()
-    await Promise.resolve()
-    await Promise.resolve()
+    await Bun.sleep(0)
     expect(calls.filter(c => c.type === 'summary')).toHaveLength(beforeEmitSummary + 1)
     expect(calls.filter(c => c.type === 'history')).toHaveLength(beforeEmitHistory + 1)
     close2()
     dispose()
+  })
+
+  test('slim protocol persists rev, sends ifNoneMatch, handles unchanged without re-writing cache, and omits accounts for non-home PCs', async () => {
+    let clockMs = fixtureNow
+    const remote = 'remote-pc'
+    const { model, calls, dispose } = createHarness({
+      now: () => clockMs,
+      pcs: [
+        { id: home, name: 'Home', home: true, online: true },
+        { id: remote, name: 'Remote', home: false, online: true },
+      ],
+      onSummarySlim: (input, pc) => {
+        const query = input as { ifNoneMatch?: string }
+        const rev = `sum-rev-${pc}`
+        if (query.ifNoneMatch === rev) return Promise.resolve({ unchanged: true, rev })
+        return Promise.resolve(encodeCompactSummary(makeSummary(pc === home ? 60 : 40), rev))
+      },
+      onHistorySlim: (input, pc) => {
+        const query = input as { ifNoneMatch?: string; includeAccounts?: boolean }
+        const rev = `hist-rev-${pc}`
+        if (query.ifNoneMatch === rev) return Promise.resolve({ unchanged: true, rev })
+        return Promise.resolve(encodeCompactHistory(makeHistory(), rev, query.includeAccounts))
+      },
+    })
+
+    const close1 = model.open()
+    await Bun.sleep(0)
+    expect(model.usage.get()?.total.cost).toBe(100)
+    const homeHistoryCall = calls.find(c => c.type === 'history' && c.pc === home)
+    const remoteHistoryCall = calls.find(c => c.type === 'history' && c.pc === remote)
+    expect((homeHistoryCall?.input as { includeAccounts?: boolean }).includeAccounts).toBe(true)
+    expect((remoteHistoryCall?.input as { includeAccounts?: boolean }).includeAccounts).toBe(false)
+
+    flushCache(clockMs)
+    const valid = (v: unknown): v is UsageSummary => typeof v === 'object' && v !== null && 'total' in v
+    expect(readCache(home, '30d|all', valid, clockMs)?.rev).toBe(`sum-rev-${home}`)
+    close1()
+
+    let writes = 0
+    const origSetItem = globalThis.localStorage.setItem.bind(globalThis.localStorage)
+    globalThis.localStorage.setItem = (key: string, value: string) => {
+      writes++
+      origSetItem(key, value)
+    }
+
+    clockMs += SUMMARY_FRESH_MS + 1_000
+    const close2 = model.open()
+    await Bun.sleep(0)
+    const secondSummary = calls.filter(c => c.type === 'summary' && c.pc === home).at(-1)
+    expect((secondSummary?.input as { ifNoneMatch?: string }).ifNoneMatch).toBe(`sum-rev-${home}`)
+    expect(model.usage.get()?.total.cost).toBe(100)
+    flushCache(clockMs)
+    expect(writes).toBe(0)
+    close2()
+    dispose()
+  })
+
+  test('mixed-version fleet falls back to legacy usage.summary and usage.history and caches per-PC capability', async () => {
+    const legacy = 'old-pc'
+    const { model, calls, dispose } = createHarness({
+      pcs: [{ id: legacy, name: 'Old PC', home: true, online: true }],
+      onSummarySlim: () => Promise.reject(nothingAnswers('usage.summary.slim')),
+      onHistorySlim: () => Promise.reject(nothingAnswers('usage.history.slim')),
+      onSummary: () => Promise.resolve(makeSummary(77)),
+      onHistory: () => Promise.resolve(makeHistory()),
+    })
+
+    const close = model.open()
+    try {
+      await Bun.sleep(0)
+      expect(model.usage.get()?.total.cost).toBe(77)
+      expect(model.notices.get()).toHaveLength(0)
+      expect(calls.filter(c => c.type === 'summary' && c.slim)).toHaveLength(1)
+      expect(calls.filter(c => c.type === 'summary' && !c.slim)).toHaveLength(1)
+      expect(calls.filter(c => c.type === 'history' && c.slim)).toHaveLength(1)
+      expect(calls.filter(c => c.type === 'history' && !c.slim)).toHaveLength(1)
+
+      model.reload()
+      await Bun.sleep(0)
+      expect(calls.filter(c => c.type === 'summary' && c.slim)).toHaveLength(1)
+      expect(calls.filter(c => c.type === 'summary' && !c.slim)).toHaveLength(2)
+      expect(calls.filter(c => c.type === 'history' && c.slim)).toHaveLength(1)
+      expect(calls.filter(c => c.type === 'history' && !c.slim)).toHaveLength(2)
+    } finally {
+      close()
+      dispose()
+    }
   })
 })
 

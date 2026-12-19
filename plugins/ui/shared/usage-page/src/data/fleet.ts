@@ -1,4 +1,18 @@
-import { type AccountUsage, historyQuery, usageHistory, type UsageHistory, usageQuery, type UsageRange, usageSummary, type UsageSummary } from '@sand/usage/contract'
+import {
+  type AccountUsage,
+  decodeCompactHistory,
+  decodeCompactSummary,
+  historyQuery,
+  isUsageUnchanged,
+  usageHistory,
+  usageHistorySlim,
+  type UsageHistory,
+  usageQuery,
+  type UsageRange,
+  usageSummary,
+  usageSummarySlim,
+  type UsageSummary,
+} from '@sand/usage/contract'
 import type { Wire } from '@sand/devices-contract'
 import { unanswered } from '@sand/host-hub/contract'
 import { errorMessage } from '@sand/util'
@@ -11,8 +25,10 @@ import { isHistory, isSummary } from './valid'
 export const SUMMARY_FRESH_MS = 30_000
 export const HISTORY_FRESH_MS = 60_000
 
-export interface LoadContext {
+export interface LoadContext<T = unknown> {
   rev?: string
+  home: boolean
+  previous?: T
 }
 
 export interface LoadResult<T> {
@@ -24,7 +40,7 @@ export interface LoadResult<T> {
 export interface FleetView<T> {
   key: string
   freshMs: number
-  load(wire: Wire, pc: string, context?: LoadContext): Promise<T | LoadResult<T>>
+  load(wire: Wire, pc: string, context?: LoadContext<T>): Promise<T | LoadResult<T>>
   valid(value: unknown): value is T
   merge?(previous: T | undefined, incoming: T): T
 }
@@ -54,24 +70,49 @@ const preserveAccountLimits = <T extends { accounts: AccountUsage[] }>(previous:
 const isLoadResult = <T>(value: T | LoadResult<T>): value is LoadResult<T> =>
   !!value && typeof value === 'object' && ('unchanged' in value || ('data' in value && !('accounts' in value)))
 
-export const summaryView = (range: UsageRange, origin: PageOrigin): FleetView<UsageSummary> => ({
+export const summaryView = (range: UsageRange, origin: PageOrigin, legacyPcs?: Set<string>): FleetView<UsageSummary> => ({
   key: `${range}|${origin}`,
   freshMs: SUMMARY_FRESH_MS,
-  load: (wire, pc) => wire.call(usageSummary, queryOf(range, origin), pc),
+  load: async (wire, pc, context) => {
+    const query = queryOf(range, origin)
+    if (legacyPcs?.has(pc)) return wire.call(usageSummary, query, pc)
+    try {
+      const result = await wire.call(usageSummarySlim, { ...query, ...(context?.rev && { ifNoneMatch: context.rev }) }, pc)
+      if (isUsageUnchanged(result)) return { unchanged: true, rev: result.rev }
+      return { data: decodeCompactSummary(result), rev: result.rev }
+    } catch (error) {
+      if (!unanswered(error)) throw error
+      legacyPcs?.add(pc)
+      return wire.call(usageSummary, query, pc)
+    }
+  },
   valid: isSummary,
   merge: preserveAccountLimits,
 })
 
-export const historyView: FleetView<UsageHistory> = {
+export const historyView = (legacyPcs?: Set<string>): FleetView<UsageHistory> => ({
   key: 'history',
   freshMs: HISTORY_FRESH_MS,
-  load: (wire, pc) => {
+  load: async (wire, pc, context) => {
     const { since, zone } = historyQuery(Date.now())
-    return wire.call(usageHistory, { since, zone }, pc)
+    if (legacyPcs?.has(pc)) return wire.call(usageHistory, { since, zone }, pc)
+    try {
+      const result = await wire.call(
+        usageHistorySlim,
+        { since, zone, includeAccounts: context?.home ?? true, ...(context?.rev && { ifNoneMatch: context.rev }) },
+        pc,
+      )
+      if (isUsageUnchanged(result)) return { unchanged: true, rev: result.rev }
+      return { data: decodeCompactHistory(result, context?.previous?.accounts), rev: result.rev }
+    } catch (error) {
+      if (!unanswered(error)) throw error
+      legacyPcs?.add(pc)
+      return wire.call(usageHistory, { since, zone }, pc)
+    }
   },
   valid: isHistory,
   merge: preserveAccountLimits,
-}
+})
 
 const idle = <T>(cached?: Cached<T>): PcState<T> => ({
   at: cached?.at ?? 0,
@@ -139,7 +180,7 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
     inFlight.set(flightKey, run)
     put(current.key, pc.id, { busy: true })
     current
-      .load(wire, pc.id, existing?.rev ? { rev: existing.rev } : undefined)
+      .load(wire, pc.id, { home: pc.home, ...(existing?.rev && { rev: existing.rev }), ...(existing?.summary && { previous: existing.summary }) })
       .then(raw => {
         releaseFlight(flightKey, run)
         if (run !== generation) return
@@ -147,9 +188,8 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
         const at = now()
         if (isLoadResult(raw)) {
           if (raw.unchanged && prior?.summary) {
-            const cached: Cached<T> = { at, summary: prior.summary, ...(raw.rev ? { rev: raw.rev } : prior.rev ? { rev: prior.rev } : {}) }
-            writeCache(pc.id, current.key, cached)
-            put(current.key, pc.id, { ...cached, failure: '', busy: false })
+            const rev = raw.rev ?? prior.rev
+            put(current.key, pc.id, { at, summary: prior.summary, ...(rev && { rev }), failure: '', busy: false })
             return
           }
           if (!raw.data) {
