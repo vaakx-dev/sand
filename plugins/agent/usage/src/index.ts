@@ -3,11 +3,19 @@ import { sessions } from '@sand/chats/contract'
 import { server } from '@sand/server/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { historyOf, nativeSessions, usageChanged, usageHistory, usagePrices, usageReader, usageSummary } from './contract'
+import {
+  nativeSessions,
+  usageChanged,
+  usageHistory,
+  usageHistorySlim,
+  usagePrices,
+  usageReader,
+  usageSummary,
+  usageSummarySlim,
+} from './contract'
 import { OutsideTurns } from './summary/outside'
 import { pricesHandler } from './summary/prices'
-import { summaryHandler } from './summary/serve'
-import { summarize } from './summary/summarize'
+import { usageHandlers } from './summary/serve'
 
 export default definePlugin({
   name: 'usage',
@@ -23,14 +31,15 @@ export default definePlugin({
       native: () => ctx.get(nativeSessions),
       changed: () => ctx.get(server)?.broadcast(usageChanged, undefined),
     })
-    const summary = summaryHandler({ sessions: ctx.sessions, llm: () => ctx.get(llm), outside })
-    ctx.provide(usageReader, { summary: query => summarize({ sessions: ctx.sessions, llm: ctx.get(llm) }, { ...query, origin: 'sand' }) })
-    const history = ({ since, zone }: { since: number; zone: string }) => historyOf(summary({ since, bucket: 'hour', zone }))
+    const handlers = usageHandlers({ sessions: ctx.sessions, llm: () => ctx.get(llm), outside })
+    ctx.provide(usageReader, { summary: handlers.readerSummary })
     ctx.watch(server, found =>
       found
         ? joinDisposers(
-            found.handle(usageSummary, summary),
-            found.handle(usageHistory, history),
+            found.handle(usageSummary, handlers.summary),
+            found.handle(usageSummarySlim, handlers.summarySlim),
+            found.handle(usageHistory, handlers.history),
+            found.handle(usageHistorySlim, handlers.historySlim),
             found.handle(usagePrices, pricesHandler(() => ctx.get(llm))),
             found.handle(limitsRefresh, refreshLimits),
           )

@@ -78,6 +78,8 @@ export const createThreadStore = (db: Database) => {
   const doubted = db.query("update provider_threads set status = 'uncertain' where id = $id and native is not null and status != 'retired'")
   const removed = db.query('delete from provider_threads where conversation = $conversation')
   const nativeRows = db.query<{ native: string }, []>('select distinct native from provider_threads where native is not null')
+  let cachedNatives: Set<string> | undefined
+  let nativeRev = 0
 
   return {
     open: (conversation: string) => open.all({ conversation }).map(infoOf),
@@ -100,15 +102,30 @@ export const createThreadStore = (db: Database) => {
       return infoOf(row!)
     },
     activate: (id: string, { source, effort, speed }: Selection) => void activated.run({ id, used: Date.now(), source, effort: effort ?? null, speed }),
-    settle: (id: string, { seen, context, window, native }: Settled) =>
-      void settled.run({ id, seen: JSON.stringify(seen), context, window: window ?? null, native: native ? JSON.stringify(native) : null }),
+    settle(id: string, { seen, context, window, native }: Settled) {
+      settled.run({ id, seen: JSON.stringify(seen), context, window: window ?? null, native: native ? JSON.stringify(native) : null })
+      if (!native) return
+      if (cachedNatives && cachedNatives.has(native.id)) return
+      cachedNatives?.add(native.id)
+      nativeRev++
+    },
     see: (id: string, seen: Segment[]) => void saw.run({ id, seen: JSON.stringify(seen) }),
     size: (id: string, window: number) => void sized.run({ id, window }),
     rebrief: (id: string, system: string) => void briefed.run({ id, system }),
     retire: (id: string) => void retired.run({ id }),
     doubt: (id: string) => void doubted.run({ id }),
-    remove: (conversation: string) => void removed.run({ conversation }),
-    natives: () => new Set(nativeRows.all().map(row => (JSON.parse(row.native) as NativeRef).id)),
+    remove(conversation: string) {
+      const result = removed.run({ conversation })
+      if (result.changes > 0) {
+        cachedNatives = undefined
+        nativeRev++
+      }
+    },
+    natives() {
+      cachedNatives ??= new Set(nativeRows.all().map(row => (JSON.parse(row.native) as NativeRef).id))
+      return cachedNatives
+    },
+    nativeRevision: () => nativeRev,
   }
 }
 

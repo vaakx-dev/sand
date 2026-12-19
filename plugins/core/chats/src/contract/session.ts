@@ -70,6 +70,22 @@ export interface SyncedSummaries {
   delta: boolean
 }
 
+export interface UsageWatermark {
+  count: number
+  maxRowid: number
+  rev: number
+  chatSeq: number
+  epoch: string
+}
+
+export interface UsageRow {
+  rowid: number
+  session: string
+  at: number
+  turn: string | null
+  data: string
+}
+
 export interface Session extends SessionInfo {
   append(type: string, data: unknown, meta?: AppendMeta): Entry
   entry(id: string): Entry | undefined
@@ -102,6 +118,9 @@ export interface Sessions {
   list(): SessionSummary[]
   synced(since: string | null, active: string[]): SyncedSummaries
   usageSince(since: number): Entry[]
+  usageWatermark(): UsageWatermark
+  usageAll(): UsageRow[]
+  usageAfter(afterRowid: number): UsageRow[]
   entriesOfType(type: string): Entry[]
   entriesIn(session: string, type: string, since?: number): Entry[]
 }

@@ -20,6 +20,7 @@ export interface History {
 
 export interface UsageHistory extends History {
   accounts: AccountUsage[]
+  rev?: string
 }
 
 const spendOf = ({ cost, usage, unpriced }: UsageTotals): Spend => ({ cost, tokens: tokensOf(usage), ...(unpriced && { unpriced: true }) })

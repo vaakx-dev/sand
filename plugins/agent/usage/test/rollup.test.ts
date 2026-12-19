@@ -1,0 +1,274 @@
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import type { LLM, ModelPrice, PastTurn, SourceInfo, UsageRecord } from '@sand/accounts/contract'
+import { startSand } from '@sand/harness'
+import { expect, test } from 'bun:test'
+import {
+  decodeCompactHistory,
+  decodeCompactSummary,
+  historyOf,
+  isUsageUnchanged,
+  type UsageSummary,
+} from '../src/contract'
+import { OutsideTurns } from '../src/summary/outside'
+import { isWholeHourZone, periodKeyOf } from '../src/summary/periods'
+import { UsageRollup } from '../src/summary/rollup'
+import { summarize } from '../src/summary/summarize'
+
+const makeRecord = (id: string, overrides: Partial<UsageRecord> = {}): UsageRecord => ({
+  id,
+  model: 'claude/opus',
+  source: 'claude',
+  provider: 'anthropic',
+  billing: 'plan',
+  usage: { input: 100, output: 20, cacheRead: 500, cacheWrite: 50 },
+  ...overrides,
+})
+
+const stripVolatile = ({ until: _, rev: __, ...rest }: UsageSummary) => rest
+
+const makeSource = (id: string, label: string, provider: string, billing: SourceInfo['billing']): SourceInfo => ({
+  id,
+  kind: billing === 'api' ? 'api-key' : 'login',
+  label,
+  provider,
+  billing,
+  shown: 1,
+  total: 1,
+  fresh: 0,
+  newModels: 'show',
+  search: false,
+  slugs: false,
+})
+
+const makeLlm = (prices: Record<string, ModelPrice>, past: PastTurn[] = []): LLM => ({
+  stream: async function* () {},
+  price: model => prices[model],
+  accounts: () => [
+    makeSource('claude', 'Claude', 'anthropic', 'plan'),
+    makeSource('api', 'API', 'openai', 'api'),
+  ],
+  pastTurns: async since => past.filter(t => t.at >= since),
+})
+
+test('rollup matches reference summarize and history field-for-field across duplicates, multi-step turns, boundaries, appends, relocations, and prices', async () => {
+  const sand = await startSand([])
+  try {
+    const { sessions } = sand
+    const chatA = sessions.thread(sand.home)
+    const chatB = sessions.thread(sand.home)
+    const boundary = Date.UTC(2030, 3, 15, 10, 30, 0)
+
+    chatA.append('usage', makeRecord('early'), { at: boundary - 3_600_000, turn: 'spanning' })
+    chatB.append('usage', makeRecord('early'), { at: boundary - 1_000, turn: 'dup-later' })
+    chatA.append('usage', makeRecord('span-step2'), { at: boundary + 1_000, turn: 'spanning' })
+
+    chatA.append('usage', makeRecord('fresh-1', { usage: { input: 200, output: 40, cacheRead: 100, cacheWrite: 80, cacheWriteLong: 30 } }), {
+      at: boundary,
+      turn: 'fresh',
+    })
+    chatA.append('usage', makeRecord('fresh-2', { usage: { input: 50, output: 10, cacheRead: 25, cacheWrite: 20, cacheWriteLong: 10 } }), {
+      at: boundary + 5_000,
+      turn: 'fresh',
+    })
+    chatB.append('usage', makeRecord('api-turn', { model: 'api/gpt', source: 'api', provider: 'openai', billing: 'api' }), {
+      at: boundary + 4_000_000,
+    })
+    chatB.append('usage', makeRecord('unpriced-turn', { model: 'api/mystery', source: 'api', provider: 'openai', billing: 'api' }), {
+      at: boundary + 7_200_000,
+    })
+
+    const prices: Record<string, ModelPrice> = {
+      'claude/opus': { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75, cacheWriteLong: 30 },
+      'api/gpt': { input: 2, output: 8, cacheRead: 0.5, cacheWrite: 2 },
+    }
+    let currentLlm = makeLlm(prices)
+    const rollup = new UsageRollup({ sessions, llm: () => currentLlm })
+    const fullHistory = { list: sessions.list, usageSince: () => sessions.entriesOfType('usage') }
+
+    const assertParity = (since: number, zone: string, bucket: 'day' | 'hour') => {
+      const query = { since, zone, bucket }
+      const expected = summarize({ sessions: fullHistory, llm: currentLlm }, query)
+      const actual = rollup.summary(query)
+      expect(stripVolatile(actual)).toEqual(stripVolatile(expected))
+
+      const expectedHistory = historyOf(summarize({ sessions: fullHistory, llm: currentLlm }, { since, zone, bucket: 'hour' }))
+      const actualHistory = rollup.history({ since, zone })
+      expect({ since: actualHistory.since, accounts: actualHistory.accounts, periods: actualHistory.periods }).toEqual(expectedHistory)
+    }
+
+    for (const since of [0, boundary - 1, boundary, boundary + 1, boundary + 4_000_000]) {
+      assertParity(since, 'UTC', 'day')
+      assertParity(since, 'UTC', 'hour')
+      assertParity(since, 'Australia/Sydney', 'day')
+      assertParity(since, 'Asia/Kolkata', 'hour')
+    }
+
+    chatA.append('usage', makeRecord('fresh-3', { usage: { input: 75, output: 15, cacheRead: 0, cacheWrite: 0 } }), {
+      at: boundary + 10_000,
+      turn: 'fresh',
+    })
+    chatB.append('usage', makeRecord('after-append', { model: 'api/gpt', source: 'api', provider: 'openai', billing: 'api' }), {
+      at: boundary + 10_800_000,
+    })
+    assertParity(boundary, 'UTC', 'day')
+    assertParity(boundary, 'UTC', 'hour')
+
+    chatA.append('usage', makeRecord('api-turn', { model: 'api/gpt', source: 'api', provider: 'openai', billing: 'api', usage: { input: 999, output: 1, cacheRead: 0, cacheWrite: 0 } }), {
+      at: boundary + 2_000_000,
+    })
+    assertParity(boundary, 'UTC', 'day')
+
+    const movedDir = join(sand.home, 'moved')
+    mkdirSync(movedDir, { recursive: true })
+    const beforeReloc = rollup.summarySlim({ since: boundary, bucket: 'day', zone: 'UTC' })
+    expect(isUsageUnchanged(beforeReloc)).toBe(false)
+    await sessions.relocate(chatB.id, { cwd: movedDir, project: null, note: 'moved' })
+    assertParity(boundary, 'UTC', 'day')
+
+    const beforePrice = rollup.summarySlim({ since: boundary, bucket: 'day', zone: 'UTC' })
+    expect(isUsageUnchanged(beforePrice)).toBe(false)
+    const unchanged = rollup.summarySlim({ since: boundary, bucket: 'day', zone: 'UTC', ifNoneMatch: beforePrice.rev })
+    expect(unchanged).toEqual({ unchanged: true, rev: beforePrice.rev })
+
+    currentLlm = makeLlm({ ...prices, 'api/mystery': { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 1 } })
+    const afterPrice = rollup.summarySlim({ since: boundary, bucket: 'day', zone: 'UTC', ifNoneMatch: beforePrice.rev })
+    expect(isUsageUnchanged(afterPrice)).toBe(false)
+    expect(afterPrice.rev).not.toBe(beforePrice.rev)
+    assertParity(boundary, 'UTC', 'day')
+  } finally {
+    await sand.stop()
+  }
+})
+
+test('compact summary and history round-trip losslessly and support ifNoneMatch unchanged responses', async () => {
+  const sand = await startSand([])
+  try {
+    const { sessions } = sand
+    const chat = sessions.thread(sand.home)
+    const base = Date.UTC(2030, 5, 1, 8, 0, 0)
+    chat.append('usage', makeRecord('c1', { usage: { input: 300, output: 50, cacheRead: 1000, cacheWrite: 120, cacheWriteLong: 40 } }), { at: base })
+    chat.append('usage', makeRecord('c2', { model: 'api/unpriced', source: 'api', provider: 'openai', billing: 'api' }), { at: base + 3_600_000 })
+
+    const llm = makeLlm({ 'claude/opus': { input: 10, output: 30, cacheRead: 1, cacheWrite: 12, cacheWriteLong: 20 } })
+    const rollup = new UsageRollup({ sessions, llm: () => llm })
+
+    const fullSum = rollup.summary({ since: base, bucket: 'day', zone: 'UTC' })
+    const compactSum = rollup.summarySlim({ since: base, bucket: 'day', zone: 'UTC' })
+    expect(isUsageUnchanged(compactSum)).toBe(false)
+    if (!isUsageUnchanged(compactSum)) {
+      const decoded = decodeCompactSummary(compactSum)
+      expect(decoded.total).toEqual(fullSum.total)
+      expect(decoded.accounts).toEqual(fullSum.accounts)
+      expect(decoded.models).toEqual(fullSum.models)
+      expect(decoded.unpriced).toEqual(fullSum.unpriced)
+      expect(decoded.periods.map(p => ({ key: p.key, models: p.models }))).toEqual(fullSum.periods.map(p => ({ key: p.key, models: p.models })))
+      expect(decoded.projects).toEqual([])
+
+      const sum304 = rollup.summarySlim({ since: base, bucket: 'day', zone: 'UTC', ifNoneMatch: compactSum.rev })
+      expect(sum304).toEqual({ unchanged: true, rev: compactSum.rev })
+    }
+
+    const fullHist = rollup.history({ since: base, zone: 'UTC' })
+    const compactHist = rollup.historySlim({ since: base, zone: 'UTC' })
+    expect(isUsageUnchanged(compactHist)).toBe(false)
+    if (!isUsageUnchanged(compactHist)) {
+      expect(compactHist.accounts).toBeUndefined()
+      const decoded = decodeCompactHistory(compactHist, fullSum.accounts)
+      expect(decoded.since).toBe(fullHist.since)
+      expect(decoded.periods).toEqual(fullHist.periods)
+      expect(decoded.accounts).toEqual(fullSum.accounts)
+
+      const hist304 = rollup.historySlim({ since: base, zone: 'UTC', ifNoneMatch: compactHist.rev })
+      expect(hist304).toEqual({ unchanged: true, rev: compactHist.rev })
+    }
+
+    chat.append('usage', makeRecord('c3'), { at: base + 7_200_000 })
+    const afterAppend = rollup.historySlim({ since: base, zone: 'UTC', ifNoneMatch: compactHist.rev })
+    expect(isUsageUnchanged(afterAppend)).toBe(false)
+  } finally {
+    await sand.stop()
+  }
+})
+
+test('period formatting handles DST transitions and fractional timezone offsets identically to Intl.DateTimeFormat', () => {
+  expect(isWholeHourZone('UTC')).toBe(true)
+  expect(isWholeHourZone('Australia/Sydney')).toBe(true)
+  expect(isWholeHourZone('America/New_York')).toBe(true)
+  expect(isWholeHourZone('Asia/Kolkata')).toBe(false)
+  expect(isWholeHourZone('Asia/Kathmandu')).toBe(false)
+  expect(isWholeHourZone('Australia/Lord_Howe')).toBe(false)
+
+  const reference = (zone: string, bucket: 'day' | 'hour', at: number) => {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      hourCycle: 'h23',
+      timeZone: zone,
+    })
+    const parts = Object.fromEntries(fmt.formatToParts(at).map(p => [p.type, p.value]))
+    const day = `${parts.year}-${parts.month}-${parts.day}`
+    return bucket === 'day' ? day : `${day} ${parts.hour}`
+  }
+
+  const samples = [
+    Date.UTC(2026, 2, 8, 6, 30),
+    Date.UTC(2026, 2, 8, 7, 15),
+    Date.UTC(2026, 3, 4, 15, 45),
+    Date.UTC(2026, 3, 4, 16, 15),
+    Date.UTC(2026, 3, 4, 16, 45),
+    Date.UTC(2026, 9, 3, 15, 45),
+    Date.UTC(2026, 9, 3, 16, 15),
+    Date.UTC(2026, 5, 15, 18, 15),
+    Date.UTC(2026, 5, 15, 18, 45),
+    Date.UTC(2026, 5, 15, 18, 10),
+    Date.UTC(2026, 5, 15, 18, 20),
+  ]
+
+  for (const zone of ['UTC', 'America/New_York', 'Australia/Sydney', 'Asia/Kolkata', 'Asia/Kathmandu', 'Australia/Lord_Howe']) {
+    const dayKey = periodKeyOf(zone, 'day')
+    const hourKey = periodKeyOf(zone, 'hour')
+    for (const at of samples) {
+      expect(dayKey(at)).toBe(reference(zone, 'day', at))
+      expect(hourKey(at)).toBe(reference(zone, 'hour', at))
+    }
+  }
+})
+
+test('rollup incorporates outside turns and invalidates when native sessions adopt a session', async () => {
+  const sand = await startSand([])
+  try {
+    const { sessions } = sand
+    const base = Date.UTC(2030, 1, 1, 12, 0, 0)
+    let nativeRev = 1
+    const nativeIds = new Set<string>(['already-in-sand'])
+    const past: PastTurn[] = [
+      { source: 'claude', account: 'Claude', provider: 'anthropic', billing: 'plan', model: 'claude/opus', native: 'already-in-sand', at: base, usage: { input: 100, output: 10, cacheRead: 0, cacheWrite: 0 } },
+      { source: 'claude', account: 'Claude', provider: 'anthropic', billing: 'plan', model: 'claude/opus', native: 'outside-only', at: base + 1_000, usage: { input: 250, output: 20, cacheRead: 0, cacheWrite: 0 } },
+    ]
+    const llm = makeLlm({ 'claude/opus': { input: 10, output: 20, cacheRead: 0, cacheWrite: 0 } }, past)
+    const ready = Promise.withResolvers<void>()
+    const outside = new OutsideTurns({
+      llm: () => llm,
+      native: () => ({ natives: () => nativeIds, revision: () => nativeRev }),
+      changed: ready.resolve,
+    })
+    const rollup = new UsageRollup({ sessions, llm: () => llm, outside })
+
+    expect(rollup.summary({ since: base, bucket: 'day', zone: 'UTC' }).total.usage.input).toBe(0)
+    await ready.promise
+    const beforeAdopt = rollup.summarySlim({ since: base, bucket: 'day', zone: 'UTC' })
+    expect(isUsageUnchanged(beforeAdopt)).toBe(false)
+    if (!isUsageUnchanged(beforeAdopt)) expect(beforeAdopt.total.usage.input).toBe(250)
+
+    nativeIds.add('outside-only')
+    nativeRev++
+    const afterAdopt = rollup.summarySlim({ since: base, bucket: 'day', zone: 'UTC', ifNoneMatch: beforeAdopt.rev })
+    expect(isUsageUnchanged(afterAdopt)).toBe(false)
+    if (!isUsageUnchanged(afterAdopt)) expect(afterAdopt.total.usage.input).toBe(0)
+  } finally {
+    await sand.stop()
+  }
+})

@@ -1,17 +1,29 @@
 import type { LLM } from '@sand/accounts/contract'
 import type { UsageQuery } from '../contract'
 import type { OutsideTurns } from './outside'
-import { summarize, type UsageEntries } from './summarize'
+import { type HistoryQueryInput, type HistorySlimQuery, type RollupSessions, type SummarySlimQuery, UsageRollup } from './rollup'
 
 interface ServeSources {
-  sessions: UsageEntries
+  sessions: RollupSessions
   llm(): LLM | undefined
   outside: OutsideTurns
 }
 
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
-export const summaryHandler = (sources: ServeSources) => (query: UsageQuery) => {
-  const outside = query.origin === 'sand' ? [] : sources.outside.turns(query.since)
-  return summarize({ sessions: sources.sessions, llm: sources.llm(), outside }, { ...query, zone: query.zone || localZone() })
+const withZone = <T extends { zone: string }>(query: T): T => ({ ...query, zone: query.zone || localZone() })
+
+function usageHandlers(sources: ServeSources) {
+  const rollup = new UsageRollup(sources)
+  return {
+    summary: (query: UsageQuery) => rollup.summary(withZone(query)),
+    summarySlim: (query: SummarySlimQuery) => rollup.summarySlim(withZone(query)),
+    history: (query: HistoryQueryInput) => rollup.history(withZone(query)),
+    historySlim: (query: HistorySlimQuery) => rollup.historySlim(withZone(query)),
+    readerSummary: (query: UsageQuery) => rollup.summary(withZone({ ...query, origin: 'sand' })),
+  }
 }
+
+const summaryHandler = (sources: ServeSources) => usageHandlers(sources).summary
+
+export { summaryHandler, usageHandlers }

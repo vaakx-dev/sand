@@ -1,5 +1,5 @@
 import type { Ledger } from '@sand/ledger/contract'
-import { usageIndexes } from '../usage'
+import { usageIndexes, usageWatermarkSchema } from '../usage'
 
 const touch = (id: string) => `insert or replace into changes (session) values (${id})`
 
@@ -71,7 +71,14 @@ const indexEntriesByType = ['create index if not exists entries_type_at on entri
 
 const SCHEMA_VERSION = 5
 
-const schema: string[][] = [initial, ...Array.from({ length: SCHEMA_VERSION - 1 }, () => []), denormalizeSummaries, indexEntriesByType, usageIndexes]
+const schema: string[][] = [
+  initial,
+  ...Array.from({ length: SCHEMA_VERSION - 1 }, () => []),
+  denormalizeSummaries,
+  indexEntriesByType,
+  usageIndexes,
+  usageWatermarkSchema,
+]
 
 const migrateChats = (ledger: Ledger) => ledger.migrate('chats', schema)
 
