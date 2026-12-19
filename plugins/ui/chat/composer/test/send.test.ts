@@ -3,6 +3,7 @@ import type { Shelves } from '@sand/attachments/web/contract'
 import type { Prompt, UserContent } from '@sand/chats/contract'
 import { sig } from '@sand/reactive'
 import { expect, test } from 'bun:test'
+import { earlyInput } from '../src/editor/early'
 import { createModel, type Model } from '../src/model'
 import type { SendsSaved } from '../src/send/outgoing'
 import type { Outbound, Target } from '../src/target'
@@ -102,6 +103,32 @@ const twoThreads = () => {
   )
   return { open, arrived, target }
 }
+
+test('an accepted send clears the loading field before delivery and preserves the next edit', async () => {
+  const delivery = Promise.withResolvers<void>()
+  const target = targetIn(() => 'thread', () => delivery.promise)
+  const model = createModel(target, [], sig(undefined), unsaved)
+  const early = earlyInput(model.text, () => {}, () => {})
+  const field = Object.assign(new EventTarget(), { textContent: '' })
+  const detach = early.bind(field)
+  field.dispatchEvent(new Event('compositionstart'))
+  field.textContent = 'Review the release'
+  field.dispatchEvent(new Event('input'))
+  const release = model.holds.add(() => 'Not ready')
+  await model.send()
+  expect(field.textContent).toBe('Review the release')
+  release()
+  void model.send()
+  expect(field.textContent).toBe('')
+  expect(model.draft().text).toBe('')
+  expect(model.sending()).toMatchObject([{ prompt: 'Review the release' }])
+  field.textContent += 'Next edit'
+  field.dispatchEvent(new Event('input'))
+  delivery.resolve()
+  await delivered(model)
+  expect(model.draft().text).toBe('Next edit')
+  detach?.()
+})
 
 test('only an accepted Send ends draft input, before the composer clears', async () => {
   const { target } = twoThreads()
