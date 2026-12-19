@@ -10,7 +10,7 @@ import { broadcastToWatchers, forwardEvents, type Emit, type Send } from './sock
 import { createSockets, eventFrame, everyone, type Socket } from './socket/sockets'
 import { createLiveTracker } from './stream/live'
 import { createStream } from './stream/stream'
-import { markSeen, serveThreads } from './threads'
+import { serveThreads } from './threads'
 
 const idleTimeoutSecs = 120
 
@@ -25,9 +25,7 @@ export default definePlugin({
 
     const focus = async (socket: Socket, request: ClientMessage) => {
       const { session } = await parseInput(uiFocus, request.input)
-      stream.focus(socket, session)
-      const found = ctx.get(sessions)
-      if (session && found) markSeen(found, session)
+      await stream.focus(socket, session)
       return true
     }
 

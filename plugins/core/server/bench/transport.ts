@@ -35,21 +35,21 @@ async function measure(priority: boolean) {
       buffered += size
       return -1
     }
-    const out = createOutbound({
+    const out = priority ? createOutbound({
       send: raw => send(raw, Buffer.byteLength(raw)),
       sendBinary: bytes => send(decoder.decode(Bun.gunzipSync(bytes.slice())), bytes.byteLength),
       getBufferedAmount: () => buffered,
       close() {}, terminate() { throw new Error('disconnected') },
-    }, traffic, 'gzip')
+    }, traffic, 'gzip') : undefined
     function enqueue(raw: string, name: string, id?: number) {
-      if (priority) out.send(raw, name, id)
+      if (out) out.send(raw, name, id)
       else {
         const size = Buffer.byteLength(raw)
         send(raw, size >= 256 ? Math.min(size, Bun.gzipSync(raw, { level: 1 }).byteLength) : size)
       }
-      const stats = out.snapshot()
-      peakDepth = Math.max(peakDepth, stats.depth + queue.length)
-      peakBytes = Math.max(peakBytes, stats.bytes + buffered)
+      const stats = out?.snapshot()
+      peakDepth = Math.max(peakDepth, (stats?.depth ?? 0) + queue.length)
+      peakBytes = Math.max(peakBytes, (stats?.bytes ?? 0) + buffered)
     }
     function advance(until: number) {
       while (queue.length && queue[0]!.end <= until) {
@@ -57,7 +57,7 @@ async function measure(priority: boolean) {
         now = frame.end
         buffered -= frame.bytes
         if (frame.start !== undefined) times.push(now - frame.start)
-        out.drain()
+        out?.drain()
       }
       now = until
     }
@@ -80,8 +80,9 @@ async function measure(priority: boolean) {
       enqueue(JSON.stringify({ type: 'result', id: tick, result: response }), 'session.open', tick)
     }
     advance(Infinity)
-    coalesced += out.snapshot().coalesced
-    if (out.snapshot().depth) throw new Error('undrained backlog')
+    const stats = out?.snapshot()
+    coalesced += stats?.coalesced ?? 0
+    if (stats?.depth) throw new Error('undrained backlog')
   }
   if (times.length !== 240 || leaked) throw new Error('lost replies or unrelated content')
   times.sort((a, b) => a - b)

@@ -1,4 +1,4 @@
-import { createOutbound, createTraffic, methodName, type Caller, type ClientMessage, type ServerMessage, type Outbound, type Traffic } from '@sand/host-hub/contract'
+import { createOutbound, createTraffic, maxPayloadLength, methodName, type Caller, type ClientMessage, type ServerMessage, type Outbound, type Traffic } from '@sand/host-hub/contract'
 import { errorMessage, isRecord } from '@sand/util'
 import type { ServerWebSocket, WebSocketHandler } from 'bun'
 import { stringifyWire } from './serialize'
@@ -61,10 +61,8 @@ export const createSockets = (handlers: SocketHandlers) => {
     for (const [socket, client] of clients) if (to(socket)) client.outbound.send(built ??= frame(), name)
   }
 
-  const maxPayload = 64 * 1024 * 1024
-
   const websocket: WebSocketHandler<Caller> = {
-    maxPayloadLength: maxPayload,
+    maxPayloadLength,
     backpressureLimit: 512 * 1024,
     drain: socket => clients.get(socket)?.outbound.drain(),
     open(socket) {

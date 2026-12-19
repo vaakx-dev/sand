@@ -2,6 +2,30 @@ import { expect, spyOn, test } from 'bun:test'
 import { createOutbound, createTraffic, measureResponse, methodName } from '../src/contract'
 import { eventFrame } from '../src/frames'
 
+test('an idle socket accepts one snapshot larger than the background budget', () => {
+  const delivered: string[] = []
+  const out = createOutbound({
+    send: raw => delivered.push(raw), close() {}, terminate() { throw new Error('unexpected disconnect') },
+  }, createTraffic('test'))
+  const raw = eventFrame('session.update', { $session: { id: 'chat', title: 'x'.repeat(300 * 1024) } })
+  out.send(raw, 'session.update')
+  expect(delivered).toEqual([raw])
+  expect(out.snapshot()).toMatchObject({ depth: 0, dropped: 0 })
+})
+
+test('a stalled urgent lane terminates once instead of losing replies or continuing to grow', () => {
+  let terminated = 0
+  let writes = 0
+  const out = createOutbound({
+    send() { writes++; return -1 }, close() {}, terminate() { terminated++ },
+  }, createTraffic('test'))
+  for (let id = 0; id < 520; id++) out.send(JSON.stringify({ type: 'result', id }), 'session.open', id)
+  out.drain()
+  expect(terminated).toBe(1)
+  expect(writes).toBe(1)
+  expect(out.snapshot()).toMatchObject({ depth: 0, bytes: 0, peakDepth: 512 })
+})
+
 function slowPhone() {
   const delivered: string[] = []
   const traffic = createTraffic('test')

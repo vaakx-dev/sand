@@ -1,11 +1,10 @@
 import { type IdentityReply, socketRefused, type TicketRefusal } from '@sand/devices-contract'
-import { connectionLog, socketDiagnostics, wireGzip, type Encoding, type Caller, type Hub, type ServerMessage } from '@sand/host-hub/contract'
+import { connectionLog, maxPayloadLength, socketDiagnostics, wireGzip, type Encoding, type Caller, type Hub, type ServerMessage } from '@sand/host-hub/contract'
 import type { Server, ServerWebSocket } from 'bun'
 import type { Proofs } from './access/proofs'
 import type { Sessions } from './access/sessions'
 import type { Respond } from './http/respond'
 
-const maxPayloadLength = 64 * 1024 * 1024
 const idleTimeoutSecs = 120
 const wsIdleTimeoutSecs = 45
 const refusedClose = 4401
@@ -69,7 +68,7 @@ export const createListen =
             if (data.ok) {
               const gzip = new URL(request.url).searchParams.get('wire') === wireGzip
               if (gzip) request.headers.delete('sec-websocket-extensions')
-              data.encoding = gzip ? 'gzip' : request.headers.has('sec-websocket-extensions') ? 'native' : 'plain'
+              data.encoding = gzip ? 'gzip' : request.headers.get('sec-websocket-extensions')?.includes('permessage-deflate') ? 'native' : 'plain'
             }
             return server.upgrade(request, { data })
           },

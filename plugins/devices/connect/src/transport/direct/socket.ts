@@ -1,10 +1,28 @@
 import type { SocketHandlers, SocketInit, TransportSocket } from '@sand/devices-contract'
-import { wireGzip } from '@sand/host-hub/contract'
+import { maxPayloadLength, wireGzip } from '@sand/host-hub/contract'
 import { errorMessage } from '@sand/util'
 import { trace } from '../../diagnostics'
 import { TimedOut } from '../../errors/timed-out'
 import { Unreachable } from '../../errors/unreachable'
 import { seconds } from '../../time/seconds'
+
+export async function decodeGzip(data: ArrayBuffer, limit = maxPayloadLength) {
+  const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip')).getReader()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let bytes = 0
+  let text = ''
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) return text + decoder.decode()
+      bytes += value.byteLength
+      if (bytes > limit) throw new Error('Socket message exceeds payload limit')
+      text += decoder.decode(value, { stream: true })
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
+}
 
 const socketUrl = (base: string, path: string) => {
   const url = new URL(path, base)
@@ -78,13 +96,16 @@ export const openDirectSocket = (base: string, path: string, handlers: SocketHan
         queued--
         queuedBytes -= size
         if (closed) return
-        if (typeof data === 'string') return handlers.message(data)
-        const body = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
-        handlers.message(await new Response(body).text())
-      }).catch(() => {
-        notifyClosed('Unreadable socket message')
-        socket.close()
-      })
+        let text: string
+        try {
+          text = typeof data === 'string' ? data : await decodeGzip(data)
+        } catch {
+          notifyClosed('Unreadable socket message')
+          socket.close()
+          return
+        }
+        if (!closed) handlers.message(text)
+      }).catch(error => reportError(error))
     })
     socket.addEventListener('close', event => {
       settle()

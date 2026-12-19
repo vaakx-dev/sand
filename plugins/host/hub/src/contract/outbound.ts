@@ -136,7 +136,8 @@ export function createOutbound(socket: HubSocket, traffic: Traffic, encoding: En
     const frame: Frame = { raw, name, id, bytes: Buffer.byteLength(raw), at: performance.now() }
     const replaceable = id === undefined && snapshots.has(name)
     if (replaceable || (id === undefined && name.startsWith('job.'))) {
-      if (replaceable && (frame.bytes > backgroundLimit || blocked || timer || normal.size || high.length || socket.getBufferedAmount?.())) frame.entity = entityOf(name, raw)
+      const queued = blocked || timer || normal.size || high.length || socket.getBufferedAmount?.()
+      if (replaceable && queued) frame.entity = entityOf(name, raw)
       const key = frame.entity ? name + ':' + frame.entity : ++sequence
       const old = normal.get(key)
       if (old) {
@@ -146,7 +147,7 @@ export function createOutbound(socket: HubSocket, traffic: Traffic, encoding: En
       }
       normal.set(key, frame)
       backgroundBytes += frame.bytes
-      if (backgroundBytes > backgroundLimit || normal.size > 512) overflow()
+      if ((queued && backgroundBytes > backgroundLimit) || normal.size > 512) overflow()
     } else {
       if (normal.size && (session || (id === undefined && barriers.has(name)))) {
         const entity = session ?? entityOf(name, raw)

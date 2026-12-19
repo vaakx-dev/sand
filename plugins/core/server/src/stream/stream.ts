@@ -1,8 +1,11 @@
 import { llmEvent, type LLMEvent } from '@sand/accounts/contract'
-import type { Session } from '@sand/chats/contract'
-import { liveSnapshot, llmEventWire } from '../contract'
+import { sessions, type Session } from '@sand/chats/contract'
+import { turnPendingWire } from '@sand/engine/contract'
+import { liveSnapshot, llmEventWire, sessionOpened } from '../contract'
 import type { ServerContext } from '../context'
 import { type Audience, eventFrame, type Socket } from '../socket/sockets'
+import { info } from '../socket/serialize'
+import { markSeen } from '../threads'
 import { createCoalescer } from './coalesce'
 import type { LiveTracker } from './live'
 import { createWatchers } from './watch'
@@ -35,18 +38,25 @@ export const createStream = (ctx: ServerContext, publish: Publish, tracker: Live
     if (found) publish(liveSnapshot.id, () => eventFrame(liveSnapshot.id, [session, found]), client => client === socket)
   }
 
-  const focus = (socket: Socket, session: string | undefined) => {
-    const added = session && !watchers.sees(socket, session)
-    if (added) coalescer.flush(session)
+  const focus = async (socket: Socket, session: string | undefined) => {
+    if (session) coalescer.flush(session)
     watchers.focus(socket, session)
-    if (added) catchUp(socket, session)
+    if (!session) return
+    catchUp(socket, session)
+    const store = ctx.get(sessions)
+    const chat = store && markSeen(store, session)
+    if (!chat) return
+    const { pending } = await ctx.waterfall(sessionOpened, { info: info(chat), entries: [] }, chat)
+    if (pending && watchers.sees(socket, session)) {
+      publish(turnPendingWire.id, () => eventFrame(turnPendingWire.id, [session, pending]), client => client === socket)
+    }
   }
 
   const watch = (socket: Socket, sessions: string[]) => {
-    const added = [...new Set(sessions)].filter(session => !watchers.sees(socket, session))
-    for (const session of added) coalescer.flush(session)
+    const unique = new Set(sessions)
+    for (const session of unique) coalescer.flush(session)
     watchers.watch(socket, sessions)
-    for (const session of added) catchUp(socket, session)
+    for (const session of unique) catchUp(socket, session)
   }
 
   return { focus, watch, snapshot, forget: watchers.forget, focused: watchers.focused, sees: watchers.sees, flush: coalescer.flush }
