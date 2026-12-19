@@ -5,7 +5,7 @@ import type { Props } from '../page'
 import type { Gauge } from '../../data/gauges'
 import type { Plan } from '../../data/pool'
 import { type Tone, toneOf } from '../../look'
-import { usageSection, RowName } from '../section'
+import { usageSection, usageTile, RowName } from '../section'
 import { accountList } from './accounts'
 import { whenText } from './pace'
 import { framed, windowRow } from './row'
@@ -34,6 +34,14 @@ const emptyPlanText = (plan: Plan, checking: boolean) => {
   if (!plan.reportsLimits) return `${plan.label} doesn’t report its usage limits, so sand can’t show them.`
   return checking ? 'Checking usage limits…' : 'Usage limits temporarily unavailable.'
 }
+
+const PlansSkeleton = () =>
+  usageTile(
+    'gap-2 p-3',
+    <div className="h-4 w-28 animate-pulse rounded-sm bg-neutral-800/70" />,
+    <div className="h-2.5 w-full animate-pulse rounded-sm bg-neutral-900" />,
+    <div className="h-2.5 w-5/6 animate-pulse rounded-sm bg-neutral-900" />,
+  )
 
 function PlanBlock({ kit, model, plan }: { plan: Plan } & Props) {
   const [open, setOpen] = useState(false)
@@ -68,16 +76,20 @@ function PlanBlock({ kit, model, plan }: { plan: Plan } & Props) {
     </div>
   )
 }
+
 export function PlansSection({ kit, model }: Props) {
   const plans = useSignal(model.plans)
+  const historyBusy = useSignal(model.historyBusy)
   return usageSection(
     'Plans',
     null,
-    !plans.length && kit.emptyState({ text: 'No plans signed in.' }),
-    <div className="flex flex-col gap-5">
-      {plans.map(plan => (
-        <PlanBlock key={plan.kind} kit={kit} model={model} plan={plan} />
-      ))}
-    </div>,
+    !plans.length && (historyBusy ? <PlansSkeleton /> : kit.emptyState({ text: 'No plans signed in.' })),
+    !!plans.length && (
+      <div className="flex flex-col gap-5">
+        {plans.map(plan => (
+          <PlanBlock key={plan.kind} kit={kit} model={model} plan={plan} />
+        ))}
+      </div>
+    ),
   )
 }

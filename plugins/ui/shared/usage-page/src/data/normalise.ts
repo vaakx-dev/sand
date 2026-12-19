@@ -20,7 +20,7 @@ export const normaliseHistory = (history: UsageHistory, pc: Pc, nameOf: NameOf):
   const remap = (record: Record<string, Spend>) => {
     const next: Record<string, Spend> = {}
     for (const [key, spend] of Object.entries(record)) {
-      const owner = keys.get(key) ?? key
+      const owner = keys.get(key) ?? (key.includes('|') ? key : accountKey({ source: key, pc: pc.id }))
       next[owner] = addSpend(next[owner], spend)
     }
     return next

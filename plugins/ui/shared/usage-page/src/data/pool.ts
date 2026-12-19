@@ -32,6 +32,7 @@ interface PoolSources {
   live: Limits[]
   sources: SourceInfo[]
   home: string
+  nameOf?: (id: string) => string | undefined
 }
 
 const pooled = (account: AccountUsage) => account.billing === 'plan' && !!account.kind
@@ -65,6 +66,22 @@ const poolAccount = (account: AccountUsage, limits: Limits | undefined, reportsL
   reportsLimits,
 })
 
+const sourceAccount = (
+  source: SourceInfo,
+  key: string,
+  pc: string,
+  limits: Limits | undefined,
+  nameOf?: (id: string) => string | undefined,
+): PoolAccount => ({
+  key,
+  label: source.label,
+  pcName: nameOf?.(pc) ?? limits?.pcName ?? '',
+  ...(source.plan && { plan: source.plan }),
+  windows: limits?.windows.map(keyedByLabel) ?? [],
+  updated: limits?.updated ?? 0,
+  reportsLimits: source.reportsLimits ?? true,
+})
+
 const windowsOf = (accounts: PoolAccount[]) => {
   const windows = new Map<string, PlanWindow>()
   for (const account of accounts)
@@ -72,17 +89,37 @@ const windowsOf = (accounts: PoolAccount[]) => {
   return [...windows.values()]
 }
 
-export const plansOf = ({ accounts, live, sources, home }: PoolSources): Plan[] => {
+export const plansOf = ({ accounts, live, sources, home, nameOf }: PoolSources): Plan[] => {
   const fresh = new Map(live.filter(limits => limits.windows.length > 0).map(limits => [accountKey({ source: limits.source, pc: limits.pc ?? home }), limits]))
   const byKind = new Map<string, Plan>()
+  const seenKeys = new Set<string>()
+  const labelFor = (kind: string, fallback: string) =>
+    sources.find(source => source.id === kind)?.label ?? sources.find(source => source.kind === kind)?.label ?? fallback
+
   for (const account of accounts.filter(pooled)) {
     const kind = account.kind ?? ''
-    const label = sources.find(source => source.id === kind)?.label ?? account.label
+    const label = labelFor(kind, account.label)
     const reportsLimits = reportsLimitsOf(account, sources, home)
+    seenKeys.add(account.key)
     grouped(byKind, kind, (): Plan => ({ kind, label, provider: account.provider, accounts: [], windows: [], reportsLimits: false })).accounts.push(
       poolAccount(account, newest(account.limits, fresh.get(account.key)), reportsLimits),
     )
   }
+
+  for (const source of sources) {
+    if (source.billing !== 'plan' || !source.kind) continue
+    const sourceId = source.account ?? source.id
+    const pc = source.pc ?? home
+    const key = accountKey({ source: sourceId, pc })
+    if (seenKeys.has(key)) continue
+    seenKeys.add(key)
+    const kind = source.kind
+    const label = labelFor(kind, source.label)
+    grouped(byKind, kind, (): Plan => ({ kind, label, provider: source.provider, accounts: [], windows: [], reportsLimits: false })).accounts.push(
+      sourceAccount(source, key, pc, fresh.get(key), nameOf),
+    )
+  }
+
   return [...byKind.values()].map(plan => ({
     ...plan,
     windows: windowsOf(plan.accounts),

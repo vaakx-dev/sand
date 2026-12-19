@@ -1,7 +1,7 @@
 import { keyOf, type UsageBucket } from '@sand/usage/contract'
 import type { PageRange } from './prefs'
 
-export const rangeLabel = (range: PageRange) => ({ '7d': '7 days', '30d': '30 days', '90d': '90 days' } as const)[range]
+export const rangeLabel = (range: PageRange) => ({ '24h': '24h', '7d': '7d', '30d': '30d', '90d': '90d' } as const)[range]
 
 export const periodKeys = (since: number, until: number, bucket: UsageBucket) => {
   const keys: string[] = []
