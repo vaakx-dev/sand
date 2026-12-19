@@ -3,7 +3,8 @@ import { startSand, type Sand } from '@sand/harness'
 import type { Source } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
 import { Database } from 'bun:sqlite'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
+import { interruptedChats } from './restart-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -40,6 +41,36 @@ const expireLeases = (set = '') => {
   db.run(`update turns set lease = 0${set} where ended is null`)
   db.close()
 }
+
+test('a cold restart yields to idle chat reads and recovers each interrupted tool result once', async () => {
+  const seed = await start()
+  const idle = seed.chat('fake/m')
+  idle.append('note', 'idle')
+  const interrupted = interruptedChats(seed, 110, 1024)
+  await stop(seed)
+  expireLeases()
+  using reads = spyOn(JSON, 'parse')
+  const next = await start(interrupted.map(() => [said('done')]))
+  const middle = await new Promise<number>(resolve => setTimeout(() => {
+    const finished = interrupted.filter(({ turn }) => next.turns.get(turn)?.ended !== undefined).length
+    expect(next.sessions.require(idle.id).page().entries.at(-1)?.data).toBe('idle')
+    resolve(finished)
+  }, 0))
+  expect(middle).toBeLessThan(interrupted.length)
+  const ended = await Promise.all(interrupted.map(({ turn }) => next.turns.wait(turn, 'end')))
+  for (const info of ended) {
+    expect(info).toMatchObject({ status: 'completed', step: 1 })
+    const chat = next.sessions.require(info.session)
+    expect(chat.messages().slice(2)).toEqual([
+      { role: 'user', content: [{ type: 'tool_result', callId: info.id, content: [said(info.id)] }] },
+      { role: 'assistant', content: [said('done')] },
+    ])
+  }
+  expect(reads.mock.calls.some(([text]) => text.startsWith('{"deadBranch":'))).toBe(false)
+  await stop(next)
+  const again = await start()
+  for (const { turn } of interrupted) expect(again.turns.get(turn)).toMatchObject({ status: 'completed', step: 1 })
+}, 60_000)
 
 const blockingGate = (sand: Sand) => {
   const opened = Promise.withResolvers<void>()

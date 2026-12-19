@@ -33,6 +33,7 @@ const refOf = (ctx: ThreadsContext, thread: ProviderThreadInfo, cwd: string, han
 }
 
 const lookupOf = (conversation: Conversation) => {
+  if (conversation.entry) return (id: string) => conversation.entry!(id)
   let all: Map<string, Entry> | undefined
   return (id: string) => (all ??= new Map(conversation.entries().map(entry => [entry.id, entry]))).get(id)
 }
@@ -44,8 +45,9 @@ export const buildRequest = async (
   conversation: Conversation,
   thread: ProviderThreadInfo,
   { source, effort, speed }: Selection,
+  prepared?: ReturnType<typeof currentPath>,
 ): Promise<Built> => {
-  const path = currentPath(ctx, conversation)
+  const path = prepared && conversation.head === (prepared.entries.at(-1)?.id ?? null) ? prepared : currentPath(ctx, conversation)
   const basis = threadBasis(thread.id, thread.seen, path, lookupOf(conversation))
   const { messages, delta } = renderView(basis, path, { source, made: madeBy(ctx, path), handoff: handoffs.text })
   const tools = await brief.tools(conversation, messages)

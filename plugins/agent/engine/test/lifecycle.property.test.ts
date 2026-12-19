@@ -173,7 +173,8 @@ test('turn store and lease transitions never create duplicate active turns or co
             })
           } else if (action.kind === 'step') {
             const latest = latestOf(model, action.conversation)
-            if (latest) turns.step(latest.id)
+            if (latest && !latest.ended) turns.step(latest.id, latest.holder)
+            if (latest?.ended) expect(() => turns.step(latest.id, latest.holder)).toThrow('Turn ownership changed')
           } else if (action.kind === 'wait') {
             const latest = latestOf(model, action.conversation)
             if (!latest) continue
@@ -184,11 +185,11 @@ test('turn store and lease transitions never create duplicate active turns or co
             const latest = latestOf(model, action.conversation)
             if (!latest || latest.ended) continue
             const message: Message | undefined = action.text ? { role: 'assistant', content: [{ type: 'text', text: action.text }] } : undefined
-            turns.partial(latest.id, message)
+            turns.partial(latest.id, latest.holder, message)
           } else if (action.kind === 'outputs') {
             const latest = latestOf(model, action.conversation)
             if (!latest || latest.ended) continue
-            turns.outputs(latest.id, new Map([['tool-1', action.output]]))
+            turns.outputs(latest.id, latest.holder, new Map([['tool-1', action.output]]))
           } else if (action.kind === 'renew') {
             const renewed = turns.renew(action.holder, now + LEASE_MS)
             const renewedIds = new Set((renewed ?? []).map(item => item.id))
@@ -300,9 +301,9 @@ function fakeConversation(id: string, initialEntries: Entry[]): Conversation {
   }
 }
 
-test('recovery converges every expired turn to either resumed or terminal lost without orphaned tool calls or steers', () => {
-  fc.assert(
-    fc.property(
+test('recovery converges every expired turn to either resumed or terminal lost without orphaned tool calls or steers', async () => {
+  await fc.assert(
+    fc.asyncProperty(
       fc.array(
         fc.record({
           openTool: fc.constantFrom('none' as const, 'read' as const, 'write' as const),
@@ -314,7 +315,7 @@ test('recovery converges every expired turn to either resumed or terminal lost w
         }),
         { minLength: 1, maxLength: 8 },
       ),
-      cases => {
+      async cases => {
         const db = createMemoryDb()
         const turns = createTurnStore(db)
         const pending = createPendingStore(db)
@@ -354,7 +355,7 @@ test('recovery converges every expired turn to either resumed or terminal lost w
               lease: now - 10_000,
               started: now - 20_000,
             })
-            if (spec.hasPartial) turns.partial(tid, { role: 'assistant', content: [{ type: 'text', text: 'partial' }] })
+            if (spec.hasPartial) turns.partial(tid, 'old-holder', { role: 'assistant', content: [{ type: 'text', text: 'partial' }] })
             if (spec.handed) db.query('update turns set handed = 1, lease = $lease where id = $id').run({ id: tid, lease: now - 10_000 })
             if (spec.recoveries > 0) db.query('update turns set recoveries = $recoveries where id = $id').run({ id: tid, recoveries: spec.recoveries })
             if (spec.cancelled) turns.cancel(tid)
@@ -385,17 +386,18 @@ test('recovery converges every expired turn to either resumed or terminal lost w
           const recover = createRecovery(ctx, owned, {
             drive: {
               run: () => Promise.reject(new Error('unused')),
-              start: resumed =>
+              async start(resumed) {
                 started.push({
                   id: resumed.info.id,
                   calls: 'calls' in resumed ? resumed.calls : [],
                   replied: 'replied' in resumed ? resumed.replied : false,
-                }),
+                })
+              },
             },
             running: () => true,
           })
 
-          recover()
+          await recover()
 
           expect(turns.expired('new-holder')).toEqual([])
 

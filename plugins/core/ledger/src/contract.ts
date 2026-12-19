@@ -4,7 +4,9 @@ import { service } from 'drydock'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { compact, type CompactFailure } from './compact'
+import { phase } from './phase'
 
+export { phase }
 export type { CompactFailure }
 
 type Migration = readonly string[] | ((db: Database) => readonly string[])
@@ -18,6 +20,14 @@ export interface Ledger {
   tx<T>(fn: () => T): T
   migrate(owner: string, steps: readonly Migration[]): void
   compact(): CompactFailure | undefined
+}
+
+const queues = new WeakMap<Database, Array<() => void>>()
+
+export function afterCommit(db: Database, listener: () => void) {
+  const queue = queues.get(db)
+  if (queue) queue.push(listener)
+  else listener()
 }
 
 export interface Upgrade {
@@ -66,7 +76,32 @@ export const createLedger = (db: Database, build?: BuildInfo): Ledger => {
   const upgraded = db.query(
     'insert into upgraded_by (id, build, time) values (1, $build, $time) on conflict (id) do update set build = excluded.build, time = excluded.time where excluded.time > upgraded_by.time',
   )
-  const tx = <T>(fn: () => T): T => db.transaction(fn).immediate()
+  function tx<T>(fn: () => T): T {
+    const parent = queues.get(db)
+    const pending: Array<() => void> = []
+    queues.set(db, pending)
+    const finish = phase('sqlite.immediate')
+    let acquired: (() => void) | undefined = phase('sqlite.lock.wait')
+    let result: T
+    let commit: (() => void) | undefined
+    try {
+      result = db.transaction(() => {
+        acquired?.()
+        acquired = undefined
+        const value = fn()
+        commit = phase('sqlite.commit')
+        return value
+      }).immediate()
+    } finally {
+      if (parent) queues.set(db, parent)
+      else queues.delete(db)
+      acquired?.()
+      commit?.()
+      finish()
+    }
+    for (const listener of pending) afterCommit(db, listener)
+    return result
+  }
 
   return {
     db,

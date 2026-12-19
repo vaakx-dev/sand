@@ -1,3 +1,4 @@
+import { phase } from '@sand/ledger/contract'
 import type { Database } from 'bun:sqlite'
 import type { SessionSummary, SyncedSummaries } from './contract'
 import { chatOf, chatsOf, summaryColumns, type ChatRow } from './rows'
@@ -14,11 +15,10 @@ interface CacheState {
   seq: number
   sync: string
   byId: Map<string, TrackedSummary>
-  removed: Map<string, number>
   sorted: TrackedSummary[]
 }
 
-const allSql = `select ${summaryColumns}, coalesce(ch.seq, 0) as seq from chats c left join changes ch on ch.session = c.id`
+const allSql = `select ${summaryColumns}, coalesce(ch.seq, 0) as seq from chats c left join changes ch on ch.session = c.id order by coalesce(c.updated, c.created) desc`
 
 const changedSql = `select ${summaryColumns}, ch.seq as seq from changes ch join chats c on c.id = ch.session
   where ch.seq > $since`
@@ -50,29 +50,44 @@ const summaryIndex = (db: Database) => {
   const gone = db.query<{ id: string; seq: number }, { since: number }>(removedSql)
   let state: CacheState | undefined
 
-  const rebuild = (epoch: string, seq: number): CacheState => {
+  function* rebuild(epoch: string, seq: number) {
+    const finish = phase('chats.summaries')
     const byId = new Map<string, TrackedSummary>()
-    for (const row of all.all()) {
+    const sorted: TrackedSummary[] = []
+    for (const row of all.iterate()) {
       const tracked = toTracked(row)
       byId.set(tracked.summary.id, tracked)
+      sorted.push(tracked)
+      if (sorted.length % 512 === 0) yield
     }
-    const removed = new Map<string, number>()
-    for (const row of gone.all({ since: -1 })) removed.set(row.id, row.seq)
-    const sorted = [...byId.values()].sort(byUpdatedDesc)
-    return { epoch, seq, sync: `${epoch}.${seq}`, byId, removed, sorted }
+    state = { epoch, seq, sync: `${epoch}.${seq}`, byId, sorted }
+    finish(sorted.length)
+  }
+
+  const warm = async () => {
+    const rows = rebuild(epochOf.get()?.epoch ?? '', latest.get()!.seq)
+    while (!rows.next().done) await new Promise<void>(resolve => setImmediate(resolve))
   }
 
   const patch = (current: CacheState, seq: number): CacheState => {
+    const updated: TrackedSummary[] = []
     for (const row of changed.all({ since: current.seq })) {
       const tracked = toTracked(row)
       current.byId.set(tracked.summary.id, tracked)
-      current.removed.delete(tracked.summary.id)
+      updated.push(tracked)
     }
     for (const row of gone.all({ since: current.seq })) {
       current.byId.delete(row.id)
-      current.removed.set(row.id, row.seq)
     }
-    current.sorted = [...current.byId.values()].sort(byUpdatedDesc)
+    updated.sort(byUpdatedDesc)
+    const sorted: TrackedSummary[] = []
+    let next = 0
+    for (const entry of current.sorted) {
+      if (current.byId.get(entry.summary.id) !== entry) continue
+      while (next < updated.length && byUpdatedDesc(updated[next]!, entry) < 0) sorted.push(updated[next++]!)
+      sorted.push(entry)
+    }
+    current.sorted = sorted.concat(updated.slice(next))
     current.seq = seq
     current.sync = `${current.epoch}.${seq}`
     return current
@@ -82,8 +97,9 @@ const summaryIndex = (db: Database) => {
     const epoch = epochOf.get()?.epoch ?? ''
     const seq = latest.get()!.seq
     if (!state || state.epoch !== epoch || seq < state.seq) {
-      state = rebuild(epoch, seq)
-      return state
+      const rows = rebuild(epoch, seq)
+      while (!rows.next().done) continue
+      return state!
     }
     if (seq > state.seq) state = patch(state, seq)
     return state
@@ -112,15 +128,11 @@ const summaryIndex = (db: Database) => {
     for (const entry of current.sorted) {
       if (entry.seq > since || activeSet?.has(entry.summary.id)) sessions.push(entry.summary)
     }
-    const removed: { id: string; seq: number }[] = []
-    for (const [id, removedSeq] of current.removed) {
-      if (removedSeq > since) removed.push({ id, seq: removedSeq })
-    }
-    removed.sort((a, b) => a.seq - b.seq)
+    const removed = gone.all({ since })
     return { sessions, removed: removed.map(entry => entry.id), sync: current.sync, delta: true }
   }
 
-  return { list, synced }
+  return { list, synced, warm }
 }
 
 export { childSummaries, summaryIndex }

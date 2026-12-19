@@ -4,7 +4,7 @@ import type { Entry, Message } from '@sand/chats/contract'
 import type { Conversation, EntryView, EntryViews, TurnInfo } from '@sand/engine/contract'
 import type { ProviderThreadInfo } from '../src/contract'
 import { budgetOf, currentOf, fits } from '../src/handoff/budget'
-import { handOff } from '../src/handoff/deliver'
+import { prepareHandoff } from '../src/handoff/deliver'
 import { coverageText, type Rendered } from '../src/handoff/render'
 import { select } from '../src/handoff/select'
 import { createHandoffStore } from '../src/store/handoffs'
@@ -170,7 +170,7 @@ test('full handoff deduplicates a compaction summary whose keep pointer precedes
   const thread = threadOf('agy/gemini-4-neon')
   const made = new Map(entries.map(entry => [entry.id, 'agy/gemini-4-neon']))
 
-  handOff(store, { conversation, turn: turnOf('u2', thread.model), path: pathOf(entries, views), thread, strategy: 'full', made, budget: 16_000 })
+  prepareHandoff(store, { conversation, turn: turnOf('u2', thread.model), path: pathOf(entries, views), thread, strategy: 'full', made, budget: 16_000 })!()
   const pending = store.pending(thread.id)!
   const summaryCount = pending.items.filter(found => found.text.includes('item=c1;')).length
   expect(summaryCount).toBe(1)
@@ -196,7 +196,7 @@ test('same-model recovery omits stale different-model attribution and handoff ba
   const sameStore = handoffStore()
   const sameChat = fakeConversation()
   const neon = threadOf('agy/gemini-4-neon')
-  handOff(sameStore, { conversation: sameChat.conversation, turn: turnOf('u2', neon.model), path: pathOf(entries, views), thread: neon, strategy: 'full', made, budget: 2_000 })
+  prepareHandoff(sameStore, { conversation: sameChat.conversation, turn: turnOf('u2', neon.model), path: pathOf(entries, views), thread: neon, strategy: 'full', made, budget: 2_000 })!()
   const sameHandoff = sameStore.pending(neon.id)!
   expect(sameHandoff.context).not.toContain('with replies from another model')
   expect(sameHandoff.text).toContain('recent neon reply')
@@ -205,7 +205,7 @@ test('same-model recovery omits stale different-model attribution and handoff ba
   const switchStore = handoffStore()
   const switchChat = fakeConversation()
   const other = threadOf('openai/gpt-5')
-  handOff(switchStore, { conversation: switchChat.conversation, turn: turnOf('u2', other.model), path: pathOf(entries, views), thread: other, strategy: 'full', made, budget: 2_000 })
+  prepareHandoff(switchStore, { conversation: switchChat.conversation, turn: turnOf('u2', other.model), path: pathOf(entries, views), thread: other, strategy: 'full', made, budget: 2_000 })!()
   const switchHandoff = switchStore.pending(other.id)!
   expect(switchHandoff.context).toContain('with replies from another model (agy/gemini-4-neon)')
   expect(switchChat.appended).toHaveLength(1)

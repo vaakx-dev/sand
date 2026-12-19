@@ -17,13 +17,13 @@ function createDispatch(ctx: EngineContext, { stores, holds, announce }: Owned, 
   }
 
   return async (session: Session) => {
-    if (!running() || stores.turns.current(session.id)) return
+    if (!running() || stores.turns.current(session.id, true)) return
     const next = stores.pending.next(session.id)
     if (!next || (await holds.check(session, next.origin, 'dispatch'))) return
     const opening = await opener.prepare(session, next).catch(() => undefined)
     if (!opening) return hold(session, next.id)
     const started = ctx.ledger.tx(() =>
-      stores.turns.current(session.id) || !stores.pending.take(session.id, next) ? undefined : opener.open(opening, next),
+      stores.turns.current(session.id, true) || !stores.pending.take(session.id, next) ? undefined : opener.open(opening, next),
     )
     if (!started) return
     announce.pending(session)

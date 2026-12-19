@@ -35,6 +35,7 @@ export default definePlugin({
     exitOnSignals(ctx)
     if (!id || !secret) return
 
+    const boot = performance.now()
     guardCrashes(ctx)
     ctx.effect(() => {
       let previous = performance.now()
@@ -209,6 +210,8 @@ export default definePlugin({
         listeningUrl = url
         setTimeout(async () => {
           await ctx.settled()
+          const durationMs = Math.round(performance.now() - boot)
+          if (durationMs >= 200) connectionLog('runtime.slow', { phase: 'boot.plugins', durationMs })
           ready = true
           send({ type: 'ready', url, failed: coreProblems(ctx) })
           activity.flush()

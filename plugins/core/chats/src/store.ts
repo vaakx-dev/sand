@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import { afterCommit, type Ledger } from '@sand/ledger/contract'
 import { createEntryCache } from './cache'
 import type { ChatPatch, Session, SessionInfo, Sessions } from './contract'
 import { createPaging } from './paging'
@@ -47,7 +47,8 @@ const pinPatch = (pinned: boolean): ChatPatch => (pinned ? { pinned, archived: n
 
 const snoozePatch = (until: number | null): ChatPatch => (until === null ? { snoozed: null } : { snoozed: until, archived: null })
 
-export const createStore = (db: Database, { hooks, busy, closing, projectOf, knownProject, scratch }: StoreOptions) => {
+export const createStore = (ledger: Ledger, { hooks, busy, closing, projectOf, knownProject, scratch }: StoreOptions) => {
+  const { db } = ledger
   const opened = new Map<string, Session>()
   const running = async (id: string) => {
     const session = opened.get(id)
@@ -82,7 +83,7 @@ export const createStore = (db: Database, { hooks, busy, closing, projectOf, kno
   const remember = (info: SessionInfo) => {
     const known = opened.get(info.id)
     if (known) return known
-    const session = createSession(db, info, sessionHooks, cache, paging)
+    const session = createSession(ledger, info, sessionHooks, cache, paging)
     opened.set(info.id, session)
     return session
   }
@@ -91,7 +92,7 @@ export const createStore = (db: Database, { hooks, busy, closing, projectOf, kno
     const info = blank(chat)
     records.insert(info)
     const session = remember(info)
-    hooks.update(session)
+    afterCommit(db, () => hooks.update(session))
     return session
   }
 
@@ -142,8 +143,11 @@ export const createStore = (db: Database, { hooks, busy, closing, projectOf, kno
       const archived = session.archived
       records.patch(id, patch)
       Object.assign(session, patch)
-      hooks.update(session)
-      if (session.archived !== archived) hooks.archive(session)
+      const archiveChanged = session.archived !== archived
+      afterCommit(db, () => {
+        hooks.update(session)
+        if (archiveChanged) hooks.archive(session)
+      })
       return session
     },
     relocate: (id, relocation) => relocate(sessions.require(id), relocation),
@@ -163,7 +167,7 @@ export const createStore = (db: Database, { hooks, busy, closing, projectOf, kno
       await close(session)
       for (const chat of removeChats(id)) {
         forget(chat)
-        hooks.remove(chat)
+        afterCommit(db, () => hooks.remove(chat))
       }
       if (session.kind === 'quick') await tasks.removeFolder(id)
     },
@@ -184,5 +188,5 @@ export const createStore = (db: Database, { hooks, busy, closing, projectOf, kno
     entriesIn: (session, type, since = 0) => inSession.all({ session, type, since }).map(parseRow),
   }
 
-  return { sessions, forget }
+  return { sessions, forget, warm: index.warm }
 }

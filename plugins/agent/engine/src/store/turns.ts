@@ -55,6 +55,7 @@ interface Ending {
 interface Stale {
   id: string
   session: string
+  prompt: string
   thread?: string
   partial?: Message
   outputs: Record<string, string>
@@ -64,7 +65,7 @@ interface Stale {
 
 type ForeignTurn = Pick<Row, 'id' | 'conversation' | 'status' | 'waiting'>
 
-type StaleRow = Pick<Row, 'id' | 'conversation' | 'provider_thread' | 'partial' | 'outputs' | 'recoveries' | 'handed' | 'lease'>
+type StaleRow = Pick<Row, 'id' | 'conversation' | 'prompt' | 'provider_thread' | 'partial' | 'outputs' | 'recoveries' | 'handed' | 'lease'>
 
 const waitsOf = (waiting: string | null): WaitReason[] => (waiting ? JSON.parse(waiting) : [])
 
@@ -94,6 +95,7 @@ const infoOf = (row: Row): TurnInfo => {
 const staleOf = (row: StaleRow): Stale => ({
   id: row.id,
   session: row.conversation,
+  prompt: row.prompt,
   ...(row.provider_thread && { thread: row.provider_thread }),
   ...(row.partial && { partial: JSON.parse(row.partial) }),
   outputs: row.outputs ? JSON.parse(row.outputs) : {},
@@ -132,19 +134,23 @@ function createTurnStore(db: Database) {
   const listed = db.query<Row, { conversation: string; before: number; limit: number }>(
     'select * from turns where conversation = $conversation and ordinal < $before order by ordinal desc limit $limit',
   )
+  const owns = db.query<{ id: string }, { id: string; holder: string }>('select id from turns where id = $id and holder = $holder and ended is null')
   const waited = db.query('update turns set status = $status, waiting = $waiting where id = $id and holder = $holder and ended is null')
-  const stepped = db.query('update turns set step = step + 1 where id = $id')
-  const threaded = db.query('update turns set provider_thread = $thread where id = $id')
+  const stepped = db.query('update turns set step = step + 1 where id = $id and holder = $holder and ended is null')
+  const threaded = db.query('update turns set provider_thread = $thread where id = $id and holder = $holder and ended is null')
   const used = db.query('update turns set usage = $usage, partial = null, recoveries = 0 where id = $id')
-  const written = db.query('update turns set partial = $partial where id = $id')
-  const outputted = db.query('update turns set outputs = $outputs where id = $id')
+  const written = db.query('update turns set partial = $partial where id = $id and holder = $holder and ended is null')
+  const outputted = db.query('update turns set outputs = $outputs where id = $id and holder = $holder and ended is null')
   const finished = db.query(finishSql)
   const renewed = db.query<{ id: string; cancel: number }, { holder: string; lease: number }>(
     'update turns set lease = $lease where holder = $holder and ended is null and handed = 0 returning id, cancel',
   )
   const cancelled = db.query('update turns set cancel = 1 where id = $id and ended is null')
-  const expired = db.query<StaleRow, { holder: string; now: number }>(
-    'select id, conversation, provider_thread, partial, outputs, recoveries, handed, lease from turns where ended is null and lease <= $now and holder != $holder',
+  const expired = db.query<Pick<StaleRow, 'id' | 'conversation' | 'handed' | 'lease'>, { holder: string; now: number }>(
+    'select id, conversation, handed, lease from turns where ended is null and lease <= $now and holder != $holder',
+  )
+  const stale = db.query<StaleRow, { id: string; holder: string; now: number }>(
+    'select id, conversation, prompt, provider_thread, partial, outputs, recoveries, handed, lease from turns where id = $id and ended is null and lease <= $now and holder != $holder',
   )
   const handedOver = db.query('update turns set handed = 1, lease = $now where id = $id and holder = $holder and ended is null and cancel = 0')
   const adopted = db.query<Row, { id: string; holder: string; lease: number; now: number }>(
@@ -172,8 +178,11 @@ function createTurnStore(db: Database) {
       })
       return infoOf(row!)
     },
-    current(session: string) {
-      const row = open.get({ conversation: session, now: Date.now() })
+    assertOwner(id: string, holder: string) {
+      if (!owns.get({ id, holder })) throw new Error('Turn ownership changed')
+    },
+    current(session: string, includeExpired = false) {
+      const row = open.get({ conversation: session, now: includeExpired ? -1 : Date.now() })
       return row ? infoOf(row) : undefined
     },
     get(id: string) {
@@ -190,11 +199,15 @@ function createTurnStore(db: Database) {
         status: reasons.length ? 'waiting' : 'running',
         waiting: reasons.length ? JSON.stringify(reasons) : null,
       }),
-    step: (id: string) => void stepped.run({ id }),
-    thread: (id: string, thread: string) => void threaded.run({ id, thread }),
+    step(id: string, holder: string) {
+      if (!stepped.run({ id, holder }).changes) throw new Error('Turn ownership changed')
+    },
+    thread(id: string, holder: string, thread: string) {
+      if (!threaded.run({ id, holder, thread }).changes) throw new Error('Turn ownership changed')
+    },
     usage: (id: string, usage: Usage) => void used.run({ id, usage: JSON.stringify(usage) }),
-    partial: (id: string, message: Message | undefined) => unlessBusy(() => written.run({ id, partial: message ? JSON.stringify(message) : null })) !== undefined,
-    outputs: (id: string, outputs: Map<string, string>) => void unlessBusy(() => outputted.run({ id, outputs: JSON.stringify(Object.fromEntries(outputs)) })),
+    partial: (id: string, holder: string, message: Message | undefined) => unlessBusy(() => written.run({ id, holder, partial: message ? JSON.stringify(message) : null })) !== undefined,
+    outputs: (id: string, holder: string, outputs: Map<string, string>) => void unlessBusy(() => outputted.run({ id, holder, outputs: JSON.stringify(Object.fromEntries(outputs)) })),
     finish: (id: string, holder: string, { status, stopReason, error, detail }: Ending) =>
       finished.run({
         id,
@@ -208,7 +221,11 @@ function createTurnStore(db: Database) {
     renew: (holder: string, lease: number) => unlessBusy(() => renewed.all({ holder, lease })),
     cancel: (id: string) => void cancelled.run({ id }),
     foreign: (holder: string) => foreign.all({ holder }),
-    expired: (holder: string) => expired.all({ holder, now: Date.now() }).map(staleOf),
+    expired: (holder: string) => expired.all({ holder, now: Date.now() }),
+    stale(id: string, holder: string) {
+      const row = stale.get({ id, holder, now: Date.now() })
+      return row ? staleOf(row) : undefined
+    },
     lose: (id: string) => lost.run({ id, now: Date.now() }).changes > 0,
     handOver: (id: string, holder: string) => handedOver.run({ id, holder, now: Date.now() }).changes > 0,
     adopt(id: string, holder: string, lease: number) {

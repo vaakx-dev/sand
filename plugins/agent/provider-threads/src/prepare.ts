@@ -2,13 +2,14 @@ import { statelessCaps, ThreadLost } from '@sand/accounts/contract'
 import type { Message } from '@sand/chats/contract'
 import { contextLimits } from '@sand/compaction/contract'
 import type { Conversation, StepDone, TurnInfo } from '@sand/engine/contract'
+import { afterCommit, phase } from '@sand/ledger/contract'
 import type { Selection } from '@sand/model/contract'
 import type { Dispose } from 'drydock'
 import { adoption, contextOf } from './adopt'
 import type { ThreadsContext } from './context'
 import { type Brief, briefTools, type HandoffStrategy, type ProviderThreadInfo, type ProviderThreads, stepPrepare, stepSettle } from './contract'
 import { budgetOf, currentOf, fits, nativeOf } from './handoff/budget'
-import { handOff } from './handoff/deliver'
+import { prepareHandoff } from './handoff/deliver'
 import { reportedWindow } from './overflow'
 import { decide } from './policy'
 import { currentPath, madeBy } from './current'
@@ -87,9 +88,10 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
   const handOver = async (step: Step, thread: ProviderThreadInfo, strategy: HandoffStrategy) => {
     const budget = budgetOf(roomFor(thread, await nativeFor(step, thread, strategy), step.current, strategy))
     const made = madeBy(ctx, step.path)
+    const save = prepareHandoff(stores.handoffs, { ...step, thread, strategy, made, budget })
+    if (!save) return thread
     return ctx.ledger.tx(() => {
-      const seen = handOff(stores.handoffs, { ...step, thread, strategy, made, budget })
-      if (!seen) return thread
+      const seen = save()
       stores.threads.see(thread.id, seen)
       return { ...thread, seen }
     })
@@ -134,11 +136,13 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
 
   const prepare = async (conversation: Conversation, turn: TurnInfo, signal: AbortSignal): Promise<Plan> => {
     const brief = briefOf()
-    const build = (thread: ProviderThreadInfo) => buildRequest(ctx, stores.handoffs, brief, conversation, thread, turn.selection)
-    let thread = await choose(stepOf(conversation, brief, turn))
+    let step = stepOf(conversation, brief, turn)
+    const build = (thread: ProviderThreadInfo) => buildRequest(ctx, stores.handoffs, brief, conversation, thread, turn.selection, step.path)
+    let thread = await choose(step)
     let built = await build(thread)
     if (await ctx.bail(stepPrepare, built.request, conversation, turn, signal)) {
-      thread = await rechoose(stepOf(conversation, brief, turn), thread)
+      step = stepOf(conversation, brief, turn)
+      thread = await rechoose(step, thread)
       built = await build(thread)
     }
     stores.threads.activate(thread.id, turn.selection)
@@ -179,13 +183,15 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
       }
     },
     async step(conversation, turn, signal) {
+      const finish = phase('provider.prepare')
       const plan = await prepare(conversation, turn, signal)
+      finish(plan.request.messages.length)
       return {
         request: plan.request,
         thread: plan.thread.id,
         settle(done) {
           settle(plan, done)
-          ctx.emit(stepSettle, settledRequest(plan, done), conversation, turn, done)
+          afterCommit(ctx.ledger.db, () => ctx.emit(stepSettle, settledRequest(plan, done), conversation, turn, done))
         },
         lost: error => lost(plan, error),
       }

@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import type { EntryPage, PageSize } from '../contract'
+import type { PageSize } from '../contract'
 import { rowsById } from './rows'
 import { pathWalker, type Step } from './walk'
 
@@ -23,12 +23,13 @@ const taken = (steps: Step[], { entries, bytes }: Required<PageSize>) => {
 export const pager = (db: Database) => {
   const walk = pathWalker(db)
   const load = rowsById(db)
-  return (session: string, start: string | null, size: PageSize = {}): EntryPage => {
-    if (!start) return { entries: [], more: false }
+  return (session: string, start: string | null, size: PageSize = {}) => {
+    if (!start) return { entries: [], more: false, sizes: [], bytes: 0 }
     const limits = { ...defaultPage, ...size }
     const steps = walk(session, start, limits.entries + reach)
     const chosen = steps.slice(0, taken(steps, limits))
     const entries = load(chosen.map(step => step.id).reverse())
-    return { entries, more: Boolean(chosen.at(-1)?.parent) }
+    const sizes = chosen.map(step => step.size).reverse()
+    return { entries, more: Boolean(chosen.at(-1)?.parent), sizes, bytes: sizes.reduce((sum, size) => sum + size, 0) }
   }
 }

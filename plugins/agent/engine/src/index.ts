@@ -1,5 +1,6 @@
 import { type Session, sessionArchive, sessionBusy, sessionRemove, sessions } from '@sand/chats/contract'
 import { runtimeDrain, runtimeRelease } from '@sand/host-runtimes/contract'
+import { phase } from '@sand/ledger/contract'
 import { providerThreads } from '@sand/provider-threads/contract'
 import { needs } from '@sand/tools/contract'
 import { definePlugin } from 'drydock'
@@ -31,6 +32,7 @@ export default definePlugin({
   description: 'Runs the turns of every chat: the model replies, the tools it calls run, and it repeats until it is done',
   inject,
   apply(ctx) {
+    const booted = phase('boot.engine')
     ctx.provide(entryViews, createViews())
     const stores = openStores(ctx.ledger)
     const leases = createLeases(ctx, stores.turns)
@@ -54,9 +56,10 @@ export default definePlugin({
     const drive = createDriver(ctx, owned, { ended: session => dispatch(session).catch(error => ctx.report(error)) })
     const dispatch = createDispatch(ctx, owned, { opener, drive, running })
     const recover = createRecovery(ctx, owned, { drive, running })
+    ctx.effect(() => () => { draining = true })
 
     const halt = (session: Session, interruption?: Interruption) => {
-      const current = stores.turns.current(session.id)
+      const current = stores.turns.current(session.id, true)
       if (current) leases.interrupt(current.id, interruption)
       ctx.emit(conversationStop, session, interruption)
       return current !== undefined
@@ -71,11 +74,14 @@ export default definePlugin({
     }
 
     const sweep = () => {
+      const finish = phase('lease.sweep')
       reconcile()
-      for (const id of stores.pending.waiting()) {
+      const waiting = stores.pending.waiting()
+      for (const id of waiting) {
         const session = open(id)
         if (session) dispatch(session).catch(error => ctx.report(error))
       }
+      finish(waiting.length)
     }
 
     const every = (ms: number, run: () => void) =>
@@ -89,7 +95,7 @@ export default definePlugin({
       async run(session, prompt, { origin = 'user', signal } = {}) {
         const opening = await opener.prepare(session, { prompt, origin, fresh: false })
         const started = ctx.ledger.tx(() => {
-          if (stores.turns.current(session.id)) throw new Error('A turn is already running in this conversation')
+          if (stores.turns.current(session.id, true)) throw new Error('A turn is already running in this conversation')
           return opener.open(opening)
         })
         const { result, failure } = await drive.run(started, signal)
@@ -97,7 +103,7 @@ export default definePlugin({
         return result
       },
       interrupt(session, turn) {
-        if (turn && turn !== stores.turns.current(session.id)?.id) return false
+        if (turn && turn !== stores.turns.current(session.id, true)?.id) return false
         return halt(session)
       },
       stop(id, interruption) {
@@ -142,7 +148,7 @@ export default definePlugin({
       stores.receipts.clear(id)
       ctx.get(providerThreads)?.forget(id)
     })
-    ctx.on(sessionBusy, session => service.current(session) !== undefined)
+    ctx.on(sessionBusy, session => stores.turns.current(session.id, true) !== undefined)
     ctx.on(sessionArchive, session => ctx.get(providerThreads)?.release(session.id))
 
     if (dispatches) {
@@ -165,5 +171,6 @@ export default definePlugin({
     every(PRUNE_EVERY_MS, stores.receipts.prune)
     ctx.provide(turns, service)
     serveTurns(ctx, service, () => stores.turns.live())
+    booted()
   },
 })

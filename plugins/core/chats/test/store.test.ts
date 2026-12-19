@@ -1,4 +1,6 @@
-import type { Entry, Message, Session } from '@sand/chats/contract'
+import { type Entry, type Message, type Session, sessionEntry } from '@sand/chats/contract'
+import { ledger } from '@sand/ledger/contract'
+import { Database } from 'bun:sqlite'
 import { startSand, type Sand } from '@sand/harness'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 
@@ -11,6 +13,42 @@ beforeEach(async () => {
 })
 
 afterEach(() => sand.stop())
+
+test('entry observers can acquire a second write lock and never see rolled back appends', () => {
+  const { db, tx } = sand.app.get(ledger)!
+  const observer = new Database(db.filename)
+  const seen: unknown[] = []
+  sand.app.on(sessionEntry, (_, entry) => {
+    observer.transaction(() => seen.push(entry.data)).immediate()
+  })
+  try {
+    const fail = () => tx(() => {
+      chat.append('note', 'discard')
+      throw new Error('rollback')
+    })
+    tx(() => {
+      chat.append('note', 'first')
+      expect(fail).toThrow('rollback')
+      chat.append('note', 'second')
+      expect(seen).toEqual([])
+    })
+    expect(fail).toThrow('rollback')
+    expect(seen).toEqual(['first', 'second'])
+    expect(chat.path().map(entry => entry.data)).toEqual(seen)
+  } finally {
+    observer.close()
+  }
+})
+
+test('turn reads skip both unrelated history and abandoned results from the same turn', () => {
+  chat.append('note', 'history')
+  const prompt = chat.append('note', 'prompt', { turn: 'turn' })
+  chat.append('note', 'abandoned', { turn: 'turn' })
+  chat.checkout(prompt.id)
+  chat.append('note', 'unrelated')
+  const result = chat.append('note', 'kept', { turn: 'turn' })
+  expect(chat.path('turn', prompt.id)).toEqual([prompt, result])
+})
 
 const said = (role: Message['role'], text: string): Message => ({ role, content: [{ type: 'text', text }] })
 
@@ -152,4 +190,3 @@ test('deleting a thread records a tombstone delta without resetting the sync epo
   expect(steady.sessions).toEqual([])
   expect(steady.removed).toEqual([])
 })
-

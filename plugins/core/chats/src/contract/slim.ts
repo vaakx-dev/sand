@@ -1,6 +1,7 @@
 import { head, isRecord } from '@sand/util'
 import type { Entry } from './entry'
 import type { Block, Message, RedactedThinkingBlock, ThinkingBlock, ToolCallBlock, ToolResultBlock, ToolResultContent } from './message'
+import { jsonPreview } from './preview'
 import { isPrompt } from './prompt/tools'
 
 const SLIM_THINKING_LIMIT = 120
@@ -15,7 +16,7 @@ function isMessage(entry: Entry): entry is Entry & { data: Message } {
 }
 
 function slimEditPaths(edits: unknown[]): Record<string, unknown>[] {
-  return edits.flatMap(item => (isRecord(item) && typeof item.path === 'string' ? [{ path: head(item.path, SLIM_FIELD_LIMIT) }] : []))
+  return edits.slice(0, 32).flatMap(item => (isRecord(item) && typeof item.path === 'string' ? [{ path: head(item.path, SLIM_FIELD_LIMIT) }] : []))
 }
 
 function slimInput(input: unknown): { value: unknown; changed: boolean } {
@@ -24,10 +25,14 @@ function slimInput(input: unknown): { value: unknown; changed: boolean } {
     return { value: head(input, SLIM_FIELD_LIMIT), changed: true }
   }
   if (input === null || typeof input !== 'object') return { value: input, changed: false }
-  if ((JSON.stringify(input) ?? '').length <= SLIM_INPUT_LIMIT) return { value: input, changed: false }
+  if (!jsonPreview(input, SLIM_INPUT_LIMIT).truncated) return { value: input, changed: false }
   if (!isRecord(input)) return { value: [], changed: true }
   const kept: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(input)) {
+  let remaining = 32
+  for (const key in input) {
+    if (!remaining--) break
+    if (!Object.hasOwn(input, key)) continue
+    const value = input[key]
     if (key === 'edits' && Array.isArray(value)) {
       const paths = slimEditPaths(value)
       if (paths.length) kept.edits = paths

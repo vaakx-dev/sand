@@ -1,8 +1,15 @@
 import { type LLMEvent, llmEvent, type LLMRequest } from '@sand/accounts/contract'
+import { jsonPreview } from '@sand/chats/contract'
 import { conceal, concealBlock, type Secrets } from '@sand/tools/contract'
 import { untilAborted } from '@sand/util'
 import type { EngineContext } from '../context'
 import type { TurnRun } from './turn'
+
+const MAX_REPLY_CHARS = 1_048_576
+
+function checkSize(value: unknown) {
+  if (jsonPreview(value, MAX_REPLY_CHARS).truncated) throw new Error('The model reply exceeded the storage limit. Ask for a smaller reply or tool call.')
+}
 
 const YIELD_AFTER_MS = 16
 
@@ -38,6 +45,8 @@ async function streamStep(ctx: EngineContext, request: LLMRequest, { session, si
     let sliceStart = performance.now()
     for (let next = await untilAborted(events.next(), signal); !next.done; next = await untilAborted(events.next(), signal)) {
       const event = next.value
+      if (event.type === 'block') checkSize(event.block)
+      if (event.type === 'done') checkSize(event)
       partial.observe(event)
       const shown = visible(event)
       if (shown) ctx.emit(llmEvent, shown, session)

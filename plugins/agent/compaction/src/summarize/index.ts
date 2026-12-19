@@ -43,7 +43,12 @@ const transcriptRequest = (text: string, model?: string): LLMRequest => ({
 })
 
 export const summarize = async (llm: LLM, media: Media, { model, messages, previous, instructions, limit }: SummaryInput) => {
-  const parts = messages.map(serialize(media)).filter(Boolean)
+  const parts: string[] = []
+  const render = serialize(media)
+  for (const message of messages) {
+    const text = await render(message)
+    if (text) parts.push(text)
+  }
   let summary = previous
   let usage: Usage | undefined
   let source: SourceRef | undefined

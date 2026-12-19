@@ -1,6 +1,6 @@
 import { IMAGE_HEADER_BYTES, imageDimensions } from '@sand/util'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { copyFile, rename, rm } from 'node:fs/promises'
+import { copyFile, rename, rm, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { MediaRef, StoredMedia } from '../contract'
 import { extensionOf, isText, storedExtensions } from './types'
@@ -44,14 +44,18 @@ const write = (path: string, bytes: Uint8Array) => {
   }
 }
 
-const copyAtomic = async (sourcePath: string, target: string) => {
+const writeAtomic = async (target: string, save: (temp: string) => Promise<unknown>) => {
+  if (await Bun.file(target).exists()) {
+    const now = new Date()
+    return utimes(target, now, now)
+  }
   const temp = `${target}.${Bun.randomUUIDv7()}.tmp`
   try {
-    await copyFile(sourcePath, temp)
+    await save(temp)
     await rename(temp, target)
   } catch (error) {
     await rm(temp, { force: true }).catch(() => undefined)
-    if (!existsSync(target)) throw error
+    if (!(await Bun.file(target).exists())) throw error
   }
 }
 
@@ -72,12 +76,16 @@ export const createStore = (folder: string) => {
     return media
   }
 
+  const putAsync = async (bytes: Uint8Array, mediaType: string) => {
+    const media = { hash: hashOf(bytes), size: bytes.length, mediaType, ...measure(bytes, mediaType) }
+    await writeAtomic(path(media), temp => Bun.write(temp, bytes))
+    return media
+  }
+
   const putFile = async (sourcePath: string, mediaType: string): Promise<StoredMedia> => {
     const [{ hash, size }, dimensions] = await Promise.all([hashFile(sourcePath), measureFile(sourcePath, mediaType)])
     const media: StoredMedia = { hash, size, mediaType, ...dimensions }
-    const target = path(media)
-    if (existsSync(target)) touch(target)
-    else await copyAtomic(sourcePath, target)
+    await writeAtomic(path(media), temp => copyFile(sourcePath, temp))
     return media
   }
 
@@ -96,6 +104,14 @@ export const createStore = (folder: string) => {
     return isText(media.mediaType) ? bytes.toString('utf8') : bytes.toString('base64')
   }
 
+  const dataAsync = async (media: StoredMedia) => {
+    if (!isHash(media.hash) || await Bun.file(excludedMark(media)).exists()) return undefined
+    const file = Bun.file(path(media))
+    if (!(await file.exists())) return undefined
+    if (isText(media.mediaType)) return file.text()
+    return Buffer.from(await file.arrayBuffer()).toString('base64')
+  }
+
   const locate = (hash: string): Located | undefined => {
     if (!isHash(hash)) return undefined
     for (const extension of storedExtensions) {
@@ -105,7 +121,7 @@ export const createStore = (folder: string) => {
     return undefined
   }
 
-  return { folder, path, put, putFile, data, exclude, include, locate }
+  return { folder, path, put, putAsync, putFile, data, dataAsync, exclude, include, locate }
 }
 
 export type Store = ReturnType<typeof createStore>

@@ -19,13 +19,26 @@ const keepStderr = 4_000
 const linesOf = async function* (stream: ReadableStream<Uint8Array>) {
   const decoder = new TextDecoder()
   let buffer = ''
+  let count = 0
+  let elapsed = 0
   for await (const chunk of stream) {
+    let started = performance.now()
+    const offset = buffer.length
     buffer += decoder.decode(chunk, { stream: true })
-    for (let at = buffer.indexOf('\n'); at >= 0; at = buffer.indexOf('\n')) {
+    for (let at = buffer.indexOf('\n', offset); at >= 0; at = buffer.indexOf('\n')) {
       const line = buffer.slice(0, at).trim()
       buffer = buffer.slice(at + 1)
       if (line) yield line
+      count++
+      const durationMs = elapsed + performance.now() - started
+      if (count < 256 && durationMs < 8) continue
+      if (durationMs >= 200) console.warn(JSON.stringify({ event: 'runtime.slow', phase: 'json-lines.parse', count, durationMs: Math.round(durationMs) }))
+      await new Promise<void>(resolve => setImmediate(resolve))
+      started = performance.now()
+      count = 0
+      elapsed = 0
     }
+    elapsed += performance.now() - started
   }
 }
 
