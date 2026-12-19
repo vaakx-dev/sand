@@ -1,7 +1,7 @@
 import { wireHello } from '@sand/devices-contract'
 import type { FolderAddInput } from '@sand/folders/contract'
 import { toastsOf } from '@sand/toasts/contract'
-import { agentsChange, savedFoldersChange } from '@sand/web-client/contract'
+import { savedFoldersChange } from '@sand/web-client/contract'
 import { derive, sig, untrack } from '@sand/reactive'
 import type { BotsContext } from './context'
 import { pendingCreates } from './pending'
@@ -28,10 +28,6 @@ import {
   type AgentUpdatePatch,
 } from '@sand/agents/contract'
 
-function byCreated(list: AgentSummary[]) {
-  return [...list].sort((first, second) => first.created - second.created)
-}
-
 function distinctGroups(list: AgentSummary[]) {
   const seen = new Set<string>()
   for (const agent of list) {
@@ -39,26 +35,6 @@ function distinctGroups(list: AgentSummary[]) {
     if (label) seen.add(label)
   }
   return [...seen].sort((first, second) => first.localeCompare(second))
-}
-
-function agentsView(ctx: BotsContext) {
-  const version = sig(0)
-  ctx.on(agentsChange, () => version.update(count => count + 1))
-
-  const list = derive(() => {
-    version.get()
-    return ctx.agents.loaded() ? byCreated(ctx.agents.list()) : undefined
-  })
-
-  return {
-    list,
-    find(id: string) {
-      version.get()
-      return ctx.agents.get(id)
-    },
-    keep: (item: AgentSummary) => ctx.agents.keep(item),
-    drop: (id: string) => ctx.agents.drop(id),
-  }
 }
 
 function foldersView(ctx: BotsContext) {
@@ -141,7 +117,7 @@ function schedulesSync(ctx: BotsContext) {
 }
 
 function botStore(ctx: BotsContext) {
-  const agents = agentsView(ctx)
+  const agents = ctx.agents
   const savedFolders = foldersView(ctx)
   const schedules = schedulesSync(ctx)
   const pending = pendingCreates(ctx, {
@@ -150,20 +126,20 @@ function botStore(ctx: BotsContext) {
       toastsOf(ctx).attempt('Couldn’t send the first message', () => ctx.wire.call(agentSend, { agentId, prompt, clientRequestId: crypto.randomUUID() })),
   })
 
-  const all = derive(() => {
-    const base = agents.list.get()
+  const all = () => {
+    const base = agents.loaded() ? agents.list() : undefined
     const extra = pending.list()
     if (!extra.length) return base
     return base ? [...base, ...extra] : extra
-  })
-  const bots = derive(() => all.get()?.filter(agent => agent.role === 'bot'))
+  }
+  const bots = () => all()?.filter(agent => agent.role === 'bot')
 
   return {
     agents: all,
     bots,
-    find: (id: string) => agents.find(id) ?? pending.get(id)?.summary,
-    children: (parentId: string) => (all.get() ?? []).filter(agent => agent.parent === parentId && agent.role === 'sub'),
-    groups: () => distinctGroups(bots.get() ?? []),
+    find: (id: string) => agents.get(id) ?? pending.get(id)?.summary,
+    children: (parentId: string) => (all() ?? []).filter(agent => agent.parent === parentId && agent.role === 'sub'),
+    groups: () => distinctGroups(bots() ?? []),
     create: (input: AgentCreateInput) => ctx.wire.call(agentCreate, input).then(agents.keep),
     startCreate: pending.start,
     pendingCreate: pending.get,

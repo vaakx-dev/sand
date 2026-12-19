@@ -1,7 +1,6 @@
-const INITIAL_ROWS = 2
+const INITIAL_ROWS = 16
 const STEP = 4
-const RETAIN = 8
-const LIMIT = 40
+const MIN_ROWS = 40
 const PREFETCH_SCREENS = 3
 const FETCH_WITHIN = 30
 
@@ -21,10 +20,6 @@ class HistoryWindow {
   private keys: string[] = []
   private start = 0
   private end = 0
-
-  get full() {
-    return this.end - this.start >= LIMIT
-  }
 
   get hasOlder() {
     return this.start > 0
@@ -63,30 +58,40 @@ class HistoryWindow {
   }
 
   shift({ above, below, height }: Viewport): Bounds | undefined {
-    if (this.full && above + below <= 0) return
-    const margin = this.full ? Math.min(height * PREFETCH_SCREENS, (above + below) / 3) : height * PREFETCH_SCREENS
-    if (this.start && above < margin && (this.atEnd || above <= below)) {
-      let start = this.start
-      while (start && above < 0) {
-        const height = this.heights.get(this.keys[start - 1]!)
-        if (height === undefined) break
-        above += height
+    const margin = height * PREFETCH_SCREENS
+    let { start, end } = this
+    if (start && above < margin) {
+      while (start && above < margin) {
+        const size = this.heights.get(this.keys[start - 1]!)
+        if (size === undefined) break
+        above += size
         start--
       }
-      start = Math.max(0, start - STEP)
-      return { start, end: Math.min(this.end, start + LIMIT) }
+      if (above < margin) start = Math.max(0, start - STEP)
     }
     if (!this.atEnd && below < margin) {
-      let end = this.end
-      while (end < this.keys.length && below < 0) {
-        const height = this.heights.get(this.keys[end]!)
-        if (height === undefined) break
-        below += height
+      while (end < this.keys.length && below < margin) {
+        const size = this.heights.get(this.keys[end]!)
+        if (size === undefined) break
+        below += size
         end++
       }
-      end = Math.min(this.keys.length, end + STEP)
-      return { start: Math.max(this.start, end - LIMIT), end }
+      if (below < margin) end = Math.min(this.keys.length, end + STEP)
     }
+    const keep = margin + height
+    while (end - start > MIN_ROWS && end <= this.end) {
+      const size = this.heights.get(this.keys[end - 1]!)
+      if (size === undefined || below - size < keep) break
+      below -= size
+      end--
+    }
+    while (end - start > MIN_ROWS && start >= this.start) {
+      const size = this.heights.get(this.keys[start]!)
+      if (size === undefined || above - size < keep) break
+      above -= size
+      start++
+    }
+    if (start !== this.start || end !== this.end) return { start, end }
   }
 
   slice<T extends { key: string }>(items: T[], move?: Bounds | 'latest'): T[] {
@@ -99,9 +104,9 @@ class HistoryWindow {
     const end = !tail && last ? this.keys.indexOf(last) + 1 : items.length
     this.start = start < 0 ? Math.max(0, items.length - INITIAL_ROWS) : start
     const available = end > this.start ? end : items.length
-    this.end = Math.min(available, this.start + LIMIT)
+    this.end = available
     if (move === 'latest') {
-      this.start = Math.max(0, items.length - RETAIN)
+      this.start = Math.max(0, items.length - INITIAL_ROWS)
       this.end = items.length
     }
     return items.slice(this.start, this.end)

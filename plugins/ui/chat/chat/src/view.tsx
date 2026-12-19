@@ -17,7 +17,7 @@ export interface ThreadView {
   restore?: () => void
 }
 
-export type WatchRow = (node: HTMLElement, key: string) => () => void
+export type WatchRow = (node: HTMLElement) => () => void
 
 export const threadView = (id: string, branches: BranchLists): ThreadView => ({
   id,
@@ -43,6 +43,7 @@ function Column({ kit, view, children }: { kit: Kit; view: ThreadView; children:
   }, [view, rows])
   return (
     <div className={`${kit.pageColumn} px-3 pt-4 md:px-4`} hidden={!visible}>
+      <style href="sand-transcript-rows" precedence="chat">{'[data-part="transcript"] .chat-row { content-visibility: visible }'}</style>
       {view.more && <div className="anchor-none flex h-10 items-center justify-center text-neutral-500">{kit.spinner()}</div>}
       <div className="anchor-none" style={{ height: view.spacers.top }} />
       {children}
@@ -61,7 +62,7 @@ export const threadColumn = (kit: Kit, view: ThreadView, list: RefObject<HTMLDiv
           scoped(() => {
             if (view.rowSignals.get(key) === row) view.rowSignals.delete(key)
           })
-          return <div ref={node => (node ? watch(node, key) : undefined)}>{renderRow(row)}</div>
+          return <div ref={node => (node ? watch(node) : undefined)}>{renderRow(row)}</div>
         }}
       </Rows>
     </div>

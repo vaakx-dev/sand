@@ -1,6 +1,8 @@
 import type { SessionInfo } from '@sand/chats/contract'
 import type { Pcs, Wire } from '@sand/devices-contract'
-import { sessionOpen, sessionPage, type OpenedSession } from '@sand/server/contract'
+import { snapshot } from '../src/cache/records'
+import { fillThread } from '../src/cache/restore'
+import { sessionOpen, sessionPage, sessionSince, type OpenedSession } from '@sand/server/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { createApp } from 'drydock'
 import { threadChange, threadSelect, threadsChange } from '../src/contract'
@@ -143,7 +145,7 @@ test('threadPages sets floor when older page does not return the missing parent'
   store.dispose()
 })
 
-test('repeated disconnect failures during load surface thread.failed instead of suppressing forever', async () => {
+test('disconnection immediately surfaces a retryable failure even before a summary arrives', async () => {
   const app = createApp()
   const store = new Store(app, 'pc-1')
   store.upsert(info('t-4', null), 'pc-1')
@@ -155,11 +157,9 @@ test('repeated disconnect failures during load surface thread.failed instead of 
 
   const loader = threadLoader(app, wire, store, () => undefined)
   await loader.load('t-4')
-  expect(store.threads.get('t-4')?.failed).toBeUndefined()
-  await loader.load('t-4')
-  expect(store.threads.get('t-4')?.failed).toBeUndefined()
-  await loader.load('t-4')
   expect(store.threads.get('t-4')?.failed).toBe('socket terminated')
+  await loader.load('missing')
+  expect(loader.failure('missing')).toBe('socket terminated')
   store.dispose()
 })
 
@@ -210,4 +210,40 @@ test('switching chats and loading entries does not emit threadsChange when summa
   flushFrames()
   expect(listEvents).toBe(1)
   store.dispose()
+})
+
+test('a cached branch paints before the network responds and resumes from its own cursor', async () => {
+  const store = new Store(createApp(), 'pc-1')
+  const thread = store.upsert(info('chat', 'e-100'), 'pc-1')
+  for (let seq = 1; seq <= 100; seq++) {
+    const id = `e-${seq}`
+    thread.entries.set(id, { id, session: 'chat', seq, parent: seq > 1 ? `e-${seq - 1}` : null, at: seq, type: 'message', data: {} })
+  }
+  thread.entries.set('fork', { id: 'fork', session: 'chat', seq: 101, parent: 'e-99', at: 101, type: 'message', data: {} })
+  thread.loaded = true
+  thread.complete = true
+  const cached = snapshot(thread)!
+  const app = createApp()
+  const reopened = new Store(app, 'pc-1')
+  const restored = reopened.upsert(info('chat', 'new-head'), 'pc-1')
+  const requested = Promise.withResolvers<unknown>()
+  const reply = Promise.withResolvers<OpenedSession>()
+  const wire = {
+    ready: () => true,
+    call: (request: unknown, input: unknown) => {
+      if (request !== sessionSince) return Promise.resolve(undefined)
+      requested.resolve(input)
+      return reply.promise
+    },
+  } as unknown as Wire
+  const loader = threadLoader(app, wire, reopened, async () => fillThread(restored, cached))
+  const loading = loader.load('chat')
+  expect(await requested.promise).toEqual({ session: 'chat', after: 100 })
+  expect(restored.entries.size).toBe(30)
+  expect(restored.entries.has('fork')).toBe(false)
+  expect(hasOlder(restored)).toBe(true)
+  reply.resolve(opened('chat', 'new-head'))
+  expect((await loading)?.entries.has('new-head')).toBe(true)
+  store.dispose()
+  reopened.dispose()
 })

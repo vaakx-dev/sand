@@ -85,6 +85,7 @@ for (const [name, viewport] of [
         const chat = await open(page, chatName)
         await growReply(chat)
         expect(await distance(chat)).toBeLessThanOrEqual(2)
+        expect(await chat.locator('.chat-row').evaluateAll(rows => rows.every(row => getComputedStyle(row).contentVisibility === 'visible'))).toBe(true)
         await chat.hover()
         await page.mouse.wheel(0, -1100)
         await page.getByRole('button', { name: 'Jump to latest' }).waitFor()
@@ -94,3 +95,32 @@ for (const [name, viewport] of [
     }
   }, 60_000)
 }
+
+test('phone rows include previews on every reveal even when intersection stays negative', async () => {
+  await using context = await browser.newContext({ storageState: JSON.parse(state), viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' })
+  const page = await context.newPage()
+  await page.addInitScript(() => {
+    window.IntersectionObserver = class extends IntersectionObserver {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super((entries, observer) => {
+          for (const entry of entries) {
+            if (entry.target.closest('nav')) Object.defineProperty(entry, 'isIntersecting', { value: false })
+          }
+          callback(entries, observer)
+        }, options)
+      }
+    }
+  })
+  await page.goto(new URL(sand.url).origin)
+  const sidebar = page.locator('nav[aria-label="Sidebar"]')
+  for (let pass = 0; pass < 2; pass++) {
+    await page.getByRole('button', { name: 'Show the sidebar' }).first().tap()
+    await sidebar.getByText('Orchard', { exact: true }).waitFor()
+    for (const bot of bots) {
+      const button = sidebar.getByRole('button').filter({ has: page.getByText(bot, { exact: true }) })
+      expect(await button.innerText()).toContain('const sample0 = 0')
+    }
+    await page.getByRole('button', { name: 'Hide the sidebar' }).first().tap()
+    await sidebar.waitFor({ state: 'hidden' })
+  }
+}, 30_000)

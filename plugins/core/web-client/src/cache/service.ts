@@ -1,4 +1,5 @@
 import { type Pcs, pcsChange, type Wire } from '@sand/devices-contract'
+import { helloDelta, helloRemoved } from '@sand/server/contract'
 import { onIdle } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { addressedThread, type Thread, threadSelect } from '../contract'
@@ -7,8 +8,8 @@ import { onPcHello } from '../greeted'
 import type { Store } from '../threads/store'
 import { autosave } from './autosave'
 import { createDevice } from './device'
-import { readScope, readThreads } from './reads'
-import type { CachedThread, Meta } from './records'
+import { readScope, readThread } from './reads'
+import type { Meta } from './records'
 import { fillThread, restoreScope } from './restore'
 import { wipeScope } from './scope'
 import { createWriter } from './writer'
@@ -32,59 +33,67 @@ export const createCache = (ctx: Context, store: Store, wire: Wire, pcs: Pcs) =>
   const schedule = autosave(ctx, store, writer)
   const scope = store.here()
   const device = createDevice(ctx, scope, writer.scope)
-  let settled = false
   let forgotten = false
+  let generation = 0
+  const authoritative = new Set<string>()
+  const deleted = new Set<string>()
+  const reading = new Map<string, Promise<void>>()
 
-  const restore = async () => {
-    const asked = addressedThread()
-    const cached = await readScope(scope, asked)
-    if (settled) return
-    restoreScope(store, cached)
-    const thread = asked ? store.threads.get(asked) : undefined
-    if (thread && cached.asked) fillThread(thread, cached.asked)
-    writer.adopt(scope, cached.meta)
-    if (thread && cached.asked) writer.hydrated(thread, cached.asked)
-    onIdle(() => preload(recentlyOpened(cached.meta)))
+  const unread = (thread?: Thread): thread is Thread => Boolean(thread && !thread.loaded && !thread.cursor)
+
+  const read = (id: string) => {
+    const thread = store.threads.get(id)
+    if (forgotten || !unread(thread)) return
+    const existing = reading.get(id)
+    if (existing) return existing
+    const pending = readThread(scope, id).then(cached => {
+      if (!cached || store.threads.get(id) !== thread || !unread(thread)) return
+      fillThread(thread, cached)
+      store.changed(id)
+    }, () => {}).finally(() => {
+      if (reading.get(id) === pending) reading.delete(id)
+    })
+    reading.set(id, pending)
+    return pending
   }
 
-  const ready = Promise.race([restore().catch(() => {}), new Promise<void>(resolve => after(restoreWait, resolve))]).then(() => {
-    settled = true
-  })
+  const restore = async () => {
+    const started = generation
+    const cached = await readScope(scope)
+    if (started !== generation) return
+    const summaries = cached.summaries.filter(({ device, info }) => !authoritative.has(device) && !deleted.has(info.id))
+    const synced = Object.fromEntries(Object.entries(cached.meta.synced).filter(([device]) => !authoritative.has(device)))
+    restoreScope(store, { ...cached, summaries, meta: { ...cached.meta, synced } })
+    writer.adopt(scope, cached)
+    for (const { info } of cached.summaries) if (!store.threads.has(info.id)) writer.removed(info.id)
+    device.resume()
+    schedule()
+    const asked = addressedThread()
+    if (asked) await read(asked)
+    onIdle(() => {
+      if (generation !== started) return
+      for (const id of recentlyOpened(cached.meta).slice(0, preloaded)) void read(id)
+    })
+  }
+
+  const ready = Promise.race([restore().catch(() => {}), new Promise<void>(resolve => after(restoreWait, resolve))])
 
   const forget = () => {
-    settled = true
-    writer.use(undefined)
+    generation++
+    authoritative.clear()
+    deleted.clear()
+    reading.clear()
+    writer.forget()
     device.forget()
     for (const id of [...store.threads.keys()]) store.remove(id)
     store.synced.clear()
     void wipeScope(scope).catch(() => {})
   }
 
-  const unread = (thread: Thread | undefined): thread is Thread => Boolean(thread && !thread.loaded && !thread.cursor && writer.has(thread.id))
-
-  const fill = (scope: string, id: string, cached: CachedThread | undefined) => {
-    const thread = store.threads.get(id)
-    if (!cached || !unread(thread) || writer.scope() !== scope) return
-    fillThread(thread, cached)
-    writer.hydrated(thread, cached)
-    store.changed(id)
-  }
-
-  const read = (ids: string[]) => {
-    const current = writer.scope()
-    if (!current || !writer.usable() || !ids.length) return undefined
-    return readThreads(current, ids).then(
-      found => ids.forEach(id => fill(current, id, found.get(id))),
-      () => {},
-    )
-  }
-
-  const preload = (opened: string[]) => void read(opened.filter(id => unread(store.threads.get(id))).slice(0, preloaded))
-
   const hydrate = (id: string) => {
     writer.touch(id)
     schedule()
-    return unread(store.threads.get(id)) ? read([id]) : undefined
+    return read(id)
   }
 
   ctx.on(threadSelect, id => {
@@ -92,11 +101,15 @@ export const createCache = (ctx: Context, store: Store, wire: Wire, pcs: Pcs) =>
   })
 
   onPcHello(ctx, wire, pcs, pc => {
-    if (pc !== scope) return
-    settled = true
-    forgotten = false
-    writer.use(scope)
-    device.resume()
+    if (forgotten && pc !== scope) return
+    if (forgotten) {
+      forgotten = false
+      void restore().catch(() => {})
+    }
+    if (!writer.scope()) {
+      if (!wire.hello(helloDelta, pc)) authoritative.add(pc)
+      for (const id of wire.hello(helloRemoved, pc) ?? []) deleted.add(id)
+    }
     schedule()
   })
 

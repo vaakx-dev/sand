@@ -4,13 +4,12 @@ import { pcs, pcsChange, wire } from '@sand/devices-contract'
 import { jobs, jobsChange } from '@sand/jobs/contract'
 import { markdownLinks } from '@sand/markdown/contract'
 import { palette } from '@sand/palette/contract'
-import { derive, owned, pulse, sig } from '@sand/reactive'
+import { pulse, sig } from '@sand/reactive'
 import { byOrder } from '@sand/util'
 import { kit } from '@sand/ui-kit/contract'
 import { shell } from '@sand/ui-shell/contract'
 import {
   agents,
-  agentsChange,
   projects,
   projectsChange,
   savedFolders,
@@ -37,7 +36,7 @@ export default definePlugin({
   apply(ctx) {
     const events = pulse(
       ctx,
-      [agentsChange, savedFoldersChange, projectsChange, threadsChange, pcsChange, draftsChange, jobsChange],
+      [savedFoldersChange, projectsChange, threadsChange, pcsChange, draftsChange, jobsChange],
       [projects, pcs, drafts, jobs],
     )
     const changes = changesModel(ctx)
@@ -57,9 +56,7 @@ export default definePlugin({
     const looks = new RowLooks()
     const cache = new EntryCache()
     const sources = () => ({ changes, trail: trail.get(), looks, cache })
-    const entries = owned(ctx, () => events.read(() => threadEntries(parts, sources())))
-    const listed = owned(ctx, () => derive(() => new Map(entries.get().map(entry => [entry.row.id, entry.row]))))
-    const rowOf = (thread: Thread) => listed.get().get(thread.id) ?? threadRow(parts, thread, sources())
+    const rowOf = (thread: Thread) => threadRow(parts, thread, sources())
     const row = (id: string) => {
       events.version.get()
       const thread = ctx.threads.get(id)
@@ -74,19 +71,18 @@ export default definePlugin({
     })
     ctx.provide(draftPlaces, { choose: draft => chooseDraftPlace(parts, draft) })
     ctx.provide(newThreads, { place: () => lastPlace(parts), open: () => newThread(parts) })
-    const groups = owned(ctx, () =>
-      derive(() =>
-        listGroups({
-          id: 'active',
-          label: 'Threads',
-          entries: entries.get(),
-          action: { label: 'New thread', icon: 'plus', run: () => void newThread(parts) },
-          ...(ctx.threads.known() && { empty: 'No threads yet.' }),
-          archived: { limit: limit.get(), more },
-        }),
-      ),
-    )
-    ctx.effect(() => ctx.shell.section({ id: 'threads', order: 20, groups: () => groups.get() }))
+    const groups = () => {
+      events.version.get()
+      return listGroups({
+        id: 'active',
+        label: 'Threads',
+        entries: threadEntries(parts, sources()),
+        action: { label: 'New thread', icon: 'plus', run: () => void newThread(parts) },
+        ...(ctx.threads.known() && { empty: 'No threads yet.' }),
+        archived: { limit: limit.get(), more },
+      })
+    }
+    ctx.effect(() => ctx.shell.section({ id: 'threads', order: 20, groups }))
     ctx.watch(markdownLinks, found => found?.scheme(threadLinks({ shell: ctx.shell, row })))
     ctx.watch(palette, found => found?.source(sessionSource({ ...parts, rowOf }, ctx.kit)))
     wakeTimer(ctx, ctx.threads, events.bump)

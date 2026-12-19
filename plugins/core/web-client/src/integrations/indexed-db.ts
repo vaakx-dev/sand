@@ -2,14 +2,14 @@ const name = 'sand-cache'
 const version = 4
 const stores = ['meta', 'threads', 'tails', 'entries', 'records'] as const
 
-export type PickStore = (store: (typeof stores)[number]) => IDBObjectStore
+export type StoreName = (typeof stores)[number]
+export type PickStore = (store: StoreName) => IDBObjectStore
 
 let database: Promise<IDBDatabase> | undefined
 let connected: IDBDatabase | undefined
 
 const createStores = (db: IDBDatabase) => {
-  for (const store of [...db.objectStoreNames]) db.deleteObjectStore(store)
-  for (const store of stores) db.createObjectStore(store)
+  for (const store of stores) if (!db.objectStoreNames.contains(store)) db.createObjectStore(store)
 }
 
 const drop = () => {
@@ -42,16 +42,27 @@ const open = () =>
     throw error
   }))
 
-const begin = <T>(db: IDBDatabase, mode: IDBTransactionMode, run: (pick: PickStore) => () => T) =>
+const begin = <T>(db: IDBDatabase, names: StoreName[], mode: IDBTransactionMode, run: (pick: PickStore) => () => T) =>
   new Promise<T>((resolve, reject) => {
-    const tx = db.transaction([...stores], mode)
-    const result = run(store => tx.objectStore(store))
-    tx.oncomplete = () => resolve(result())
+    const tx = db.transaction(names, mode)
+    try {
+      const result = run(store => tx.objectStore(store))
+      tx.oncomplete = () => {
+        try {
+          resolve(result())
+        } catch (error) {
+          reject(error)
+        }
+      }
+    } catch (error) {
+      tx.abort()
+      reject(error)
+    }
     tx.onerror = () => reject(tx.error)
     tx.onabort = () => reject(tx.error ?? new Error('Cache write was aborted'))
   })
 
-export const transact = <T>(mode: IDBTransactionMode, run: (pick: PickStore) => () => T) =>
-  connected ? begin(connected, mode, run) : open().then(db => begin(db, mode, run))
+export const transact = <T>(names: StoreName[], mode: IDBTransactionMode, run: (pick: PickStore) => () => T) =>
+  connected ? begin(connected, names, mode, run) : open().then(db => begin(db, names, mode, run))
 
 export const under = (...prefix: string[]) => IDBKeyRange.bound(prefix, [...prefix, []])

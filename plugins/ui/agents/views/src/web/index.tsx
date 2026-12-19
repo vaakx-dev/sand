@@ -31,7 +31,7 @@ import { agentName, agentRoute } from './work'
 const loadSheets = () => import('./sheets')
 
 function paletteItems(parts: Parts): PaletteItem[] {
-  const bots = parts.store.bots.get() ?? []
+  const bots = parts.store.bots() ?? []
   return [
     ...bots.map<PaletteItem>(agent => ({
       id: `bot:${agent.id}`,
@@ -81,6 +81,7 @@ export default definePlugin({
       create: options => sheet.open(({ newBotSheet }) => newBotSheet(parts, options)),
     }
 
+    const groups = botsGroups(parts)
     const woke = sig(0)
     wakeTimer(ctx, ctx.threads, () => woke.update(count => count + 1))
     ctx.effect(() =>
@@ -89,7 +90,7 @@ export default definePlugin({
         order: 10,
         groups: () => {
           woke.get()
-          return botsGroups(parts)
+          return groups()
         },
       }),
     )
@@ -155,7 +156,7 @@ export default definePlugin({
         activityChanges.version.get()
         return collectActivity({
           rootId: subject.session,
-          agents: parts.store.agents.get() ?? [],
+          agents: parts.store.agents() ?? [],
           servers: ctx.get(devServers)?.list() ?? [],
           jobs: ctx.get(jobs)?.list() ?? [],
         })

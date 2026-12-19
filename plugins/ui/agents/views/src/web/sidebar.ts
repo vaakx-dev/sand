@@ -8,7 +8,6 @@ import type { Parts } from './parts'
 import { activityChips, activityChipsView, agentName, agentRoute, botStatus, faceStateOf, statusLine, waitingLine, workingSince } from './work'
 
 interface Placed {
-  agent: AgentSummary
   row: ShellRow
   snoozed?: number
 }
@@ -99,29 +98,36 @@ function rowOf(parts: Parts, agent: AgentSummary): ShellRow {
   }
 }
 
-function placedOf(parts: Parts, agent: AgentSummary): Placed {
-  const chat = parts.chat(agent.id)
-  const row = rowOf(parts, agent)
-  const snoozed = chat && !row.status ? snoozedUntil(chat) : undefined
-  return { agent, row, ...(snoozed && { snoozed }) }
-}
+function botsGroups(parts: Parts) {
+  const rows = new WeakMap<AgentSummary, Placed>()
+  const place = (agent: AgentSummary): Placed => {
+    const chat = parts.chat(agent.id)
+    const status = botStatus(agent, chat)
+    const snoozed = chat && !status ? snoozedUntil(chat) : undefined
+    const previous = rows.get(agent)
+    if (previous && previous.row.status === status && previous.snoozed === snoozed) return previous
+    const entry = { row: rowOf(parts, agent), snoozed }
+    rows.set(agent, entry)
+    return entry
+  }
 
-function botsGroups(parts: Parts): ShellGroup[] {
-  const agents = parts.store.bots.get()
-  const placed = (agents ?? []).map(agent => placedOf(parts, agent))
-  const shown = placed.filter(entry => !entry.snoozed).map(({ row }) => row)
-  const snoozed = placed.filter(entry => entry.snoozed).map(({ row }) => row)
+  return (): ShellGroup[] => {
+    const agents = parts.store.bots()
+    const placed = (agents ?? []).map(place)
+    const shown = placed.filter(entry => !entry.snoozed).map(({ row }) => row)
+    const snoozed = placed.filter(entry => entry.snoozed).map(({ row }) => row)
 
-  return [
-    {
-      id: 'bots',
-      label: 'Bots',
-      rows: shown,
-      action: { label: 'New bot', icon: 'plus', run: () => parts.create() },
-      ...(agents && !agents.length && { empty: 'No bots yet.' }),
-    },
-    ...(snoozed.length ? [{ id: 'bot:snoozed', label: 'Snoozed', fold: 'closed' as const, rows: snoozed }] : []),
-  ]
+    return [
+      {
+        id: 'bots',
+        label: 'Bots',
+        rows: shown,
+        action: { label: 'New bot', icon: 'plus', run: () => parts.create() },
+        ...(agents && !agents.length && { empty: 'No bots yet.' }),
+      },
+      ...(snoozed.length ? [{ id: 'bot:snoozed', label: 'Snoozed', fold: 'closed' as const, rows: snoozed }] : []),
+    ]
+  }
 }
 
 export { botsGroups }

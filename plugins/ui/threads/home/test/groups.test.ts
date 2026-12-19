@@ -42,6 +42,7 @@ test('the new-thread action stays reachable with no threads at all', () => {
 test('archived pages behind a show-more action', () => {
   const archived = Array.from({ length: 3 }, (_, at) => entry(`s${at}`, at, { archived: true }))
   const group = groups(archived, { limit: 2 }).find(found => found.id === 'archived')
+  expect(group?.total).toBe(3)
   expect(group?.rows.map(row => row.id)).toEqual(['s2', 's1'])
   expect(group?.action?.label).toBe('Show 1 more')
 })

@@ -74,6 +74,7 @@ export interface Threads {
   update(id: string, change: ThreadChange): Promise<void>
   remove(id: string): Promise<void>
   watch(id: string): Dispose
+  failure(id: string): string | undefined
   load(id: string): Promise<Thread | undefined>
   loadEntries(id: string, entries: string[]): Promise<void>
   path(id: string, options?: { carried?: boolean }): Entry[]

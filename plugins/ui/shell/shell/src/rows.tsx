@@ -1,39 +1,12 @@
 import { effect, onIntent, useComputed, useSignal } from '@sand/reactive'
 import { useSandTheme } from '@sand/ui'
 import type { ContextMenu, HeadingAction } from '@sand/ui-kit/contract'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useState, type CSSProperties } from 'react'
 import type { Fold, GroupAction, MenuAction, NavItem, ShellGroup, ShellRow, ShellSection } from './contract'
 import type { Model } from './model'
 
 interface RowLook {
   phone: boolean
-  window?: RowWindow
-}
-
-const overscan = 100
-
-export class RowWindow {
-  private rows = new Map<Element, (near: boolean) => void>()
-  private observer?: IntersectionObserver
-
-  constructor(private root: { current: HTMLElement | null }) {}
-
-  watch(node: HTMLElement, update: (near: boolean) => void) {
-    const root = this.root.current
-    if (!root || typeof IntersectionObserver === 'undefined') return update(true)
-    const bounds = root.getBoundingClientRect()
-    const row = node.getBoundingClientRect()
-    if (row.top <= bounds.bottom + overscan && row.bottom >= bounds.top - overscan) update(true)
-    this.observer ??= new IntersectionObserver(entries => {
-      for (const entry of entries) this.rows.get(entry.target)?.(entry.isIntersecting)
-    }, { root, rootMargin: overscan + 'px 0px' })
-    this.rows.set(node, update)
-    this.observer.observe(node)
-    return () => {
-      this.observer?.unobserve(node)
-      this.rows.delete(node)
-    }
-  }
 }
 
 const activate = (model: Model, item: NavItem) => (item.to ? model.open(item.to) : item.run())
@@ -338,10 +311,9 @@ interface ListProps {
   look: RowLook
 }
 
-const WorkRow = memo(function WorkRow({ model, menu, row, look, current, onMount }: ListProps & {
+const WorkRow = memo(function WorkRow({ model, menu, row, look, current }: ListProps & {
   row: () => ShellRow
   current: boolean | (() => boolean)
-  onMount?(node: HTMLButtonElement): void
 }) {
   const { workRow, rowBody } = model.kit
   const body = useMemo(() => rowBody(row, { large: look.phone }), [rowBody, row, look.phone])
@@ -349,7 +321,6 @@ const WorkRow = memo(function WorkRow({ model, menu, row, look, current, onMount
   const el = workRow(
     {
       current,
-      onMount,
       large: look.phone,
       ...target,
       onPointerDown: event => {
@@ -362,47 +333,9 @@ const WorkRow = memo(function WorkRow({ model, menu, row, look, current, onMount
   return look.phone ? el : <div style={offscreenRow}>{el}</div>
 })
 
-function PhoneRow({ row, current, viewport, ...props }: ListProps & { row: () => ShellRow; current: boolean; viewport: RowWindow }) {
-  const [near, setNear] = useState(false)
-  const [focused, setFocused] = useState(false)
-  const watch = useCallback((node: HTMLDivElement | null) => {
-    if (node) return viewport.watch(node, setNear)
-  }, [viewport])
-  const item = row()
-  const restoreFocus = useRef(false)
-  const onMount = useCallback((node: HTMLButtonElement) => {
-    if (!restoreFocus.current) return
-    restoreFocus.current = false
-    node.focus()
-  }, [])
-  const stacked = item.place || item.detail || item.trail
-  return (
-    <div ref={watch} style={{ display: 'flex' }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-      {near || focused ? (
-        <WorkRow {...props} current={current} row={row} onMount={onMount} />
-      ) : (
-        <button
-          type="button"
-          aria-current={current ? 'page' : 'false'}
-          className="w-full truncate text-left text-sm font-medium"
-          style={{ height: stacked ? 44 : 40, padding: '4px 8px' }}
-          onFocus={() => {
-            restoreFocus.current = true
-          }}
-          onClick={() => props.model.open(item.to)}
-        >
-          {item.label}
-        </button>
-      )}
-    </div>
-  )
-}
-
 const ListedRow = memo(function ListedRow({ item, ...props }: ListProps & { item: ShellRow }) {
   const current = useComputed(() => props.model.isCurrent(item.to))
   const row = useCallback(() => item, [item])
-  const viewport = props.look.window
-  if (viewport) return <PhoneRow {...props} row={row} current={current} viewport={viewport} />
   return <WorkRow {...props} row={row} current={current} />
 })
 
@@ -521,7 +454,7 @@ function FoldHeading({
       ) : null}
       <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{group.label}</span>
       <span className="ui-section-meta ui-metric" style={{ color: tokens.colorMuted }}>
-        {String(group.rows.length)}
+        {String(group.total ?? group.rows.length)}
       </span>
       <WorkingBadge count={working} />
       <span style={{ marginLeft: 'auto', display: 'inline-flex' }}>
@@ -672,7 +605,10 @@ const GroupView = memo(function GroupView({ model, menu, groupKey: key, group, l
 
 const Section = memo(function Section({ section, ...props }: ListProps & { section: ShellSection }) {
   const [groups, setGroups] = useState<ShellGroup[]>([])
-  useLayoutEffect(() => effect(() => setGroups(section.groups())), [section])
+  useLayoutEffect(() => effect(() => {
+    if (props.look.phone && !props.model.drawerShown.get()) return
+    setGroups(section.groups())
+  }), [section, props.look.phone, props.model])
   return groups.map(group => <GroupView key={group.id} groupKey={section.id + '/' + group.id} group={group} {...props} />)
 })
 

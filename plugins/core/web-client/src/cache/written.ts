@@ -1,92 +1,90 @@
-import type { Entry } from '@sand/chats/contract'
 import type { Thread } from '../contract'
-import { under, type PickStore } from '../integrations/indexed-db'
-import { entrySize, summaryKey, summaryOf, tailKey, tailOf } from './records'
+import { transact, under, type StoreName } from '../integrations/indexed-db'
+import { snapshot, summaryOf, type CachedThread, type Meta, type SummaryRecord } from './records'
 
 const budget = { threads: 40, bytes: 30_000_000 }
 
-interface KeptEntries {
-  map: Map<string, Entry>
-  ids: Set<string>
-  bytes: number
-  tail: string
+export class Written {
+  readonly summaries = new Map<string, string>()
+  readonly tails = new Map<string, CachedThread>()
+  readonly bytes = new Map<string, number>()
+
+  constructor(meta?: Meta, summaries: SummaryRecord[] = []) {
+    for (const [id, size] of Object.entries(meta?.bytes ?? {})) this.bytes.set(id, size)
+    for (const record of summaries) this.summaries.set(record.info.id, JSON.stringify(record))
+  }
 }
 
-export interface Written {
-  summaries: Map<string, string>
-  kept: Map<string, KeptEntries>
-  bytes: Map<string, number>
+function sameTail(old: CachedThread | undefined, next: CachedThread) {
+  return old && old.entries.length === next.entries.length && old.entries.every((entry, i) => entry === next.entries[i]) &&
+    old.tail.complete === next.tail.complete && old.tail.floor === next.tail.floor &&
+    old.tail.carried?.length === next.tail.carried?.length && old.tail.carried?.every((entry, i) => entry === next.tail.carried?.[i]) !== false
 }
 
-export const blankWritten = (): Written => ({ summaries: new Map(), kept: new Map(), bytes: new Map() })
+export function writeBatch(scope: string, written: Written, opened: Map<string, number>, current?: string) {
+  const bytes = new Map(written.bytes)
+  const stores = new Set<StoreName>(['meta'])
+  const puts = new Map<string, SummaryRecord>()
+  const tails = new Map<string, CachedThread>()
+  const removed = new Set<string>()
+  const dropped = new Set<string>()
+  const legacy = new Set<string>()
 
-export const copyWritten = (written: Written): Written => ({
-  summaries: new Map(written.summaries),
-  kept: new Map(written.kept),
-  bytes: new Map(written.bytes),
-})
+  function drop(id: string) {
+    if (!bytes.delete(id)) return
+    stores.add('tails')
+    dropped.add(id)
+    tails.delete(id)
+    if (!written.tails.has(id)) legacy.add(id)
+  }
 
-export const isStale = (written: Written, thread: Thread) => {
-  if (written.summaries.get(thread.id) !== summaryKey(thread)) return true
-  if (!thread.entries.size) return false
-  const old = written.kept.get(thread.id)
-  return !old || old.map !== thread.entries || old.ids.size !== thread.entries.size || old.tail !== tailKey(tailOf(thread))
-}
-
-export const writeBatch = (pick: PickStore, scope: string, next: Written) => {
-  const writeEntries = (thread: Thread) => {
-    const old = next.kept.get(thread.id)
-    const tail = tailOf(thread)
-    const tailed = tailKey(tail)
-    const fresh = !old || old.map !== thread.entries
-    if (!fresh && old.ids.size === thread.entries.size && old.tail === tailed) return
-    if (fresh) pick('entries').delete(under(scope, thread.id))
-    const ids = fresh ? new Set<string>() : new Set(old.ids)
-    let bytes = fresh ? 0 : old.bytes
-    for (const entry of thread.entries.values()) {
-      if (ids.has(entry.id)) continue
-      pick('entries').put(entry, [scope, thread.id, entry.id])
-      ids.add(entry.id)
-      bytes += entrySize(entry)
+  function write(thread: Thread) {
+    const { id } = thread
+    const record = summaryOf(thread)
+    if (written.summaries.get(id) !== JSON.stringify(record)) {
+      stores.add('threads')
+      puts.set(id, record)
     }
-    if (fresh || old.tail !== tailed) pick('tails').put(tail, [scope, thread.id])
-    next.kept.set(thread.id, { map: thread.entries, ids, bytes, tail: tailed })
-    next.bytes.set(thread.id, bytes)
+    const recent = snapshot(thread)
+    if (!recent || sameTail(written.tails.get(id), recent)) return
+    if (bytes.has(id) && !written.tails.has(id)) legacy.add(id)
+    stores.add('tails')
+    tails.set(id, recent)
+    bytes.set(id, JSON.stringify(recent).length)
   }
 
-  const dropEntries = (id: string) => {
-    pick('tails').delete([scope, id])
-    pick('entries').delete(under(scope, id))
-    next.kept.delete(id)
-    next.bytes.delete(id)
+  function remove(id: string) {
+    stores.add('threads')
+    removed.add(id)
+    drop(id)
   }
 
-  return {
-    wipe() {
-      for (const store of ['threads', 'tails', 'entries'] as const) pick(store).delete(under(scope))
-    },
-    write(thread: Thread) {
-      const summary = summaryKey(thread)
-      if (next.summaries.get(thread.id) !== summary) {
-        pick('threads').put(summaryOf(thread), [scope, thread.id])
-        next.summaries.set(thread.id, summary)
-      }
-      if (thread.entries.size) writeEntries(thread)
-    },
-    remove(id: string) {
-      pick('threads').delete([scope, id])
-      next.summaries.delete(id)
-      dropEntries(id)
-    },
-    evict(opened: Map<string, number>, current: string | undefined) {
-      const recent = [...next.bytes.keys()].sort((a, b) => (opened.get(b) ?? 0) - (opened.get(a) ?? 0))
-      let total = 0
-      let count = 0
-      for (const id of recent) {
-        total += next.bytes.get(id) ?? 0
-        count++
-        if (id !== current && (count > budget.threads || total > budget.bytes)) dropEntries(id)
-      }
-    },
+  async function flush(synced: Map<string, string>, touched: boolean) {
+    if (stores.size === 1 && !touched) return
+    const recent = [...bytes.keys()].sort((a, b) => (opened.get(b) ?? 0) - (opened.get(a) ?? 0))
+    let total = 0
+    for (const [index, id] of recent.entries()) {
+      total += bytes.get(id) ?? 0
+      if (id !== current && (index >= budget.threads || total > budget.bytes)) drop(id)
+    }
+    if (legacy.size) stores.add('entries')
+    const meta: Meta = { synced: Object.fromEntries(synced), opened: Object.fromEntries(opened), bytes: Object.fromEntries(bytes) }
+    await transact([...stores], 'readwrite', pick => {
+      for (const [id, summary] of puts) pick('threads').put(summary, [scope, id])
+      for (const id of removed) pick('threads').delete([scope, id])
+      for (const [id, tail] of tails) pick('tails').put(tail, [scope, id])
+      for (const id of dropped) pick('tails').delete([scope, id])
+      for (const id of legacy) pick('entries').delete(under(scope, id))
+      pick('meta').put(meta, scope)
+      return () => undefined
+    })
+    for (const [id, summary] of puts) written.summaries.set(id, JSON.stringify(summary))
+    for (const id of removed) written.summaries.delete(id)
+    for (const [id, tail] of tails) written.tails.set(id, tail)
+    for (const id of dropped) written.tails.delete(id)
+    written.bytes.clear()
+    for (const [id, size] of bytes) written.bytes.set(id, size)
   }
+
+  return { write, remove, flush }
 }

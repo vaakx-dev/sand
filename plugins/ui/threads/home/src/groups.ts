@@ -28,6 +28,7 @@ const archivedGroup = (entries: ListEntry[], { limit, more }: NonNullable<ListGr
   const hidden = entries.length - limit
   return group('archived', 'Archived', entries.slice(0, limit), {
     fold: 'closed',
+    total: entries.length,
     ...(hidden > 0 && { action: { label: `Show ${Math.min(hidden, pageSize)} more`, icon: 'down', run: more } }),
   })
 }

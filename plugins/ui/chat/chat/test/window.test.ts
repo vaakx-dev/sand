@@ -46,3 +46,23 @@ test('a page arriving between the viewport read and the next paint does not shif
   expect(next.length).toBeGreaterThan(previous.length)
   expect(next.slice(-previous.length)).toEqual(previous)
 })
+
+test('a tall row leaving the window cannot evict a viewport of short messages', () => {
+  const items = messages.map((item, index) => ({ ...item, height: index % 90 ? 24 : 4200 }))
+  const history = new HistoryWindow()
+  let shown = history.slice(items)
+  const height = 844
+  for (let offset = 0; offset < 12000; offset += 320) {
+    for (let pass = 0; pass < 100; pass++) {
+      history.measure(shown.map(item => item.key), index => shown[index]!.height)
+      const below = offset - history.spacers.bottom
+      const above = total(shown) - below - height
+      const bounds = history.shift({ above, below, height })
+      if (!bounds) break
+      shown = history.slice(items, bounds)
+    }
+    const bottom = offset - history.spacers.bottom
+    expect(bottom).toBeGreaterThanOrEqual(Math.min(offset, 2 * height))
+    expect(total(shown) - bottom - height).toBeGreaterThanOrEqual(2 * height)
+  }
+})
