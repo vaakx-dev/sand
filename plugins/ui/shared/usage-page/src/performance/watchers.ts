@@ -1,19 +1,16 @@
 import type { Caller } from '@sand/host-hub/contract'
 import { changeOf } from './change'
-import type { PcChange, PcReport, Range } from './contract'
+import type { PcChange, Range, Report } from './contract'
+import { expand } from './series'
 
 interface Watcher {
   range: Range
-  last?: PcReport
-}
-
-interface Cached {
-  at: number
-  report: PcReport
+  compact: boolean
+  last?: Report
 }
 
 interface Hooks {
-  report(range: Range): Promise<PcReport>
+  report(): Promise<Report>
   tell(caller: Caller, change: PcChange): void
   fail(error: unknown): void
   everyMs: number
@@ -23,11 +20,17 @@ interface Hooks {
 
 const DEFAULT_STALE_MS = 60_000
 
+function forWatcher(report: Report, watcher: Watcher): Report {
+  if (watcher.compact || 'bars' in report) return report
+  const { series, ...snapshot } = report
+  return { ...snapshot, bars: expand(series[watcher.range]) }
+}
+
 class Watchers {
   readonly #watching = new Map<Caller, Watcher>()
-  readonly #cache = new Map<Range, Cached>()
-  readonly #pending = new Map<Range, Promise<PcReport>>()
   readonly #hooks: Hooks
+  #cached?: { at: number; report: Report }
+  #pending?: Promise<Report>
   #sentAt = 0
 
   constructor(hooks: Hooks) {
@@ -35,23 +38,28 @@ class Watchers {
   }
 
   #now() {
-    return this.#hooks.now ? this.#hooks.now() : Date.now()
+    return this.#hooks.now?.() ?? Date.now()
   }
 
-  async watch(caller: Caller, range: Range) {
-    const watcher: Watcher = { range }
+  async watch(caller: Caller, range: Range, compact = false) {
+    const previous = this.#watching.get(caller)
+    const switching = previous?.last && previous.range !== range
+    const watcher: Watcher = { range, compact }
     this.#watching.set(caller, watcher)
-    const cached = this.#cache.get(range)
+    const cached = this.#cached
     const age = cached ? this.#now() - cached.at : Infinity
-    const staleMs = this.#hooks.staleMs ?? DEFAULT_STALE_MS
-    if (cached && age < staleMs) {
-      watcher.last = cached.report
-      if (age >= this.#hooks.everyMs) void this.#refresh(range)
-      return cached.report
+    if (cached && (switching || age < (this.#hooks.staleMs ?? DEFAULT_STALE_MS))) {
+      watcher.last = forWatcher(cached.report, watcher)
+      if (!switching && age >= this.#hooks.everyMs) void this.#refresh()
+      return watcher.last
     }
-    const report = await this.#load(range)
-    if (this.#watching.get(caller) === watcher) watcher.last = report
-    return report
+    try {
+      watcher.last = forWatcher(await this.#load(), watcher)
+      return watcher.last
+    } catch (error) {
+      if (this.#watching.get(caller) === watcher) this.leave(caller)
+      throw error
+    }
   }
 
   leave(caller: Caller) {
@@ -61,49 +69,33 @@ class Watchers {
   heard(at: number) {
     if (!this.#watching.size || at - this.#sentAt < this.#hooks.everyMs) return
     this.#sentAt = at
-    void this.#reports().then(reports => this.#send(reports), this.#hooks.fail)
+    void this.#refresh()
   }
 
-  #load(range: Range): Promise<PcReport> {
-    const existing = this.#pending.get(range)
-    if (existing) return existing
-    const loading = this.#hooks
-      .report(range)
+  #load() {
+    this.#pending ??= this.#hooks
+      .report()
       .then(report => {
-        this.#cache.set(range, { at: this.#now(), report })
+        this.#cached = { at: this.#now(), report }
         return report
       })
       .finally(() => {
-        this.#pending.delete(range)
+        this.#pending = undefined
       })
-    this.#pending.set(range, loading)
-    return loading
+    return this.#pending
   }
 
-  async #refresh(range: Range) {
+  async #refresh() {
     try {
-      const report = await this.#load(range)
-      this.#send(new Map([[range, report]]))
+      const report = await this.#load()
+      for (const [caller, watcher] of this.#watching) {
+        const next = forWatcher(report, watcher)
+        const change = watcher.last && changeOf(watcher.last, next)
+        watcher.last = next
+        if (change) this.#hooks.tell(caller, change)
+      }
     } catch (error) {
       this.#hooks.fail(error)
-    }
-  }
-
-  async #reports() {
-    const ranges = new Set([...this.#watching.values()].map(watcher => watcher.range))
-    return new Map(await Promise.all([...ranges].map(async range => [range, await this.#load(range)] as const)))
-  }
-
-  #update(caller: Caller, watcher: Watcher, now: PcReport) {
-    const change = watcher.last && changeOf(watcher.last, now)
-    watcher.last = now
-    if (change) this.#hooks.tell(caller, change)
-  }
-
-  #send(reports: Map<Range, PcReport>) {
-    for (const [caller, watcher] of this.#watching) {
-      const now = reports.get(watcher.range)
-      if (now) this.#update(caller, watcher, now)
     }
   }
 }
