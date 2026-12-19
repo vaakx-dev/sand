@@ -6,24 +6,135 @@ interface OutsideSources {
   llm(): LLM | undefined
   native(): NativeSessions | undefined
   changed(): void
+  timeoutMs?: number
+}
+
+export interface OutsideSnapshot {
+  turns: Turn[]
+  revision: string
 }
 
 const FRESH_MS = 60_000
+const DEFAULT_TIMEOUT_MS = 15_000
+const TIMEOUT = Symbol('outside-timeout')
 
-const fingerprint = (turns: PastTurn[]) => `${turns.length}:${turns.reduce((sum, turn) => sum + turn.at, 0)}`
+interface HashState {
+  h1: number
+  h2: number
+}
+
+function mixNum(state: HashState, value: number): void {
+  const lo = value | 0
+  const hi = Math.floor(value / 4_294_967_296) | 0
+  state.h1 = Math.imul(state.h1 ^ lo, 0x01000193)
+  state.h2 = Math.imul(state.h2 ^ hi, 0x85ebca6b)
+  state.h1 = Math.imul(state.h1 ^ hi, 0x01000193)
+  state.h2 = Math.imul(state.h2 ^ lo, 0xc2b2ae35)
+}
+
+function mixStr(state: HashState, value: string | undefined): void {
+  if (!value) {
+    mixNum(state, 0xff)
+    return
+  }
+  mixNum(state, value.length)
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    state.h1 = Math.imul(state.h1 ^ code, 0x01000193)
+    state.h2 = Math.imul(state.h2 ^ (code + i), 0x85ebca6b)
+  }
+}
+
+function fingerprint(turns: PastTurn[]): string {
+  const state: HashState = { h1: 0x811c9dc5, h2: 0x9e3779b9 }
+  mixNum(state, turns.length)
+  for (const turn of turns) {
+    mixNum(state, turn.at)
+    mixStr(state, turn.native)
+    mixStr(state, turn.model)
+    mixStr(state, turn.source)
+    mixStr(state, turn.account)
+    mixStr(state, turn.provider)
+    mixStr(state, turn.billing)
+    mixStr(state, turn.plan)
+    mixStr(state, turn.pc)
+    mixStr(state, turn.pcName)
+    mixStr(state, turn.cwd)
+    mixNum(state, turn.usage.input)
+    mixNum(state, turn.usage.output)
+    mixNum(state, turn.usage.cacheRead)
+    mixNum(state, turn.usage.cacheWrite)
+    mixNum(state, turn.usage.cacheWriteLong ?? 0)
+  }
+  return `${turns.length}:${(state.h1 >>> 0).toString(36)}:${(state.h2 >>> 0).toString(36)}`
+}
+
+function hashSet(values: Set<string>): string {
+  const state: HashState = { h1: 0x811c9dc5, h2: 0x9e3779b9 }
+  mixNum(state, values.size)
+  for (const value of values) mixStr(state, value)
+  return `${values.size}:${(state.h1 >>> 0).toString(36)}:${(state.h2 >>> 0).toString(36)}`
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | typeof TIMEOUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<typeof TIMEOUT>(resolve => {
+        timer = setTimeout(() => resolve(TIMEOUT), timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
 
 class OutsideTurns {
   private past: PastTurn[] = []
+  private pastFingerprint = fingerprint([])
+  private pastRev = 0
   private since = Number.POSITIVE_INFINITY
   private readAt = 0
   private reading = false
+  private activeSince = Number.POSITIVE_INFINITY
+  private pendingSince = Number.POSITIVE_INFINITY
+  private cached: { pastRev: number; nativeKey: string; snapshot: OutsideSnapshot } | undefined
 
   constructor(private readonly sources: OutsideSources) {}
 
-  turns(since: number): Turn[] {
+  snapshot(since: number): OutsideSnapshot {
     this.refresh(since)
-    const inSand = this.sources.native()?.natives() ?? new Set<string>()
-    return this.past.filter(turn => !inSand.has(turn.native)).map(outsideTurnOf)
+    const nativeService = this.sources.native()
+    if (!nativeService) {
+      return this.cachedSnapshot('none', () => this.past.map(outsideTurnOf))
+    }
+    if (nativeService.revision) {
+      const nativeKey = `r:${nativeService.revision()}`
+      return this.cachedSnapshot(nativeKey, () => {
+        const inSand = nativeService.natives()
+        return this.past.filter(turn => !inSand.has(turn.native)).map(outsideTurnOf)
+      })
+    }
+    const inSand = nativeService.natives()
+    const nativeKey = `s:${hashSet(inSand)}`
+    return this.cachedSnapshot(nativeKey, () => this.past.filter(turn => !inSand.has(turn.native)).map(outsideTurnOf))
+  }
+
+  turns(since: number): Turn[] {
+    return this.snapshot(since).turns
+  }
+
+  private cachedSnapshot(nativeKey: string, build: () => Turn[]): OutsideSnapshot {
+    if (this.cached && this.cached.pastRev === this.pastRev && this.cached.nativeKey === nativeKey) {
+      return this.cached.snapshot
+    }
+    const snapshot: OutsideSnapshot = {
+      turns: build(),
+      revision: `${this.pastRev}|${nativeKey}`,
+    }
+    this.cached = { pastRev: this.pastRev, nativeKey, snapshot }
+    return snapshot
   }
 
   private covers(since: number) {
@@ -31,20 +142,52 @@ class OutsideTurns {
   }
 
   private refresh(since: number) {
-    if (this.reading || this.covers(since)) return
+    if (this.covers(since)) return
+    if (this.reading) {
+      if (since < this.activeSince && since < this.pendingSince) this.pendingSince = since
+      return
+    }
+    const target = Math.min(since, this.since)
     this.reading = true
-    void this.read(Math.min(since, this.since)).finally(() => {
+    this.activeSince = target
+    void this.read(target).finally(() => {
       this.reading = false
+      this.activeSince = Number.POSITIVE_INFINITY
+      if (this.pendingSince < this.since) {
+        const next = this.pendingSince
+        this.pendingSince = Number.POSITIVE_INFINITY
+        this.refresh(next)
+      }
     })
   }
 
   private async read(since: number) {
-    const found = (await this.sources.llm()?.pastTurns?.(since)) ?? []
-    const changed = fingerprint(found) !== fingerprint(this.past)
-    this.past = found
-    this.since = since
-    this.readAt = Date.now()
-    if (changed) this.sources.changed()
+    const pastTurns = this.sources.llm()?.pastTurns
+    if (!pastTurns) {
+      this.since = since
+      this.readAt = Date.now()
+      return
+    }
+    try {
+      const result = await withTimeout(pastTurns(since), this.sources.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+      if (result === TIMEOUT) {
+        this.readAt = Date.now()
+        return
+      }
+      const nextFingerprint = fingerprint(result)
+      const changed = nextFingerprint !== this.pastFingerprint
+      this.past = result
+      this.pastFingerprint = nextFingerprint
+      this.since = since
+      this.readAt = Date.now()
+      if (changed) {
+        this.pastRev++
+        this.cached = undefined
+        this.sources.changed()
+      }
+    } catch {
+      this.readAt = Date.now()
+    }
   }
 }
 

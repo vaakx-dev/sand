@@ -2,9 +2,26 @@ import type { Billing, Limits, ModelPrice, Usage } from '@sand/accounts/contract
 import { request, type, wireEvent } from '@sand/host-hub/contract'
 import { service } from 'drydock'
 import type { UsageHistory } from '../forecast/history'
+import type { UsageHistorySlimResponse, UsageSummarySlimResponse } from './compact'
 
 export * from '../records'
 export { billedCost } from './billed'
+export {
+  type CompactHistoryPeriod,
+  type CompactModelRow,
+  type CompactSpendRow,
+  type CompactSummaryPeriod,
+  type CompactUsageHistory,
+  type CompactUsageSummary,
+  decodeCompactHistory,
+  decodeCompactSummary,
+  encodeCompactHistory,
+  encodeCompactSummary,
+  isUsageUnchanged,
+  type UsageHistorySlimResponse,
+  type UsageSummarySlimResponse,
+  type UsageUnchanged,
+} from './compact'
 export { usageCost } from './cost'
 export { periodLabel, periodTitle } from './period'
 export { joinThreadUsage, threadFamily, threadUsage } from '../summary/thread'
@@ -75,6 +92,7 @@ export interface UnpricedModel {
 
 export interface UsageSummary extends UsageQuery {
   until: number
+  rev?: string
   total: UsageTotals
   accounts: AccountUsage[]
   models: ModelUsage[]
@@ -104,6 +122,7 @@ export const usageReader = service<UsageReader>('usageReader')
 
 export interface NativeSessions {
   natives(): Set<string>
+  revision?(): number
 }
 
 export const nativeSessions = service<NativeSessions>('nativeSessions')
@@ -113,11 +132,34 @@ export const usageSummary = request('usage.summary', {
   output: type<UsageSummary>(),
 })
 
+export const usageSummarySlim = request('usage.summary.slim', {
+  input: z =>
+    z.object({
+      since: z.number(),
+      bucket: z.enum(['hour', 'day']),
+      zone: z.string(),
+      origin: z.enum(usageOrigins).optional(),
+      ifNoneMatch: z.string().optional(),
+    }),
+  output: type<UsageSummarySlimResponse>(),
+})
+
 export const usageChanged = wireEvent<void>('usage.changed')
 
 export const usageHistory = request('usage.history', {
   input: z => z.object({ since: z.number(), zone: z.string() }),
   output: type<UsageHistory>(),
+})
+
+export const usageHistorySlim = request('usage.history.slim', {
+  input: z =>
+    z.object({
+      since: z.number(),
+      zone: z.string(),
+      includeAccounts: z.boolean().optional(),
+      ifNoneMatch: z.string().optional(),
+    }),
+  output: type<UsageHistorySlimResponse>(),
 })
 
 export const usagePrices = request('usage.prices', {

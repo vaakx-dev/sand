@@ -9,7 +9,7 @@ import { relocator } from './relocate'
 import { chatRemover } from './remove'
 import { createSession, type SessionHooks } from './session'
 import { childSummaries, summaryIndex } from './summaries'
-import { usageReader } from './usage'
+import { usageFeed, usageReader } from './usage'
 
 const loadedLimit = 20
 
@@ -179,6 +179,7 @@ export const createStore = (db: Database, { hooks, busy, closing, projectOf, kno
     list: index.list,
     synced: index.synced,
     usageSince: usageReader(db),
+    ...usageFeed(db),
     entriesOfType: type => ofType.all({ type }).map(parseRow),
     entriesIn: (session, type, since = 0) => inSession.all({ session, type, since }).map(parseRow),
   }

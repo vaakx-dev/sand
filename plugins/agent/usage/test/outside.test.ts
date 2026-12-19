@@ -41,3 +41,78 @@ test('reading outside history that holds nothing new tells no one, so pages do n
   expect(quiet.turns(1_000)).toEqual([])
   expect(announced).toBe(0)
 })
+
+test('a wider range request arriving while reading is queued and runs as soon as the active scan finishes', async () => {
+  const firstRead = Promise.withResolvers<PastTurn[]>()
+  const seenSince: number[] = []
+  let announced = 0
+  const queued = new OutsideTurns({
+    llm: () => ({
+      stream: async function* () {},
+      pastTurns: async (since: number) => {
+        seenSince.push(since)
+        if (seenSince.length === 1) return firstRead.promise
+        return [past('recent', 50, 5_000), past('older', 80, 2_000)].filter(t => t.at >= since)
+      },
+    }),
+    native: () => undefined,
+    changed: () => announced++,
+  })
+
+  queued.turns(4_000)
+  queued.turns(1_000)
+  firstRead.resolve([past('recent', 50, 5_000)])
+  await Bun.sleep(10)
+
+  expect(seenSince).toEqual([4_000, 1_000])
+  expect(queued.turns(1_000).map(t => t.usage.input)).toEqual([50, 80])
+  expect(announced).toBe(2)
+})
+
+test('fingerprint detects corrected token counts even when turn count and timestamps stay identical', async () => {
+  let input = 100
+  let announced = 0
+  const scanner = new OutsideTurns({
+    llm: () => ({
+      stream: async function* () {},
+      pastTurns: async () => [past('same', input, 5_000)],
+    }),
+    native: () => undefined,
+    changed: () => announced++,
+  })
+
+  scanner.turns(4_000)
+  await Bun.sleep(5)
+  expect(announced).toBe(1)
+
+  input = 250
+  scanner.turns(1_000)
+  await Bun.sleep(5)
+  expect(announced).toBe(2)
+  expect(scanner.turns(1_000)[0]?.usage.input).toBe(250)
+})
+
+test('a hung pastTurns scanner times out cleanly without stalling subsequent refreshes', async () => {
+  let call = 0
+  const scanner = new OutsideTurns({
+    llm: () => ({
+      stream: async function* () {},
+      pastTurns: async () => {
+        call++
+        if (call === 1) return new Promise<PastTurn[]>(() => {})
+        return [past('recovered', 42, 5_000)]
+      },
+    }),
+    native: () => undefined,
+    changed: () => {},
+    timeoutMs: 20,
+  })
+
+  scanner.turns(4_000)
+  await Bun.sleep(40)
+  expect(scanner.turns(4_000)).toEqual([])
+
+  scanner.turns(1_000)
+  await Bun.sleep(10)
+  expect(scanner.turns(1_000).map(t => t.usage.input)).toEqual([42])
+})
