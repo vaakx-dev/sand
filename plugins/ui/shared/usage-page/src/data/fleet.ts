@@ -180,7 +180,7 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
     inFlight.set(flightKey, run)
     put(current.key, pc.id, { busy: true })
     current
-      .load(wire, pc.id, { home: pc.home, ...(existing?.rev && { rev: existing.rev }), ...(existing?.summary && { previous: existing.summary }) })
+      .load(wire, pc.id, { home: pc.home, ...(existing?.summary && existing.rev && { rev: existing.rev }), ...(existing?.summary && { previous: existing.summary }) })
       .then(raw => {
         releaseFlight(flightKey, run)
         if (run !== generation) return

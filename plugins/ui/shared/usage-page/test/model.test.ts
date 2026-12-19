@@ -21,6 +21,7 @@ import {
 } from '@sand/usage/contract'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { HISTORY_FRESH_MS, SUMMARY_FRESH_MS } from '../src/data/fleet'
+import { normaliseHistory } from '../src/data/normalise'
 import { flushCache, readCache, writeCache } from '../src/integrations/cache'
 import { usageModel, type UsageDeps } from '../src/model'
 import { pageRanges } from '../src/prefs'
@@ -148,6 +149,8 @@ afterEach(() => {
 const createHarness = (overrides?: {
   now?: () => number
   pcs?: { id: string; name: string; home: boolean; online: boolean }[]
+  limits?: Limits[]
+  sources?: SourceInfo[]
   onSummary?: (input: unknown, pc?: string) => Promise<UsageSummary>
   onHistory?: (input: unknown, pc?: string) => Promise<UsageHistory>
   onSummarySlim?: (input: unknown, pc?: string) => Promise<UsageSummarySlimResponse>
@@ -157,9 +160,10 @@ const createHarness = (overrides?: {
 }) => {
   const calls: { type: 'summary' | 'history' | 'other'; slim: boolean; input: unknown; pc?: string }[] = []
   const listeners = new Set<(payload: void, pc: string) => void>()
+  const helloListeners = new Set<(pc: string) => void>()
   const pcsSig = sig(overrides?.pcs ?? [{ id: home, name: 'Home', home: true, online: true }])
-  const limitsSig = sig<Limits[]>(planLimits)
-  const sourcesSig = sig<SourceInfo[]>(planSources)
+  const limitsSig = sig<Limits[]>(overrides?.limits ?? planLimits)
+  const sourcesSig = sig<SourceInfo[]>(overrides?.sources ?? planSources)
 
   const wire = {
     call: (req: unknown, input: unknown, pc?: string) => {
@@ -195,6 +199,10 @@ const createHarness = (overrides?: {
     limits: () => limitsSig.get(),
     sources: () => sourcesSig.get(),
     refreshLimits: overrides?.refreshLimits ?? (() => Promise.resolve()),
+    onHello: listener => {
+      helloListeners.add(listener)
+      return () => helloListeners.delete(listener)
+    },
     now: overrides?.now,
     changedDebounceMs: overrides?.changedDebounceMs,
   }
@@ -206,6 +214,9 @@ const createHarness = (overrides?: {
     pcsSig,
     emitChanged: (pc = home) => {
       for (const listener of listeners) listener(undefined, pc)
+    },
+    emitHello: (pc = home) => {
+      for (const listener of helloListeners) listener(pc)
     },
     dispose: () => disposeAll(scope),
   }
@@ -547,12 +558,16 @@ describe('usage model', () => {
     dispose()
   })
 
-  test('mixed-version fleet falls back to legacy usage.summary and usage.history and caches per-PC capability', async () => {
+  test('mixed-version fleet falls back to legacy RPCs, caches capability, and re-probes slim on hello or reload', async () => {
     const legacy = 'old-pc'
-    const { model, calls, dispose } = createHarness({
+    let upgraded = false
+    const { model, calls, emitHello, dispose } = createHarness({
       pcs: [{ id: legacy, name: 'Old PC', home: true, online: true }],
-      onSummarySlim: () => Promise.reject(nothingAnswers('usage.summary.slim')),
-      onHistorySlim: () => Promise.reject(nothingAnswers('usage.history.slim')),
+      onSummarySlim: () => (upgraded ? Promise.resolve(encodeCompactSummary(makeSummary(88), 'slim-rev')) : Promise.reject(nothingAnswers('usage.summary.slim'))),
+      onHistorySlim: input => {
+        if (!upgraded) return Promise.reject(nothingAnswers('usage.history.slim'))
+        return Promise.resolve(encodeCompactHistory(makeHistory(), 'slim-hist', (input as { includeAccounts?: boolean }).includeAccounts))
+      },
       onSummary: () => Promise.resolve(makeSummary(77)),
       onHistory: () => Promise.resolve(makeHistory()),
     })
@@ -567,12 +582,76 @@ describe('usage model', () => {
       expect(calls.filter(c => c.type === 'history' && c.slim)).toHaveLength(1)
       expect(calls.filter(c => c.type === 'history' && !c.slim)).toHaveLength(1)
 
-      model.reload()
+      model.retryPc(legacy)
       await Bun.sleep(0)
       expect(calls.filter(c => c.type === 'summary' && c.slim)).toHaveLength(1)
       expect(calls.filter(c => c.type === 'summary' && !c.slim)).toHaveLength(2)
       expect(calls.filter(c => c.type === 'history' && c.slim)).toHaveLength(1)
       expect(calls.filter(c => c.type === 'history' && !c.slim)).toHaveLength(2)
+
+      upgraded = true
+      emitHello(legacy)
+      model.retryPc(legacy)
+      await Bun.sleep(0)
+      expect(model.usage.get()?.total.cost).toBe(88)
+      expect(calls.filter(c => c.type === 'summary' && c.slim)).toHaveLength(2)
+      expect(calls.filter(c => c.type === 'history' && c.slim)).toHaveLength(2)
+    } finally {
+      close()
+      dispose()
+    }
+  })
+
+  test('non-home slim history with includeAccounts false remaps bare local account keys for forecast pooling', async () => {
+    const remote = 'remote-pc'
+    const remotePc = { id: remote, name: 'Remote', home: false, online: true }
+    const since = startOfHour(fixtureNow) - 3 * day
+    const remotePeriods = Array.from({ length: 72 }, (_, index) => ({
+      key: hourKey(since + index * hour),
+      accounts: { codex: { cost: 2, tokens: 200 }, 'codex|other-pc': { cost: 1, tokens: 50 } },
+    }))
+    const normalised = normaliseHistory({ since, accounts: [], periods: remotePeriods }, remotePc, id => (id === remote ? 'Remote' : undefined))
+    expect(normalised.periods[0]?.accounts[`codex|${remote}`]).toEqual({ cost: 2, tokens: 200 })
+    expect(normalised.periods[0]?.accounts['codex|other-pc']).toEqual({ cost: 1, tokens: 50 })
+    expect(normalised.periods[0]?.accounts.codex).toBeUndefined()
+
+    const { model, dispose } = createHarness({
+      pcs: [
+        { id: home, name: 'Home', home: true, online: true },
+        remotePc,
+      ],
+      sources: [
+        {
+          ...planSources[0]!,
+          id: 'codex@remote',
+          account: 'codex',
+          pc: remote,
+        },
+      ],
+      limits: [
+        {
+          source: 'codex',
+          pc: remote,
+          updated: fixtureNow,
+          windows: [{ id: 'weekly', label: 'Weekly', used: 0.4, duration: 7 * day, resetsAt: fixtureNow + 4 * day }],
+        },
+      ],
+      onHistorySlim: (input, pc) => {
+        const query = input as { includeAccounts?: boolean }
+        if (pc === remote) {
+          expect(query.includeAccounts).toBe(false)
+          return Promise.resolve(encodeCompactHistory({ since, accounts: [], periods: remotePeriods }, 'remote-rev', false))
+        }
+        return Promise.resolve(encodeCompactHistory({ since, accounts: [], periods: [] }, 'home-rev', true))
+      },
+    })
+
+    const close = model.open()
+    try {
+      await Bun.sleep(0)
+      const codexGauge = model.gauges.get().find(gauge => gauge.plan.kind === 'codex')
+      expect(codexGauge?.window.members.map(member => member.account)).toEqual([`codex|${remote}`])
+      expect(codexGauge?.forecast).toBeDefined()
     } finally {
       close()
       dispose()

@@ -28,6 +28,7 @@ export interface UsageDeps {
   limits(): Limits[]
   sources(): SourceInfo[]
   refreshLimits(): Promise<void>
+  onHello?: (listener: (pc: string) => void) => () => void
   now?: () => number
   changedDebounceMs?: number
 }
@@ -50,6 +51,7 @@ export const usageParts = (ctx: Context<{ pcs: typeof pcs; wire: typeof wire }>)
       return ctx.get(models)?.sources() ?? []
     },
     refreshLimits: () => ctx.get(limits)?.refresh() ?? Promise.resolve(),
+    onHello: listener => ctx.on(pcHello, listener),
   }
 }
 
@@ -97,6 +99,14 @@ export const usageModel = (deps: UsageDeps) => {
     clearPendingChanged()
     flushCache()
   })
+  if (deps.onHello) {
+    scoped(
+      deps.onHello(id => {
+        legacySummaryPcs.delete(id)
+        legacyHistoryPcs.delete(id)
+      }),
+    )
+  }
   effect(() =>
     deps.wire.on(
       usageChanged,
@@ -237,6 +247,8 @@ export const usageModel = (deps: UsageDeps) => {
   }
 
   const reload = () => {
+    legacySummaryPcs.clear()
+    legacyHistoryPcs.clear()
     refresh()
     checkWith()
   }
