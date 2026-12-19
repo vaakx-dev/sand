@@ -25,7 +25,6 @@ function ScreenList({ model, nav }: { model: Model; nav: Nav }) {
 }
 
 const desktop = { phone: false }
-const mobile = { phone: true }
 
 const AppList = memo(function AppList({ model, hidden }: { model: Model; hidden: boolean }) {
   const menu = useMemo(() => model.kit.contextMenu(), [model.kit])
@@ -59,6 +58,8 @@ const AppList = memo(function AppList({ model, hidden }: { model: Model; hidden:
 })
 
 const PhoneList = memo(function PhoneList({ model }: { model: Model }) {
+  const scroll = useRef<HTMLDivElement>(null)
+  const mobile = useMemo(() => ({ phone: true, scroll }), [])
   const menu = useMemo(() => model.kit.contextMenu(), [model.kit])
   return (
     <div style={{ display: 'flex', minHeight: 0, flex: 1, flexDirection: 'column' }}>
@@ -67,6 +68,7 @@ const PhoneList = memo(function PhoneList({ model }: { model: Model }) {
         {model.kit.closeButton({ title: 'Hide the sidebar', onClick: () => model.setDrawer(false) })}
       </div>
       <div
+        ref={scroll}
         className="overflow-y-auto"
         style={{
           display: 'flex',

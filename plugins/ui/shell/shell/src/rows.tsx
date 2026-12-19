@@ -1,12 +1,13 @@
 import { effect, onIntent, useComputed, useSignal } from '@sand/reactive'
 import { useSandTheme } from '@sand/ui'
 import type { ContextMenu, HeadingAction } from '@sand/ui-kit/contract'
-import { memo, useCallback, useLayoutEffect, useMemo, useState, type CSSProperties } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { Fold, GroupAction, MenuAction, NavItem, ShellGroup, ShellRow, ShellSection } from './contract'
 import type { Model } from './model'
 
 interface RowLook {
   phone: boolean
+  scroll?: RefObject<HTMLElement | null>
 }
 
 const activate = (model: Model, item: NavItem) => (item.to ? model.open(item.to) : item.run())
@@ -339,6 +340,82 @@ const ListedRow = memo(function ListedRow({ item, ...props }: ListProps & { item
   return <WorkRow {...props} row={row} current={current} />
 })
 
+const WINDOW_THRESHOLD = 40
+const INITIAL_ROWS = 20
+const OVERSCAN_PX = 100
+
+function firstBelow(rows: HTMLCollection, y: number) {
+  let low = 0
+  let high = rows.length
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2)
+    if (rows[middle]!.getBoundingClientRect().bottom < y) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
+function WindowedRows({ rows, ...props }: ListProps & { rows: ShellRow[] }) {
+  const list = useRef<HTMLDivElement>(null)
+  const focus = useRef<number | undefined>(undefined)
+  const shown = useSignal(props.model.drawerShown)
+  const [range, setRange] = useState({ start: 0, end: INITIAL_ROWS })
+  useLayoutEffect(() => {
+    const root = props.look.scroll?.current
+    const node = list.current
+    if (!shown || !root || !node) return
+    const measure = () => {
+      const box = root.getBoundingClientRect()
+      if (!box.height) return
+      const start = firstBelow(node.children, box.top - OVERSCAN_PX)
+      const end = firstBelow(node.children, box.bottom + OVERSCAN_PX) + 1
+      setRange(old => old.start === start && old.end === end ? old : { start, end })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(root)
+    observer.observe(node)
+    if (root.lastElementChild) observer.observe(root.lastElementChild)
+    root.addEventListener('scroll', measure)
+    return () => {
+      observer.disconnect()
+      root.removeEventListener('scroll', measure)
+    }
+  }, [shown, props.look, rows])
+  useLayoutEffect(() => {
+    if (focus.current === undefined) return
+    const button = list.current?.children[focus.current]
+    focus.current = undefined
+    if (button instanceof HTMLButtonElement) button.focus()
+  }, [range])
+  return (
+    <div ref={list} className="ui-rail-list" style={{ display: 'flex', flexDirection: 'column' }}>
+      {rows.map((item, index) => index >= range.start && index < range.end ? (
+        <ListedRow key={item.id} item={item} {...props} />
+      ) : (
+        <button
+          key={item.id}
+          type="button"
+          aria-label={item.label}
+          style={{ height: item.place || item.detail || item.trail ? 44 : 40, flexShrink: 0 }}
+          onFocus={event => {
+            event.currentTarget.scrollIntoView({ block: 'center' })
+            focus.current = index
+            setRange({ start: Math.max(0, index - INITIAL_ROWS / 2), end: index + INITIAL_ROWS / 2 })
+          }}
+          onPointerDown={() => props.model.prefetch(item.to)}
+          onClick={() => props.model.open(item.to)}
+        />
+      ))}
+    </div>
+  )
+}
+
+function RowList({ rows, ...props }: ListProps & { rows: ShellRow[] }) {
+  if (props.look.scroll && rows.length > WINDOW_THRESHOLD) return <WindowedRows rows={rows} {...props} />
+  return rows.map(item => <ListedRow key={item.id} item={item} {...props} />)
+}
+
 function SingleRow({ model, row }: { model: Model; row: () => ShellRow }) {
   const menu = useMemo(() => model.kit.contextMenu(), [model.kit])
   const phone = useSignal(model.phone)
@@ -510,9 +587,7 @@ function FolderView({ model, menu, folder, look }: { model: Model; menu: Context
       </button>
       {open ? (
         <div className="ui-rail-list" style={{ display: 'flex', flexDirection: 'column', paddingLeft: 12 }}>
-          {folder.rows.map(row => (
-            <ListedRow key={row.id} model={model} menu={menu} item={row} look={look} />
-          ))}
+          <RowList rows={folder.rows} model={model} menu={menu} look={look} />
         </div>
       ) : null}
     </div>
@@ -584,9 +659,7 @@ const GroupView = memo(function GroupView({ model, menu, groupKey: key, group, l
         <PlainGroupHeading model={model} menu={menu} group={group} />
       )}
       <div className="ui-rail-list" style={{ display: 'flex', flexDirection: 'column' }}>
-        {partitioned.loose.map(row => (
-          <ListedRow key={row.id} model={model} menu={menu} item={row} look={look} />
-        ))}
+        <RowList rows={partitioned.loose} model={model} menu={menu} look={look} />
       </div>
       {partitioned.folders.length > 0 ? (
         <div className="ui-rail-list" style={{ display: 'flex', flexDirection: 'column' }}>
