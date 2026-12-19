@@ -1,4 +1,5 @@
 import { freemem, totalmem } from 'node:os'
+import { probe } from './probe'
 
 interface Memory {
   totalBytes: number
@@ -6,9 +7,8 @@ interface Memory {
 }
 
 const memoryLevel = async () => {
-  const sysctl = Bun.spawn(['sysctl', '-n', 'kern.memorystatus_level'], { stdout: 'pipe', stderr: 'ignore' })
-  const percent = Number((await new Response(sysctl.stdout).text()).trim())
-  return Number.isFinite(percent) ? percent / 100 : undefined
+  const percent = Number(await probe(['sysctl', '-n', 'kern.memorystatus_level']))
+  return percent >= 0 && percent <= 100 ? percent / 100 : undefined
 }
 
 const macFreeBytes = async (totalBytes: number) => {

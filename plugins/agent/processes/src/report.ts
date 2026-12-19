@@ -44,7 +44,7 @@ export const chatMemory = (registry: Registry, all: ProcessInfo[]): ChatMemory[]
     .toSorted(byBytes)
 
 export const performanceOf = async ({ registry, meter, sampler }: { registry: Registry; meter: Meter; sampler: Sampler }, range: Range): Promise<PcPerformance> => {
-  const [reading, measured] = await Promise.all([sampler.latest(), meter.measureWarm()])
+  const [reading, measured] = await Promise.all([sampler.latest(), meter.measure()])
   const trees = registry.trees(measured.all)
   const chats = [...byChat(trees)].map(([conversation, owned]) => chatUse(conversation, owned, measured)).toSorted(byBytes)
   const inChats = new Set(unionOf(trees).map(entry => entry.pid))

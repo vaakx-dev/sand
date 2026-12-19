@@ -1,5 +1,6 @@
 import { basename } from 'node:path'
 import { linuxProcesses } from './linux'
+import { probe } from './probe'
 import { windowsProcesses } from './windows'
 
 interface ProcessInfo {
@@ -27,8 +28,8 @@ const psLine = (line: string): ProcessInfo[] => {
 }
 
 const macProcesses = async () => {
-  const ps = Bun.spawn(['ps', '-A', '-o', PS_COLUMNS], { stdout: 'pipe', stderr: 'ignore' })
-  const listing = await new Response(ps.stdout).text()
+  const listing = await probe(['ps', '-A', '-o', PS_COLUMNS])
+  if (!listing) throw new Error('Could not read process list from ps')
   return listing.split('\n').flatMap(psLine)
 }
 

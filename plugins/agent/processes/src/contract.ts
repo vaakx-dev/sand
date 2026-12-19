@@ -48,6 +48,8 @@ export interface MachineReading {
 export interface Bar {
   cpu: number
   memory: number
+  cpuPeak?: number
+  memoryPeak?: number
 }
 
 export interface Bars {
