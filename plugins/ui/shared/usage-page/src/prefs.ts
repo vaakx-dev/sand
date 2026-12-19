@@ -5,7 +5,7 @@ export const allPcs = ''
 
 export const allPlans = ''
 
-export const pageRanges = ['7d', '30d', '90d'] as const satisfies UsageRange[]
+export const pageRanges = ['24h', '7d', '30d', '90d'] as const satisfies UsageRange[]
 
 export type PageRange = (typeof pageRanges)[number]
 

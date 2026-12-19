@@ -3,7 +3,8 @@ import { pcHello, pcs, pcsChange, type Wire, type wire } from '@sand/devices-con
 import { limits, limitsChange, models, modelsChange } from '@sand/web-client/contract'
 import type { Context } from 'drydock'
 import { usageChanged, type UsageHistory } from '@sand/usage/contract'
-import { clock, derive, effect, pulse, scoped, sig, untrack } from '@sand/reactive'
+import { derive, effect, pulse, scoped, sig, untrack } from '@sand/reactive'
+import { joinDisposers } from '@sand/util'
 import { fleetLoader, historyView, summaryView } from './data/fleet'
 import { mergeSummaries } from './data/merge'
 import { mergeHistory } from './data/merge/groups'
@@ -13,8 +14,12 @@ import { limitsOutdated } from './data/outdated'
 import { plansOf } from './data/pool'
 import { priceLoader, unpricedModels } from './data/prices'
 import { repricedSummary } from './data/reprice'
-import type { Pc } from './data/types'
+import type { Merged, Pc } from './data/types'
 import { allPcs, usagePrefs } from './prefs'
+
+const CLOCK_INTERVAL_MS = 30_000
+const HOUR_MS = 3_600_000
+const CHANGED_DEBOUNCE_MS = 500
 
 export interface UsageDeps {
   wire: Wire
@@ -22,6 +27,8 @@ export interface UsageDeps {
   limits(): Limits[]
   sources(): SourceInfo[]
   refreshLimits(): Promise<void>
+  now?: () => number
+  changedDebounceMs?: number
 }
 
 export const usageParts = (ctx: Context<{ pcs: typeof pcs; wire: typeof wire }>): UsageDeps => {
@@ -52,6 +59,8 @@ export interface Notice {
 }
 
 export const usageModel = (deps: UsageDeps) => {
+  const getNow = deps.now ?? (() => Date.now())
+  const changedDebounceMs = deps.changedDebounceMs ?? CHANGED_DEBOUNCE_MS
   const { range, origin, pc, forecast, forecastWindow } = usagePrefs()
   const signature = derive(() => JSON.stringify(deps.pcs()))
   const pcs = derive(() => {
@@ -62,30 +71,46 @@ export const usageModel = (deps: UsageDeps) => {
     deps.wire,
     () => pcs.get(),
     () => summaryView(range.get(), origin.get()),
+    getNow,
   )
   const history = fleetLoader(
     deps.wire,
     () => pcs.get(),
     () => historyView,
+    getNow,
   )
   const checking = sig(false)
   const refreshFailed = sig(false)
-  const now = clock(30_000)
+  const now = sig(getNow())
+  const pendingChanged = new Map<string, ReturnType<typeof setTimeout>>()
+  let openCount = 0
 
-  fleet.load()
-  scoped(range.subscribe(fleet.load))
-  scoped(origin.subscribe(fleet.load))
-  effect(() => {
-    pcs.get()
-    untrack(fleet.sync)
-    untrack(history.sync)
-  })
+  const clearPendingChanged = () => {
+    for (const timer of pendingChanged.values()) clearTimeout(timer)
+    pendingChanged.clear()
+  }
+
+  scoped(() => clearPendingChanged())
   effect(() =>
     deps.wire.on(
       usageChanged,
       (_, machine) => {
-        fleet.reload(machine)
-        history.reload(machine)
+        if (!openCount) {
+          fleet.invalidate(machine)
+          history.invalidate(machine)
+          return
+        }
+        const existing = pendingChanged.get(machine)
+        if (existing) clearTimeout(existing)
+        pendingChanged.set(
+          machine,
+          setTimeout(() => {
+            pendingChanged.delete(machine)
+            if (!openCount) return
+            fleet.reload(machine)
+            history.reload(machine)
+          }, changedDebounceMs),
+        )
       },
       { from: 'all' },
     ),
@@ -126,35 +151,65 @@ export const usageModel = (deps: UsageDeps) => {
     () => reloads.get(),
   )
 
-  const usage = derive(() => {
+  const currentUsage = derive(() => {
     const list = parts.get().map(({ pc, summary }) => ({ pc, summary: repricedSummary(summary, prices.get()) }))
     return list.length ? mergeSummaries(list) : undefined
   })
+
+  let keptUsage: Merged | undefined
+  const usage = derive(() => {
+    const next = currentUsage.get()
+    if (next) {
+      keptUsage = next
+      return next
+    }
+    if (fleet.busy.get()) return keptUsage
+    keptUsage = undefined
+    return undefined
+  })
+
+  const spendPending = derive(() => fleet.busy.get() && !!usage.get())
 
   const merged = derive(() => {
     const list = [...histories.get().values()]
     return list.length ? mergeHistory(list) : undefined
   })
 
+  const hasHistory = derive(() => !!merged.get())
+
   const plans = derive(() => {
     const self = home.get()
+    const homeId = self?.id ?? ''
     const own = self && histories.get().get(self.id)
-    return self && own ? plansOf({ accounts: own.accounts, live: deps.limits(), sources: deps.sources(), home: self.id }) : []
-  })
-
-  const gauges = derive(() => gaugesOf(plans.get(), merged.get(), now.get()))
-
-  const notices = derive(() => {
-    const states = fleet.states.get()
-    return selected.get().flatMap((machine): Notice[] => {
-      const state = states.get(machine.id)
-      const failure = state?.failure || (machine.home ? priceFailure.get() : '')
-      if (machine.online && !failure) return []
-      return [{ pc: machine, at: state?.summary ? state.at : 0, failure: machine.online ? failure : '' }]
+    return plansOf({
+      accounts: own?.accounts ?? [],
+      live: deps.limits(),
+      sources: deps.sources(),
+      home: homeId,
+      nameOf,
     })
   })
 
-  const checkWith = (after?: () => void) => {
+  const forecastHour = derive(() => Math.floor(now.get() / HOUR_MS))
+  const gauges = derive(() => {
+    forecastHour.get()
+    const at = untrack(() => now.get())
+    return gaugesOf(plans.get(), merged.get(), at)
+  })
+
+  const notices = derive(() => {
+    const summaryStates = fleet.states.get()
+    const historyStates = history.states.get()
+    return selected.get().flatMap((machine): Notice[] => {
+      const summaryState = summaryStates.get(machine.id)
+      const historyState = historyStates.get(machine.id)
+      const failure = summaryState?.failure || historyState?.failure || (machine.home ? priceFailure.get() : '')
+      if (machine.online && !failure) return []
+      return [{ pc: machine, at: summaryState?.summary ? summaryState.at : 0, failure: machine.online ? failure : '' }]
+    })
+  })
+
+  const checkWith = () => {
     if (checking.get()) return
     checking.set(true)
     refreshFailed.set(false)
@@ -162,11 +217,9 @@ export const usageModel = (deps: UsageDeps) => {
       .refreshLimits()
       .then(() => {
         refreshFailed.set(false)
-        after?.()
       })
       .catch(() => {
         refreshFailed.set(true)
-        after?.()
       })
       .finally(() => checking.set(false))
   }
@@ -177,17 +230,51 @@ export const usageModel = (deps: UsageDeps) => {
     history.refresh()
   }
 
+  const reload = () => {
+    refresh()
+    checkWith()
+  }
+
+  const retryPc = (id: string) => {
+    fleet.reload(id)
+    history.reload(id)
+    if (home.get()?.id === id && priceFailure.get()) reloads.set(reloads.get() + 1)
+  }
+
   const checkOutdated = () => {
-    if (limitsOutdated({ limits: deps.limits(), sources: deps.sources(), now: Date.now() })) checkWith()
+    if (limitsOutdated({ limits: deps.limits(), sources: deps.sources(), now: getNow() })) checkWith()
   }
 
   const homeOnline = derive(() => !!home.get()?.online)
-  if (homeOnline.get()) checkOutdated()
-  scoped(
-    homeOnline.subscribe(() => {
+
+  const open = () => {
+    openCount++
+    now.set(getNow())
+    const timer = setInterval(() => now.set(getNow()), CLOCK_INTERVAL_MS)
+    fleet.sync()
+    history.sync()
+    if (homeOnline.get()) checkOutdated()
+    const stopRange = range.subscribe(() => fleet.load())
+    const stopOrigin = origin.subscribe(() => fleet.load())
+    const stopPcs = pcs.subscribe(() => {
+      fleet.sync()
+      history.sync()
+    })
+    const stopHome = homeOnline.subscribe(() => {
       if (homeOnline.get()) checkOutdated()
-    }),
-  )
+    })
+    return joinDisposers(
+      () => {
+        openCount = Math.max(0, openCount - 1)
+        clearInterval(timer)
+        if (!openCount) clearPendingChanged()
+      },
+      stopRange,
+      stopOrigin,
+      stopPcs,
+      stopHome,
+    )
+  }
 
   return {
     range,
@@ -199,12 +286,17 @@ export const usageModel = (deps: UsageDeps) => {
     refreshFailed,
     now,
     usage,
+    spendPending,
+    hasHistory,
     plans,
     gauges,
     notices,
     busy: fleet.busy,
+    historyBusy: history.busy,
     pcs,
-    reload: () => checkWith(refresh),
+    open,
+    reload,
+    retryPc,
   }
 }
 

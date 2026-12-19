@@ -78,6 +78,17 @@ const name = (item: ForecastSeries) => (
     <RowName>{item.label}</RowName>
   </span>
 )
+
+const ForecastSkeleton = () =>
+  usageTile(
+    'gap-3 p-4',
+    <div className="h-3.5 w-16 animate-pulse rounded-sm bg-neutral-800/70" />,
+    <div className="h-48 w-full animate-pulse rounded-md bg-neutral-900" />,
+    <div className="flex flex-col gap-2 border-t border-neutral-800/60 pt-2">
+      <div className="h-4 w-2/3 animate-pulse rounded-sm bg-neutral-900" />
+    </div>,
+  )
+
 function Card({ title, series, domain }: { title: string; series: ForecastSeries[]; domain: ForecastDomain }) {
   const [hovered, hover] = useState<number>()
   const [pinned, pin] = useState<string>()
@@ -153,11 +164,14 @@ function Card({ title, series, domain }: { title: string; series: ForecastSeries
 }
 export function ForecastSection({ kit, model }: Props) {
   const gauges = useSignal(model.gauges)
+  const hasHistory = useSignal(model.hasHistory)
+  const historyBusy = useSignal(model.historyBusy)
   const plans = forecastPlans(gauges)
   const plan = resolvePlan(plans, useSignal(model.forecast))
   const windows = windowOptions(gauges, plan)
   const win = resolveWindow(windows, useSignal(model.forecastWindow), gauges, plan)
   if (!plans.length) return null
+  if (!hasHistory && historyBusy) return usageSection('Forecast', null, <ForecastSkeleton />)
   const series = seriesOf(gauges, plan, win, (provider, index, rank) => seriesColor(kit, provider, index, rank))
   const title = [plan?.label ?? 'All', win?.label].filter(Boolean).join(' ')
   const domain = domainOf(series)

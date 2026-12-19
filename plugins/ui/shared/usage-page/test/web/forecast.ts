@@ -73,3 +73,124 @@ test('mixed pricing keeps both forecast paths and phone rows fit even with large
     await sand.stop()
   }
 }, 60_000)
+
+test('usage page supports 24h range, clickable model isolation, and instant SWR tab switching', async () => {
+  const summaryPayload = (cost: number, bucket: 'day' | 'hour' = 'day') => ({
+    since: now - (bucket === 'hour' ? 23 * 3_600_000 : 29 * day),
+    until: now,
+    bucket,
+    zone: 'UTC',
+    total: {
+      usage: { input: 200_000, output: 150_000, cacheRead: 1_800_000, cacheWrite: 0 },
+      turns: 42,
+      cost,
+      billed: 0,
+      unpriced: 0,
+    },
+    accounts: sample,
+    models: [
+      {
+        model: 'claude-sonnet',
+        name: 'claude-sonnet',
+        label: 'Claude Sonnet',
+        provider: 'anthropic',
+        account: sample[0]!.key,
+        usage: { input: 120_000, output: 90_000, cacheRead: 1_200_000, cacheWrite: 0 },
+        turns: 28,
+        cost: cost * 0.7,
+        billed: 0,
+        unpriced: 0,
+      },
+      {
+        model: 'gpt-5',
+        name: 'gpt-5',
+        label: 'GPT-5',
+        provider: 'openai',
+        account: sample[1]!.key,
+        usage: { input: 80_000, output: 60_000, cacheRead: 600_000, cacheWrite: 0 },
+        turns: 14,
+        cost: cost * 0.3,
+        billed: 0,
+        unpriced: 0,
+      },
+    ],
+    periods: [
+      {
+        key: bucket === 'hour' ? hourKey(now) : '2026-04-12',
+        accounts: {},
+        models: {
+          'claude-sonnet': {
+            usage: { input: 120_000, output: 90_000, cacheRead: 1_200_000, cacheWrite: 0 },
+            turns: 28,
+            cost: cost * 0.7,
+            billed: 0,
+            unpriced: 0,
+          },
+          'gpt-5': {
+            usage: { input: 80_000, output: 60_000, cacheRead: 600_000, cacheWrite: 0 },
+            turns: 14,
+            cost: cost * 0.3,
+            billed: 0,
+            unpriced: 0,
+          },
+        },
+      },
+    ],
+    projects: [],
+    unpriced: [],
+  })
+
+  const sand = await startSandbox('[features]\n')
+  const browser = await chromium.launch()
+  let summaryCalls = 0
+  let historyCalls = 0
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await page.clock.setFixedTime(now)
+    await page.routeWebSocket(/\/ws\b/, client => {
+      const server = client.connectToServer()
+      client.onMessage(message => {
+        const parsed = JSON.parse(String(message))
+        if (parsed.type === 'usage.history') {
+          historyCalls++
+          return client.send(JSON.stringify({ type: 'result', id: parsed.id, result: { accounts: sample, ...steady } }))
+        }
+        if (parsed.type === 'usage.summary') {
+          summaryCalls++
+          const bucket = parsed.input?.bucket === 'hour' ? 'hour' : 'day'
+          return client.send(JSON.stringify({ type: 'result', id: parsed.id, result: summaryPayload(bucket === 'hour' ? 12.5 : 84.2, bucket) }))
+        }
+        server.send(message)
+      })
+      server.onMessage(message => client.send(message))
+    })
+    await page.goto(sand.url)
+    await page.waitForFunction(() => window.sand?.get<Shell>({ id: 'shell' }))
+    await page.evaluate(() => window.sand.get<Shell>({ id: 'shell' })!.open({ kind: 'usage' }))
+
+    await page.getByText('$84.20').waitFor()
+    await page.getByText(/API value · \$0\.00 billed/).waitFor()
+    await page.getByText(/90% cached/).waitFor()
+
+    const sonnetButton = page.getByRole('button', { name: /Claude Sonnet/ })
+    await sonnetButton.click()
+    expect(await sonnetButton.getAttribute('aria-pressed')).toBe('true')
+    await sonnetButton.click()
+    expect(await sonnetButton.getAttribute('aria-pressed')).toBe('false')
+
+    await page.getByRole('radio', { name: '24h' }).click()
+    await page.getByText('$12.50').waitFor()
+    expect(await page.getByRole('img', { name: 'Hourly cost by model' }).count()).toBe(1)
+
+    const summaryBeforeSwitch = summaryCalls
+    const historyBeforeSwitch = historyCalls
+    await page.getByRole('radio', { name: 'Performance' }).click()
+    await page.getByRole('radio', { name: 'Usage' }).click()
+    await page.getByText('$12.50').waitFor()
+    expect(summaryCalls).toBe(summaryBeforeSwitch)
+    expect(historyCalls).toBe(historyBeforeSwitch)
+  } finally {
+    await browser.close()
+    await sand.stop()
+  }
+}, 60_000)

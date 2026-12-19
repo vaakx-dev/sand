@@ -8,16 +8,31 @@ import type { PageOrigin } from '../prefs'
 import type { Pc } from './types'
 import { isHistory, isSummary } from './valid'
 
+export const SUMMARY_FRESH_MS = 30_000
+export const HISTORY_FRESH_MS = 60_000
+
+export interface LoadContext {
+  rev?: string
+}
+
+export interface LoadResult<T> {
+  data?: T
+  rev?: string
+  unchanged?: boolean
+}
+
 export interface FleetView<T> {
   key: string
-  load(wire: Wire, pc: string): Promise<T>
+  freshMs: number
+  load(wire: Wire, pc: string, context?: LoadContext): Promise<T | LoadResult<T>>
   valid(value: unknown): value is T
   merge?(previous: T | undefined, incoming: T): T
 }
 
-interface PcState<T> {
+export interface PcState<T> {
   at: number
   summary?: T
+  rev?: string
   failure: string
   busy: boolean
 }
@@ -36,8 +51,12 @@ const preserveAccountLimits = <T extends { accounts: AccountUsage[] }>(previous:
   return { ...incoming, accounts }
 }
 
+const isLoadResult = <T>(value: T | LoadResult<T>): value is LoadResult<T> =>
+  !!value && typeof value === 'object' && ('unchanged' in value || ('data' in value && !('accounts' in value)))
+
 export const summaryView = (range: UsageRange, origin: PageOrigin): FleetView<UsageSummary> => ({
   key: `${range}|${origin}`,
+  freshMs: SUMMARY_FRESH_MS,
   load: (wire, pc) => wire.call(usageSummary, queryOf(range, origin), pc),
   valid: isSummary,
   merge: preserveAccountLimits,
@@ -45,6 +64,7 @@ export const summaryView = (range: UsageRange, origin: PageOrigin): FleetView<Us
 
 export const historyView: FleetView<UsageHistory> = {
   key: 'history',
+  freshMs: HISTORY_FRESH_MS,
   load: (wire, pc) => {
     const { since, zone } = historyQuery(Date.now())
     return wire.call(usageHistory, { since, zone }, pc)
@@ -53,68 +73,171 @@ export const historyView: FleetView<UsageHistory> = {
   merge: preserveAccountLimits,
 }
 
-const idle = <T>(cached?: Cached<T>): PcState<T> => ({ at: cached?.at ?? 0, summary: cached?.summary, failure: '', busy: false })
+const idle = <T>(cached?: Cached<T>): PcState<T> => ({
+  at: cached?.at ?? 0,
+  summary: cached?.summary,
+  ...(cached?.rev && { rev: cached.rev }),
+  failure: '',
+  busy: false,
+})
 
-export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetView<T>) => {
+export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetView<T>, now = () => Date.now()) => {
   const states = sig(new Map<string, PcState<T>>())
-  const asked = new Set<string>()
+  const memory = new Map<string, Map<string, PcState<T>>>()
+  const inFlight = new Set<string>()
+  let activeKey = ''
   let generation = 0
 
-  const put = (id: string, patch: Partial<PcState<T>>) => {
+  const bucketFor = (key: string) => {
+    let bucket = memory.get(key)
+    if (!bucket) {
+      bucket = new Map<string, PcState<T>>()
+      memory.set(key, bucket)
+    }
+    return bucket
+  }
+
+  const put = (key: string, id: string, patch: Partial<PcState<T>>) => {
+    const bucket = bucketFor(key)
+    const updated: PcState<T> = { ...(bucket.get(id) ?? idle<T>()), ...patch }
+    bucket.set(id, updated)
+    if (key !== activeKey) return
     const next = new Map(states.get())
-    next.set(id, { ...(next.get(id) ?? idle<T>()), ...patch })
+    next.set(id, updated)
     states.set(next)
   }
 
-  const seed = (pc: Pc) => {
-    const { key, valid } = view()
-    put(pc.id, idle(readCache(pc.id, key, valid)))
+  const seedState = (current: FleetView<T>, pc: Pc): PcState<T> => {
+    const bucket = bucketFor(current.key)
+    const remembered = bucket.get(pc.id)
+    if (remembered) return remembered
+    const seeded = idle(readCache(pc.id, current.key, current.valid, now()))
+    bucket.set(pc.id, seeded)
+    return seeded
   }
 
-  const ask = (pc: Pc) => {
-    const { key, load, merge } = view()
+  const isFresh = (state: PcState<T> | undefined, freshMs: number) =>
+    !!state?.summary && !state.failure && state.at > 0 && now() - state.at < freshMs
+
+  const ask = (pc: Pc, current: FleetView<T>) => {
     const run = generation
-    asked.add(pc.id)
-    put(pc.id, { busy: true })
-    load(wire, pc.id)
-      .then(result => {
+    const flightKey = `${current.key}|${pc.id}`
+    const existing = bucketFor(current.key).get(pc.id)
+    inFlight.add(flightKey)
+    put(current.key, pc.id, { busy: true })
+    current
+      .load(wire, pc.id, existing?.rev ? { rev: existing.rev } : undefined)
+      .then(raw => {
+        inFlight.delete(flightKey)
         if (run !== generation) return
-        const previous = states.get().get(pc.id)?.summary
-        const merged = merge ? merge(previous, result) : result
-        const cached = { at: Date.now(), summary: merged }
-        writeCache(pc.id, key, cached)
-        put(pc.id, { ...cached, failure: '', busy: false })
+        const prior = bucketFor(current.key).get(pc.id)
+        const at = now()
+        if (isLoadResult(raw)) {
+          if (raw.unchanged && prior?.summary) {
+            const cached: Cached<T> = { at, summary: prior.summary, ...(raw.rev ? { rev: raw.rev } : prior.rev ? { rev: prior.rev } : {}) }
+            writeCache(pc.id, current.key, cached)
+            put(current.key, pc.id, { ...cached, failure: '', busy: false })
+            return
+          }
+          if (!raw.data) {
+            put(current.key, pc.id, { busy: false })
+            return
+          }
+          const merged = current.merge ? current.merge(prior?.summary, raw.data) : raw.data
+          const cached: Cached<T> = { at, summary: merged, ...(raw.rev && { rev: raw.rev }) }
+          writeCache(pc.id, current.key, cached)
+          put(current.key, pc.id, { ...cached, failure: '', busy: false })
+          return
+        }
+        const merged = current.merge ? current.merge(prior?.summary, raw) : raw
+        const cached: Cached<T> = { at, summary: merged }
+        writeCache(pc.id, current.key, cached)
+        put(current.key, pc.id, { ...cached, failure: '', busy: false })
       })
       .catch(error => {
-        if (run === generation) put(pc.id, { failure: unanswered(error) ? '' : errorMessage(error), busy: false })
+        inFlight.delete(flightKey)
+        if (run === generation) put(current.key, pc.id, { failure: unanswered(error) ? '' : errorMessage(error), busy: false })
       })
   }
 
-  const sync = () => {
-    for (const pc of pcs()) {
-      if (!states.get().has(pc.id)) seed(pc)
-      if (!pc.online) asked.delete(pc.id)
-      else if (!asked.has(pc.id)) ask(pc)
+  const sync = ({ force = false }: { force?: boolean } = {}) => {
+    const current = view()
+    const switched = activeKey !== current.key
+    activeKey = current.key
+    const list = pcs()
+    const next = switched ? new Map<string, PcState<T>>() : new Map(states.get())
+    let changed = switched
+    for (const pc of list) {
+      let state = next.get(pc.id)
+      if (!state) {
+        state = seedState(current, pc)
+        next.set(pc.id, state)
+        changed = true
+      }
+      const flightKey = `${current.key}|${pc.id}`
+      if (!pc.online) {
+        inFlight.delete(flightKey)
+        if (state.busy) {
+          const stopped = { ...state, busy: false }
+          bucketFor(current.key).set(pc.id, stopped)
+          next.set(pc.id, stopped)
+          changed = true
+        }
+        continue
+      }
+      if (!force && (inFlight.has(flightKey) || isFresh(state, current.freshMs))) continue
+      if (inFlight.has(flightKey)) continue
+      ask(pc, current)
+    }
+    if (changed) {
+      const latest = bucketFor(current.key)
+      for (const pc of list) {
+        const currentState = latest.get(pc.id)
+        if (currentState) next.set(pc.id, currentState)
+      }
+      states.set(next)
     }
   }
 
   const reload = (id: string) => {
+    const current = view()
+    activeKey = current.key
     const found = pcs().find(pc => pc.id === id && pc.online)
-    if (found) ask(found)
+    if (!found) return
+    seedState(current, found)
+    ask(found, current)
+  }
+
+  const invalidate = (id?: string) => {
+    for (const bucket of memory.values()) {
+      for (const [pcId, state] of bucket) {
+        if (id && pcId !== id) continue
+        bucket.set(pcId, { ...state, at: 0 })
+      }
+    }
+    const current = new Map(states.get())
+    let changed = false
+    for (const [pcId, state] of current) {
+      if (id && pcId !== id) continue
+      current.set(pcId, { ...state, at: 0 })
+      changed = true
+    }
+    if (changed) states.set(current)
   }
 
   const refresh = () => {
     generation++
-    asked.clear()
-    sync()
+    inFlight.clear()
+    sync({ force: true })
   }
 
   const load = () => {
-    const { key, valid } = view()
-    const seeded = new Map<string, PcState<T>>()
-    for (const pc of pcs()) seeded.set(pc.id, idle(readCache(pc.id, key, valid)))
-    states.set(seeded)
-    refresh()
+    const current = view()
+    if (activeKey !== current.key) {
+      generation++
+      inFlight.clear()
+    }
+    sync()
   }
 
   return {
@@ -123,6 +246,7 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
     load,
     refresh,
     reload,
+    invalidate,
     sync,
   }
 }

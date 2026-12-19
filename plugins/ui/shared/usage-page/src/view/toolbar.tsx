@@ -12,37 +12,57 @@ export function Refresh({ kit, model }: Props) {
   const at = lastChecked(useSignal(model.plans))
   const failed = useSignal(model.refreshFailed)
   const label = 'Check limits and reload usage'
-  const text = at ? 'Checked ' + agoText(at) + (failed ? ' · refresh failed' : '') : failed ? 'Refresh failed' : ''
   const [waiting, setWaiting] = useState(false)
   useEffect(
     () =>
       effect(() => {
-        const delayed = kit.delayed(() => model.busy.get() || model.checking.get())
+        const delayed = kit.delayed(() => model.busy.get() || model.historyBusy.get() || model.checking.get())
         effect(() => setWaiting(delayed.get()))
       }),
     [kit, model],
   )
+  const status = at ? (
+    <>
+      <span className="hidden sm:inline">Checked </span>
+      {agoText(at)}
+      {failed ? (
+        <>
+          <span className="hidden sm:inline"> · refresh failed</span>
+          <span className="sm:hidden"> · failed</span>
+        </>
+      ) : null}
+    </>
+  ) : failed ? (
+    'Refresh failed'
+  ) : null
+
   return (
-    <div className="flex shrink-0 items-center gap-2">
-      <span className="ui-section-meta ui-metric hidden shrink-0 text-neutral-500 sm:inline" title={at ? exactTime(at) : ''}>
-        <Meta>{text}</Meta>
-      </span>
+    <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
+      {status && (
+        <span className="ui-section-meta ui-metric max-w-32 truncate text-neutral-500 sm:max-w-none" title={at ? exactTime(at) : ''}>
+          <Meta>{status}</Meta>
+        </span>
+      )}
       {kit.iconButton(
-        { 'aria-label': label, title: label, disabled: () => model.busy.get() || model.checking.get(), onClick: model.reload },
+        { 'aria-label': label, title: label, disabled: () => model.busy.get() || model.historyBusy.get() || model.checking.get(), onClick: model.reload },
         waiting ? kit.spinner('md') : kit.icon('reload', 'md'),
       )}
     </div>
   )
 }
-export function Notices({ model }: Pick<Props, 'model'>) {
+
+export function Notices({ kit, model }: Props) {
   useSignal(model.now)
   const notices = useSignal(model.notices)
   return notices.length ? (
-    <div className="flex min-w-0 flex-col gap-1 px-1">
+    <div className="flex min-w-0 flex-col gap-1.5 px-1">
       {notices.map(notice => (
-        <span key={notice.pc.id} title={notice.failure}>
+        <div key={notice.pc.id} className="flex min-w-0 items-center justify-between gap-2" title={notice.failure}>
           <Meta>{noticeText(notice)}</Meta>
-        </span>
+          {notice.pc.online && notice.failure
+            ? kit.quietButton({ size: 'sm', onClick: () => model.retryPc(notice.pc.id) }, 'Retry')
+            : null}
+        </div>
       ))}
     </div>
   ) : null
