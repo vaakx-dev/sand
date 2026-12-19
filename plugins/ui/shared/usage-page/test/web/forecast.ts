@@ -140,7 +140,7 @@ test('usage page supports 24h range, clickable model isolation, and instant SWR 
     unpriced: [],
   })
 
-  const sand = await startSandbox([])
+  const sand = await startSandbox('[features]\n\n[[plugins.replay.sources]]\nid = "replay"\nmodels = ["script"]\nreplies = []\n\n[plugins.model.default]\nmodel = "replay/script"\n')
   const browser = await chromium.launch()
   let summaryCalls = 0
   let historyCalls = 0
