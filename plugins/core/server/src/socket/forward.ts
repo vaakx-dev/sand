@@ -18,6 +18,9 @@ import {
   toolResultWire,
   toolStart,
   toolStartWire,
+  turnChangeWire,
+  type TurnInfo,
+  turnPendingWire,
   turnEnd,
   turnEndWire,
   turnStart,
@@ -37,6 +40,20 @@ export type Emit = (event: WireEvent<unknown>, payload: unknown, to?: Audience) 
 export type Sees = (socket: Socket, session: string) => boolean
 
 const headOf = ({ data, ...head }: Entry) => head
+
+export const turnStatus = ({ detail, pending, error, ...turn }: TurnInfo): TurnInfo => ({ ...turn, prompt: '' })
+
+export const broadcastToWatchers = (send: Send, sees: Sees): Emit => (event, payload) => {
+  if (event.id === turnPendingWire.id && Array.isArray(payload)) {
+    return send(event, payload, socket => sees(socket, payload[0]))
+  }
+  if (event.id === turnChangeWire.id && Array.isArray(payload)) {
+    const [ref, info] = payload
+    send(event, payload, socket => sees(socket, info.session))
+    return send(event, [ref, turnStatus(info)], socket => !sees(socket, info.session))
+  }
+  send(event, payload)
+}
 
 export const forwardEvents = (ctx: ServerContext, send: Send, emit: Emit, sees: Sees) => {
   const watching = (session: Session): Audience => socket => sees(socket, session.id)

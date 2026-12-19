@@ -35,11 +35,23 @@ export const openPcLink = (options: LinkOptions): PcLink => {
   const hellos = helloMemory(options.pc)
   const greeting = async () => hellos.greeting(await options.since())
 
-  const regreet = () =>
-    void greeting().then(input => connection.call(hello, input)).then(
-      reply => options.greeted(hellos.take(reply)),
-      () => {},
-    )
+  let greetingNow = false
+  let again = false
+  const regreet = async () => {
+    if (greetingNow) {
+      again = true
+      return
+    }
+    greetingNow = true
+    do {
+      again = false
+      try {
+        const reply = await connection.call(hello, await greeting())
+        options.greeted(hellos.take(reply))
+      } catch {}
+    } while (again)
+    greetingNow = false
+  }
 
   const connection = connect({
     target: { id: options.pc, ...(options.name && { name: options.name }) },
@@ -55,7 +67,7 @@ export const openPcLink = (options: LinkOptions): PcLink => {
     greeting,
     greeted: reply => options.greeted(hellos.take(reply)),
     event(name, payload) {
-      if (name === runtimeChanged.id || name === hubResync.id) regreet()
+      if (name === runtimeChanged.id || name === hubResync.id) void regreet()
       options.event(name, payload)
     },
     changed: options.changed,

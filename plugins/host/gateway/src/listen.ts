@@ -1,5 +1,5 @@
 import { type IdentityReply, socketRefused, type TicketRefusal } from '@sand/devices-contract'
-import { connectionLog, socketDiagnostics, type Caller, type Hub, type ServerMessage } from '@sand/host-hub/contract'
+import { connectionLog, socketDiagnostics, wireGzip, type Encoding, type Caller, type Hub, type ServerMessage } from '@sand/host-hub/contract'
 import type { Server, ServerWebSocket } from 'bun'
 import type { Proofs } from './access/proofs'
 import type { Sessions } from './access/sessions'
@@ -10,13 +10,13 @@ const idleTimeoutSecs = 120
 const wsIdleTimeoutSecs = 45
 const refusedClose = 4401
 
-export type SocketData = { ok: true; caller: Caller; session: string; proof?: IdentityReply } | { ok: false; refusal: TicketRefusal }
+export type SocketData = { ok: true; caller: Caller; session: string; proof?: IdentityReply; encoding?: Encoding } | { ok: false; refusal: TicketRefusal }
 
 export type Listen = (hostname: string, port: number) => Server<SocketData>
 
 interface ListenOptions {
   respond: Respond
-  hub: Pick<Hub, 'open' | 'message' | 'close'>
+  hub: Pick<Hub, 'open' | 'message' | 'close' | 'drain'>
   sessions: Pick<Sessions, 'attach' | 'detach'>
   proofs: Pick<Proofs, 'attach'>
 }
@@ -39,7 +39,8 @@ export const createListen =
       websocket: {
         data: {} as SocketData,
         maxPayloadLength,
-        backpressureLimit: maxPayloadLength,
+        backpressureLimit: 512 * 1024,
+        drain: ws => hub.drain?.(ws),
         perMessageDeflate: true,
         idleTimeout: wsIdleTimeoutSecs,
         sendPings: true,
@@ -49,7 +50,7 @@ export const createListen =
           if (!data.ok) return refuse(ws, data.refusal)
           sessions.attach(data.session, ws)
           proofs.attach(ws, data.proof)
-          hub.open(ws, data.caller)
+          hub.open(ws, data.caller, data.encoding)
         },
         message: (ws, data) => {
           sockets.get(ws)?.activity()
@@ -64,7 +65,14 @@ export const createListen =
       fetch: (request, server) =>
         respond(request, {
           address: server.requestIP(request)?.address,
-          upgrade: data => server.upgrade(request, { data }),
+          upgrade(data) {
+            if (data.ok) {
+              const gzip = new URL(request.url).searchParams.get('wire') === wireGzip
+              if (gzip) request.headers.delete('sec-websocket-extensions')
+              data.encoding = gzip ? 'gzip' : request.headers.has('sec-websocket-extensions') ? 'native' : 'plain'
+            }
+            return server.upgrade(request, { data })
+          },
         }),
     })
   }

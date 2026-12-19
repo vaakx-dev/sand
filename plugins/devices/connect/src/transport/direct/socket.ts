@@ -1,4 +1,5 @@
 import type { SocketHandlers, SocketInit, TransportSocket } from '@sand/devices-contract'
+import { wireGzip } from '@sand/host-hub/contract'
 import { errorMessage } from '@sand/util'
 import { trace } from '../../diagnostics'
 import { TimedOut } from '../../errors/timed-out'
@@ -8,6 +9,7 @@ import { seconds } from '../../time/seconds'
 const socketUrl = (base: string, path: string) => {
   const url = new URL(path, base)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  if (typeof DecompressionStream === 'function') url.searchParams.set('wire', wireGzip)
   return url.href
 }
 
@@ -15,6 +17,7 @@ export const openDirectSocket = (base: string, path: string, handlers: SocketHan
   new Promise<TransportSocket>((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason)
     const socket = new WebSocket(socketUrl(base, path))
+    socket.binaryType = 'arraybuffer'
     let opened = false
 
     const settle = () => {
@@ -57,11 +60,36 @@ export const openDirectSocket = (base: string, path: string, handlers: SocketHan
         close: () => socket.close(),
       })
     })
-    socket.addEventListener('message', event => handlers.message(String(event.data)))
+    let incoming = Promise.resolve()
+    let queued = 0
+    let queuedBytes = 0
+    socket.addEventListener('message', event => {
+      const data = event.data
+      const size = typeof data === 'string' ? data.length * 2 : data.byteLength
+      if (closed) return
+      if (queued >= 512 || (queued && queuedBytes + size > 8 * 1024 * 1024)) {
+        notifyClosed('Socket decoder is behind')
+        socket.close()
+        return
+      }
+      queued++
+      queuedBytes += size
+      incoming = incoming.then(async () => {
+        queued--
+        queuedBytes -= size
+        if (closed) return
+        if (typeof data === 'string') return handlers.message(data)
+        const body = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
+        handlers.message(await new Response(body).text())
+      }).catch(() => {
+        notifyClosed('Unreadable socket message')
+        socket.close()
+      })
+    })
     socket.addEventListener('close', event => {
       settle()
       trace({ event: 'close', code: event.code })
-      if (opened) notifyClosed(event.reason || `socket closed (${event.code})`)
+      if (opened) void incoming.then(() => notifyClosed(event.reason || `socket closed (${event.code})`))
       else reject(new Unreachable(`${base} refused the socket`))
     })
   })

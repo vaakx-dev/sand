@@ -10,11 +10,12 @@ import {
   type InputOf,
   type hello,
 } from '@sand/host-hub/contract'
-import { turnEnd, turnStart } from '@sand/engine/contract'
+import { helloTurns, type TurnInfo, turnEnd, turnStart } from '@sand/engine/contract'
 import { errorMessage } from '@sand/util'
 import { helloDelta, helloRemoved, helloSessions, helloStarted, helloSync } from '../contract/hello'
 import type { HelloOptions, HelloValue } from '../contract/server'
 import type { ServerContext } from '../context'
+import { turnStatus } from '../socket/forward'
 
 interface Field {
   value: HelloValue<unknown>
@@ -91,7 +92,9 @@ export const createHello = (ctx: ServerContext) => {
       const value = read(id, field)
       if (value === undefined) continue
       if (field.fresh) {
-        fresh[id] = value
+        fresh[id] = id === helloTurns.id
+          ? Object.fromEntries(Object.entries(value as Record<string, TurnInfo>).map(([session, turn]) => [session, turnStatus(turn)]))
+          : value
         continue
       }
       const fieldTag = tagFor(field, value)

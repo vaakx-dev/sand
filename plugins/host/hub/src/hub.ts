@@ -18,17 +18,22 @@ export const createHub = (runtimes: Runtimes, opened: (device: string) => void) 
 
   const forget = (client: Client) => {
     client.open = false
+    client.outbound.close()
+    client.waiting.clear()
     links.close(client)
     for (const listener of [...leaves]) listener(client.caller)
   }
 
   const hub: Hub = {
-    open(socket, caller) {
-      const client = createClient(socket, { ...caller })
+    open(socket, caller, encoding) {
+      const client = createClient(socket, { ...caller }, encoding)
       clients.set(socket, client)
       byCaller.set(client.caller, client)
       links.sync(client)
       opened(caller.device)
+    },
+    drain(socket) {
+      clients.get(socket)?.outbound.drain()
     },
     message(socket, raw) {
       const client = clients.get(socket)
@@ -53,11 +58,11 @@ export const createHub = (runtimes: Runtimes, opened: (device: string) => void) 
     devices: () => [...new Set([...clients.values()].map(client => client.caller.device))],
     broadcast(event, payload, to = 'any') {
       const raw = eventFrame(event.id, payload)
-      for (const client of clients.values()) if (callerAllowed(to, client.caller.kind)) send(client, raw)
+      for (const client of clients.values()) if (callerAllowed(to, client.caller.kind)) send(client, raw, event.id)
     },
     tell(caller, event, payload) {
       const client = byCaller.get(caller)
-      if (client) send(client, eventFrame(event.id, payload))
+      if (client) send(client, eventFrame(event.id, payload), event.id)
     },
     onLeave(listener) {
       leaves.add(listener)

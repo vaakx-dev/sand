@@ -13,7 +13,7 @@ export const createLinks = (runtimes: Runtimes, downstream: Downstream) => {
     const upstream = createUpstream(runtime, client.caller, {
       message: raw => downstream(client, runtime, raw),
       lost: () => fail(client, runtime.id),
-      reopened: () => send(client, eventFrame(hubResync.id, undefined)),
+      reopened: () => send(client, eventFrame(hubResync.id, undefined), hubResync.id),
       alive: () => client.open && isLive(runtime.id),
     })
     client.upstreams.set(runtime.id, upstream)

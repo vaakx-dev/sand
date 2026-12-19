@@ -1,4 +1,4 @@
-import { connectionLog } from '@sand/host-hub/contract'
+import { connectionLog, createTraffic, measureResponse } from '@sand/host-hub/contract'
 import { textReply } from '@sand/util/host'
 import type { RouteCaller } from '../contract'
 import { sourceOf } from '../listener/reach'
@@ -32,27 +32,36 @@ const failed = () => {
 }
 
 export const createResponder = ({ routes, registry, caller, proxy }: ResponderOptions) => {
-  const respond = (request: Request, peer: Peer): Reply => {
+  const traffic = createTraffic('gateway.http')
+  const respond = (request: Request, peer: Peer, routeInfo: { template: string }): Reply => {
     const source = sourceOf(request, peer.address)
     if (source.reach === 'public') return refused()
     if (request.method === 'OPTIONS') return preflight()
     const url = new URL(request.url)
     const route = routes.get(url.pathname)
-    if (route) return allows(route, request.method) ? route.handle(request, { ...peer, source }) : notAllowed([route])
+    if (route) {
+      routeInfo.template = url.pathname
+      return allows(route, request.method) ? route.handle(request, { ...peer, source }) : notAllowed([route])
+    }
     const registered = registry.get(url.pathname)
-    if (!registered) return proxy(request, caller(request))
+    if (!registered) {
+      routeInfo.template = 'runtime'
+      return proxy(request, caller(request))
+    }
+    routeInfo.template = registered[0]!.template
     const match = registered.find(candidate => allows(candidate, request.method))
     if (!match) return notAllowed(registered)
     return match.handle({ request, url, caller: caller(request), ...source })
   }
 
   return (request: Request, peer: Peer): Reply => {
+    const routeInfo = { template: 'unmatched' }
+    const finish = (reply?: Response) => reply && measureResponse(traffic, request.method, routeInfo.template, withCors(reply))
     try {
-      const reply = respond(request, peer)
-      if (reply instanceof Promise) return reply.catch(failed).then(found => found && withCors(found))
-      return reply && withCors(reply)
+      const reply = respond(request, peer, routeInfo)
+      return reply instanceof Promise ? reply.catch(failed).then(finish) : finish(reply)
     } catch {
-      return withCors(failed())
+      return finish(failed())
     }
   }
 }

@@ -1,5 +1,5 @@
 import { socketCallerOf } from '@sand/boot'
-import type { Caller } from '@sand/host-hub/contract'
+import { createTraffic, measureResponse, type Caller } from '@sand/host-hub/contract'
 import type { Runtime } from '@sand/host-runtimes/contract'
 import type { RouteHandler, RouteOptions } from './contract'
 
@@ -16,6 +16,7 @@ const upgrade = (request: Request, server: Bun.Server<Caller>) => {
 
 export const createRoutes = (runtime: Runtime) => {
   const routes = new Map<string, Route>()
+  const traffic = createTraffic('runtime.http')
 
   const route = (path: string, handler: RouteHandler, options?: RouteOptions) => {
     const entry = { handler, public: options?.public }
@@ -27,7 +28,7 @@ export const createRoutes = (runtime: Runtime) => {
 
   const under = (pathname: string) => {
     const folder = pathname.slice(0, pathname.indexOf('/', 1) + 1)
-    return folder ? routes.get(folder) : undefined
+    return folder
   }
 
   const respond = (request: Request, server: Bun.Server<Caller>) => {
@@ -35,10 +36,13 @@ export const createRoutes = (runtime: Runtime) => {
     if (access === 'denied') return new Response('forbidden', { status: 403 })
     const url = new URL(request.url)
     if (url.pathname === '/ws') return access === 'client' ? upgrade(request, server) : new Response('unauthorized', { status: 401 })
-    const found = routes.get(url.pathname) ?? under(url.pathname)
+    const template = routes.has(url.pathname) ? url.pathname : under(url.pathname)
+    const found = routes.get(template)
     if (!found) return new Response('not found', { status: 404 })
     if (!found.public && access !== 'client') return new Response('unauthorized', { status: 401 })
-    return found.handler(request, runtime.caller(request))
+    const measure = (reply: Response) => measureResponse(traffic, request.method, template, reply)
+    const reply = found.handler(request, runtime.caller(request))
+    return reply instanceof Promise ? reply.then(measure) : measure(reply)
   }
 
   return { route, respond }

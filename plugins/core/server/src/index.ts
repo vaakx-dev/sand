@@ -6,7 +6,7 @@ import { helloSafe, pageLeft, pagesChange, type Server, server as serverService,
 import { inject } from './context'
 import { createHello } from './requests/hello'
 import { createRoutes } from './routes'
-import { forwardEvents, type Emit, type Send } from './socket/forward'
+import { broadcastToWatchers, forwardEvents, type Emit, type Send } from './socket/forward'
 import { createSockets, eventFrame, everyone, type Socket } from './socket/sockets'
 import { createLiveTracker } from './stream/live'
 import { createStream } from './stream/stream'
@@ -53,7 +53,7 @@ export default definePlugin({
     })
     const stream = createStream(ctx, sockets.publish, live)
     const emit: Emit = (event, payload, to = everyone) => {
-      sockets.publish(() => eventFrame(event.id, payload), to)
+      sockets.publish(event.id, () => eventFrame(event.id, payload), to)
     }
     const send: Send = (event, payload, to = everyone, session) => {
       if (session !== undefined) stream.flush(session)
@@ -75,7 +75,7 @@ export default definePlugin({
     const server: Server = {
       route: routes.route,
       handle: handlers.handle,
-      broadcast: (event, payload) => send(event, payload),
+      broadcast: broadcastToWatchers(send, stream.sees),
       hello: hellos.register,
       pages: sockets.pages,
       ask,

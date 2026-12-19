@@ -20,6 +20,8 @@ export interface Upstream {
 
 export const createUpstream = (runtime: RuntimeView, caller: Caller, handlers: UpstreamHandlers): Upstream => {
   const backlog: string[] = []
+  const maxBacklog = 4 * 1024 * 1024
+  let bytes = 0
   const openTimeoutMs = handlers.openTimeoutMs ?? defaultOpenTimeout
   let closed = false
   let retry: Timer | undefined
@@ -42,6 +44,7 @@ export const createUpstream = (runtime: RuntimeView, caller: Caller, handlers: U
       })
       clearTimeout(openTimer)
       backlog.length = 0
+      bytes = 0
       handlers.lost()
       if (handlers.alive()) retry = setTimeout(connect, retryDelay)
     }
@@ -55,11 +58,13 @@ export const createUpstream = (runtime: RuntimeView, caller: Caller, handlers: U
     opened.addEventListener('open', () => {
       if (settled || closed || socket !== opened) return opened.close()
       clearTimeout(openTimer)
+      bytes = 0
       for (const raw of backlog.splice(0)) opened.send(raw)
       if (wasOpen) handlers.reopened()
       wasOpen = true
     })
     opened.addEventListener('message', event => {
+      if (closed || settled || socket !== opened) return
       diagnostics.activity()
       handlers.message(String(event.data))
     })
@@ -70,14 +75,22 @@ export const createUpstream = (runtime: RuntimeView, caller: Caller, handlers: U
 
   return {
     send(raw) {
-      if (socket.readyState === WebSocket.OPEN) socket.send(raw)
-      else backlog.push(raw)
+      if (closed) throw new Error('The runtime link is closed')
+      if (socket.readyState === WebSocket.OPEN) {
+        if (socket.bufferedAmount >= maxBacklog) throw new Error('The runtime link is busy')
+        return socket.send(raw)
+      }
+      const size = Buffer.byteLength(raw)
+      if (backlog.length >= 128 || bytes + size > maxBacklog) throw new Error('The runtime startup queue is full')
+      backlog.push(raw)
+      bytes += size
     },
     close() {
       closed = true
       clearTimeout(openTimer)
       clearTimeout(retry)
       backlog.length = 0
+      bytes = 0
       socket.close()
     },
   }
