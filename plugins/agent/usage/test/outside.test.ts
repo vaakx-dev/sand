@@ -147,3 +147,23 @@ test('signals slow pastTurns scanners before the hard timeout so partial turns s
   expect(announced).toBe(1)
   expect(scanner.turns(1_000).map(t => t.usage.input)).toEqual([77])
 })
+
+test('large external snapshots yield before publishing complete turn totals', async () => {
+  const turns = Array.from({ length: 4096 }, (_, i) => past('external-' + i, i + 1))
+  const ready = Promise.withResolvers<void>()
+  const source = new OutsideTurns({
+    llm: () => ({ stream: async function* () {}, pastTurns: async () => turns }),
+    native: () => undefined,
+    changed: ready.resolve,
+  })
+  let ticks = 0
+  const interval = setInterval(() => ticks++, 0)
+  try {
+    expect(source.turns(0)).toEqual([])
+    await ready.promise
+    expect(ticks).toBeGreaterThan(1)
+    expect(source.turns(0).reduce((sum, turn) => sum + turn.usage.input, 0)).toBe(4096 * 4097 / 2)
+  } finally {
+    clearInterval(interval)
+  }
+})

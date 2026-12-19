@@ -3,7 +3,7 @@ import { pairPcs, startSand, type Sand } from '@sand/harness'
 import { orchestrator } from '@sand/orchestrator/contract'
 import type { ThreadUsage } from '@sand/usage/contract'
 import { afterEach, expect, test } from 'bun:test'
-import { usageThread, usageThreadChange } from '../src/contract'
+import { usageThread, usageThreadChange, usageThreadLeave } from '../src/contract'
 
 let sand: Sand
 let box: Sand | undefined
@@ -64,6 +64,7 @@ test("a thread's usage counts its subagents on other PCs, and pages hear when th
   })
   pairPcs(sand, box)
   const thread = sand.chat('fake/big')
+  await sand.ask(usageThread, { session: thread.id, watch: 'remote' })
   const withSubagent = (usage: ThreadUsage) => usage.session === thread.id && usage.models.some(model => model.name === 'small')
   const heard = new Promise<ThreadUsage>(resolve => {
     const stop = sand.hear(usageThreadChange, usage => {
@@ -85,6 +86,7 @@ test('rapid usage bursts coalesce into a single accurate usageThreadChange broad
   sand = await startSand([{ id: 'fake', models: ['big'], price, replies: [] }], { plugins: ['ui/inspector/inspector'] })
   const thread = sand.chat('fake/big')
   const helper = sand.sessions.agent({ parent: thread.id, cwd: thread.cwd, title: 'Helper' })
+  await sand.ask(usageThread, { session: thread.id, watch: 'burst' })
   const seen: ThreadUsage[] = []
   const settled = new Promise<ThreadUsage>(resolve => {
     const stop = sand.hear(usageThreadChange, usage => {
@@ -111,3 +113,32 @@ test('rapid usage bursts coalesce into a single accurate usageThreadChange broad
   expect(final.total).toMatchObject({ turns: 3, usage: { input: 3_000, output: 300 } })
 })
 
+
+test('family rollups are lazy and stop when the last inspector closes', async () => {
+  sand = await startSand([{ id: 'fake', models: ['big'], price, replies: [] }], { plugins: ['ui/inspector/inspector'] })
+  const thread = sand.chat('fake/big')
+  const helper = sand.sessions.agent({ parent: thread.id, cwd: thread.cwd, title: 'Helper' })
+  const input = { session: thread.id, watch: 'viewer' }
+  const append = (id: string) => helper.append('usage', { id, model: 'fake/big', source: 'fake', usage: { input: 10, output: 1, cacheRead: 0, cacheWrite: 0 } })
+  const children = sand.sessions.children
+  let reads = 0
+  sand.sessions.children = parent => {
+    if (parent === thread.id) reads++
+    return children(parent)
+  }
+  const seen: ThreadUsage[] = []
+  sand.hear(usageThreadChange, usage => seen.push(usage))
+  append('first')
+  await Bun.sleep(320)
+  expect(reads).toBe(0)
+  expect((await sand.ask(usageThread, input)).total.usage.input).toBe(10)
+  expect(reads).toBeGreaterThan(0)
+  append('second')
+  await sand.ask(usageThreadLeave, input)
+  reads = 0
+  append('third')
+  await Bun.sleep(320)
+  expect(reads).toBe(0)
+  expect(seen).toEqual([])
+  expect((await sand.ask(usageThread, input)).total.usage.input).toBe(30)
+})

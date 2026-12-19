@@ -2,7 +2,7 @@ import { pcs, pcsChange, wire, wireHello } from '@sand/devices-contract'
 import { featureState, type FeatureState } from '@sand/features/contract'
 import { unanswered } from '@sand/host-hub/contract'
 import { modelButton, modelTargets } from '@sand/model-panel/contract'
-import { pulse, sig, stored, wireValues } from '@sand/reactive'
+import { pulse, sig, stored } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
 import { shell, type Subject } from '@sand/ui-shell/contract'
 import type { ThreadUsage } from '@sand/usage/contract'
@@ -19,6 +19,7 @@ import {
   type RunningCount,
   usageThread,
   usageThreadChange,
+  usageThreadLeave,
 } from '../contract'
 import { type InspectorParts, InspectorBody, InspectorHead, PcRow, ContextRow, EditorRow, UsageRow } from './inspector-view'
 
@@ -98,6 +99,7 @@ export default definePlugin({
     const localEditors = sig<Editor[]>([])
     const pickedEditor = stored('sand.editor', '')
     let askedDevice: string | undefined
+    const watchUsage = sig<ReturnType<InspectorParts['usageWatcher']>>(undefined)
     const notices = toastsOf(ctx)
 
     ctx.watch(wire, foundWire => {
@@ -138,18 +140,35 @@ export default definePlugin({
         ),
       })
 
-      const usageOf = wireValues(ctx, foundWire, {
-        key: ({ session }: Subject) => session,
-        read: async ({ session, device }: Subject) => {
-          try {
-            return await foundWire.call(usageThread, { session }, device)
-          } catch (error) {
-            if (unanswered(error)) return undefined
-            throw error
-          }
-        },
-        change: usageThreadChange,
-        changed: (usage): [string, ThreadUsage] => [usage.session, usage],
+      const usage = sig<ThreadUsage | undefined>(undefined)
+      const usageOf = ({ session }: Subject) => usage.get()?.session === session ? usage.get() : undefined
+      watchUsage.set((session, device) => {
+        const watch = crypto.randomUUID()
+        let active = true
+        let revision = 0
+        const report = (error: unknown) => {
+          if (active && !unanswered(error)) ctx.report(error)
+        }
+        const load = () => {
+          const asked = ++revision
+          void foundWire.call(usageThread, { session, watch }, device).then(value => {
+            if (active && revision === asked) usage.set(value)
+          }, report)
+        }
+        const stopChange = foundWire.on(usageThreadChange, value => {
+          if (value.session !== session) return
+          revision++
+          usage.set(value)
+        })
+        const stopReload = ctx.on(wireHello, load)
+        if (foundWire.ready()) load()
+        return () => {
+          active = false
+          stopChange()
+          stopReload()
+          usage.set(undefined)
+          if (foundWire.ready()) void foundWire.call(usageThreadLeave, { session, watch }, device).catch(report)
+        }
       })
 
       const stopUsageRow = addRow({
@@ -161,6 +180,7 @@ export default definePlugin({
       })
 
       return () => {
+        watchUsage.set(undefined)
         stopUsageRow()
         stopEditorRow()
         stopHello()
@@ -187,6 +207,7 @@ export default definePlugin({
     const parts: InspectorParts = {
       shell: ctx.shell,
       shownRows,
+      usageWatcher: () => featureOn('usage') ? watchUsage.get() : undefined,
       editorFor,
       isEditing,
       runningTotal,

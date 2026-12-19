@@ -117,8 +117,7 @@ const marksOf = (charges: Charge[], cutoff = -Infinity): Record<Measure, Mark[]>
   return { turns, tokens }
 }
 
-const clearsAt = (marks: Mark[], cap: number, window: Window, now: number) => {
-  const span = WINDOW_MS[window]
+const clearsAt = (marks: Mark[], cap: number, span: number, now: number) => {
   const cutoff = now - span
   let total = 0
   let count = 0
@@ -144,18 +143,21 @@ const capOf = (override: number | null | undefined, fallback: number | null | un
 
 const hasAnyCap = (target: Metered, caps: Caps): boolean => capKeys.some(key => capOf(target[key], caps[key]) !== null)
 
-const capLimit = (key: CapKey, cap: number | null, marks: Record<Measure, Mark[]>, now: number): Limit | undefined => {
+type ClearingTime = (measure: Measure, cap: number, span: number, now: number) => number | undefined
+
+const capLimit = (key: CapKey, cap: number | null, read: ClearingTime, now: number): Limit | undefined => {
   if (cap === null) return undefined
   const { measure, window } = CAP_RULES[key]
-  const until = clearsAt(marks[measure], cap, window, now)
+  const until = read(measure, cap, WINDOW_MS[window], now)
   if (until === undefined) return undefined
   return { kind: key, reason: `Reached its limit of ${cap.toLocaleString('en')} ${measure} ${PER[window]}`, until, stops: STOPS[measure] }
 }
 
-const capLimitOf = (target: Metered, charges: Charge[], caps: Caps, now: number): Limit | undefined => {
+const capLimitOf = (target: Metered, charges: Charge[] | ClearingTime, caps: Caps, now: number): Limit | undefined => {
   if (!hasAnyCap(target, caps)) return undefined
-  const marks = marksOf(charges, now - WINDOW_MS.day)
-  const capped = capKeys.map(key => capLimit(key, capOf(target[key], caps[key]), marks, now))
+  const marks = Array.isArray(charges) ? marksOf(charges, now - WINDOW_MS.day) : undefined
+  const read: ClearingTime = typeof charges === 'function' ? charges : (measure, cap, span) => clearsAt(marks![measure], cap, span, now)
+  const capped = capKeys.map(key => capLimit(key, capOf(target[key], caps[key]), read, now))
   return strongest(capped.filter((limit): limit is Limit => limit !== undefined))
 }
 
@@ -208,6 +210,7 @@ export {
   type Metered,
   nextMonth,
   type Reading,
+  RECENT_TURNS,
   stopsWork,
   strongest,
   type UsageEntry,

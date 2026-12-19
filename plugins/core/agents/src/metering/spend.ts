@@ -1,13 +1,13 @@
 import type { LLM, Usage, UsageRecord } from '@sand/accounts/contract'
-import { billedCost } from '@sand/usage/contract'
+import { billingReader } from '@sand/usage/contract'
 import { DAY_MS, grouped } from '@sand/util'
+import { Totals } from './totals'
 import type { Bill, Bills } from './bills'
 import {
   budgetLimitOf,
   type Caps,
   capLimitOf,
   type Charge,
-  estimateOf,
   hasAnyCap,
   type Hold,
   type Limit,
@@ -51,6 +51,7 @@ interface Spend {
 }
 
 interface SpendOptions<T extends MeteredEntity, R = ReadonlyMap<string, T>> {
+  readUsage?(since: number, sessions: ReadonlySet<string>): Iterable<UsageEntry>
   bills?: Bills
   llm: LLM
   sessions: SpendSessions
@@ -66,7 +67,8 @@ interface SpendOptions<T extends MeteredEntity, R = ReadonlyMap<string, T>> {
 }
 
 interface SpendTracker<T extends MeteredEntity, R = ReadonlyMap<string, T>> {
-  load(): void
+  load(listed?: ListedSession[]): void
+  moved(id: string, parent?: string): void
   add(entry: UsageEntry): string | undefined
   bill(turn: string, payer: string): string[]
   renew(): void
@@ -94,6 +96,7 @@ const meteredTokens = ({ input, output, cacheWrite }: Usage) => input + output +
 
 const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
   bills,
+  readUsage,
   llm,
   sessions,
   turns,
@@ -109,6 +112,18 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
   const billed = new Map<string, Pick<Bill, 'payer' | 'at'>>()
   const charges = new Map<string, Map<string, Charge>>()
   const payers = new Map<string, string>()
+  const byTurn = new Map<string, Map<Charge, string>>()
+
+  function unindex(charge: Charge) {
+    const items = byTurn.get(charge.turn)
+    items?.delete(charge)
+    if (!items?.size) byTurn.delete(charge.turn)
+  }
+  const totals = new Map<string, Totals>()
+  const families = new Map<string, Set<string>>()
+  const order = new WeakMap<Charge, number>()
+  let sequence = 0
+  let currentRoster: R | undefined
   let month = monthStart(now())
 
   const windowStart = () => Math.min(month, now() - DAY_MS)
@@ -132,33 +147,70 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
 
   const payerOf = (session: string) => resolvePayer(session, id => sessions.open(id))
 
-  const chargeOf = (entry: UsageEntry): Charge => {
-    const record = entry.data as UsageRecord
-    return { id: record.id, turn: entry.turn ?? record.id, session: entry.session, at: entry.at, record, cost: billedCost([record], llm), tokens: meteredTokens(record.usage) }
+  const invalidate = (payer: string) => {
+    for (const id of families.get(payer) ?? []) totals.delete(id)
   }
 
-  const add = (entry: UsageEntry) => {
-    const charge = chargeOf(entry)
-    const payer = billed.get(charge.turn)?.payer ?? payerOf(entry.session)
-    if (payer) grouped(charges, payer, () => new Map()).set(charge.id, charge)
+  const moved = (id: string, parent?: string) => {
+    const previous = families.get(id)
+    if (!previous) {
+      if (parent) families.set(id, new Set(families.get(parent)))
+      return
+    }
+    const oldRoots = [...previous]
+    invalidate(id)
+    if (parent) invalidate(parent)
+    for (const roots of families.values()) {
+      if (!roots.has(id)) continue
+      for (const root of oldRoots) if (root !== id) roots.delete(root)
+      if (parent) for (const root of families.get(parent) ?? []) roots.add(root)
+    }
+  }
+
+  const add = (entry: UsageEntry, cost = billingReader(llm)) => {
+    const record = entry.data as UsageRecord
+    const turn = entry.turn ?? record.id
+    const payer = billed.get(turn)?.payer ?? payerOf(entry.session)
+    if (!payer) return
+    const charge = { id: record.id, turn, session: entry.session, at: entry.at, record, cost: cost(record), tokens: meteredTokens(record.usage) }
+    const held = grouped(charges, payer, () => new Map())
+    const previous = held.get(charge.id)
+    if (previous) {
+      unindex(previous)
+      invalidate(payer)
+    }
+    grouped(byTurn, turn, () => new Map()).set(charge, payer)
+    order.set(charge, ++sequence)
+    held.set(charge.id, charge)
+    for (const id of families.get(payer) ?? []) totals.get(id)?.add(charge, id === payer)
     return payer
   }
 
   const dropTurn = (turn: string) => {
-    const found = [...charges].flatMap(([payer, held]) => [...held.values()].filter(charge => charge.turn === turn).map(charge => ({ payer, charge })))
-    for (const { payer, charge } of found) charges.get(payer)?.delete(charge.id)
-    return found.map(({ payer }) => payer)
+    const found = byTurn.get(turn)
+    if (!found) return []
+    byTurn.delete(turn)
+    for (const [charge, payer] of found) {
+      charges.get(payer)?.delete(charge.id)
+      invalidate(payer)
+    }
+    return [...found.values()]
   }
 
-  const load = () => {
+  const load = (places = sessions.list()) => {
     const from = windowStart()
     const recent = bills?.since(from) ?? []
     for (const { turn, payer, at } of recent) billed.set(turn, { payer, at })
-    const listed = new Map(sessions.list().map(summary => [summary.id, summary]))
+    const listed = new Map(places.map(summary => [summary.id, summary]))
     const lookup = (id: string) => listed.get(id) ?? sessions.open(id)
     const paying = [...listed.values()].filter(summary => summary.updated >= from && resolvePayer(summary.id, lookup))
     const scanned = new Set([...paying.map(summary => summary.id), ...recent.map(bill => bill.session)])
-    for (const session of scanned) for (const entry of sessions.entriesIn(session, 'usage', from)) add(entry)
+    const cost = billingReader(llm)
+    if (readUsage) {
+      for (const entry of readUsage(from, scanned)) add(entry, cost)
+    } else {
+      for (const session of scanned) for (const entry of sessions.entriesIn(session, 'usage', from)) add(entry, cost)
+    }
   }
 
   const bill = (turn: string, payer: string) => {
@@ -172,19 +224,29 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
   }
 
   const renew = () => {
-    month = monthStart(now())
+    const next = monthStart(now())
+    if (next === month) return
+    totals.clear()
+    month = next
     const from = windowStart()
     bills?.prune(from)
     for (const [turn, { at }] of billed) if (at < from) billed.delete(turn)
-    for (const held of charges.values()) for (const charge of held.values()) if (charge.at < from) held.delete(charge.id)
+    for (const held of charges.values()) {
+      for (const charge of held.values()) {
+        if (charge.at >= from) continue
+        unindex(charge)
+        held.delete(charge.id)
+      }
+    }
   }
 
   const forget = (id: string) => {
+    invalidate(id)
+    families.delete(id)
+    for (const charge of charges.get(id)?.values() ?? []) unindex(charge)
     charges.delete(id)
     payers.clear()
   }
-
-  const paidBy = (id: string) => [...(charges.get(id)?.values() ?? [])]
 
   const ancestorsOf = (entity: T, roster?: R): T[] => {
     if (!parentOf) return []
@@ -199,90 +261,36 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
     return chain
   }
 
-  const ownChat = (id: string) => paidBy(id).filter(charge => charge.session === id)
-
   const evaluator = (roster?: R) => {
+    if (currentRoster !== roster) {
+      families.clear()
+      totals.clear()
+      currentRoster = roster
+    }
     const nowMs = now()
-    const dayCutoff = nowMs - DAY_MS
-    const childCache = new Map<string, T[]>()
-    const ownCache = new Map<string, { monthCost: number; ownChatMonthCost: number; recent: Charge[] }>()
-    const spentCache = new Map<string, number>()
-    const recentCache = new Map<string, Charge[]>()
     const capCache = new Map<string, Limit | undefined>()
     const estimateCache = new Map<string, number>()
 
-    const getChildren = (id: string): T[] => {
-      let found = childCache.get(id)
-      if (!found) {
-        found = childrenOf ? childrenOf(id, roster) : []
-        childCache.set(id, found)
+    const stats = (id: string) => {
+      const existing = totals.get(id)
+      if (existing) return existing
+      const result = new Totals(id, month, nowMs - DAY_MS)
+      const members = new Set([id])
+      const entries: Charge[] = []
+      for (const member of members) {
+        grouped(families, member, () => new Set()).add(id)
+        for (const charge of charges.get(member)?.values() ?? []) entries.push(charge)
+        for (const child of childrenOf?.(member, roster) ?? []) members.add(child.id)
       }
-      return found
-    }
-
-    const ownStats = (id: string) => {
-      let found = ownCache.get(id)
-      if (found) return found
-      let monthCost = 0
-      let ownChatMonthCost = 0
-      const recent: Charge[] = []
-      const held = charges.get(id)
-      if (held) {
-        for (const charge of held.values()) {
-          if (charge.at >= month) {
-            monthCost += charge.cost
-            if (charge.session === id) ownChatMonthCost += charge.cost
-          }
-          if (charge.at > dayCutoff) recent.push(charge)
-        }
-      }
-      found = { monthCost, ownChatMonthCost, recent }
-      ownCache.set(id, found)
-      return found
-    }
-
-    const subtreeSpent = (id: string, visiting = new Set<string>()): number => {
-      const cached = spentCache.get(id)
-      if (cached !== undefined) return cached
-      if (visiting.has(id)) return 0
-      visiting.add(id)
-      let total = ownStats(id).monthCost
-      let hitCycle = false
-      for (const child of getChildren(id)) {
-        if (visiting.has(child.id)) hitCycle = true
-        else total += subtreeSpent(child.id, visiting)
-      }
-      visiting.delete(id)
-      if (!hitCycle) spentCache.set(id, total)
-      return total
-    }
-
-    const subtreeRecent = (id: string, visiting = new Set<string>()): Charge[] => {
-      const cached = recentCache.get(id)
-      if (cached !== undefined) return cached
-      if (visiting.has(id)) return []
-      visiting.add(id)
-      const own = ownStats(id).recent
-      const children = getChildren(id)
-      let result: Charge[]
-      let hitCycle = false
-      if (children.length === 0) {
-        result = own
-      } else {
-        result = own.slice()
-        for (const child of children) {
-          if (visiting.has(child.id)) hitCycle = true
-          else for (const charge of subtreeRecent(child.id, visiting)) result.push(charge)
-        }
-      }
-      visiting.delete(id)
-      if (!hitCycle) recentCache.set(id, result)
+      if (members.size > 1) entries.sort((a, b) => order.get(a)! - order.get(b)!)
+      for (const charge of entries) result.add(charge, charges.get(id)?.get(charge.id) === charge)
+      totals.set(id, result)
       return result
     }
 
     const capFor = (entity: T): Limit | undefined => {
       if (capCache.has(entity.id)) return capCache.get(entity.id)
-      const found = hasAnyCap(entity, caps) ? capLimitOf(entity, subtreeRecent(entity.id), caps, nowMs) : undefined
+      const found = hasAnyCap(entity, caps) ? capLimitOf(entity, stats(entity.id).clearsAt, caps, nowMs) : undefined
       capCache.set(entity.id, found)
       return found
     }
@@ -290,13 +298,13 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
     const estimateFor = (entity: T) => () => {
       const cached = estimateCache.get(entity.id)
       if (cached !== undefined) return cached
-      const value = estimateOf(ownChat(entity.id), modelOf(entity.id), llm)
+      const value = stats(entity.id).estimate(modelOf(entity.id), llm)
       estimateCache.set(entity.id, value)
       return value
     }
 
     const limitFor = (entity: T, turnTaker: T): Limit | undefined => {
-      const budget = budgetLimitOf(entity.budget, subtreeSpent(entity.id), month, estimateFor(turnTaker))
+      const budget = budgetLimitOf(entity.budget, stats(entity.id).spent, month, estimateFor(turnTaker))
       const cap = capFor(entity)
       return strongest([budget, cap].filter((limit): limit is Limit => limit !== undefined))
     }
@@ -314,8 +322,8 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
     }
 
     return (entity: T): Spend => ({
-      spent: subtreeSpent(entity.id),
-      spentOwn: ownStats(entity.id).ownChatMonthCost,
+      spent: stats(entity.id).spent,
+      spentOwn: stats(entity.id).spentOwn,
       ...holdOf(entity),
     })
   }
@@ -329,7 +337,7 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
     return results
   }
 
-  return { load, add, bill, renew, forget, of, ofMany, payerOf, renewsAt: () => nextMonth(month) }
+  return { load, moved, add, bill, renew, forget, of, ofMany, payerOf, renewsAt: () => nextMonth(month) }
 }
 
 export {

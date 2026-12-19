@@ -11,6 +11,7 @@ import type { Editor, InspectorEditor, InspectorRow } from '../contract'
 export interface InspectorParts {
   shell: Shell
   shownRows(subject: Subject): InspectorRow[]
+  usageWatcher(): ((session: string, device: string) => () => void) | undefined
   editorFor(subject: Subject | undefined): InspectorEditor | undefined
   isEditing(subject: Subject | undefined): boolean
   runningTotal(subject: Subject | undefined): number
@@ -409,6 +410,12 @@ export function InspectorBody({ parts, route }: { parts: InspectorParts; route: 
     const subject = parts.shell.subjectOf(route())
     return { subject, editing: parts.isEditing(subject) }
   })
+  const watch = useComputed(parts.usageWatcher)
+  const session = subject?.session
+  const device = subject?.device
+  useEffect(() => {
+    if (session && device && !editing) return watch?.(session, device)
+  }, [watch, session, device, editing])
   const shown = useComputed(() => {
     const current = parts.shell.subjectOf(route())
     return current ? parts.shownRows(current) : []

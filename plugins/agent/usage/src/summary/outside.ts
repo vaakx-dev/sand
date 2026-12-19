@@ -46,10 +46,15 @@ function mixStr(state: HashState, value: string | undefined): void {
   }
 }
 
-function fingerprint(turns: PastTurn[]): string {
+async function projectTurns(turns: PastTurn[]) {
+  const projected: Turn[] = []
+  const natives: string[] = []
   const state: HashState = { h1: 0x811c9dc5, h2: 0x9e3779b9 }
   mixNum(state, turns.length)
   for (const turn of turns) {
+    if (projected.length && projected.length % 256 === 0) await Bun.sleep(0)
+    projected.push(outsideTurnOf(turn))
+    natives.push(turn.native)
     mixNum(state, turn.at)
     mixStr(state, turn.native)
     mixStr(state, turn.model)
@@ -67,7 +72,8 @@ function fingerprint(turns: PastTurn[]): string {
     mixNum(state, turn.usage.cacheWrite)
     mixNum(state, turn.usage.cacheWriteLong ?? 0)
   }
-  return `${turns.length}:${(state.h1 >>> 0).toString(36)}:${(state.h2 >>> 0).toString(36)}`
+  const fingerprint = turns.length ? `${turns.length}:${(state.h1 >>> 0).toString(36)}:${(state.h2 >>> 0).toString(36)}` : undefined
+  return { projected, natives, fingerprint }
 }
 
 function hashSet(values: Set<string>): string {
@@ -100,8 +106,9 @@ async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, timeoutM
 }
 
 class OutsideTurns {
-  private past: PastTurn[] = []
-  private pastFingerprint = fingerprint([])
+  private past: Turn[] = []
+  private natives: string[] = []
+  private pastFingerprint: string | undefined
   private pastRev = 0
   private since = Number.POSITIVE_INFINITY
   private readAt = 0
@@ -116,18 +123,18 @@ class OutsideTurns {
     this.refresh(since)
     const nativeService = this.sources.native()
     if (!nativeService) {
-      return this.cachedSnapshot('none', () => this.past.map(outsideTurnOf))
+      return this.cachedSnapshot('none', () => this.past)
     }
     if (nativeService.revision) {
       const nativeKey = `r:${nativeService.revision()}`
       return this.cachedSnapshot(nativeKey, () => {
         const inSand = nativeService.natives()
-        return this.past.filter(turn => !inSand.has(turn.native)).map(outsideTurnOf)
+        return this.past.filter((_, index) => !inSand.has(this.natives[index]!))
       })
     }
     const inSand = nativeService.natives()
     const nativeKey = `s:${hashSet(inSand)}`
-    return this.cachedSnapshot(nativeKey, () => this.past.filter(turn => !inSand.has(turn.native)).map(outsideTurnOf))
+    return this.cachedSnapshot(nativeKey, () => this.past.filter((_, index) => !inSand.has(this.natives[index]!)))
   }
 
   turns(since: number): Turn[] {
@@ -183,10 +190,11 @@ class OutsideTurns {
         this.readAt = Date.now()
         return
       }
-      const nextFingerprint = fingerprint(result)
-      const changed = nextFingerprint !== this.pastFingerprint
-      this.past = result
-      this.pastFingerprint = nextFingerprint
+      const { projected, natives, fingerprint } = await projectTurns(result)
+      const changed = fingerprint !== this.pastFingerprint
+      this.past = projected
+      this.natives = natives
+      this.pastFingerprint = fingerprint
       this.since = since
       this.readAt = Date.now()
       if (changed) {
