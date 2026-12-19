@@ -309,10 +309,13 @@ function llmFingerprint(llm: LLM | undefined, models: Iterable<string>): string 
     mixStr(state, lim.source)
     mixStr(state, lim.pc)
     mixStr(state, lim.pcName)
+    mixStr(state, lim.status)
+    mixNum(state, lim.updated)
     mixNum(state, lim.windows.length)
     for (const w of lim.windows) {
       mixStr(state, w.id)
       mixStr(state, w.label)
+      mixStr(state, w.status)
       mixNum(state, Math.round(w.used * 1e6))
       mixNum(state, w.duration ?? -1)
       mixNum(state, w.resetsAt ?? -1)
@@ -334,8 +337,10 @@ function llmFingerprint(llm: LLM | undefined, models: Iterable<string>): string 
       mixNum(state, 0)
     }
     const found = llm.find?.(model)
+    const byName = llm.find?.(nameOf(model))
     mixStr(state, found?.label)
     mixStr(state, found?.source)
+    mixStr(state, byName?.label)
   }
   return `${(state.h1 >>> 0).toString(36)}-${(state.h2 >>> 0).toString(36)}`
 }
@@ -418,7 +423,8 @@ class UsageRollup {
     const llm = this.sources.llm()
     if (!this.canUseIncremental()) {
       const full = this.summary(query)
-      const rev = full.rev ?? hashRevision(['fallback-summary', String(query.since), query.bucket, query.zone, query.origin ?? 'all', String(full.total.turns)])
+      const { until: _, rev: __, ...stable } = full
+      const rev = full.rev ?? hashRevision(['fallback-summary', JSON.stringify(stable)])
       if (query.ifNoneMatch && query.ifNoneMatch === rev) return { unchanged: true, rev }
       return encodeCompactSummary(full, rev)
     }
@@ -456,7 +462,8 @@ class UsageRollup {
     const includeAccounts = query.includeAccounts === true
     if (!this.canUseIncremental()) {
       const full = this.history(query)
-      const rev = full.rev ?? hashRevision(['fallback-history', String(query.since), query.zone, String(full.periods.length)])
+      const { rev: _, ...stable } = full
+      const rev = full.rev ?? hashRevision(['fallback-history', includeAccounts ? '1' : '0', JSON.stringify(stable)])
       if (query.ifNoneMatch && query.ifNoneMatch === rev) return { unchanged: true, rev }
       return encodeCompactHistory(full, rev, includeAccounts)
     }
@@ -521,7 +528,7 @@ class UsageRollup {
 
     if (next.count > prev.count) {
       const appended = sessions.usageAfter!(prev.maxRowid)
-      const ok = this.appendSandRows(appended)
+      const ok = appended.length === next.count - prev.count && this.appendSandRows(appended)
       if (!ok) this.rebuildSand(sessions.usageAll!())
       else if (cwdsChanged) this.rebuildSandBucketsFromTurns()
       this.sandVersion++

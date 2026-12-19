@@ -51,13 +51,17 @@ export const usageWatermarkSchema = [
     update usage_watermark set count = count + 1, max_rowid = max(max_rowid, new.rowid), rev = rev + 1 where id = 1;
   end`,
   `create trigger if not exists entries_usage_deleted after delete on entries when old.type = 'usage' begin
-    update usage_watermark set count = count - 1, rev = rev + 1 where id = 1;
+    update usage_watermark set
+      count = count - 1,
+      max_rowid = coalesce((select max(rowid) from entries where type = 'usage'), 0),
+      rev = rev + 1
+    where id = 1;
   end`,
   `create trigger if not exists entries_usage_updated after update on entries when old.type = 'usage' or new.type = 'usage' begin
     update usage_watermark set
       count = (select count(*) from entries where type = 'usage'),
       max_rowid = coalesce((select max(rowid) from entries where type = 'usage'), 0),
-      rev = rev + 1
+      rev = rev + 2
     where id = 1;
   end`,
 ]

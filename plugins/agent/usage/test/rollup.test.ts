@@ -1,6 +1,7 @@
+import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { LLM, ModelPrice, PastTurn, SourceInfo, UsageRecord } from '@sand/accounts/contract'
+import type { Limits, LLM, ModelInfo, ModelPrice, PastTurn, SourceInfo, UsageRecord } from '@sand/accounts/contract'
 import { startSand } from '@sand/harness'
 import { expect, test } from 'bun:test'
 import {
@@ -268,6 +269,85 @@ test('rollup incorporates outside turns and invalidates when native sessions ado
     const afterAdopt = rollup.summarySlim({ since: base, bucket: 'day', zone: 'UTC', ifNoneMatch: beforeAdopt.rev })
     expect(isUsageUnchanged(afterAdopt)).toBe(false)
     if (!isUsageUnchanged(afterAdopt)) expect(afterAdopt.total.usage.input).toBe(0)
+  } finally {
+    await sand.stop()
+  }
+})
+
+test('deleting the latest chat and reusing its rowid or promoting an older row to usage never loses data', async () => {
+  const sand = await startSand([])
+  const db = new Database(join(sand.home, 'sand.db'))
+  try {
+    const { sessions } = sand
+    const base = Date.UTC(2030, 6, 1, 10, 0, 0)
+    const keeper = sessions.thread(sand.home)
+    const doomed = sessions.thread(sand.home)
+
+    keeper.append('usage', makeRecord('k1', { usage: { input: 100, output: 10, cacheRead: 0, cacheWrite: 0 } }), { at: base })
+    keeper.append('note', { text: 'placeholder' }, { at: base + 1_000 })
+    doomed.append('usage', makeRecord('d1', { usage: { input: 200, output: 20, cacheRead: 0, cacheWrite: 0 } }), { at: base + 2_000 })
+
+    const rollup = new UsageRollup({ sessions, llm: () => makeLlm({}) })
+    expect(rollup.summary({ since: base, bucket: 'day', zone: 'UTC' }).total.usage.input).toBe(300)
+
+    await sessions.remove(doomed.id)
+    expect(rollup.summary({ since: base, bucket: 'day', zone: 'UTC' }).total.usage.input).toBe(100)
+
+    keeper.append('usage', makeRecord('reused', { usage: { input: 400, output: 40, cacheRead: 0, cacheWrite: 0 } }), { at: base + 3_000 })
+    expect(rollup.summary({ since: base, bucket: 'day', zone: 'UTC' }).total.usage.input).toBe(500)
+
+    const promoted = JSON.stringify(makeRecord('promoted', { usage: { input: 70, output: 7, cacheRead: 0, cacheWrite: 0 } }))
+    db.query("update entries set type = 'usage', data = ? where session = ? and type = 'note'").run(promoted, keeper.id)
+    expect(rollup.summary({ since: base, bucket: 'day', zone: 'UTC' }).total.usage.input).toBe(570)
+  } finally {
+    db.close()
+    await sand.stop()
+  }
+})
+
+test('ifNoneMatch invalidates when limit status, limit updated, window status, or fallback model label changes', async () => {
+  const sand = await startSand([])
+  try {
+    const { sessions } = sand
+    const chat = sessions.thread(sand.home)
+    const base = Date.UTC(2030, 7, 1, 12, 0, 0)
+    chat.append('usage', makeRecord('lim-1'), { at: base })
+
+    let currentLimits: Limits = {
+      source: 'claude',
+      status: 'ok',
+      updated: 1_000,
+      windows: [{ id: 'five', label: '5-hour', used: 0.25, duration: 18_000_000, resetsAt: base + 3_600_000, status: 'ok' }],
+    }
+    let opusLabel = 'Opus'
+    const llm: LLM = {
+      ...makeLlm({ 'claude/opus': { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75 } }),
+      sourceLimits: () => [currentLimits],
+      find: (id: string) => (id === 'opus' ? ({ id: 'opus', label: opusLabel } as ModelInfo) : undefined),
+    }
+
+    const rollup = new UsageRollup({ sessions, llm: () => llm })
+    const initial = rollup.summarySlim({ since: base, bucket: 'day', zone: 'UTC' })
+    expect(isUsageUnchanged(initial)).toBe(false)
+
+    currentLimits = { ...currentLimits, status: 'rate-limited' }
+    const afterLimStatus = rollup.summarySlim({ since: base, bucket: 'day', zone: 'UTC', ifNoneMatch: initial.rev })
+    expect(isUsageUnchanged(afterLimStatus)).toBe(false)
+
+    currentLimits = { ...currentLimits, updated: 2_000 }
+    const afterLimUpdated = rollup.summarySlim({ since: base, bucket: 'day', zone: 'UTC', ifNoneMatch: afterLimStatus.rev })
+    expect(isUsageUnchanged(afterLimUpdated)).toBe(false)
+
+    currentLimits = { ...currentLimits, windows: [{ ...currentLimits.windows[0]!, status: 'warning' }] }
+    const afterWinStatus = rollup.summarySlim({ since: base, bucket: 'day', zone: 'UTC', ifNoneMatch: afterLimUpdated.rev })
+    expect(isUsageUnchanged(afterWinStatus)).toBe(false)
+
+    opusLabel = 'Claude Opus'
+    const afterModelLabel = rollup.summarySlim({ since: base, bucket: 'day', zone: 'UTC', ifNoneMatch: afterWinStatus.rev })
+    expect(isUsageUnchanged(afterModelLabel)).toBe(false)
+    if (!isUsageUnchanged(afterModelLabel)) {
+      expect(afterModelLabel.models[0]?.label).toBe('Claude Opus')
+    }
   } finally {
     await sand.stop()
   }

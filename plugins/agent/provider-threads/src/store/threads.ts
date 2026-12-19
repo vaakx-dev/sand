@@ -103,10 +103,9 @@ export const createThreadStore = (db: Database) => {
     },
     activate: (id: string, { source, effort, speed }: Selection) => void activated.run({ id, used: Date.now(), source, effort: effort ?? null, speed }),
     settle(id: string, { seen, context, window, native }: Settled) {
-      settled.run({ id, seen: JSON.stringify(seen), context, window: window ?? null, native: native ? JSON.stringify(native) : null })
-      if (!native) return
-      if (cachedNatives && cachedNatives.has(native.id)) return
-      cachedNatives?.add(native.id)
+      const result = settled.run({ id, seen: JSON.stringify(seen), context, window: window ?? null, native: native ? JSON.stringify(native) : null })
+      if (!native || result.changes === 0) return
+      cachedNatives = undefined
       nativeRev++
     },
     see: (id: string, seen: Segment[]) => void saw.run({ id, seen: JSON.stringify(seen) }),
