@@ -1,7 +1,7 @@
 import { Fragment } from 'react'
 import type { Kit } from '@sand/ui-kit/contract'
 
-import type { ChatPlace, ChatRow, PcReport, TreeUse, Use } from '../../contract'
+import type { ChatPlace, ChatRow, Snapshot, TreeUse, Use } from '../../contract'
 import { amount, share } from '../format'
 
 interface Row extends Use {
@@ -62,7 +62,7 @@ const chatRows = (chats: ChatRow[], where: Where): Row[] =>
 
 export type Where = (place: ChatPlace) => string
 
-export const usageTable = (kit: Kit, report: PcReport, { open, where, toggle }: { open: ReadonlySet<string>; where: Where; toggle: (key: string) => void }) => {
+export const usageTable = (kit: Kit, report: Snapshot, { open, where, toggle }: { open: ReadonlySet<string>; where: Where; toggle: (key: string) => void }) => {
   const row = (entry: Row, strong: boolean) => {
     const expanded = open.has(entry.key)
     const line = (

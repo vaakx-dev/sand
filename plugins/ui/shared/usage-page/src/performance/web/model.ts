@@ -1,112 +1,182 @@
 import { isPcUnavailable, type PcView, pcHello, pcs, pcsChange, wire } from '@sand/devices-contract'
 import { featureState, featuresSet } from '@sand/features/contract'
+import { unanswered } from '@sand/host-hub/contract'
 import { projects } from '@sand/web-client/contract'
-import { derive, owned, pulse, sig } from '@sand/reactive'
+import { owned, pulse, sig, type Sig } from '@sand/reactive'
 import { tildeHome } from '@sand/util'
 import type { Context } from 'drydock'
 import { applied } from '../change'
-import { type ChatPlace, type PcChange, type PcReport, performanceChange, performanceUnwatch, performanceWatch, type Range } from '../contract'
-import { readCachedReports, saveCachedReports } from './integrations/cache'
+import { type ChatPlace, type PcChange, performanceChange, performanceUnwatch, type Range, watchRequest } from '../contract'
+import { unpack } from '../packed'
+import { type CachedReport, readCachedReports, saveCachedReports } from './integrations/cache'
 
 const GUARD = 'memory-guard'
+const TIMEOUT_MS = 5_000
+const SAVE_MS = 30_000
+const MAX_BACKOFF_MS = 60_000
 
-export interface Heard {
-  report?: PcReport
-  failed?: number
+interface Heard {
+  data?: CachedReport
+  error?: string
+}
+
+interface Watch {
+  retry?: ReturnType<typeof setTimeout>
+  ready?: boolean
 }
 
 type ModelContext = Context<{ wire: typeof wire; pcs: typeof pcs }>
 
 const homeFirst = (first: PcView, second: PcView) => Number(second.home) - Number(first.home) || first.name.localeCompare(second.name)
 
-const readCached = (): Map<string, Heard> => new Map(Object.entries(readCachedReports()).map(([pc, report]) => [pc, { report }]))
-
-const saveCached = (entries: Map<string, Heard>) => {
-  const saved: Record<string, PcReport> = {}
-  for (const [pc, heard] of entries) {
-    if (heard.report) saved[pc] = heard.report
-  }
-  saveCachedReports(saved)
+function reason(error: unknown) {
+  if (unanswered(error) || (isPcUnavailable(error) && error.unavailable.reason === 'unsupported')) return 'Usage is disabled or unavailable on this PC.'
+  const message = error instanceof Error ? error.message : String(error)
+  return /timed? ?out|got no answer within/i.test(message) ? 'No response within 5 seconds.' : message
 }
 
-export const createModel = (ctx: ModelContext) => {
+export function createModel(ctx: ModelContext) {
   const changes = pulse(ctx, [pcsChange, pcHello], [pcs, featureState])
   const range = sig<Range>('15m')
-  const heard = sig(readCached())
+  const heard = new Map<string, Sig<Heard>>()
+  const watches = new Map<string, Watch>()
   const choosing = sig<boolean | undefined>(undefined)
-  let watching = false
+  const guardError = sig('')
+  let save: ReturnType<typeof setTimeout> | undefined
 
-  const list = () => {
-    changes.version.get()
-    return ctx.pcs.list().toSorted(homeFirst)
+  function state(pc: string) {
+    let entry = heard.get(pc)
+    if (!entry) {
+      entry = sig<Heard>({})
+      heard.set(pc, entry)
+    }
+    return entry
   }
 
-  const remember = (pc: string, update: (old: Heard | undefined) => Heard | undefined) => {
-    const next = new Map(heard.get())
-    const value = update(next.get(pc))
-    if (value) next.set(pc, value)
-    else next.delete(pc)
-    heard.set(next)
-    if (value?.report) saveCached(next)
+  for (const [id, data] of Object.entries(readCachedReports())) state(id).set({ data })
+
+  function flush() {
+    if (!save) return
+    clearTimeout(save)
+    save = undefined
+    const reports: Record<string, CachedReport> = {}
+    for (const [pc, entry] of heard) {
+      const { data } = entry.get()
+      if (data) reports[pc] = data
+    }
+    saveCachedReports(reports)
   }
 
-  const watch = (pc: string) => {
+  function remember(pc: string, data: CachedReport) {
+    state(pc).set({ data })
+    save ??= setTimeout(flush, SAVE_MS)
+  }
+
+  function forget(pc: string) {
+    clearTimeout(watches.get(pc)?.retry)
+    watches.delete(pc)
+  }
+
+  async function watch(pc: string, delay = TIMEOUT_MS) {
+    forget(pc)
+    const active: Watch = {}
+    watches.set(pc, active)
     const asked = range.get()
-    const current = () => watching && range.get() === asked
-    void ctx.wire.call(performanceWatch, { range: asked }, pc).then(
-      report => current() && remember(pc, () => ({ report })),
-      () => current() && remember(pc, old => ({ ...old, failed: old?.failed ?? Date.now() })),
-    )
+    try {
+      const reply = await ctx.wire.call(watchRequest, { range: asked, compact: true }, pc, { timeout: TIMEOUT_MS })
+      if (watches.get(pc) !== active) return
+      const report = unpack(reply)
+      const legacy = 'bars' in report
+      if (legacy && asked !== range.get()) return void watch(pc)
+      active.ready = true
+      remember(pc, legacy ? { report, range: asked } : { report })
+    } catch (error) {
+      if (watches.get(pc) !== active) return
+      state(pc).update(old => ({ ...old, error: reason(error) }))
+      active.retry = setTimeout(() => {
+        if (ctx.pcs.online(pc)) void watch(pc, Math.min(MAX_BACKOFF_MS, delay * 2))
+        else forget(pc)
+      }, delay)
+    }
   }
 
-  const unwatch = (pc: string) =>
-    void ctx.wire.call(performanceUnwatch, {}, pc).catch(error => {
-      if (!isPcUnavailable(error)) ctx.report(error)
+  function changed(change: PcChange, pc: string) {
+    const data = state(pc).get().data
+    if (watches.get(pc)?.ready && data) remember(pc, { ...data, report: applied(data.report, change) })
+  }
+
+  function sync() {
+    const online = new Set(
+      ctx.pcs
+        .list()
+        .filter(pc => pc.online)
+        .map(pc => pc.id),
+    )
+    for (const pc of watches.keys()) if (!online.has(pc)) forget(pc)
+    for (const pc of online) if (!watches.has(pc)) void watch(pc)
+  }
+
+  function open() {
+    const stopChanges = ctx.wire.on(performanceChange, changed, { from: 'all' })
+    const stopSync = ctx.on(pcsChange, sync)
+    const stopHello = ctx.on(pcHello, (pc, retagged) => {
+      const active = watches.get(pc)
+      if (active && !active.ready && !active.retry && !retagged) return
+      if (ctx.pcs.online(pc)) void watch(pc)
     })
+    window.addEventListener('pagehide', flush)
+    sync()
+    return () => {
+      stopSync()
+      stopHello()
+      stopChanges()
+      window.removeEventListener('pagehide', flush)
+      flush()
+      for (const pc of watches.keys()) {
+        forget(pc)
+        void ctx.wire.call(performanceUnwatch, {}, pc).catch(error => {
+          if (!isPcUnavailable(error)) ctx.report(error)
+        })
+      }
+    }
+  }
 
-  const changed = (change: PcChange, pc: string) => watching && remember(pc, old => (old?.report ? { ...old, report: applied(old.report, change) } : old))
-
-  const answering = () => list().filter(pc => pc.online)
-
-  const watchAll = () => answering().forEach(pc => watch(pc.id))
-
-  const guard = () => {
+  function guard() {
     changes.version.get()
     return choosing.get() ?? ctx.get(featureState)?.on(GUARD)
   }
 
-  ctx.effect(() => ctx.wire.on(performanceChange, changed, { from: 'all' }))
-  ctx.on(pcHello, pc => {
-    if (watching) watch(pc)
-  })
-
   return {
     range,
+    state,
+    open,
     guard,
-    seen: owned(ctx, () => derive(() => ({ pcs: list(), heard: heard.get() }))),
+    guardError,
+    choosing,
+    machines: owned(ctx, () => changes.read(() => ctx.pcs.list().toSorted(homeFirst))),
     retry(pc: string) {
-      remember(pc, old => (old?.report ? { report: old.report } : undefined))
-      watch(pc)
+      if (!watches.has(pc)) return
+      state(pc).update(({ data }) => ({ data }))
+      void watch(pc)
     },
     where(place: ChatPlace, device: string) {
       if (place.kind === 'bot') return 'bot'
       return ctx.get(projects)?.shown({ path: place.cwd, device, project: place.project, quick: place.quick }).name ?? tildeHome(place.cwd)
     },
-    open() {
-      watching = true
-      watchAll()
-      return () => {
-        watching = false
-        answering().forEach(pc => unwatch(pc.id))
+    choose(next: Range) {
+      if (range.get() === next) return
+      range.set(next)
+      for (const [pc, active] of [...watches]) {
+        if (active.ready && state(pc).get().data?.range) void watch(pc)
       }
     },
-    choose(next: Range) {
-      range.set(next)
-      watchAll()
-    },
     async setGuard(on: boolean) {
+      guardError.set('')
       choosing.set(on)
-      await Promise.all(answering().map(pc => ctx.wire.call(featuresSet, { changes: { [GUARD]: on } }, pc.id))).finally(() => choosing.set(undefined))
+      const online = ctx.pcs.list().filter(pc => pc.online)
+      const results = await Promise.allSettled(online.map(async pc => ctx.wire.call(featuresSet, { changes: { [GUARD]: on } }, pc.id, { timeout: TIMEOUT_MS })))
+      choosing.set(undefined)
+      guardError.set(results.flatMap((result, i) => (result.status === 'rejected' ? [`${online[i]!.name}: ${reason(result.reason)}`] : [])).join(' · '))
     },
   }
 }
