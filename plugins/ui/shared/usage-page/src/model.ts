@@ -15,6 +15,7 @@ import { plansOf } from './data/pool'
 import { priceLoader, unpricedModels } from './data/prices'
 import { repricedSummary } from './data/reprice'
 import type { Merged, Pc } from './data/types'
+import { flushCache } from './integrations/cache'
 import { allPcs, usagePrefs } from './prefs'
 
 const CLOCK_INTERVAL_MS = 30_000
@@ -90,7 +91,10 @@ export const usageModel = (deps: UsageDeps) => {
     pendingChanged.clear()
   }
 
-  scoped(() => clearPendingChanged())
+  scoped(() => {
+    clearPendingChanged()
+    flushCache()
+  })
   effect(() =>
     deps.wire.on(
       usageChanged,
@@ -267,7 +271,13 @@ export const usageModel = (deps: UsageDeps) => {
       () => {
         openCount = Math.max(0, openCount - 1)
         clearInterval(timer)
-        if (!openCount) clearPendingChanged()
+        if (!openCount) {
+          for (const machine of pendingChanged.keys()) {
+            fleet.invalidate(machine)
+            history.invalidate(machine)
+          }
+          clearPendingChanged()
+        }
       },
       stopRange,
       stopOrigin,

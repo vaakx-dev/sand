@@ -84,9 +84,22 @@ const idle = <T>(cached?: Cached<T>): PcState<T> => ({
 export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetView<T>, now = () => Date.now()) => {
   const states = sig(new Map<string, PcState<T>>())
   const memory = new Map<string, Map<string, PcState<T>>>()
-  const inFlight = new Set<string>()
+  const inFlight = new Map<string, number>()
   let activeKey = ''
   let generation = 0
+
+  const releaseFlight = (flightKey: string, run: number) => {
+    if (inFlight.get(flightKey) === run) inFlight.delete(flightKey)
+  }
+
+  const clearStaleBusy = () => {
+    for (const [viewKey, bucket] of memory) {
+      for (const [pcId, state] of bucket) {
+        if (!state.busy || inFlight.has(`${viewKey}|${pcId}`)) continue
+        bucket.set(pcId, { ...state, busy: false })
+      }
+    }
+  }
 
   const bucketFor = (key: string) => {
     let bucket = memory.get(key)
@@ -123,12 +136,12 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
     const run = generation
     const flightKey = `${current.key}|${pc.id}`
     const existing = bucketFor(current.key).get(pc.id)
-    inFlight.add(flightKey)
+    inFlight.set(flightKey, run)
     put(current.key, pc.id, { busy: true })
     current
       .load(wire, pc.id, existing?.rev ? { rev: existing.rev } : undefined)
       .then(raw => {
-        inFlight.delete(flightKey)
+        releaseFlight(flightKey, run)
         if (run !== generation) return
         const prior = bucketFor(current.key).get(pc.id)
         const at = now()
@@ -155,7 +168,7 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
         put(current.key, pc.id, { ...cached, failure: '', busy: false })
       })
       .catch(error => {
-        inFlight.delete(flightKey)
+        releaseFlight(flightKey, run)
         if (run === generation) put(current.key, pc.id, { failure: unanswered(error) ? '' : errorMessage(error), busy: false })
       })
   }
@@ -185,8 +198,17 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
         }
         continue
       }
-      if (!force && (inFlight.has(flightKey) || isFresh(state, current.freshMs))) continue
-      if (inFlight.has(flightKey)) continue
+      const running = inFlight.has(flightKey)
+      if (!force && (running || isFresh(state, current.freshMs))) {
+        if (!running && state.busy) {
+          const settled = { ...state, busy: false }
+          bucketFor(current.key).set(pc.id, settled)
+          next.set(pc.id, settled)
+          changed = true
+        }
+        continue
+      }
+      if (running) continue
       ask(pc, current)
     }
     if (changed) {
@@ -228,6 +250,7 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
   const refresh = () => {
     generation++
     inFlight.clear()
+    clearStaleBusy()
     sync({ force: true })
   }
 
@@ -236,6 +259,7 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
     if (activeKey !== current.key) {
       generation++
       inFlight.clear()
+      clearStaleBusy()
     }
     sync()
   }

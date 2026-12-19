@@ -39,6 +39,12 @@ export interface ModelFocus {
   onPeek(key?: string): void
 }
 
+export const resolveFocusedModel = (series: Pick<Series, 'key'>[], pinned?: string, preview?: string) => {
+  const valid = (key?: string) => (key && series.some(line => line.key === key) ? key : undefined)
+  const validPinned = valid(pinned)
+  return { pinned: validPinned, focused: validPinned ?? valid(preview) }
+}
+
 export const modelList = (series: Series[], focus?: ModelFocus) => {
   const sum = series.reduce((total, line) => total + line.total, 0)
   const interactive = !!focus && series.length > 1

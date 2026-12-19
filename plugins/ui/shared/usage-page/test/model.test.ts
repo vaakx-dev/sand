@@ -8,7 +8,7 @@ import { flushCache, readCache, writeCache } from '../src/integrations/cache'
 import { usageModel, type UsageDeps } from '../src/model'
 import { pageRanges } from '../src/prefs'
 import { rangeLabel } from '../src/range'
-import { cacheHitRate } from '../src/view/spend/figures'
+import { cacheHitRate, resolveFocusedModel } from '../src/view/spend/figures'
 import { accounts, history, home, now as fixtureNow } from './forecast-fixture'
 
 const createStorage = () => {
@@ -363,9 +363,122 @@ describe('usage model', () => {
       dispose()
     }
   })
+
+  test('switching range away and back within 30s during an in-flight refresh does not leave busy stuck', async () => {
+    let clockMs = fixtureNow
+    const pendingRefresh = deferred<UsageSummary>()
+    let summaryCount = 0
+    const { model, dispose } = createHarness({
+      now: () => clockMs,
+      onSummary: input => {
+        summaryCount++
+        const query = input as { bucket: 'hour' | 'day' }
+        if (summaryCount === 1) return Promise.resolve(makeSummary(100, 'day'))
+        if (summaryCount === 2) return pendingRefresh.promise
+        return Promise.resolve(makeSummary(query.bucket === 'hour' ? 15 : 100, query.bucket))
+      },
+    })
+    const close = model.open()
+    try {
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(model.busy.get()).toBe(false)
+      expect(model.usage.get()?.total.cost).toBe(100)
+
+      model.reload()
+      expect(model.busy.get()).toBe(true)
+
+      clockMs += 1_000
+      model.range.set('24h')
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(model.busy.get()).toBe(false)
+
+      clockMs += 1_000
+      model.range.set('30d')
+      expect(model.busy.get()).toBe(false)
+      expect(model.spendPending.get()).toBe(false)
+
+      pendingRefresh.resolve(makeSummary(999, 'day'))
+      await pendingRefresh.promise
+      await Promise.resolve()
+      expect(model.busy.get()).toBe(false)
+      expect(model.usage.get()?.total.cost).toBe(100)
+    } finally {
+      close()
+      dispose()
+    }
+  })
+
+  test('an abandoned request settling does not clobber a newer in-flight request', async () => {
+    const first = deferred<UsageSummary>()
+    const second = deferred<UsageSummary>()
+    let count = 0
+    const { model, calls, dispose } = createHarness({
+      onSummary: () => {
+        count++
+        return count === 1 ? first.promise : second.promise
+      },
+    })
+    const close = model.open()
+    try {
+      expect(calls.filter(c => c.type === 'summary')).toHaveLength(1)
+
+      model.reload()
+      expect(calls.filter(c => c.type === 'summary')).toHaveLength(2)
+
+      first.resolve(makeSummary(10))
+      await first.promise
+      await Promise.resolve()
+
+      const close2 = model.open()
+      expect(calls.filter(c => c.type === 'summary')).toHaveLength(2)
+      close2()
+
+      second.resolve(makeSummary(20))
+      await second.promise
+      await Promise.resolve()
+      expect(model.usage.get()?.total.cost).toBe(20)
+    } finally {
+      close()
+      dispose()
+    }
+  })
+
+  test('closing Usage tab during usage.changed debounce invalidates cache so reopening refreshes', async () => {
+    let clockMs = fixtureNow
+    const { model, calls, emitChanged, dispose } = createHarness({
+      now: () => clockMs,
+      changedDebounceMs: 500,
+    })
+
+    const close1 = model.open()
+    await Promise.resolve()
+    await Promise.resolve()
+    const beforeEmitSummary = calls.filter(c => c.type === 'summary').length
+    const beforeEmitHistory = calls.filter(c => c.type === 'history').length
+
+    emitChanged(home)
+    close1()
+
+    clockMs += 1_000
+    const close2 = model.open()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(calls.filter(c => c.type === 'summary')).toHaveLength(beforeEmitSummary + 1)
+    expect(calls.filter(c => c.type === 'history')).toHaveLength(beforeEmitHistory + 1)
+    close2()
+    dispose()
+  })
 })
 
 describe('spend figures and cache', () => {
+  test('resolveFocusedModel clears stale hover preview or pinned model when it disappears from series', () => {
+    const series = [{ key: 'claude-sonnet' }, { key: 'gpt-5' }]
+    expect(resolveFocusedModel(series, undefined, 'gemini-pro')).toEqual({ pinned: undefined, focused: undefined })
+    expect(resolveFocusedModel(series, 'gemini-pro', 'gpt-5')).toEqual({ pinned: undefined, focused: 'gpt-5' })
+    expect(resolveFocusedModel(series, 'claude-sonnet', 'gpt-5')).toEqual({ pinned: 'claude-sonnet', focused: 'claude-sonnet' })
+  })
   test('cacheHitRate computes prompt cache hit ratio and omits when cacheRead is zero', () => {
     expect(cacheHitRate({ input: 200, output: 1000, cacheRead: 800, cacheWrite: 0 })).toBeCloseTo(0.8)
     expect(cacheHitRate({ input: 500, output: 100, cacheRead: 0, cacheWrite: 0 })).toBeUndefined()

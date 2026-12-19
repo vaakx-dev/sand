@@ -11,7 +11,7 @@ import { rangeLabel } from '../../range'
 import { Plot } from '../chart/plot'
 import { seriesOf } from '../chart/series'
 import { usageTile } from '../section'
-import { headline, modelList } from './figures'
+import { headline, modelList, resolveFocusedModel } from './figures'
 
 const periodPicker = ({ segmented }: Kit, model: UsageModel) =>
   segmented(
@@ -67,8 +67,7 @@ export function SpendSection({ kit, model }: Props) {
   const [preview, peek] = useState<string>()
 
   const chart = useMemo(() => (usage ? seriesOf(kit, usage) : undefined), [kit, usage])
-  const validPinned = chart && pinned && chart.series.some(line => line.key === pinned) ? pinned : undefined
-  const focused = validPinned ?? preview
+  const { pinned: validPinned, focused } = chart ? resolveFocusedModel(chart.series, pinned, preview) : { pinned: undefined, focused: undefined }
 
   const all = { key: '', label: 'All PCs' }
   const options = pcs.map(pc => ({ key: pc.id, label: pc.name, online: pc.online }))
