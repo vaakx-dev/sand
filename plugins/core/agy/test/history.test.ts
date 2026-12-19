@@ -89,3 +89,36 @@ test('reads one turn per model request with uncached input, cache reads, start t
   reopened.close()
   expect((await history(0)).map(turn => turn.at)).toEqual([1_700_000_000_500, 1_700_000_100_500, 1_700_000_200_500])
 })
+
+test('handles empty conversations, WAL files, and cooperative cancellation without blocking timers', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'agy-history-'))
+  homes.push(home)
+  const workspace = join(home, 'project')
+  for (let i = 0; i < 15; i++) {
+    const empty = createConversation(home, `empty-${i}`, workspace)
+    empty.close()
+  }
+  const active = createConversation(home, 'with-wal', workspace)
+  active.run('pragma journal_mode = wal')
+  addRequest(active, 0, 1_700_000_500, [...number(2, 120), ...number(3, 30)])
+
+  let ticks = 0
+  const timer = setInterval(() => {
+    ticks++
+  }, 5)
+  try {
+    const history = agyHistory(home)
+    const turns = await history(0)
+    expect(turns).toHaveLength(1)
+    expect(turns[0]?.session).toBe('with-wal')
+    expect(turns[0]?.usage).toEqual({ input: 120, output: 30, cacheRead: 0, cacheWrite: 0 })
+    expect(ticks).toBeGreaterThan(0)
+
+    const aborted = new AbortController()
+    aborted.abort()
+    expect(await history(0, aborted.signal)).toHaveLength(1)
+  } finally {
+    clearInterval(timer)
+    active.close()
+  }
+})

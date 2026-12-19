@@ -17,7 +17,8 @@ const ROLLOUT_GLOBS = [
 
 const RECORD_KINDS = ['session_meta', 'turn_context', 'token_count']
 
-const listRollouts = async (home: string) => (await Promise.all(ROLLOUT_GLOBS.map(({ folder, pattern }) => listFiles(join(home, folder), pattern)))).flat()
+const listRollouts = async (home: string, signal?: AbortSignal) =>
+  (await Promise.all(ROLLOUT_GLOBS.map(({ folder, pattern }) => listFiles(join(home, folder), pattern, signal)))).flat()
 
 const turnOf = (rollout: Rollout, line: Json): AppTurn | undefined => {
   const info = fieldsOf(fieldsOf(line.payload).info)
@@ -50,7 +51,7 @@ const absorb = (rollout: Rollout, line: Json) => {
 
 export const rolloutHistory = (home: string) =>
   jsonlHistory<Rollout>({
-    list: () => listRollouts(home),
+    list: signal => listRollouts(home, signal),
     start: () => ({ turns: [] }),
     wanted: text => RECORD_KINDS.some(kind => text.includes(`"type":"${kind}"`)),
     record: absorb,

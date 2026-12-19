@@ -21,7 +21,7 @@ const turnOf = (entry: Json): [string, AppTurn] | undefined => {
 
 export const claudeHistory = (config?: string) =>
   jsonlHistory<Turns>({
-    list: () => listFiles(projectsDir(config), '**/*.jsonl'),
+    list: signal => listFiles(projectsDir(config), '**/*.jsonl', signal),
     start: () => new Map(),
     wanted: text => text.includes('"usage"'),
     record(turns, entry) {

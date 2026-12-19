@@ -116,3 +116,34 @@ test('a hung pastTurns scanner times out cleanly without stalling subsequent ref
   await Bun.sleep(10)
   expect(scanner.turns(1_000).map(t => t.usage.input)).toEqual([42])
 })
+
+test('signals slow pastTurns scanners before the hard timeout so partial turns still arrive', async () => {
+  let announced = 0
+  let sawAbort = false
+  const scanner = new OutsideTurns({
+    llm: () => ({
+      stream: async function* () {},
+      pastTurns: async (_since, signal) =>
+        new Promise<PastTurn[]>(resolve => {
+          signal?.addEventListener(
+            'abort',
+            () => {
+              sawAbort = true
+              resolve([past('partial', 77, 5_000)])
+            },
+            { once: true },
+          )
+        }),
+    }),
+    native: () => undefined,
+    changed: () => announced++,
+    timeoutMs: 80,
+  })
+
+  scanner.turns(1_000)
+  await Bun.sleep(110)
+
+  expect(sawAbort).toBe(true)
+  expect(announced).toBe(1)
+  expect(scanner.turns(1_000).map(t => t.usage.input)).toEqual([77])
+})
