@@ -2,7 +2,7 @@ import { cpus } from 'node:os'
 import { processes, type ProcessInfo } from '@sand/machine'
 
 const WARM_FOR_MS = 15_000
-const WARM_UP_MS = 250
+const MIN_SPAN_MS = 250
 
 interface Snapshot {
   at: number
@@ -14,38 +14,39 @@ export interface Measured {
   cpuOf(entry: ProcessInfo): number
 }
 
-export const createMeter = () => {
+export const createMeter = ({ scan = processes, now = () => performance.now(), cores = cpus().length } = {}) => {
   let last: Snapshot | undefined
+  let previous: Snapshot | undefined
+  let pending: Promise<Measured> | undefined
 
-  const snapshot = async () => {
-    const all = await processes()
-    const taken: Snapshot = { at: performance.now(), cpuByPid: new Map(all.map(entry => [entry.pid, entry.cpuMs])) }
-    return { all, taken }
-  }
-
-  const warm = () => last !== undefined && performance.now() - last.at < WARM_FOR_MS
-
-  const measure = async (): Promise<Measured> => {
-    const before = last
-    const { all, taken } = await snapshot()
-    last = taken
-    const spanMs = before ? (taken.at - before.at) * cpus().length : 0
+  const sample = async (): Promise<Measured> => {
+    const all = await scan()
+    const at = now()
+    if (!last || at - last.at >= MIN_SPAN_MS) {
+      const cpuByPid = new Map<number, number>()
+      for (const entry of all) cpuByPid.set(entry.pid, entry.cpuMs)
+      previous = last
+      last = { at, cpuByPid }
+    }
+    const before = previous
+    const elapsed = before ? at - before.at : Infinity
+    const spanMs = elapsed * cores
     return {
       all,
-      cpuOf: entry => (before && spanMs > 0 ? Math.max(0, entry.cpuMs - (before.cpuByPid.get(entry.pid) ?? 0)) / spanMs : 0),
+      cpuOf(entry) {
+        if (!before || elapsed >= WARM_FOR_MS || !spanMs) return 0
+        const priorMs = before.cpuByPid.get(entry.pid)
+        return priorMs === undefined ? 0 : Math.min(1, Math.max(0, entry.cpuMs - priorMs) / spanMs)
+      },
     }
   }
 
-  return {
-    measure,
-    async measureWarm() {
-      if (!warm()) {
-        await measure()
-        await Bun.sleep(WARM_UP_MS)
-      }
-      return measure()
-    },
-  }
+  const measure = () =>
+    (pending ??= sample().finally(() => {
+      pending = undefined
+    }))
+
+  return { measure, measureWarm: measure }
 }
 
 export type Meter = ReturnType<typeof createMeter>

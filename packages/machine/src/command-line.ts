@@ -1,16 +1,5 @@
 import { readFile } from 'node:fs/promises'
-
-const commandOutput = async (command: string[]) => {
-  try {
-    const proc = Bun.spawn(command, { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', windowsHide: true })
-    const text = await new Response(proc.stdout).text()
-    if ((await proc.exited) !== 0) return undefined
-    const trimmed = text.trim()
-    return trimmed || undefined
-  } catch {
-    return undefined
-  }
-}
+import { probe } from './probe'
 
 const linuxCommandLine = (pid: number) =>
   readFile(`/proc/${pid}/cmdline`, 'utf8').then(
@@ -18,12 +7,14 @@ const linuxCommandLine = (pid: number) =>
     () => undefined,
   )
 
+const POWERSHELL_TIMEOUT_MS = 10_000
+
 const windowsQuery = (pid: number) => `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`
 
 const processCommandLine = (pid: number): Promise<string | undefined> => {
-  if (process.platform === 'win32') return commandOutput(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', windowsQuery(pid)])
+  if (process.platform === 'win32') return probe(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', windowsQuery(pid)], POWERSHELL_TIMEOUT_MS)
   if (process.platform === 'linux') return linuxCommandLine(pid)
-  return commandOutput(['ps', '-ww', '-o', 'command=', '-p', String(pid)])
+  return probe(['ps', '-ww', '-o', 'command=', '-p', String(pid)])
 }
 
 export { processCommandLine }

@@ -1,4 +1,3 @@
-import { processes as snapshot } from '@sand/machine'
 import { definePlugin } from 'drydock'
 import { z } from 'zod'
 import { processes, type Processes } from './contract'
@@ -20,7 +19,7 @@ export default definePlugin({
     const service: Processes = {
       track: registry.track,
       chats: async () => chatMemory(registry, (await meter.measure()).all),
-      trees: async () => (registry.empty() ? [] : registry.trees(await snapshot())),
+      trees: async () => (registry.empty() ? [] : registry.trees((await meter.measure()).all)),
       performance: range => performanceOf({ registry, meter, sampler }, range),
     }
     ctx.provide(processes, service)

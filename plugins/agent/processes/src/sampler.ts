@@ -1,21 +1,72 @@
 import { busyShare, cpuTimes, memory } from '@sand/machine'
 import type { Context } from 'drydock'
-import { type Bar, type Bars, machineRead, type MachineReading, type Range } from './contract'
+import { type Bar, type Bars, machineRead, type MachineReading, ranges, type Range } from './contract'
 
-const HISTORY_MS = 60 * 60 * 1000
 const BARS = 30
-const RANGE_MS: Record<Range, number> = { '5m': 5 * 60 * 1000, '15m': 15 * 60 * 1000, '1h': HISTORY_MS }
+const WIDTH_MS: Record<Range, number> = { '5m': 10_000, '15m': 30_000, '1h': 120_000 }
 
-const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
+class Bucket {
+  start = -1
+  count = 0
+  sumCpu = 0
+  sumMem = 0
+  maxCpu = 0
+  maxMem = 0
+  bar?: Bar
 
-const barOf = (readings: MachineReading[]): Bar | null =>
-  readings.length ? { cpu: average(readings.map(reading => reading.cpu)), memory: average(readings.map(reading => 1 - reading.freeBytes / reading.totalBytes)) } : null
+  add(start: number, cpu: number, memory: number) {
+    if (this.start !== start) {
+      this.start = start
+      this.count = this.sumCpu = this.sumMem = this.maxCpu = this.maxMem = 0
+    }
+    this.count++
+    this.sumCpu += cpu
+    this.sumMem += memory
+    this.maxCpu = Math.max(cpu, this.maxCpu)
+    this.maxMem = Math.max(memory, this.maxMem)
+    this.bar = undefined
+  }
+
+  value(start: number) {
+    if (this.start !== start || !this.count) return null
+    return (this.bar ??= Object.freeze({ cpu: this.sumCpu / this.count, memory: this.sumMem / this.count, cpuPeak: this.maxCpu, memoryPeak: this.maxMem }))
+  }
+}
+
+export class History {
+  readonly #buckets = Array.from({ length: BARS }, () => new Bucket())
+  readonly #width: number
+  #cached?: Bars
+
+  constructor(range: Range) {
+    this.#width = WIDTH_MS[range]
+  }
+
+  add(at: number, cpu: number, memory: number) {
+    const window = Math.floor(at / this.#width)
+    this.#buckets[window % BARS]!.add(window * this.#width, cpu, memory)
+    this.#cached = undefined
+  }
+
+  bars(at: number): Bars {
+    const end = Math.floor(at / this.#width)
+    if (this.#cached?.end === end) return this.#cached
+    const values: Bars['values'] = []
+    for (let window = end - BARS + 1; window <= end; window++) {
+      values.push(window < 0 ? null : this.#buckets[window % BARS]!.value(window * this.#width))
+    }
+    Object.freeze(values)
+    return (this.#cached = Object.freeze({ end, values }))
+  }
+}
 
 export const startSampler = (ctx: Context, everyMs: number) => {
-  let history: MachineReading[] = []
+  const history = { '5m': new History('5m'), '15m': new History('15m'), '1h': new History('1h') }
+  let latest: MachineReading | undefined
   let times = cpuTimes()
+  let pending: Promise<MachineReading> | undefined
 
-  const read = async (): Promise<MachineReading> => {
+  const sample = async (): Promise<MachineReading> => {
     const { totalBytes, freeBytes } = await memory()
     const now = cpuTimes()
     const cpu = busyShare(times, now)
@@ -23,8 +74,15 @@ export const startSampler = (ctx: Context, everyMs: number) => {
     return { at: Date.now(), totalBytes, freeBytes, cpu, cores: now.cores }
   }
 
+  const read = () =>
+    (pending ??= sample().finally(() => {
+      pending = undefined
+    }))
+
   const remember = (reading: MachineReading) => {
-    history = [...history.filter(old => old.at > reading.at - HISTORY_MS), reading]
+    latest = reading
+    const used = 1 - reading.freeBytes / reading.totalBytes
+    for (const range of ranges) history[range].add(reading.at, reading.cpu, used)
     ctx.emit(machineRead, reading)
   }
 
@@ -45,14 +103,8 @@ export const startSampler = (ctx: Context, everyMs: number) => {
   })
 
   return {
-    latest: async () => history.at(-1) ?? (await read()),
-    bars(range: Range): Bars {
-      const width = RANGE_MS[range] / BARS
-      const windowOf = (at: number) => Math.floor(at / width)
-      const byWindow = Map.groupBy(history, reading => windowOf(reading.at))
-      const end = windowOf(Date.now())
-      return { end, values: Array.from({ length: BARS }, (_, offset) => barOf(byWindow.get(end - BARS + 1 + offset) ?? [])) }
-    },
+    latest: async () => latest ?? (await read()),
+    bars: (range: Range) => history[range].bars(Date.now()),
   }
 }
 
