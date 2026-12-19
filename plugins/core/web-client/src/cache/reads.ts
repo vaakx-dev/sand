@@ -21,7 +21,12 @@ function legacyTail(scope: string, id: string, tail: TailRecord) {
       }
     }
     if (tail.cursor) read(tail.cursor)
-    return () => entries.length ? { tail: { ...tail, complete: false }, entries: entries.reverse() } : undefined
+    return () => {
+      if (!entries.length) return
+      const truncated = entries.length === TAIL_LIMIT && entries.at(-1)?.parent
+      const carried = truncated ? undefined : tail.carried
+      return { tail: { ...tail, complete: false, carried }, entries: entries.reverse() }
+    }
   })
 }
 
@@ -30,8 +35,10 @@ export async function readThread(scope: string, id: string) {
     const request = pick('tails').get([scope, id])
     return () => request.result as CachedThread | TailRecord | undefined
   })
-  if (!found || 'entries' in found) return found
-  return legacyTail(scope, id, found)
+  if (!found) return
+  if ('entries' in found) return { cached: found, legacy: false }
+  const cached = await legacyTail(scope, id, found)
+  if (cached) return { cached, legacy: true }
 }
 
 export const readScope = (scope: string) =>

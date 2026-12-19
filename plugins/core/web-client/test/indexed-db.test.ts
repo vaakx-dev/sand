@@ -55,11 +55,11 @@ test('transact recovers after an initial open failure and after browser db.onclo
   activeDb?.onclose?.()
 })
 
-test('hello before restore preserves the indexed tail and failed autosaves do not block a foreground open', async () => {
+function cacheFixture({ blockOpen = false, abortWrites = false } = {}) {
   const app = createApp()
   const store = new Store(app, 'home')
   const info = {
-    id: 'chat', created: 1, updated: 1, messages: 1, cwd: '', project: null, head: 'entry', kind: 'thread' as const,
+    updated: 1, messages: 1, id: 'chat', created: 1, cwd: '', project: null, head: 'entry', kind: 'thread' as const,
     parent: null, origin: null, title: 'Older title', talked: 1, seen: true, pinned: false, archived: null, snoozed: null, position: null,
   }
   const meta = { opened: {}, synced: {}, bytes: { chat: 100 } }
@@ -67,54 +67,50 @@ test('hello before restore preserves the indexed tail and failed autosaves do no
   const data = new Map<string, unknown>([['meta', meta], ['threads', [{ device: 'home', info }]], ['tails', tail]])
   const browser = Object.assign(new EventTarget(), { setTimeout, clearTimeout })
   const scopes: string[][] = []
-  let failures = 0
+  const writes: string[][] = []
   const db = {
     onclose: undefined as (() => void) | undefined,
     transaction(names: string[], mode: string) {
       scopes.push(names.sort())
+      const changes = new Map<string, unknown>()
+      if (mode === 'readwrite') writes.push(names)
       const tx = {
         objectStore(name: string) {
           const read = () => ({ result: data.get(name) })
-          return { get: read, getAll: read, getAllKeys: () => ({ result: ['home'] }), put() {}, delete: () => data.delete(name) }
+          return { get: read, getAll: read, getAllKeys: () => ({ result: ['home'] }), put: (value: unknown) => changes.set(name, value), delete: () => changes.set(name, undefined) }
         },
         oncomplete: undefined as (() => void) | undefined,
         onabort: undefined as (() => void) | undefined,
       }
       queueMicrotask(() => {
-        if (mode === 'readwrite') {
-          failures++
-          tx.onabort?.()
-        } else tx.oncomplete?.()
+        if (abortWrites && mode === 'readwrite') return tx.onabort?.()
+        for (const [key, value] of changes) data.set(key, value)
+        tx.oncomplete?.()
       })
       return tx
     },
   }
   const indexedDB = { open() {
-    const req = { result: db, onsuccess: undefined as (() => void) | undefined }
-    queueMicrotask(() => req.onsuccess?.())
+    const req = { result: db, onsuccess: undefined as (() => void) | undefined, onblocked: undefined as (() => void) | undefined }
+    queueMicrotask(() => {
+      if (!blockOpen) return req.onsuccess?.()
+      blockOpen = false
+      req.onblocked?.()
+    })
     return req
   } }
   const globals = { window: browser, location: { search: '' }, indexedDB, IDBKeyRange: { bound() {} } }
   const saved = Object.getOwnPropertyDescriptors(globalThis)
   Object.assign(globalThis, globals)
-  try {
-    const pcs = { list: () => [] } as unknown as Pcs
-    const wire = { hello: () => undefined } as unknown as Wire
-    const cache = createCache(app, store, wire, pcs)
-    app.emit(pcHello, 'home', false)
-    const thread = store.upsert({ ...info, title: 'Current title' }, 'home')
-    await cache.ready
-    for (let attempt = 0; attempt < 2; attempt++) {
-      browser.dispatchEvent(new Event('pagehide'))
-      await Bun.sleep(0)
-    }
-    expect(failures).toBe(2)
-    expect(scopes).toEqual([['meta', 'threads'], ['meta', 'threads'], ['meta', 'threads']])
-    await cache.hydrate('chat')
-    expect(scopes.at(-1)).toEqual(['tails'])
-    expect(thread.info.title).toBe('Current title')
-    expect(thread.entries.get('entry')).toEqual(tail.entries[0])
-  } finally {
+  const pcs = { list: () => [] } as unknown as Pcs
+  const wire = { hello: () => undefined } as unknown as Wire
+  const cache = createCache(app, store, wire, pcs)
+  const hello = () => app.emit(pcHello, 'home', false)
+  async function flush() {
+    browser.dispatchEvent(new Event('pagehide'))
+    await Bun.sleep(0)
+  }
+  async function dispose() {
     store.dispose()
     await app.dispose()
     db.onclose?.()
@@ -124,4 +120,47 @@ test('hello before restore preserves the indexed tail and failed autosaves do no
       else Reflect.deleteProperty(globalThis, key)
     }
   }
+  return { cache, data, store, info, tail, scopes, writes, hello, flush, [Symbol.asyncDispose]: dispose }
+}
+
+test('hello before restore preserves the indexed tail and failed autosaves do not block a foreground open', async () => {
+  await using fixture = cacheFixture({ abortWrites: true })
+  const { cache, store, info, scopes, writes, hello, flush, tail } = fixture
+  hello()
+  const thread = store.upsert({ ...info, title: 'Current title' }, 'home')
+  await cache.ready
+  await flush()
+  await flush()
+  expect(writes).toHaveLength(2)
+  expect(scopes).toEqual([['meta', 'threads'], ['meta', 'threads'], ['meta', 'threads']])
+  await cache.hydrate('chat')
+  expect(scopes.at(-1)).toEqual(['tails'])
+  expect(thread.info.title).toBe('Current title')
+  expect(thread.entries.get('entry')).toEqual(tail.entries[0])
+})
+
+test('opening a modern cached chat updates recency without locking either transcript store', async () => {
+  await using fixture = cacheFixture()
+  const { cache, store, data, writes, flush } = fixture
+  await cache.ready
+  await cache.hydrate('chat')
+  await cache.hydrate('missing')
+  await flush()
+  expect(store.threads.get('chat')?.cursor).toBe('entry')
+  expect(writes).toEqual([['meta']])
+  expect(data.get('meta')).toEqual({ opened: { chat: expect.any(Number) }, synced: {}, bytes: { chat: 100 } })
+})
+
+test('hello after a blocked boot resumes both thread and device persistence', async () => {
+  await using fixture = cacheFixture({ blockOpen: true })
+  const { cache, store, info, data, hello, flush } = fixture
+  await cache.ready
+  cache.device.records<string>('display').write('theme', 'dark')
+  hello()
+  store.upsert({ ...info, title: 'Recovered' }, 'home')
+  await Bun.sleep(0)
+  await flush()
+  expect(data.get('threads')).toMatchObject({ device: 'home', info: { title: 'Recovered' } })
+  expect(data.get('records')).toBe('dark')
+  expect(data.get('meta')).toMatchObject({ bytes: { chat: 100 } })
 })

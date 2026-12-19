@@ -46,9 +46,10 @@ export const createCache = (ctx: Context, store: Store, wire: Wire, pcs: Pcs) =>
     if (forgotten || !unread(thread)) return
     const existing = reading.get(id)
     if (existing) return existing
-    const pending = readThread(scope, id).then(cached => {
-      if (!cached || store.threads.get(id) !== thread || !unread(thread)) return
-      fillThread(thread, cached)
+    const pending = readThread(scope, id).then(found => {
+      if (!found || store.threads.get(id) !== thread || !unread(thread)) return
+      if (!found.legacy) writer.hydrated(id, found.cached)
+      fillThread(thread, found.cached)
       store.changed(id)
     }, () => {}).finally(() => {
       if (reading.get(id) === pending) reading.delete(id)
@@ -76,10 +77,27 @@ export const createCache = (ctx: Context, store: Store, wire: Wire, pcs: Pcs) =>
     })
   }
 
-  const ready = Promise.race([restore().catch(() => {}), new Promise<void>(resolve => after(restoreWait, resolve))])
+  let restoring: Promise<void> | undefined
+  const resume = () => {
+    if (restoring) return restoring
+    const pending = restore().catch(() => {}).finally(() => {
+      if (restoring === pending) restoring = undefined
+    })
+    restoring = pending
+    return pending
+  }
+
+  const retryRestore = async () => {
+    const started = generation
+    await restoring
+    if (started === generation && !writer.scope()) await resume()
+  }
+
+  const ready = Promise.race([resume(), new Promise<void>(resolve => after(restoreWait, resolve))])
 
   const forget = () => {
     generation++
+    restoring = undefined
     authoritative.clear()
     deleted.clear()
     reading.clear()
@@ -102,13 +120,11 @@ export const createCache = (ctx: Context, store: Store, wire: Wire, pcs: Pcs) =>
 
   onPcHello(ctx, wire, pcs, pc => {
     if (forgotten && pc !== scope) return
-    if (forgotten) {
-      forgotten = false
-      void restore().catch(() => {})
-    }
+    forgotten = false
     if (!writer.scope()) {
       if (!wire.hello(helloDelta, pc)) authoritative.add(pc)
       for (const id of wire.hello(helloRemoved, pc) ?? []) deleted.add(id)
+      void retryRestore()
     }
     schedule()
   })

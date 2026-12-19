@@ -1,4 +1,5 @@
 import type { Thread } from '../contract'
+import type { Store } from '../threads/store'
 import { transact, under, type StoreName } from '../integrations/indexed-db'
 import { snapshot, summaryOf, type CachedThread, type Meta, type SummaryRecord } from './records'
 
@@ -9,8 +10,8 @@ export class Written {
   readonly tails = new Map<string, CachedThread>()
   readonly bytes = new Map<string, number>()
 
-  constructor(meta?: Meta, summaries: SummaryRecord[] = []) {
-    for (const [id, size] of Object.entries(meta?.bytes ?? {})) this.bytes.set(id, size)
+  adopt(meta: Meta, summaries: SummaryRecord[]) {
+    for (const [id, size] of Object.entries(meta.bytes)) this.bytes.set(id, size)
     for (const record of summaries) this.summaries.set(record.info.id, JSON.stringify(record))
   }
 }
@@ -59,7 +60,7 @@ export function writeBatch(scope: string, written: Written, opened: Map<string, 
     drop(id)
   }
 
-  async function flush(synced: Map<string, string>, touched: boolean) {
+  async function flush({ synced, threads }: Store, touched: boolean) {
     if (stores.size === 1 && !touched) return
     const recent = [...bytes.keys()].sort((a, b) => (opened.get(b) ?? 0) - (opened.get(a) ?? 0))
     let total = 0
@@ -68,7 +69,11 @@ export function writeBatch(scope: string, written: Written, opened: Map<string, 
       if (id !== current && (index >= budget.threads || total > budget.bytes)) drop(id)
     }
     if (legacy.size) stores.add('entries')
-    const meta: Meta = { synced: Object.fromEntries(synced), opened: Object.fromEntries(opened), bytes: Object.fromEntries(bytes) }
+    const meta: Meta = {
+      synced: Object.fromEntries(synced),
+      opened: Object.fromEntries([...opened].filter(([id]) => threads.has(id))),
+      bytes: Object.fromEntries(bytes),
+    }
     await transact([...stores], 'readwrite', pick => {
       for (const [id, summary] of puts) pick('threads').put(summary, [scope, id])
       for (const id of removed) pick('threads').delete([scope, id])

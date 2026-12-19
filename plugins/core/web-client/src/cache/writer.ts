@@ -1,5 +1,6 @@
 import type { Store } from '../threads/store'
 import type { CachedScope } from './reads'
+import type { CachedThread } from './records'
 import { Written, writeBatch } from './written'
 
 const maxFailures = 2
@@ -30,7 +31,7 @@ export const createWriter = (store: Store) => {
         if (thread) batch.write(thread)
       }
       for (const id of gone) batch.remove(id)
-      await batch.flush(store.synced, saveMeta)
+      await batch.flush(store, saveMeta)
       if (written === target) failures = 0
       return true
     } catch {
@@ -73,9 +74,12 @@ export const createWriter = (store: Store) => {
       touched = false
       failures = 0
     },
+    hydrated(id: string, cached: CachedThread) {
+      written.tails.set(id, cached)
+    },
     adopt(next: string, { meta, summaries }: CachedScope) {
       scope = next
-      written = new Written(meta, summaries)
+      written.adopt(meta, summaries)
       for (const [id, at] of Object.entries(meta.opened)) if (!opened.has(id)) opened.set(id, at)
       for (const id of store.threads.keys()) dirty.add(id)
     },
