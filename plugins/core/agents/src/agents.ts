@@ -496,12 +496,14 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   }
 
   function flushAncestors() {
-    for (const id of pending) {
+    function flush(id: string) {
+      if (!pending.delete(id)) return
+      for (const child of summaryChildren.get(id) ?? []) flush(child)
       const current = summaries.get(id)
-      pending.delete(id)
-      if (!current) continue
+      if (!current) return
       if (publish(current) === current && current.parent) indexChild(current)
     }
+    while (pending.size) flush(pending.values().next().value!)
   }
 
   function refreshAncestors(ids: Iterable<string>): void {
@@ -658,12 +660,12 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       }
       const ended = heads.finished.get(id)
       const active = live.get(id)
-      if (ended) finishedTimes.set(id, ended.ended)
-      else if (active) startedTimes.set(id, active.started)
+      if (active) startedTimes.set(id, active.started)
+      else if (ended) finishedTimes.set(id, ended.ended)
       const { model = null, effort = null, speed = null } = active ? settingsOf(chatOf(id)) : heads.settings.get(id) ?? {}
       const last = heads.lines.get(id)
       setSummary({
-        ...agent, model, effort, speed, talked: chat.talked, ...statusFrom(ended ?? active), ...initialSpend.get(id)!,
+        ...agent, model, effort, speed, talked: chat.talked, ...statusFrom(active ?? ended), ...initialSpend.get(id)!,
         ...(last && { last }), activeChildren: [], recentChildren: [], childCount: 0,
       })
     }

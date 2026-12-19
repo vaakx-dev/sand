@@ -166,7 +166,7 @@ export default definePlugin({
           active = false
           stopChange()
           stopReload()
-          usage.set(undefined)
+          if (usage.get()?.session === session) usage.set(undefined)
           if (foundWire.ready()) void foundWire.call(usageThreadLeave, { session, watch }, device).catch(report)
         }
       })

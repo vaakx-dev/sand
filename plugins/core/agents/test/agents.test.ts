@@ -771,6 +771,34 @@ test('internal entries preserve the roster and 15 simultaneous child steps publi
   expect(parents[0]?.activeChildren.every(child => child.spent === 1)).toBe(true)
 })
 
+test('a queued parent includes a later nested turn under a sibling in the same flush', async () => {
+  const { app, sessions, turns, home } = await start(undefined, [[{ type: 'wait', ms: 1000 }, { type: 'text', text: 'Done' }]])
+  const service = app.get(agents)!
+  const parent = service.create({ role: 'bot', name: 'Library' })
+  const first = service.create({ role: 'sub', parent: parent.id, name: 'Reader' })
+  const second = service.create({ role: 'sub', parent: parent.id, name: 'Writer' })
+  const nested = sessions.agent({ parent: second.id, cwd: home, title: 'Index' })
+  await turns.send(nested, { prompt: 'Index', clientRequestId: 'index' })
+  const active = turns.current(nested)!
+  app.emit(turnChange, { ...active, status: 'completed', ended: Date.now() })
+  expect(service.get(parent.id)?.activeChildren).toEqual([])
+  const seen: AgentSummary[] = []
+  app.on(agentChange, summary => { if (summary.id === parent.id) seen.push(summary) })
+  service.update(first.id, { name: 'Editor' })
+  app.emit(turnChange, active)
+  const actual = service.list()
+  expect(seen).toHaveLength(1)
+  expect(seen[0]?.activeChildren.map(child => child.id)).toEqual([second.id])
+  const scope = createApp()
+  try {
+    const rebuilt = createAgents(scope, { ledger: app.get(ledger)!, root: join(home, 'agents'), llm: app.get(llm)!, models: app.get(modelSettings)!, sessions, turns })
+    expect(JSON.stringify(actual)).toBe(JSON.stringify(rebuilt.list()))
+  } finally {
+    await scope.dispose()
+    turns.interrupt(nested, active.id)
+  }
+})
+
 test('live projections match fresh ledger rebuilds across turns, nested usage, jobs, promotion and deletion', async () => {
   const { app, sessions, turns, home } = await start(undefined, [[{ type: 'wait', ms: 400 }, { type: 'text', text: 'Report ready' }]], ['agent/jobs'])
   const service = app.get(agents)!

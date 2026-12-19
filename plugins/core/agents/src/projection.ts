@@ -9,6 +9,10 @@ class OrderedChildren {
   private active: AgentChildSummary[] = []
   private recent: AgentChildSummary[] = []
 
+  get size() {
+    return this.active.length + this.recent.length
+  }
+
   change(child: AgentChildSummary, remove: boolean) {
     const active = isActiveChild(child)
     const items = active ? this.active : this.recent
@@ -28,7 +32,7 @@ class OrderedChildren {
     return {
       activeChildren: this.active.slice(),
       recentChildren: this.recent.slice(0, RECENT_CHILDREN_LIMIT),
-      childCount: this.active.length + this.recent.length,
+      childCount: this.size,
     }
   }
 }
@@ -39,7 +43,11 @@ export class ChildIndex {
 
   replace(id: string, child?: AgentChildSummary) {
     const before = this.children.get(id)
-    if (before) this.parents.get(before.parent)!.change(before, true)
+    if (before) {
+      const siblings = this.parents.get(before.parent)!
+      siblings.change(before, true)
+      if (!siblings.size) this.parents.delete(before.parent)
+    }
     if (!child) {
       this.children.delete(id)
       return

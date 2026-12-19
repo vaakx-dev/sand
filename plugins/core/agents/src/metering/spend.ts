@@ -152,6 +152,7 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
   }
 
   const moved = (id: string, parent?: string) => {
+    if (parent) invalidate(parent)
     const previous = families.get(id)
     if (!previous) {
       if (parent) families.set(id, new Set(families.get(parent)))
@@ -159,7 +160,6 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
     }
     const oldRoots = [...previous]
     invalidate(id)
-    if (parent) invalidate(parent)
     for (const roots of families.values()) {
       if (!roots.has(id)) continue
       for (const root of oldRoots) if (root !== id) roots.delete(root)
