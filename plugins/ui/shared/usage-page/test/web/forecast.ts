@@ -140,7 +140,7 @@ test('usage page supports 24h range, clickable model isolation, and instant SWR 
     unpriced: [],
   })
 
-  const sand = await startSandbox('[features]\n')
+  const sand = await startSandbox([])
   const browser = await chromium.launch()
   let summaryCalls = 0
   let historyCalls = 0
