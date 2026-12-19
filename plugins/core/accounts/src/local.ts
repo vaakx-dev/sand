@@ -77,18 +77,18 @@ export const createLocal = ({ accounts, plans, catalog, claude, openai, compat, 
     return credential.type === 'oauth' ? plan.usage(credential) : undefined
   }
 
-  const pastTurnsOf = async (id: string, since: number): Promise<PastTurn[]> => {
+  const pastTurnsOf = async (id: string, since: number, signal?: AbortSignal): Promise<PastTurn[]> => {
     const meta = localMeta(accounts, id)
     const app = plans.app(id)
     if (!meta || !app?.history) return []
-    const turns = await app.history(since).catch((): AppTurn[] => [])
+    const turns = await app.history(since, signal).catch((): AppTurn[] => [])
     const tags = sourceRef(meta)
     return turns.map(({ session, model, ...turn }: AppTurn) => ({ ...tags, ...turn, model: qualify(meta.kind, model), native: session }))
   }
 
-  const pastTurns = async (since: number) => {
+  const pastTurns = async (since: number, signal?: AbortSignal) => {
     await accounts.ready
-    const found = await Promise.all(signedInPlans().map(plan => pastTurnsOf(plan.id, since)))
+    const found = await Promise.all(signedInPlans().map(plan => pastTurnsOf(plan.id, since, signal)))
     return found.flat()
   }
 

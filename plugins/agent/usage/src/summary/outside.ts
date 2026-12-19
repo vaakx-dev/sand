@@ -16,6 +16,7 @@ export interface OutsideSnapshot {
 
 const FRESH_MS = 60_000
 const DEFAULT_TIMEOUT_MS = 15_000
+const SOFT_ABORT_SHARE = 0.85
 const TIMEOUT = Symbol('outside-timeout')
 
 interface HashState {
@@ -76,17 +77,25 @@ function hashSet(values: Set<string>): string {
   return `${values.size}:${(state.h1 >>> 0).toString(36)}:${(state.h2 >>> 0).toString(36)}`
 }
 
-async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | typeof TIMEOUT> {
-  let timer: ReturnType<typeof setTimeout> | undefined
+async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, timeoutMs: number): Promise<T | typeof TIMEOUT> {
+  const controller = new AbortController()
+  const softMs = Math.max(1, Math.floor(timeoutMs * SOFT_ABORT_SHARE))
+  let softTimer: ReturnType<typeof setTimeout> | undefined
+  let hardTimer: ReturnType<typeof setTimeout> | undefined
   try {
+    softTimer = setTimeout(() => controller.abort(), softMs)
     return await Promise.race([
-      promise,
+      run(controller.signal),
       new Promise<typeof TIMEOUT>(resolve => {
-        timer = setTimeout(() => resolve(TIMEOUT), timeoutMs)
+        hardTimer = setTimeout(() => {
+          controller.abort()
+          resolve(TIMEOUT)
+        }, timeoutMs)
       }),
     ])
   } finally {
-    if (timer !== undefined) clearTimeout(timer)
+    if (softTimer !== undefined) clearTimeout(softTimer)
+    if (hardTimer !== undefined) clearTimeout(hardTimer)
   }
 }
 
@@ -169,7 +178,7 @@ class OutsideTurns {
       return
     }
     try {
-      const result = await withTimeout(pastTurns(since), this.sources.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+      const result = await withTimeout(signal => pastTurns(since, signal), this.sources.timeoutMs ?? DEFAULT_TIMEOUT_MS)
       if (result === TIMEOUT) {
         this.readAt = Date.now()
         return

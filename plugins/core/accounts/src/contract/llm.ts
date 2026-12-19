@@ -130,7 +130,7 @@ export interface LLM {
   limits?(): Limits | undefined
   sourceLimits?(): Limits[]
   refreshLimits?(): Promise<Limits | undefined>
-  pastTurns?(since: number): Promise<PastTurn[]>
+  pastTurns?(since: number, signal?: AbortSignal): Promise<PastTurn[]>
   price?(model: string): ModelPrice | undefined
   caps?(model: string): ProviderCapabilities
   release?(thread: string): void

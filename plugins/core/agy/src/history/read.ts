@@ -1,20 +1,17 @@
 import type { AppTurn } from '@sand/accounts/contract'
-import { fileHistory, type Listed } from '@sand/app-plan'
-import { Database } from 'bun:sqlite'
-import { readdir, stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { Database, type Statement } from 'bun:sqlite'
+import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { conversationsFolder, DATABASE_SUFFIX } from './conversation'
-import { Message } from './wire'
+import { DATABASE_SUFFIX } from '../conversation'
+import { Message } from '../wire'
 
 interface Conversation {
   session: string
   cwd?: string
   modifiedMs: number
-  database: Database
+  stepQuery: Statement<{ metadata: Uint8Array }, [number]>
 }
 
-const WAL_SUFFIX = '-wal'
 const MS_PER_SECOND = 1000
 const NS_PER_MS = 1e6
 const REQUEST = 1
@@ -32,19 +29,6 @@ const TIME_SECONDS = 1
 const TIME_NANOS = 2
 const TRAJECTORY_WORKSPACE = 7
 
-async function listedOf(path: string): Promise<Listed[]> {
-  const file = await stat(path).catch(() => undefined)
-  if (!file) return []
-  const wal = await stat(path + WAL_SUFFIX).catch(() => undefined)
-  return [{ path, size: file.size, mtimeMs: Math.max(file.mtimeMs, wal?.mtimeMs ?? 0), stamp: [file.mtimeMs, file.size, wal?.mtimeMs, wal?.size].join(':') }]
-}
-
-async function listConversations(folder?: string): Promise<Listed[]> {
-  const conversations = conversationsFolder(folder)
-  const names = (await readdir(conversations).catch((): string[] => [])).filter(name => name.endsWith(DATABASE_SUFFIX))
-  return (await Promise.all(names.map(name => listedOf(join(conversations, name))))).flat()
-}
-
 function millisecondsOf(time: Message): number | undefined {
   const seconds = time.int(TIME_SECONDS)
   return seconds === undefined ? undefined : seconds * MS_PER_SECOND + (time.int(TIME_NANOS) ?? 0) / NS_PER_MS
@@ -56,8 +40,8 @@ function workspaceOf(database: Database): string | undefined {
   return uri?.startsWith('file://') ? fileURLToPath(uri) : undefined
 }
 
-function stepStartedAt(database: Database, index: number): number | undefined {
-  const row = database.query<{ metadata: Uint8Array }, [number]>('select metadata from steps where idx = ?').get(index)
+function stepStartedAt(stepQuery: Statement<{ metadata: Uint8Array }, [number]>, index: number): number | undefined {
+  const row = stepQuery.get(index)
   const started = row ? new Message(row.metadata).child(STEP_STARTED) : undefined
   return started ? millisecondsOf(started) : undefined
 }
@@ -68,13 +52,13 @@ function lastStepOf(request: Message): number | undefined {
   return value === undefined ? undefined : Number(value)
 }
 
-function turnOf(data: Uint8Array, { session, cwd, modifiedMs, database }: Conversation): AppTurn | undefined {
+function turnOf(data: Uint8Array, { session, cwd, modifiedMs, stepQuery }: Conversation): AppTurn | undefined {
   const request = new Message(data).child(REQUEST)
   const counts = request?.child(REQUEST_COUNTS)
   const model = request?.text(REQUEST_MODEL)
   if (!request || !counts || !model) return undefined
   const lastStep = lastStepOf(request)
-  const startedAt = lastStep === undefined ? undefined : stepStartedAt(database, lastStep + 1)
+  const startedAt = lastStep === undefined ? undefined : stepStartedAt(stepQuery, lastStep + 1)
   return {
     session,
     at: startedAt ?? modifiedMs,
@@ -92,20 +76,14 @@ function turnOf(data: Uint8Array, { session, cwd, modifiedMs, database }: Conver
 function readTurns(path: string, modifiedMs: number): AppTurn[] {
   const database = new Database(path, { readonly: true })
   try {
-    const conversation = { session: basename(path, DATABASE_SUFFIX), cwd: workspaceOf(database), modifiedMs, database }
     const rows = database.query<{ data: Uint8Array }, []>('select data from gen_metadata order by idx').all()
+    if (!rows.length) return []
+    const stepQuery = database.query<{ metadata: Uint8Array }, [number]>('select metadata from steps where idx = ?')
+    const conversation: Conversation = { session: basename(path, DATABASE_SUFFIX), cwd: workspaceOf(database), modifiedMs, stepQuery }
     return rows.flatMap(row => turnOf(row.data, conversation) ?? [])
   } finally {
     database.close()
   }
 }
 
-function agyHistory(folder?: string) {
-  return fileHistory<AppTurn[]>({
-    list: () => listConversations(folder),
-    read: async ({ path, mtimeMs }) => readTurns(path, mtimeMs),
-    turns: conversations => conversations.flat(),
-  })
-}
-
-export { agyHistory }
+export { readTurns }

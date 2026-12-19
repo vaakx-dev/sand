@@ -4,7 +4,7 @@ import type { Listed } from './files'
 import { fileHistory } from './scan'
 
 interface JsonlLog<State> {
-  list(): Promise<Listed[]>
+  list(signal?: AbortSignal): Promise<Listed[]>
   start(): State
   wanted(text: string): boolean
   record(state: State, record: Json): void
@@ -16,10 +16,11 @@ interface Tail<State> {
   state: State
 }
 
-const completeLines = async function* (path: string, start: number, end: number) {
+const completeLines = async function* (path: string, start: number, end: number, signal?: AbortSignal) {
   const decoder = new TextDecoder()
   let pending = ''
   for await (const chunk of Bun.file(path).slice(start, end).stream()) {
+    if (signal?.aborted) return
     const lines = (pending + decoder.decode(chunk, { stream: true })).split('\n')
     pending = lines.pop() ?? ''
     yield* lines
@@ -37,13 +38,16 @@ const parsed = (text: string) => {
 const jsonlHistory = <State>({ list, start, wanted, record, turns }: JsonlLog<State>) =>
   fileHistory<Tail<State>>({
     list,
-    async read({ path, size }, grown) {
-      const state = grown?.state ?? start()
-      let consumed = grown?.consumed ?? 0
-      for await (const text of completeLines(path, consumed, size)) {
+    async read({ path, size }, grown, signal) {
+      const canResume = grown !== undefined && grown.consumed <= size
+      const state = canResume ? grown.state : start()
+      let consumed = canResume ? grown.consumed : 0
+      for await (const text of completeLines(path, consumed, size, signal)) {
+        if (signal?.aborted) break
         consumed += Buffer.byteLength(text) + 1
         const found = wanted(text) ? parsed(text) : undefined
         if (found) record(state, found)
+        if (canResume) grown.consumed = consumed
       }
       return { consumed, state }
     },
