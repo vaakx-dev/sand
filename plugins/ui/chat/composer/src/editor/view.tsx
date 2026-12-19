@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 import type { Kit } from '@sand/ui-kit/contract'
 import { When, Watch } from '@sand/web-client/web/contract'
-import { effect, listen, scoped, sig, untrack, useSignal, type Sig } from '@sand/reactive'
+import { effect, scoped, sig, untrack, useSignal, type Sig } from '@sand/reactive'
 import type { Completion } from '../complete/model'
 import type { Records } from '../records'
 import type { DrawChip } from './chips/widget'
 import type { Mounted } from './codemirror'
+import { earlyInput } from './early'
 
 export interface EditorKeys {
   keydown(event: KeyboardEvent): boolean
@@ -36,10 +37,6 @@ export const loadEditor = () =>
     return module
   }))
 
-const BROWSER_END_BREAK = /\n$/
-
-const heldText = (field: HTMLElement) => field.textContent.replace(BROWSER_END_BREAK, '')
-
 const STACKED = { gridArea: '1 / 1' }
 
 function Widgets({ editor }: { editor: Mounted }) {
@@ -49,8 +46,7 @@ function Widgets({ editor }: { editor: Mounted }) {
 export const createEditor = (parts: EditorParts) => {
   const mounted = sig<Mounted | undefined>(undefined)
   const made = () => untrack(() => mounted.get())
-  const early = sig('')
-  let composition: PromiseWithResolvers<void> | undefined
+  const early = earlyInput(parts.text, parts.typed, () => void ready())
   let focused = false
   let pendingFocus: (() => void) | undefined
   const focus = (editor: Mounted, request: () => void) => {
@@ -76,21 +72,14 @@ export const createEditor = (parts: EditorParts) => {
 
   const ready = async () => {
     const module = await loadEditor()
-    while (composition) await composition.promise
+    while (early.composing) await early.composing
     return mount(module)
   }
 
   const run = (act: (editor: Mounted) => void) => {
-    const editor = made() ?? (!composition && loaded && mount(loaded))
+    const editor = made() ?? (!early.composing && loaded && mount(loaded))
     if (editor) return act(editor)
     void ready().then(act)
-  }
-
-  const read = (node: HTMLElement) => {
-    const value = heldText(node)
-    early.set(value)
-    parts.text.set(value)
-    parts.typed()
   }
 
   const wake = () => {
@@ -109,15 +98,9 @@ export const createEditor = (parts: EditorParts) => {
         aria-multiline="true"
         onFocus={wake}
         onBlur={() => (focused = false)}
-        onCompositionStart={() => (composition ??= Promise.withResolvers<void>())}
-        onCompositionEnd={event => {
-          read(event.currentTarget)
-          composition?.resolve()
-          composition = undefined
-        }}
-        ref={node => (node ? listen(node, 'input', () => read(node)) : undefined)}
+        ref={early.bind}
       />
-      <When source={() => !early.get()}>
+      <When source={() => !parts.text.get()}>
         {() => (
           <span className="pointer-events-none text-neutral-500" style={STACKED}>
             {parts.hint()}
@@ -145,10 +128,7 @@ export const createEditor = (parts: EditorParts) => {
   scoped(() => made()?.destroy())
 
   effect(() => {
-    const value = parts.text.get()
-    const editor = made()
-    if (editor) return editor.show(value)
-    if (value && value !== untrack(() => early.get())) run(created => created.show(untrack(() => parts.text.get())))
+    mounted.get()?.show(parts.text.get())
   })
 
   return {
