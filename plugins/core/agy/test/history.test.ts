@@ -122,3 +122,25 @@ test('handles empty conversations, WAL files, and cooperative cancellation witho
     active.close()
   }
 })
+
+test('a transiently locked database is not cached as empty and reads once unlocked', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'agy-history-'))
+  homes.push(home)
+  const workspace = join(home, 'project')
+  const database = createConversation(home, 'locked', workspace)
+  addRequest(database, 0, 1_700_000_900, [...number(2, 400), ...number(3, 50)])
+  database.run('begin exclusive')
+
+  const history = agyHistory(home)
+  try {
+    expect(await history(0)).toEqual([])
+  } finally {
+    database.run('rollback')
+    database.close()
+  }
+
+  const recovered = await history(0)
+  expect(recovered).toHaveLength(1)
+  expect(recovered[0]?.session).toBe('locked')
+  expect(recovered[0]?.usage).toEqual({ input: 400, output: 50, cacheRead: 0, cacheWrite: 0 })
+})

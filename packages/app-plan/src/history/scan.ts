@@ -46,8 +46,8 @@ const fileHistory = <State>({ list, read, turns, afterScan }: Log<State>): Histo
 
   const scan = async (since: number, signal: AbortSignal) => {
     try {
-      const listed = await list(signal)
-      if (signal.aborted) return
+      const listed = await list(signal).catch(() => undefined)
+      if (signal.aborted || !listed) return
       forgetMissing(listed)
       const recent = listed.filter(({ mtimeMs }) => mtimeMs >= since).toSorted((a, b) => b.mtimeMs - a.mtimeMs)
       let sliceStart = performance.now()

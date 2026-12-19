@@ -39,13 +39,15 @@ const jsonlHistory = <State>({ list, start, wanted, record, turns }: JsonlLog<St
   fileHistory<Tail<State>>({
     list,
     async read({ path, size }, grown, signal) {
-      const state = grown?.state ?? start()
-      let consumed = grown?.consumed ?? 0
+      const canResume = grown !== undefined && grown.consumed <= size
+      const state = canResume ? grown.state : start()
+      let consumed = canResume ? grown.consumed : 0
       for await (const text of completeLines(path, consumed, size, signal)) {
         if (signal?.aborted) break
         consumed += Buffer.byteLength(text) + 1
         const found = wanted(text) ? parsed(text) : undefined
         if (found) record(state, found)
+        if (canResume) grown.consumed = consumed
       }
       return { consumed, state }
     },
