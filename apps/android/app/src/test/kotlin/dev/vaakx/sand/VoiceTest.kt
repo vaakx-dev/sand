@@ -1,0 +1,78 @@
+package dev.vaakx.sand
+
+import android.app.Application
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(RobolectricTestRunner::class)
+class VoiceTest {
+    @Test
+    fun preferLeThenScoButNeverRouteWithoutPermission() {
+        val sco = AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+        val le = AudioDeviceInfo.TYPE_BLE_HEADSET
+        val speaker = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        assertEquals(le, headset(listOf(speaker, sco, le), true))
+        assertEquals(sco, headset(listOf(speaker, sco), true))
+        assertNull(headset(listOf(speaker), true))
+        assertNull(headset(listOf(le, sco), false))
+    }
+
+    @Test
+    fun fallbackOnDigitalSilenceOrUnroutedAudioButKeepQuietPausesAfterSpeech() {
+        val silent = ByteArray(4096)
+        val speech = silent.copyOf().also { it[4095] = 1 }
+        val waiting = FirstSound(100)
+        assertFalse(waiting.accept(silent, silent.size, true))
+        assertFalse(waiting.accept(speech, speech.size, false))
+        assertFalse(waiting.expired(2599))
+        assertTrue(waiting.expired(2600))
+        val live = FirstSound(100)
+        assertTrue(live.accept(speech, speech.size, true))
+        assertTrue(live.accept(silent, silent.size, true))
+        assertFalse(live.expired(10_000))
+    }
+
+    @Test
+    fun focusIsExclusiveAndAbandonedEvenWhenCaptureFails() {
+        val context: Application = RuntimeEnvironment.getApplication()
+        val audio = context.getSystemService(AudioManager::class.java)
+        val shadow = shadowOf(audio)
+        assertThrows(IllegalStateException::class.java) {
+            withVoiceFocus(audio, {}) {
+                assertNull(shadow.lastAbandonedAudioFocusRequest)
+                error("Recorder disconnected")
+            }
+        }
+        assertEquals(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE, shadow.lastAbandonedAudioFocusRequest.focusGain)
+        shadow.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        assertThrows(IllegalStateException::class.java) {
+            withVoiceFocus(audio, {}) { throw AssertionError("Captured without focus") }
+        }
+    }
+
+    @Test
+    fun timersStayLiveThroughUploadThenPauseUntilForeground() {
+        val events = mutableListOf<String>()
+        val timers = VoiceTimers({ events.add("pause") }, { events.add("resume") })
+        timers.capture(true)
+        timers.background(true)
+        timers.session(true)
+        timers.capture(false)
+        assertTrue(events.isEmpty())
+        timers.session(false)
+        assertEquals(listOf("pause"), events)
+        timers.background(false)
+        timers.background(true)
+        assertEquals(listOf("pause", "resume", "pause"), events)
+    }
+}

@@ -2,6 +2,8 @@ import { isRecord } from '@sand/util'
 import { type Dispose, service } from 'drydock'
 
 type AppMessage =
+  | { kind: 'voice-start' | 'voice-stop' | 'voice-cancel'; id: string }
+  | { kind: 'voice-active'; active: boolean }
   | { kind: 'routes'; routes: string[] }
   | { kind: 'allow-notices' }
   | { kind: 'listen'; token: string }
@@ -17,6 +19,9 @@ interface AppFile {
 }
 
 type AppReply =
+  | { kind: 'voice-ready' | 'voice-stopped'; id: string }
+  | { kind: 'voice-frame'; id: string; pcm: string }
+  | { kind: 'voice-error'; id: string; reason: string }
   | { kind: 'notices-allowed' }
   | { kind: 'notices-refused'; reason: string }
   | { kind: 'network' }
@@ -29,6 +34,7 @@ type AppReply =
 interface AppStart {
   routes: string[]
   versionCode?: number
+  voice?: boolean
 }
 
 interface AndroidApp extends AppStart {
@@ -49,7 +55,7 @@ const appStartOf = (value: unknown): AppStart | undefined => {
   const versionCode = appVersion(value.versionCode)
   if (!routes.length || routes.length !== value.routes.length) return undefined
   if (value.versionCode !== undefined && versionCode === undefined) return undefined
-  return { routes, versionCode }
+  return { routes, versionCode, ...(value.voice === true && { voice: true }) }
 }
 
 const filled = (value: unknown): value is string => typeof value === 'string' && value.length > 0
@@ -62,6 +68,13 @@ const isFraction = (value: unknown): value is number => typeof value === 'number
 const appReplyOf = (value: unknown): AppReply | undefined => {
   if (!isRecord(value)) return undefined
   switch (value.kind) {
+    case 'voice-ready':
+    case 'voice-stopped':
+      return filled(value.id) ? { kind: value.kind, id: value.id } : undefined
+    case 'voice-frame':
+      return filled(value.id) && filled(value.pcm) ? { kind: value.kind, id: value.id, pcm: value.pcm } : undefined
+    case 'voice-error':
+      return filled(value.id) && filled(value.reason) ? { kind: value.kind, id: value.id, reason: value.reason } : undefined
     case 'notices-allowed':
     case 'network':
     case 'install-opened':
