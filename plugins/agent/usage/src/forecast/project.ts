@@ -1,5 +1,5 @@
 import { type LimitWindow, sameReset } from '@sand/accounts/contract'
-import type { Profile, Observation } from './calibrate'
+import { settledReading, type Profile, type Observation } from './calibrate'
 import { demand, hour, startOfHour, type Pattern } from './hours'
 
 export interface Point {
@@ -70,10 +70,11 @@ const pastOf = (drawn: Drawn[], start: number, now: number) => {
   const points: Point[] = []
   let refill: number | undefined
   let gap = false
-  for (const { index, reading } of events.sort((a, b) => a.reading.at - b.reading.at)) {
-    const { at } = reading
+  for (const { index, reading: raw } of events.sort((a, b) => a.reading.at - b.reading.at)) {
+    const { at } = raw
     if (at < start || at > now) continue
     const previous = latest.get(index)
+    const reading = settledReading(previous, raw)
     if (previous) {
       const changed = !sameReset(previous.reset, reading.reset)
       if (changed && previous.reset && (previous.reset <= at || sameReset(previous.reset, at))) refill = Math.min(previous.reset, at)
@@ -87,7 +88,7 @@ const pastOf = (drawn: Drawn[], start: number, now: number) => {
     refill = undefined
     gap = false
   }
-  return points
+  return { past: points, latest }
 }
 
 const drain = (budgets: Budget[], perHour: Pattern, now: number, end: number): Run => {
@@ -117,7 +118,11 @@ const drain = (budgets: Budget[], perHour: Pattern, now: number, end: number): R
 export const projectPool = (drawn: Drawn[], now: number): Forecast | undefined => {
   const start = now - Math.max(...drawn.map(budget => budget.duration))
   const end = Math.max(...drawn.map(budget => budget.reset))
-  const past = pastOf(drawn, start, now)
+  const { past, latest } = pastOf(drawn, start, now)
+  const budgets = drawn.map((budget, index) => {
+    const { used } = settledReading(latest.get(index), { at: now, reset: budget.reset, used: budget.used })
+    return { ...budget, used }
+  })
   const paces = drawn.flatMap(({ profile, reset }) => {
     const last = profile?.readings.at(-1)
     if (last && !sameReset(last.reset, reset)) return []
@@ -126,9 +131,9 @@ export const projectPool = (drawn: Drawn[], now: number): Forecast | undefined =
   const base = { start, now, reset: end, past, pace: paceOf(drawn, Math.min(...drawn.map(budget => budget.start)), end) }
   if (paces.length !== drawn.length) {
     if (!past.length) return undefined
-    return { ...base, ahead: [], low: [], high: [], leftAtReset: mean(drawn.map(budget => 1 - budget.used)) }
+    return { ...base, ahead: [], low: [], high: [], leftAtReset: mean(budgets.map(budget => 1 - budget.used)) }
   }
-  const run = (direction: number) => drain(drawn, at => sum(paces.map(pace => demand(pace, at, direction))), now, end)
+  const run = (direction: number) => drain(budgets, at => sum(paces.map(pace => demand(pace, at, direction))), now, end)
   const even = run(0)
   const firstReset = Math.min(...drawn.map(budget => budget.reset))
   return {

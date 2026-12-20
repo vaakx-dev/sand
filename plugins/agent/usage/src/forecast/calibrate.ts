@@ -29,6 +29,12 @@ const matches = (model: string, scope: string | null) => {
   return scope.toLowerCase().replace(/ models?$/, '').split(/ and | or |[,/+&]/).map(compact).some(part => !!part && name.includes(part))
 }
 
+export function settledReading(previous: Observation | undefined, reading: Observation): Observation {
+  if (!previous || reading.at - previous.at > 2 * hour || !sameReset(previous.reset, reading.reset)) return reading
+  const drop = previous.used - reading.used
+  return drop > 0 && drop <= 0.01 + 1e-9 ? { ...reading, used: previous.used } : reading
+}
+
 const beyondRounding = (used: number) => used >= 0.02 - 1e-9
 
 const calibration = (readings: Observation[], events: Activity[], measure: (event: Activity) => number, now: number) => {
@@ -118,6 +124,7 @@ export const profileOf = (account: string, window: LimitWindow, snapshots: Quota
   if (updated !== undefined && updated <= now && updated > (readings.at(-1)?.at ?? 0)) {
     readings.push({ at: updated, used: window.used, reset: window.resetsAt ?? null })
   }
+  for (let i = 1; i < readings.length; i++) readings[i] = settledReading(readings[i - 1], readings[i]!)
   const profile: Profile = { account, id: window.id, readings: readings.filter(row => row.at >= now - (window.duration ?? 0)) }
   const last = readings.at(-1)
   if (!last || now - last.at > 2 * hour || !window.resetsAt || !sameReset(last.reset, window.resetsAt) || window.resetsAt <= now) return profile

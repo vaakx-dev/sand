@@ -171,28 +171,7 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
           return (
             <Fragment key={key}>
               <path d={trace(forecast.past)} {...style} />
-              {forecast.past.map((point, index) => (
-                <Fragment key={index}>
-                  {(index === 0 || point.breakBefore) && (
-                    <circle cx={xOf(point.at)} cy={toY(point.left)} r={3} fill={color} opacity={strokeOpacity}>
-                      {point.refill !== undefined && <title>Quota reset</title>}
-                    </circle>
-                  )}
-                </Fragment>
-              ))}
               {last && <path d={trace(forecast.ahead)} {...style} strokeDasharray={DASH} />}
-              {!sharedReset && !sameReset(forecast.reset, end) && last && (
-                <line
-                  x1={xOf(forecast.reset)}
-                  x2={xOf(forecast.reset)}
-                  y1={Math.max(TOP, toY(last.left) - 7)}
-                  y2={Math.min(HEIGHT, toY(last.left) + 7)}
-                  stroke={color}
-                  strokeWidth={1.5}
-                  strokeOpacity={strokeOpacity}
-                  vectorEffect="non-scaling-stroke"
-                />
-              )}
             </Fragment>
           )
         })}
@@ -216,18 +195,41 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
     const isDimmed = (key: string) => !single && !!activeKey && activeKey !== key
     return (
       <>
-        {plotted.map(({ key, color, forecast }) =>
-          forecast.outAt ? (
-            <div
-              key={key}
-              className="pointer-events-none absolute bottom-0 h-2 w-2 -translate-x-1/2 translate-y-1/2 rounded-full transition-opacity"
-              style={{ left: pctOf(forecast.outAt), backgroundColor: color, opacity: isDimmed(key) ? 0.18 : 1 }}
-            />
-          ) : null,
-        )}
+        {plotted.map(({ key, color, forecast }) => {
+          const style = { backgroundColor: color, opacity: isDimmed(key) ? 0.18 : 1 }
+          const last = forecast.ahead.at(-1)
+          const position = (point: Point, radius: number, width = 2 * radius) => ({
+            ...style,
+            height: 2 * radius,
+            width,
+            left: pctOf(point.at),
+            top: `clamp(calc(${cssPercent(TOP / HEIGHT)} + ${radius}px), ${cssPercent(toY(point.left) / HEIGHT)}, calc(100% - ${radius}px))`,
+          })
+          return (
+            <Fragment key={key}>
+              {forecast.past.map((point, index) => index === 0 || point.breakBefore ? (
+                <div
+                  key={index}
+                  title={point.refill !== undefined ? 'Quota reset' : undefined}
+                  className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full"
+                  style={position(point, 3)}
+                />
+              ) : null)}
+              {!sharedReset && !sameReset(forecast.reset, end) && last && (
+                <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full" style={position(last, 6, 2)} />
+              )}
+              {forecast.outAt && (
+                <div
+                  className="pointer-events-none absolute bottom-0 h-2 w-2 -translate-x-1/2 translate-y-1/2 rounded-full transition-opacity"
+                  style={{ ...style, left: pctOf(forecast.outAt) }}
+                />
+              )}
+            </Fragment>
+          )
+        })}
       </>
     )
-  }, [plotted, start, spanMs, single, activeKey])
+  }, [plotted, start, end, spanMs, sharedReset, single, activeKey])
 
   const isDimmed = (key: string) => !single && !!activeKey && activeKey !== key
 

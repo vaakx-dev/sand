@@ -72,10 +72,31 @@ test('only matching activity between readings counts, and incomplete pricing swi
   expect(project(observations, [unrelated]).ahead).toEqual([])
 })
 
-test('a correction near now stays recorded without inventing a reset or a vertical jump', () => {
-  const rows = [reading(now - 60_000, 0.07, reset + week), reading(now, 0.06, reset + week)]
+test('one-point dips preserve the whole calibration interval and a continuous history', () => {
+  const rows = [reading(now - 4 * hour, 0.4), reading(now - 3 * hour, 0.43), reading(now - 3 * hour + 1000, 0.42), reading(now - 2 * hour, 0.48)]
+  const forecast = project([...rows, ...observations.slice(-2)], activity)
+  const measured = forecast.past.filter(point => !point.estimated)
+  expect(measured.slice(0, 4).map(point => point.left)).toEqual([0.6, 1 - 0.43, 1 - 0.43, 0.52])
+  expect(measured.filter(point => point.breakBefore).map(point => point.at)).toEqual([reset])
+  expect(forecast.ahead[1]?.left).toBeCloseTo(0.95, 8)
+})
+
+test('a live dip does not lift the start of the projection above the last observation', () => {
+  const rows = [reading(reset, 0, reset + week), reading(now - 1000, 0.02, reset + week), reading(now, 0.01, reset + week)]
   const forecast = project(rows, activity)
-  expect(forecast.past.slice(-2).map(point => point.left)).toEqual([1 - 0.07, 1 - 0.06])
+  expect(forecast.past.at(-1)?.left).toBe(0.98)
+  expect(forecast.ahead[0]?.left).toBe(0.98)
+})
+
+test('a gap over two hours starts a new segment even with a one-point drop', () => {
+  const rows = [reading(now - 4 * hour - 1, 0.43), reading(now - 2 * hour, 0.42)]
+  expect(project(rows, []).past.at(-1)).toMatchObject({ breakBefore: true, left: 1 - 0.42 })
+})
+
+test('a larger correction near now stays recorded without inventing a reset or a vertical jump', () => {
+  const rows = [reading(now - 60_000, 0.08, reset + week), reading(now, 0.06, reset + week)]
+  const forecast = project(rows, activity)
+  expect(forecast.past.slice(-2).map(point => point.left)).toEqual([1 - 0.08, 1 - 0.06])
   expect(forecast.past.at(-1)?.breakBefore).toBe(true)
   expect(forecast.past.at(-1)?.refill).toBeUndefined()
 })
@@ -97,6 +118,24 @@ test('recent weeks weigh more, a burst fades and an uneven history increases unc
   expect(demand(burst, now, 0)).toBeGreaterThan(demand(burst, now + day, 0))
   expect(demand(burst, now + week, 0)).toBeLessThan(3)
   expect(burst.error).toBeGreaterThan(typical.error)
+})
+
+test('a week of heavy turns replaces the old utility-call pace across priced and unpriced models', () => {
+  const events = Array.from({ length: 28 * 24 }, (_, i) => ({
+    at: now - (i + 0.5) * hour,
+    model: i % 2 ? 'sample/gemini-pro' : 'sample/gemini-lite',
+    cost: i % 2 ? 1 : 0,
+    tokens: i < 7 * 24 ? 50_000_000 : 25_000,
+  }))
+  const forecast = project(observations, events)
+  expect(forecast.ahead[1]!.left).toBeLessThan(0.95)
+  expect(forecast.outAt).toBeLessThan(now + 36 * hour)
+})
+
+test('recent sustained activity counts immediately but one extreme hour cannot set the pace', () => {
+  const pace = (heavy: number) => paceOf(new Map(Array.from({ length: 28 * 24 }, (_, i) => [now - (i + 1) * hour, i < heavy ? 0.04 : 0.00002])), now, 0)!
+  expect(pace(1).recent).toBeLessThan(0.0001)
+  expect(pace(8).recent).toBeGreaterThan(0.03)
 })
 
 const pooled = (used: number, rate: number) => {
