@@ -1,12 +1,13 @@
 import { composer } from '@sand/composer/contract'
-import { wire } from '@sand/devices-contract'
-import { listen } from '@sand/reactive'
+import { androidApp, wire } from '@sand/devices-contract'
+import { listen, sig } from '@sand/reactive'
 import { settings } from '@sand/settings/contract'
 import { toastsOf } from '@sand/toasts/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { definePlugin } from 'drydock'
 import { clips } from './clips'
 import { micButton } from './mic'
+import { record } from './recorder'
 import { session } from './session'
 import { voiceModel } from './model'
 import { voiceItems } from './settings/items'
@@ -22,7 +23,26 @@ export default definePlugin({
   apply(ctx) {
     const model = voiceModel(ctx, ctx.wire)
     const toasts = toastsOf(ctx)
-    const dictation = session({ model, storage: clips(), warn: (title, detail) => toasts.show({ tone: 'warning', title, detail }) })
+    const native = sig(false)
+    const dictation = session({
+      model, storage: clips(),
+      capture: take => record(take, ctx.get(androidApp)),
+      warn: (title, detail) => toasts.show({ tone: 'warning', title, detail }),
+    })
+    ctx.watch(androidApp, app => {
+      native.set(app?.voice === true)
+      if (!app?.voice) return
+      const update = () => {
+        const phase = dictation.phase.get()
+        app.send({ kind: 'voice-active', active: phase !== 'idle' && phase !== 'retry' })
+      }
+      update()
+      const off = dictation.phase.subscribe(update)
+      return () => {
+        off()
+        app.send({ kind: 'voice-active', active: false })
+      }
+    })
     ctx.effect(() => dictation.dispose)
     ctx.effect(() => listen<KeyboardEvent>(window, 'keydown', event => {
       if (event.key !== 'Escape' || event.isComposing || ctx.kit.hasOpenLayer() || dictation.phase.get() === 'idle') return
@@ -42,6 +62,6 @@ export default definePlugin({
         body: () => import('./settings/page').then(({ voicePage }) => () => voicePage(ctx.kit, model, () => ctx.get(settings)?.open('accounts'))),
       }),
     )
-    ctx.watch(composer, found => found?.shared('end', here => micButton({ kit: ctx.kit, model, here, toasts, dictation, openSettings }), MIC_ORDER))
+    ctx.watch(composer, found => found?.shared('end', here => micButton({ kit: ctx.kit, model, here, toasts, dictation, native: () => native.get(), openSettings }), MIC_ORDER))
   },
 })

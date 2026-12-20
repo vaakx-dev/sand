@@ -23,7 +23,7 @@ const replyOf = (data: unknown) => {
   }
 }
 
-const appOver = (port: AppPort, start: Pick<AndroidApp, 'routes' | 'versionCode'>): AndroidApp => ({
+const appOver = (port: AppPort, start: Pick<AndroidApp, 'routes' | 'versionCode' | 'voice'>): AndroidApp => ({
   ...start,
   send: message => port.postMessage(JSON.stringify(message)),
   on: listener =>

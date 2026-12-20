@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="recording">Recording dictation</string>
     <string name="notices">Threads</string>
     <string name="connection">Connection to your PC</string>
     <string name="listening">Listening for notifications</string>

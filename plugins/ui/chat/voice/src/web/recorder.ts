@@ -1,3 +1,5 @@
+import type { AndroidApp } from '@sand/devices-contract'
+import { androidRecording } from './android'
 import { listen, once, onTimeout } from '@sand/reactive'
 import { sampleRate, workletPath } from '../audio'
 import { resampler } from './resample'
@@ -76,7 +78,8 @@ function connect({ context, source }: ReturnType<typeof microphone>, node: Audio
   }
 }
 
-async function record(capture: Capture): Promise<Recording> {
+async function record(capture: Capture, app?: AndroidApp): Promise<Recording> {
+  if (app?.voice) return androidRecording(app, capture)
   const { signal } = capture
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
   const dispose: (() => void)[] = []
@@ -161,4 +164,4 @@ async function record(capture: Capture): Promise<Recording> {
   }
 }
 
-export { canRecord, record, type Recording }
+export { canRecord, record, type Capture, type Recording }

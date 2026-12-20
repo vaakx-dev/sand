@@ -16,6 +16,7 @@ interface MicParts {
   dictation: ReturnType<typeof session>
   here: ComposerView
   toasts: Toasts
+  native(): boolean
   openSettings(): void
 }
 
@@ -64,9 +65,9 @@ const waitingTitle = (state: VoiceState | undefined) => {
   }
 }
 
-const lookOf = (phase: Phase, state: VoiceState | undefined, ready: boolean): Look => {
+const lookOf = (phase: Phase, state: VoiceState | undefined, ready: boolean, native: boolean): Look => {
   if (phase !== 'idle') return phase
-  if (!canRecord()) return 'blocked'
+  if (!native && !canRecord()) return 'blocked'
   if (ready) return 'ready'
   return state?.destination === 'local' && PREPARING.has(state.local.status) ? 'preparing' : 'setup'
 }
@@ -92,7 +93,7 @@ const titleOf = (look: Look, state: VoiceState | undefined) => {
 
 const glyph = (kit: Kit, name: IconName | 'busy') => (name === 'busy' ? kit.spinner('md') : kit.icon(name, name === 'stop' ? 14 : 'md', name === 'stop'))
 
-const micButton = ({ kit, model, here, toasts, openSettings, dictation }: MicParts) => {
+const micButton = ({ kit, model, here, toasts, openSettings, dictation, native }: MicParts) => {
   const { since, level, start, finish } = dictation
   const recovery = derive(() => {
     if (dictation.phase.get() !== 'idle') return
@@ -104,7 +105,7 @@ const micButton = ({ kit, model, here, toasts, openSettings, dictation }: MicPar
     if (clip) dictation.forget(clip.id)
     else dictation.discard()
   }
-  const look = derive(() => lookOf(phase.get(), model.state.get(), model.ready.get()))
+  const look = derive(() => lookOf(phase.get(), model.state.get(), model.ready.get(), native()))
   const press = () => {
     switch (look.get()) {
       case 'blocked':

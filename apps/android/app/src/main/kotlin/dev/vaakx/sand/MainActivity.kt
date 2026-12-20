@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
     private val chooser = Chooser(this)
     private val geolocation = Geolocation(this)
     private val microphone = Microphone(this)
+    private val voice = VoiceBridge(this, VoiceTimers({ web.pauseTimers() }, { web.resumeTimers() }))
     private val saver = Saver(this)
 
     private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { answerNotices() }
@@ -141,7 +142,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        web.resumeTimers()
+        voice.timers.background(false)
     }
 
     override fun onResume() {
@@ -169,12 +170,14 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        web.pauseTimers()
+        voice.timers.background(true)
         super.onStop()
     }
 
     override fun onDestroy() {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+        voice.detach()
+        voice.timers.background(false)
         Page.detach()
         frame.removeView(web)
         web.destroy()
@@ -215,7 +218,10 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                if (view === web) Page.detach()
+                if (view === web) {
+                    voice.detach()
+                    Page.detach()
+                }
             }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = proxy.response(request)
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = leave(request.url)
@@ -272,6 +278,7 @@ class MainActivity : ComponentActivity() {
     private fun leavePage() = if (web.canGoBack()) web.goBack() else finish()
 
     private fun recoverWebView() {
+        voice.detach()
         Page.detach()
         stalledAt = null
         start = null
@@ -297,7 +304,7 @@ class MainActivity : ComponentActivity() {
     private fun describeApp() {
         start?.remove()
         val versionCode = PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0))
-        val described = JSONObject().put("routes", JSONArray(pc.routes())).put("versionCode", versionCode)
+        val described = JSONObject().put("routes", JSONArray(pc.routes())).put("versionCode", versionCode).put("voice", true)
         start = WebViewCompat.addDocumentStartJavaScript(web, "window.sandAppStart = $described", PAGE_ORIGINS)
     }
 
@@ -349,9 +356,13 @@ class MainActivity : ComponentActivity() {
     private fun heard(view: WebView, message: WebMessageCompat, origin: Uri, mainFrame: Boolean, reply: JavaScriptReplyProxy) {
         if (!mainFrame || view !== web || isDestroyed) return
         Page.heard(reply)
-        val body = JSONObject(message.data ?: return)
+        val body = try { JSONObject(message.data ?: return) } catch (_: org.json.JSONException) { return }
         when (body.optString("kind")) {
             "ready" -> Unit
+            "voice-start" -> body.optString("id").takeIf { it.isNotEmpty() }?.let { voice.start(it, reply) }
+            "voice-stop" -> voice.stop(body.optString("id"))
+            "voice-cancel" -> voice.cancel(body.optString("id"))
+            "voice-active" -> voice.timers.session(body.optBoolean("active"))
             "routes" -> {
                 pc.follow(stringsOf(body.getJSONArray("routes")))
                 describeApp()

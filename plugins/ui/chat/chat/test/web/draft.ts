@@ -86,9 +86,37 @@ test('a late draft read cannot bring back the first word after Send', async () =
   await page.close()
 }, 60_000)
 
-async function voicePage(holdFirst = false) {
+async function voicePage(holdFirst = false, native = false) {
   const page = await browser.newPage({ hasTouch: true })
-  await page.addInitScript(() => {
+  if (native) await page.route('https://pc.test/**', async route => {
+    const url = new URL(route.request().url())
+    return route.fulfill({ response: await route.fetch({ url: new URL(url.pathname + url.search, sand.url).href }) })
+  })
+  await page.addInitScript(native => {
+    if (native) {
+      Object.defineProperty(navigator, 'mediaDevices', { value: undefined })
+      const port = Object.assign(new EventTarget(), {
+        postMessage(message: string) {
+          const { kind, id } = JSON.parse(message)
+          const reply = (kind: string, pcm?: string) => port.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ kind, id, pcm }) }))
+          if (kind === 'voice-start') {
+            reply('voice-ready')
+            for (let i = 0; i < 4; i++) reply('voice-frame', btoa('\x00\x80\xff\x7f'.repeat(1024)))
+          }
+          if (kind === 'voice-stop') {
+            reply('voice-frame', 'AQA=')
+            reply('voice-stopped')
+          }
+        },
+      })
+      window.WebSocket = class extends WebSocket {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          super(String(url).replace('wss://pc.test', `ws://${location.host}`), protocols)
+        }
+      }
+      Object.assign(window, { sandApp: port, sandAppStart: { routes: ['https://pc.test'], voice: true } })
+      return
+    }
     navigator.mediaDevices.getUserMedia = async () => {
       const context = new AudioContext()
       const output = context.createMediaStreamDestination()
@@ -97,7 +125,7 @@ async function voicePage(holdFirst = false) {
       tone.start()
       return output.stream
     }
-  })
+  }, native)
   const writes: string[] = []
   const audio: string[][] = []
   const waiting = Promise.withResolvers<void>()
@@ -136,6 +164,21 @@ async function voicePage(holdFirst = false) {
   const box = page.getByRole('textbox', { name: 'Message' }).first()
   return { page, mic, box, writes, audio, waiting: waiting.promise, learned: learned.promise }
 }
+
+test('the Android mic streams exact PCM and restores the drained tail from IndexedDB after reload', async () => {
+  const { page, mic, box, audio, waiting } = await voicePage(true, true)
+  await mic.tap()
+  await box.getByText(/Tentative/).waitFor()
+  await page.locator('[data-voice=recording]').tap()
+  await waiting
+  expect(audio[0]).toEqual([btoa('\x00\x80\xff\x7f'.repeat(4096)), 'AQA='])
+  await page.reload()
+  await page.getByText('Retry', { exact: true }).tap()
+  await mic.waitFor()
+  expect(audio[1]).toEqual(audio[0]!)
+  expect(await box.innerText()).toBe('Final words.')
+  await page.close()
+}, 60_000)
 
 test('reload during finalization retries the original audio once and the whole dictation is undoable', async () => {
   const { page, mic, box, audio, waiting, learned } = await voicePage(true)
