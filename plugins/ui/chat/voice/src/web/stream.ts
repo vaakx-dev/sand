@@ -11,6 +11,17 @@ interface Options {
   interrupt(reason: string): void
 }
 
+const BASE64_BLOCK = 4096
+
+function encode(bytes: Uint8Array) {
+  if (typeof bytes.toBase64 === 'function') return bytes.toBase64()
+  let binary = ''
+  for (let offset = 0; offset < bytes.length; offset += BASE64_BLOCK) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + BASE64_BLOCK))
+  }
+  return btoa(binary)
+}
+
 function stream(wire: Pick<Wire, 'call' | 'on'>) {
   return ({ destination, signal, partial, failed, interrupt }: Options) => {
     const id = crypto.randomUUID()
@@ -39,7 +50,7 @@ function stream(wire: Pick<Wire, 'call' | 'on'>) {
     function flush() {
       if (!used) return
       const bytes = new Uint8Array(buffer.buffer, 0, used * 2)
-      const pcm = typeof bytes.toBase64 === 'function' ? bytes.toBase64() : btoa(String.fromCharCode(...bytes))
+      const pcm = encode(bytes)
       const index = chunks++
       used = 0
       queued++

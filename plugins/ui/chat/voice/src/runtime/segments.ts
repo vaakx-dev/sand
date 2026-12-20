@@ -57,6 +57,7 @@ class Segments {
   }
 
   #cut(end: number, commit: (clip: Float32Array) => void) {
+    if (!end) return
     const clip = this.#samples.subarray(0, end)
     if (this.#lastVoice || energy(clip) >= 0.004) commit(clip.slice())
     this.#lastVoice = Math.max(0, this.#lastVoice - end)

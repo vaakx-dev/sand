@@ -87,7 +87,7 @@ test('a late draft read cannot bring back the first word after Send', async () =
 }, 60_000)
 
 test('a tap toggles dictation, a hold ends on release, and tentative words stay out of draft writes', async () => {
-  const page = await browser.newPage()
+  const page = await browser.newPage({ hasTouch: true })
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       const context = new AudioContext()
@@ -126,11 +126,15 @@ test('a tap toggles dictation, a hold ends on release, and tentative words stay 
   await page.waitForURL(/view=draft/)
   page.setDefaultTimeout(8000)
   const mic = page.locator('[data-voice=ready]')
-  await mic.click()
+  await page.evaluate(() => {
+    Reflect.deleteProperty(Uint8Array.prototype, 'toBase64')
+    AudioContext.prototype.createScriptProcessor = () => { throw new Error('The audio worklet failed to load') }
+  })
+  await mic.tap()
   const box = page.getByRole('textbox', { name: 'Message' }).first()
   await box.getByText(/Tentative [4-9]/).waitFor()
   expect(writes).toEqual([])
-  await page.locator('[data-voice=recording]').click()
+  await page.locator('[data-voice=recording]').tap()
   await mic.waitFor()
   await page.waitForTimeout(500)
   expect(writes).toEqual(['Final words.'])
@@ -141,5 +145,16 @@ test('a tap toggles dictation, a hold ends on release, and tentative words stay 
   await page.mouse.up()
   await mic.waitFor()
   expect(await box.innerText()).toBe('Final words. Final words.')
+
+  const touch = await page.context().newCDPSession(page)
+  const bounds = await mic.boundingBox()
+  if (!bounds) throw new Error('The microphone is not visible')
+  const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+  await box.getByText(/Tentative/).waitFor()
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+  await page.locator('[data-voice=recording]').tap()
+  await mic.waitFor()
+  expect(await box.innerText()).toBe('Final words. Final words. Final words.')
   await page.close()
 }, 60_000)

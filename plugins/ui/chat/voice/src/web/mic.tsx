@@ -139,8 +139,8 @@ const micButton = ({ kit, model, here, toasts, openSettings, dictation }: MicPar
           'aria-label': () => titleOf(look.get(), model.state.get()),
           'aria-pressed': () => String(recordingNow()),
           'data-voice': () => look.get(),
-          class: () => tones[look.get()],
-          ...gesture({ ready: () => look.get() === 'ready', press, finish, discard }),
+          class: ['touch-none select-none', () => tones[look.get()]],
+          onMount: gesture({ ready: () => look.get() === 'ready', press, finish }),
         },
         <Watch source={look}>{current => glyph(kit, glyphs[current])}</Watch>,
       )}</When>
