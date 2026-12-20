@@ -3,6 +3,31 @@ import type { Replacement } from './contract'
 const STOP = new Set('a an the and but or so i you he she it we they me my your our is was were be are for to by on in of at do did no yes this that with as not can will would should have had has please zero one two three four five six seven eight nine ten eleven twelve hundred thousand million'.split(' '))
 const WORD = /^[\p{L}][\p{L}\p{M}_-]*$/u
 
+function closeSpelling(source: string, term: string) {
+  const left = [...source]
+  const right = [...term]
+  const limit = Math.max(1, Math.floor(Math.max(left.length, right.length) * 0.35))
+  if (Math.abs(left.length - right.length) > limit) return false
+  const costs = Array.from({ length: right.length + 1 }, (_, index) => index)
+  for (const letter of left) {
+    let diagonal = costs[0]!
+    costs[0] = diagonal + 1
+    for (let index = 1; index <= right.length; index++) {
+      const above = costs[index]!
+      const replace = diagonal + Number(letter !== right[index - 1])
+      costs[index] = Math.min(above + 1, costs[index - 1]! + 1, replace)
+      diagonal = above
+    }
+  }
+  return costs[right.length]! <= limit
+}
+
+function lexical(words: string[]) {
+  if (!words.length) return false
+  if (words.length > 1 && words.length <= 8 && words.every(word => /^\p{L}$/u.test(word))) return true
+  return words.length <= 3 && words.every(word => WORD.test(word) && !STOP.has(word.toLowerCase()))
+}
+
 function correction(before: string, after: string): Replacement | undefined {
   const parts = (text: string) => text.trim().split(/\s+/).map(word => word.replace(/[.!?,;:]+$/, ''))
   const left = parts(before)
@@ -15,19 +40,20 @@ function correction(before: string, after: string): Replacement | undefined {
   }
   const from = left.slice(start)
   const to = right.slice(start)
-  if (!from.length || !to.length || from.length > 3 || to.length > 3) return
-  if ([...from, ...to].some(word => !WORD.test(word) || STOP.has(word.toLowerCase()))) return
+  if (!lexical(from) || !lexical(to)) return
   const source = from.join(' ')
   const term = to.join(' ')
   if (Math.max(source.length, term.length) > 64 || Math.min(source.length, term.length) < 2) return
   const compact = (text: string) => text.replace(/[ _-]/g, '').toLowerCase()
-  if (Math.max(from.length, to.length) > 1 && compact(source) !== compact(term)) return
+  const original = compact(source)
+  const edited = compact(term)
+  if (original !== edited && (from.length > 1 || to.length > 1 || !closeSpelling(original, edited))) return
   return { source, term }
 }
 
-const TOKEN = /`[^`\n]*`|https?:\/\/\S+|[\w.-]+:[\w./-]+|[\p{L}\p{M}\p{N}_]+(?:[.'’/-][\p{L}\p{M}\p{N}_]+)*|[^\s]/gu
+const TOKEN = /`[^`\n]*`|https?:\/\/\S+|[\w.-]+:[\w./-]+|\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|[\p{L}\p{M}\p{N}_]+(?:[.'’/-][\p{L}\p{M}\p{N}_]+)*|[^\s]/gu
 const FILLER = /^(?:u+h+|u+m+|er+m*|h+m{2,})$/i
-const STUTTER = /^(?:the|an?|we|it|i|you|she|he|they|my|your|and|to|this|that’s|let’s)$/i
+const STUTTER = /^(?:the|an?|we|it|i|you|she|he|they|my|your|and|to|this|that['’]s|let['’]s)$/i
 
 function cleaner(dictionary: Replacement[], vocabulary: string[]) {
   const terms = new Map<string, string>()

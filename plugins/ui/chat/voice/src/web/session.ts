@@ -70,7 +70,8 @@ function session({ model, warn, capture = record, storage }: Options) {
 
   async function start(here: ComposerView, destination: Clip['destination'], recovered?: Clip) {
     if (phase.get() !== 'idle') return
-    const thread = here.conversation() ?? ''
+    const conversation = () => here.conversation() ?? ''
+    const thread = conversation()
     if (recovered && recovered.thread !== thread) return
     const id = recovered?.id ?? crypto.randomUUID()
     phase.set('starting')
@@ -183,7 +184,7 @@ function session({ model, warn, capture = record, storage }: Options) {
         const final = await Promise.race([recognize(), aborted.promise])
         if (!final || signal.aborted) return false
         results = final
-        if (!target || (here.conversation() ?? '') !== thread) throw new Error('Return to the original draft and retry.')
+        if (!target || conversation() !== thread) throw new Error('Return to the original draft and retry.')
         if (!final.length) target.cancel()
         while (cursor < final.length) {
           const text = final[cursor]!
@@ -212,7 +213,7 @@ function session({ model, warn, capture = record, storage }: Options) {
           warn('Could not record audio.', errorMessage(error))
           return false
         }
-        if (clip && saved.get().some(row => row.id === id) && (results || here.conversation() !== thread)) reset()
+        if (clip && saved.get().some(row => row.id === id) && (results || conversation() !== thread)) reset()
         else {
           phase.set('retry')
           warn('Could not finish dictation. Retry or discard.', errorMessage(error))

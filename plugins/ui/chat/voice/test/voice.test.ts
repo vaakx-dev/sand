@@ -95,7 +95,9 @@ test('recordings go nowhere until the user picks a place, then only there, with 
   const settings = await savedSettings(first)
   expect(settings).toEqual({ destination: 'cloud', model: 'whisper-test' })
   const change = { action: 'learn', source: 'library', term: 'Library' } as const
-  await first.ask(voiceDictionary, change)
+  expect(await first.ask(voiceDictionary, { action: 'learn', source: 'library', term: 'station' })).toEqual([])
+  expect(await first.ask(voiceDictionary, change)).toEqual([{ source: 'library', term: 'Library', count: 1 }])
+  expect(await transcribe(first)).toEqual(['Meet me at the library at noon.'])
   await first.ask(voiceDictionary, change)
   await first.app.dispose()
 
@@ -108,6 +110,6 @@ test('recordings go nowhere until the user picks a place, then only there, with 
   expect(await again.ask(voiceDictionary, { action: 'delete', source: 'noon' })).toEqual([])
   await again.ask(voiceUse, { destination: 'off' })
   await expect(transcribe(again)).rejects.toThrow('Voice is off')
-  expect(heard).toHaveLength(4)
+  expect(heard).toHaveLength(5)
   await again.app.dispose()
 })

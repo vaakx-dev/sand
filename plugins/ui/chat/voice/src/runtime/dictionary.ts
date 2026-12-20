@@ -30,7 +30,8 @@ function dictionary(ledger: Ledger) {
     entries = list.all()
     return entries
   }
-  return { change, entries: () => entries }
+  const active = () => entries.filter(entry => entry.count === 0 || entry.count >= 2)
+  return { change, active }
 }
 
 export { dictionary }

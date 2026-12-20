@@ -17,6 +17,24 @@ test('cleanup keeps intentional repeats, code, and boundaries while correcting s
   expect(clean(unchanged)).toBe(unchanged)
 })
 
+test('grouped numbers stay intact next to prose punctuation', () => {
+  const clean = cleaner([], [])
+  expect(clean('There are 1,000 items,including 1,234,567 units and 1,000.50 points.')).toBe('There are 1,000 items, including 1,234,567 units and 1,000.50 points.')
+})
+
+test.each(["'", '’'])('stuttered contractions collapse with %s', mark => {
+  const clean = cleaner([], [])
+  expect(clean(`that${mark}s that${mark}s good, let${mark}s let${mark}s go`)).toBe(`that${mark}s good, let${mark}s go`)
+})
+
+test.each([['bug', 'test'], ['staging', 'production'], ['build', 'field']])('a change of mind from %s to %s is not a spelling correction', (before, after) => {
+  expect(correction(`Use ${before} now`, `Use ${after} now`)).toBeUndefined()
+})
+
+test.each([['parakit', 'Parakeet'], ['tsr', 'tsrs'], ['v r u i', 'VRUI']])('learns a close spelling or spelled identifier: %s', (source, term) => {
+  expect(correction(source, term)).toEqual({ source, term })
+})
+
 test('learns small spelling changes without treating numbers or new sentences as corrections', () => {
   expect(correction('Open dry dock.', 'Open drydock.')).toEqual(dictionary[0])
   expect(correction('ask foo', 'ask Foo')).toEqual({ source: 'foo', term: 'Foo' })

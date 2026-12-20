@@ -103,14 +103,16 @@ test('a failed Send does not submit a preview, and retry restores the original d
   expect(attempts).toBe(2)
 })
 
-test('a disconnected stream preserves the original audio for a fresh transport and consumes it after commit', async () => {
+test.each(['original', undefined])('a disconnect in draft %s warns, retries the original audio and consumes it after commit', async conversation => {
   jest.useRealTimers()
   const field = draft()
+  field.here.conversation = () => conversation
+  const warnings: (string | undefined)[] = []
   const storage = clips(new IDBFactory())
   const samples = new Float32Array([0.1, -0.15, 0.25])
   const attempts: number[][] = []
   const voice = session({
-    storage, warn() {},
+    storage, warn: (_, detail) => warnings.push(detail),
     capture: async ({ append }) => {
       append(samples)
       return recording
@@ -129,6 +131,8 @@ test('a disconnected stream preserves the original audio for a fresh transport a
   })
   await voice.start(field.here, 'local')
   expect(await voice.finish()).toBe(false)
+  expect(warnings).toEqual(['Disconnected'])
+  expect(voice.phase.get()).toBe('retry')
   expect(await storage.scan()).toHaveLength(1)
   expect(await voice.finish()).toBe(true)
   expect(attempts).toEqual([[...samples], [...samples]])

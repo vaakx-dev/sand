@@ -28,7 +28,7 @@ export default definePlugin({
     const words = dictionary(ctx.ledger)
     const voice = await createVoice({
       vocabulary: collector(ctx),
-      dictionary: words.entries,
+      dictionary: words.active,
       folder: join(ctx.paths.home, 'voice'),
       settings,
       save: next => ctx.sandConfig.set(TABLE, { ...next }),
