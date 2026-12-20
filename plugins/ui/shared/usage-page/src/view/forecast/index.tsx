@@ -16,8 +16,6 @@ import { domainOf, forecastPlans, type ForecastDomain, type ForecastSeries, read
 const UNUSED_SHOWN = 0.005
 const MIX_WEIGHTS = [100, 56, 36]
 
-const timeText = (at: number) => new Date(at).toLocaleString('en', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
-
 const seriesColor = (kit: Kit, provider: string, providerIndex: number, rank: number) => {
   const base = kit.providerColor(provider, providerIndex)
   if (rank === 0) return base
@@ -43,8 +41,8 @@ const missingStatus = ({ state, resetAt }: Gauge) => {
 }
 
 const value = (item: ForecastSeries, hovered: number | undefined) => {
-  const { left, afterReset } = readingAt(item, hovered)
-  if (left !== undefined) return <span className="ui-metric font-medium text-neutral-100">{percent(left)} left</span>
+  const { left, afterReset, estimated } = readingAt(item, hovered)
+  if (left !== undefined) return <span className="ui-metric font-medium text-neutral-100">{estimated && '~'}{percent(left)} left</span>
   const reset = afterReset === undefined ? undefined : whenText(afterReset)
   return (
     <span className="ui-metric font-medium text-neutral-500" title={reset}>
@@ -129,20 +127,6 @@ function Card({ title, series, domain }: { title: string; series: ForecastSeries
     <div className="flex flex-col gap-3">
       {usageTile(
         'gap-3 p-4',
-        <Row justify="space-between">
-          <div className="ui-metric flex min-w-0" aria-live="polite">
-            <Meta>{hovered === undefined ? 'Now' : timeText(hovered) + (hovered > domain.now ? ' · forecast' : '')}</Meta>
-          </div>
-          {hovered !== undefined && (
-            <button
-              type="button"
-              className="ui-metric cursor-pointer text-xs text-neutral-400 transition-colors hover:text-neutral-100"
-              onClick={() => hover(undefined)}
-            >
-              Now
-            </button>
-          )}
-        </Row>,
         <ForecastChart {...{ title, series, domain, hovered, hover, focused }} />,
         <div className="-mx-3 grid gap-x-1.5 gap-y-1 border-t border-neutral-800/60 pt-2 sm:mx-0 sm:gap-x-3" style={{ gridTemplateColumns: 'minmax(3.75rem, 1fr) max-content auto' }}>
           {series.map(row)}

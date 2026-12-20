@@ -14,6 +14,7 @@ const WIDTH = 1000
 const HEIGHT = 170
 const TOP = 28
 const LEVELS = [1, 0.5, 0]
+const timeText = (at: number) => new Date(at).toLocaleString('en', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 const NOW_FLIP = 0.7
 const LAST_TICK = 0.82
 const EDGE_MARGIN = 0.04
@@ -172,13 +173,10 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
               <path d={trace(forecast.past)} {...style} />
               {forecast.past.map((point, index) => (
                 <Fragment key={index}>
-                  {(index === 0 || point.breakBefore) && <circle cx={xOf(point.at)} cy={toY(point.left)} r={3} fill={color} opacity={strokeOpacity} />}
-                  {point.refill && (
-                    <g transform={'translate(' + xOf(point.refill) + ',0)'} opacity={strokeOpacity}>
-                      <title>Quota reset</title>
-                      <line x1={0} y1={HEIGHT} x2={0} y2={TOP} stroke={color} strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
-                      <path d={'M-12,' + (TOP + 8) + ' l12,-8 12,8'} {...style} strokeWidth={1.5} />
-                    </g>
+                  {(index === 0 || point.breakBefore) && (
+                    <circle cx={xOf(point.at)} cy={toY(point.left)} r={3} fill={color} opacity={strokeOpacity}>
+                      {point.refill !== undefined && <title>Quota reset</title>}
+                    </circle>
                   )}
                 </Fragment>
               ))}
@@ -218,12 +216,6 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
     const isDimmed = (key: string) => !single && !!activeKey && activeKey !== key
     return (
       <>
-        <span
-          className={'pointer-events-none absolute top-0 ' + (xOf(now) / WIDTH > NOW_FLIP ? '-translate-x-full pr-1' : 'translate-x-1')}
-          style={{ left: pctOf(now) }}
-        >
-          <Meta>Now</Meta>
-        </span>
         {plotted.map(({ key, color, forecast }) =>
           forecast.outAt ? (
             <div
@@ -235,13 +227,21 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
         )}
       </>
     )
-  }, [plotted, start, now, spanMs, single, activeKey])
+  }, [plotted, start, spanMs, single, activeKey])
 
   const isDimmed = (key: string) => !single && !!activeKey && activeKey !== key
 
+  const nowOffset = toX(now) / WIDTH > NOW_FLIP ? '-translate-x-full pr-1' : 'translate-x-1'
   const overlays = (
     <>
       {staticOverlays}
+      <span
+        aria-live="polite"
+        className={'pointer-events-none absolute top-0 whitespace-nowrap ' + (hovered === undefined ? nowOffset : '')}
+        style={{ left: hovered === undefined ? atPct(now) : undefined }}
+      >
+        <Meta>{hovered === undefined ? 'Now' : timeText(hovered) + (hovered > now ? ' · forecast' : '')}</Meta>
+      </span>
       {hovered !== undefined && (
         <div
           className="pointer-events-none absolute bottom-0 w-px bg-neutral-500"

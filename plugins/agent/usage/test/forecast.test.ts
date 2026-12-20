@@ -42,6 +42,16 @@ test('a rounded post-reset 1% does not override prior calibration, and weak evid
   expect(weak.outAt).toBeUndefined()
 })
 
+test('measured usage blends with the reset rate at two points and replaces it at four', () => {
+  const active = { ...window, used: 0.08, resetsAt: now + week - 8 * hour }
+  const rate = (previous: number) => {
+    const rows = [reading(now - hour, previous, active.resetsAt), reading(now, active.used, active.resetsAt)]
+    return profileOf('a', active, rows, activity, now).pace?.recent
+  }
+  expect(rate(0.06)).toBeCloseTo(0.015, 8)
+  expect(rate(0.04)).toBeCloseTo(0.04, 8)
+})
+
 test('reset timestamp jitter preserves calibration, the projected run and only the real refill', () => {
   const offsets = [0, 1, 0, 5_000, -2_000, 1]
   const jittered = observations.map((row, i) => ({ ...row, reset: row.reset! + offsets[i]! }))
@@ -60,6 +70,23 @@ test('only matching activity between readings counts, and incomplete pricing swi
   expect(mixedForecast.ahead).toHaveLength(reference.ahead.length)
   mixedForecast.ahead.forEach((point, i) => expect(point.left).toBeCloseTo(reference.ahead[i]!.left, 10))
   expect(project(observations, [unrelated]).ahead).toEqual([])
+})
+
+test('a correction near now stays recorded without inventing a reset or a vertical jump', () => {
+  const rows = [reading(now - 60_000, 0.07, reset + week), reading(now, 0.06, reset + week)]
+  const forecast = project(rows, activity)
+  expect(forecast.past.slice(-2).map(point => point.left)).toEqual([1 - 0.07, 1 - 0.06])
+  expect(forecast.past.at(-1)?.breakBefore).toBe(true)
+  expect(forecast.past.at(-1)?.refill).toBeUndefined()
+})
+
+test('a cached current limit sets an elapsed pace without inventing ledger history, but an unused plan has none', () => {
+  const active = { ...window, used: 0.06, resetsAt: now + week - 4 * hour }
+  const profile = profileOf('a', active, [], [], now, now)
+  expect(profile.readings).toEqual([{ at: now, reset: active.resetsAt, used: active.used }])
+  expect(profile.pace?.recent).toBeCloseTo(0.015)
+  expect(profileOf('a', { ...active, used: 0 }, [], activity, now, now).pace).toBeUndefined()
+  expect(profileOf('a', active, [], activity, now, now - 3 * hour).pace).toBeUndefined()
 })
 
 test('recent weeks weigh more, a burst fades and an uneven history increases uncertainty', () => {

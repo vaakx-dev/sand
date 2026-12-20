@@ -51,10 +51,12 @@ test('observed paths break at resets and the Now strip clears the chart on deskt
     const section = page.locator('.ui-tile').filter({ has: page.getByRole('img', { name: /limit left, with forecast/ }) })
     expect(await section.getByRole('button', { name: /Codex/ }).count()).toBe(1)
     const graph = section.getByRole('img', { name: /limit left, with forecast/ })
+    expect(await section.getByText('Now', { exact: true }).count()).toBe(1)
+    expect(await graph.locator('line[stroke-dasharray="2 3"]').count()).toBe(1)
+    expect(await graph.locator('circle title').allTextContents()).toEqual(['Quota reset', 'Quota reset', 'Quota reset'])
     const paths = graph.locator(':scope > g > path[stroke-width]:not([stroke-dasharray])')
     expect(await paths.count()).toBe(3)
     expect((await paths.first().getAttribute('d'))?.match(/M/g)).toHaveLength(2)
-    expect(await graph.locator('title').allTextContents()).toEqual(['Quota reset', 'Quota reset', 'Quota reset'])
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 844 })
       const label = (await graph.locator('..').getByText('Now', { exact: true }).boundingBox())!

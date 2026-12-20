@@ -445,8 +445,9 @@ class UsageRollup {
 
   async profiles(since: number, now: number, stopped: () => boolean) {
     const llm = this.sources.llm()
-    const snapshots = llm?.quotaReadings?.(since)
-    if (!snapshots?.length) return []
+    const limits = limitsOf(llm).filter(limit => !limit.pc)
+    if (!limits.length) return []
+    const snapshots = llm?.quotaReadings?.(since) ?? []
     const activity = new Map<string, Activity[]>()
     const identify = identityResolver(llm)
     const prices = new Map<string, ModelPrice | undefined>()
@@ -465,7 +466,7 @@ class UsageRollup {
         }
       }
     }
-    return limitsOf(llm).flatMap(limit => limit.pc ? [] : limit.windows.map(window => profileOf(limit.source, window, snapshots, activity.get(limit.source) ?? [], now)))
+    return limits.flatMap(({ source, windows, updated }) => windows.map(window => profileOf(source, window, snapshots, activity.get(source) ?? [], now, updated)))
   }
 
   summary(query: UsageQuery): UsageSummary {
