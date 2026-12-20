@@ -82,23 +82,21 @@ export default definePlugin({
     let ownersKnown = false
     let stopped = false
     let retrying: Timer | undefined
-    const busyScopes = () => [...running.values()].filter(scope => scope.status === 'failed' && databaseBusy(scope.error))
-    const retry = (scopes: Scope[]) => {
-      clearTimeout(retrying)
-      retrying = setTimeout(async () => {
-        await Promise.all(scopes.map(scope => scope.reload()))
-        await ctx.settled()
-        await faultBroken()
-      }, BUSY_RETRY_MS)
+    const busyIds = () => [...running].flatMap(([id, scope]) => (scope.status === 'failed' && databaseBusy(scope.error) ? [id] : []))
+    const retry = async () => {
+      await stop(busyIds())
+      retrying = undefined
+      if (!stopped) await sync()
     }
     const faultBroken = async () => {
       if (stopped) return
-      const busy = busyScopes()
-      if (busy.length) retry(busy)
-      const waiting = new Set(busy.map(scope => scope.name))
-      const broken = pluginStates(ctx).flatMap(({ name, addon, problem }) =>
-        addon && problem && !waiting.has(name) ? [{ addon, error: `${name}: ${problem}` }] : [],
-      )
+      const busy = busyIds()
+      if (busy.length) retrying ??= setTimeout(retry, BUSY_RETRY_MS)
+      const broken = pluginStates(ctx).flatMap(({ id, name, addon, status, problem }) => {
+        if (!addon || !problem || (id && busy.includes(id))) return []
+        if (status === 'pending' && retrying) return []
+        return [{ addon, error: `${name}: ${problem}` }]
+      })
       for (const { addon, error } of broken) await fault(addon, error)
     }
     const sync = async (): Promise<void> => {

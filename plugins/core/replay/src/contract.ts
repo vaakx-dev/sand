@@ -37,6 +37,7 @@ export const sourceSchema = z.object({
   price: z.object({ input: z.number(), output: z.number(), cacheRead: z.number(), cacheWrite: z.number() }).optional(),
   replies: z.array(z.array(part)).default([]),
   resume: z.boolean().default(true),
+  toolLoading: z.enum(['reopen', 'fixed']).default('reopen'),
   inject: z.array(z.enum(['ok', 'missing', 'error'])).default([]),
 })
 

@@ -1,6 +1,8 @@
+import { ContractError } from '@sand/util'
 import type { GitFailure, GitProblem } from '../contract'
 
-export class GitError extends Error {
+export class GitError extends ContractError {
+  static override readonly brand = Symbol.for('sand.error.GitError')
   readonly reason: GitFailure
   readonly detail?: string
 

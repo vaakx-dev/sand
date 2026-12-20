@@ -14,6 +14,7 @@ import type {
   WireSessionRef,
 } from '@sand/chats/contract'
 import { helloField, wireEvent } from '@sand/host-hub/contract'
+import { ContractError } from '@sand/util'
 import { type Dispose, event, service } from 'drydock'
 
 type ConversationRole = 'thread' | 'bot' | 'sub'
@@ -39,7 +40,9 @@ interface Conversation {
   entries(): Entry[]
 }
 
-class Interruption extends Error {
+class Interruption extends ContractError {
+  static override readonly brand = Symbol.for('sand.error.Interruption')
+
   constructor(
     reason: string,
     readonly note: string,
