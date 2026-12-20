@@ -42,6 +42,16 @@ test('a rounded post-reset 1% does not override prior calibration, and weak evid
   expect(weak.outAt).toBeUndefined()
 })
 
+test('measured usage blends with the reset rate at two points and replaces it at four', () => {
+  const active = { ...window, used: 0.08, resetsAt: now + week - 8 * hour }
+  const rate = (previous: number) => {
+    const rows = [reading(now - hour, previous, active.resetsAt), reading(now, active.used, active.resetsAt)]
+    return profileOf('a', active, rows, activity, now).pace?.recent
+  }
+  expect(rate(0.06)).toBeCloseTo(0.015, 8)
+  expect(rate(0.04)).toBeCloseTo(0.04, 8)
+})
+
 test('reset timestamp jitter preserves calibration, the projected run and only the real refill', () => {
   const offsets = [0, 1, 0, 5_000, -2_000, 1]
   const jittered = observations.map((row, i) => ({ ...row, reset: row.reset! + offsets[i]! }))

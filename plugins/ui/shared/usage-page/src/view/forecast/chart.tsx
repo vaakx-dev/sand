@@ -231,21 +231,17 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
 
   const isDimmed = (key: string) => !single && !!activeKey && activeKey !== key
 
+  const nowOffset = toX(now) / WIDTH > NOW_FLIP ? '-translate-x-full pr-1' : 'translate-x-1'
   const overlays = (
     <>
       {staticOverlays}
-      {hovered === undefined ? (
-        <span
-          className={'pointer-events-none absolute top-0 ' + (toX(now) / WIDTH > NOW_FLIP ? '-translate-x-full pr-1' : 'translate-x-1')}
-          style={{ left: atPct(now) }}
-        >
-          <Meta>Now</Meta>
-        </span>
-      ) : (
-        <span className="pointer-events-none absolute top-0 whitespace-nowrap" aria-live="polite">
-          <Meta>{timeText(hovered) + (hovered > now ? ' · forecast' : '')}</Meta>
-        </span>
-      )}
+      <span
+        aria-live="polite"
+        className={'pointer-events-none absolute top-0 whitespace-nowrap ' + (hovered === undefined ? nowOffset : '')}
+        style={{ left: hovered === undefined ? atPct(now) : undefined }}
+      >
+        <Meta>{hovered === undefined ? 'Now' : timeText(hovered) + (hovered > now ? ' · forecast' : '')}</Meta>
+      </span>
       {hovered !== undefined && (
         <div
           className="pointer-events-none absolute bottom-0 w-px bg-neutral-500"
