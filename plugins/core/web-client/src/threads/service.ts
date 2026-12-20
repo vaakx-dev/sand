@@ -23,7 +23,7 @@ export interface ThreadService extends Threads {
 }
 
 export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, hydrate: (id: string) => Promise<void> | undefined): ThreadService => {
-  const { install, load, reconnect } = threadLoader(ctx, wire, store, hydrate)
+  const { install, load, reconnect, failure } = threadLoader(ctx, wire, store, hydrate)
   const pages = threadPages(wire, store)
   const watches = threadWatches(wire, store, id => void load(id))
 
@@ -87,7 +87,7 @@ export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, 
     watches.greeted(pc)
     refocus(pc)
     const current = store.currentThread()
-    if (current?.device === pc && !current.loaded && !current.failed) void load(current.id)
+    if (current?.device === pc && !current.loaded) void load(current.id)
     else if (!current && store.current && pc === store.here()) void load(store.current)
   }
 
@@ -119,6 +119,7 @@ export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, 
     },
     watch: watches.watch,
     load,
+    failure,
     loadEntries: pages.loadEntries,
     path: (id, options) => {
       const thread = store.threads.get(id)

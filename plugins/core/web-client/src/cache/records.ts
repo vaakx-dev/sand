@@ -29,19 +29,24 @@ export const emptyMeta = (): Meta => ({ synced: {}, opened: {}, bytes: {} })
 
 export const summaryOf = (thread: Thread): SummaryRecord => ({ device: thread.device, info: thread.info })
 
-export const summaryKey = (thread: Thread) => JSON.stringify(summaryOf(thread))
+export const TAIL_LIMIT = 30
 
-const cursorOf = (thread: Thread) =>
-  thread.info.head && thread.entries.has(thread.info.head) ? thread.info.head : thread.cursor
-
-export const tailOf = (thread: Thread): TailRecord => ({
-  cursor: cursorOf(thread),
-  complete: thread.complete,
-  floor: thread.floor,
-  carried: thread.carried,
-})
-
-export const tailKey = (tail: TailRecord) =>
-  JSON.stringify([tail.cursor, tail.complete, tail.floor, tail.carried?.map(entry => entry.id)])
-
-export const entrySize = (entry: Entry) => JSON.stringify(entry).length
+export function snapshot(thread: Thread): CachedThread | undefined {
+  const { entries, info, cursor } = thread
+  const head = thread.loaded && info.head && entries.has(info.head) ? info.head : cursor
+  if (!head) return
+  const recent: Entry[] = []
+  let entry = entries.get(head)
+  while (entry && recent.length < TAIL_LIMIT) {
+    recent.push(entry)
+    entry = entry.parent ? entries.get(entry.parent) : undefined
+  }
+  if (!recent.length) return
+  const tail = {
+    cursor: head,
+    complete: !entry && thread.complete && recent.length === entries.size,
+    floor: thread.floor,
+    carried: entry ? undefined : thread.carried?.slice(-TAIL_LIMIT),
+  }
+  return { tail, entries: recent.reverse() }
+}

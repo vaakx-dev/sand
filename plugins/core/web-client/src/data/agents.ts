@@ -9,7 +9,7 @@ import {
 } from '@sand/agents/contract'
 import { wireHello, type Wire } from '@sand/devices-contract'
 import { joinDisposers } from '@sand/util'
-import { sig } from '@sand/reactive'
+import { batch, sig, type Sig } from '@sand/reactive'
 import type { Context } from 'drydock'
 import { agentsChange, type ClientAgents } from '../contract'
 
@@ -20,7 +20,18 @@ function byCreated(first: AgentSummary, second: AgentSummary) {
 function createAgents(ctx: Context, wire: Wire) {
   const byId = new Map<string, AgentSummary>()
   const version = sig(0)
-  let ready = false
+  const ready = sig(false)
+  const roles = sig(0)
+  const keys = new Map<string, Sig<number>>()
+
+  function update(id: string, agent?: AgentSummary) {
+    const old = byId.get(id)
+    if (old === agent) return
+    if (agent) byId.set(id, agent)
+    else byId.delete(id)
+    if (old?.role !== agent?.role) roles.update(count => count + 1)
+    keys.get(id)?.update(count => count + 1)
+  }
 
   function notify() {
     version.update(count => count + 1)
@@ -28,26 +39,37 @@ function createAgents(ctx: Context, wire: Wire) {
   }
 
   function replace(list: AgentSummary[]) {
-    byId.clear()
-    for (const agent of list) byId.set(agent.id, agent)
-    ready = true
-    notify()
+    const ids = new Set(list.map(agent => agent.id))
+    batch(() => {
+      for (const id of byId.keys()) if (!ids.has(id)) update(id)
+      for (const agent of list) {
+        const old = byId.get(agent.id)
+        if (!old || JSON.stringify(old) !== JSON.stringify(agent)) update(agent.id, agent)
+      }
+      ready.set(true)
+      notify()
+    })
   }
 
   function keep(agent: AgentSummary) {
-    byId.set(agent.id, agent)
-    ready = true
-    notify()
+    batch(() => {
+      update(agent.id, agent)
+      ready.set(true)
+      notify()
+    })
     return agent
   }
 
   function drop(id: string) {
-    if (!byId.delete(id)) return
-    notify()
+    if (!byId.has(id)) return
+    batch(() => {
+      update(id)
+      notify()
+    })
   }
 
   function restore(saved: AgentSummary[] | undefined) {
-    if (!saved || ready) return
+    if (!saved || ready.get()) return
     replace(saved)
   }
 
@@ -57,7 +79,7 @@ function createAgents(ctx: Context, wire: Wire) {
 
   if (wire.ready()) {
     for (const agent of wire.hello(helloAgents) ?? []) byId.set(agent.id, agent)
-    ready = true
+    ready.set(true)
   }
 
   ctx.on(wireHello, greeted)
@@ -76,12 +98,16 @@ function createAgents(ctx: Context, wire: Wire) {
 
   const service: ClientAgents = {
     loaded() {
-      version.get()
-      return ready
+      return ready.get()
     },
     list: all,
     get(id: string) {
-      version.get()
+      let key = keys.get(id)
+      if (!key) {
+        key = sig(0)
+        keys.set(id, key)
+      }
+      key.get()
       return byId.get(id)
     },
     children(parentId: string, role?: ChildAgentRole) {
@@ -91,7 +117,7 @@ function createAgents(ctx: Context, wire: Wire) {
       return all().filter(agent => agent.role === role)
     },
     roleOf(id: string) {
-      version.get()
+      roles.get()
       return byId.get(id)?.role
     },
     keep,
@@ -101,7 +127,7 @@ function createAgents(ctx: Context, wire: Wire) {
   return {
     service,
     restore,
-    kept: () => (ready ? [...byId.values()].sort(byCreated) : undefined),
+    kept: () => (ready.get() ? [...byId.values()] : undefined),
   }
 }
 

@@ -1,3 +1,5 @@
+import { botsGroups } from '../src/web/sidebar'
+import type { Parts } from '../src/web/parts'
 import { mount } from './mount'
 import type { AgentChildSummary, AgentSummary } from '@sand/agents/contract'
 import { expect, test } from 'bun:test'
@@ -181,4 +183,14 @@ test('activityChips lists only active subagents and background jobs without stat
   expect(view.textContent).toBe('3 subs2 jobs')
   expect(view.querySelectorAll('.ui-status-dot').length).toBe(0)
   expect(view.querySelectorAll('svg').length).toBe(2)
+})
+
+test('background activity replaces only the affected bot row', () => {
+  const items = [agent({ activeSubagents: 12 }), agent({ id: 'orchard', name: 'Orchard' })]
+  const groups = botsGroups({ ctx: { kit: {} }, store: { bots: () => items }, chat: () => undefined } as unknown as Parts)
+  const before = groups()[0]!.rows
+  items[0] = agent({ activeSubagents: 13 })
+  const after = groups()[0]!.rows
+  expect(after[0]).not.toBe(before[0])
+  expect(after[1]).toBe(before[1])
 })

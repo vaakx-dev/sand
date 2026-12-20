@@ -114,6 +114,7 @@ export interface ShellGroup {
   icon?(open: boolean): string
   menu?(): MenuAction[]
   rows: ShellRow[]
+  total?: number
   empty?: string
 }
 

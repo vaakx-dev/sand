@@ -33,7 +33,6 @@ interface Located {
   unfold: Unfold
 }
 
-const screensAtEnd = 1.5
 const DESKTOP_STREAM_INTERVAL_MS = 50
 const MOBILE_STREAM_INTERVAL_MS = 66
 
@@ -107,6 +106,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
       follow = followEnd(scroller, list.current!)
       follow.watch(fade.current!)
       edge.watch(scroller)
+      edge.watch(list.current!)
       jumpControl.set(jumpButton(follow.away, jumpToEnd))
     })
     ready = true
@@ -203,21 +203,12 @@ export const chatController = (ctx: ChatContext, id: string) => {
     ])
   }
 
-  const intrinsic = new Map<string, number>()
-  const watchRow = (node: HTMLElement, key: string) => {
-    const height = intrinsic.get(key)
-    const content = node.querySelector<HTMLElement>('.chat-row')
-    if (content && height) content.style.containIntrinsicBlockSize = `auto ${height}px`
-    return follow.watch(node)
-  }
+  const watchRow = (node: HTMLElement) => follow.watch(node)
 
   const measure = (list: HTMLElement) => {
     const rows = list.children
-    const displayed = untrack(() => view.rows.get())
     let top = list.getBoundingClientRect().top
     history.measure(view.rowEntries, index => {
-      const content = rows[index]!.querySelector('.chat-row')
-      if (content) intrinsic.set(displayed[index]!.key, content.getBoundingClientRect().height)
       const bottom = rows[index + 1]?.getBoundingClientRect().top ?? rows[index]!.getBoundingClientRect().bottom
       const height = bottom - top
       top = bottom
@@ -245,13 +236,13 @@ export const chatController = (ctx: ChatContext, id: string) => {
     const height = scroller.clientHeight
     if (!height) return
     const pinned = follow.pinned()
-    if (pinned && history.atEnd && scroller.scrollHeight >= screensAtEnd * height) return
     const viewport = scroller.getBoundingClientRect()
     const box = rows.getBoundingClientRect()
     const above = viewport.top - box.top
     const below = box.bottom - viewport.bottom
-    const needsPage = pinned ? !history.hasOlder && scroller.scrollHeight <= height : history.nearStart
+    const needsPage = pinned ? !history.hasOlder && above < height * 2 : history.nearStart
     if (needsPage && ctx.threads.older(id)) void ctx.threads.page(id)
+    measure(rows)
     const bounds = pinned && !history.atEnd ? 'latest' : history.shift({ above, below, height })
     if (!bounds) return
     const selection = document.getSelection()
@@ -259,7 +250,6 @@ export const chatController = (ctx: ChatContext, id: string) => {
       watchingSelection = true
       return
     }
-    measure(rows)
     view.restore = follow.hold()
     paint(thread, view, bounds)
     edge.pump()
@@ -413,8 +403,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
     const sameStructure = lastSnapshot !== undefined && sameKey(lastSnapshot, nextSnapshot)
     lastPaint = performance.now()
     lastSnapshot = nextSnapshot
-    const problem = thread?.failed
-    if (problem && !thread.loaded && !thread.entries.size) {
+    const problem = ctx.threads.failure(id)
+    if (problem && (!thread || blank(ctx, thread))) {
       stream.reset()
       return showSlot(`failed:${problem}`, () => failed(kit, problem, () => void ctx.threads.load(id)))
     }
@@ -425,12 +415,12 @@ export const chatController = (ctx: ChatContext, id: string) => {
     }
     if (!thread || blank(ctx, thread)) {
       stream.reset()
-      hideThread()
-      return slot.clear()
+      if (thread?.loaded && !thread.turn) return showSlot('empty', () => emptyState(kit, kit.emptyState({ text: 'No messages yet.' })))
+      return showSlot('loading', () => emptyState(kit, <div role="status" className="flex items-center justify-center gap-2 text-sm">{kit.spinner('sm')}Loading chat…</div>))
     }
     const wasShowing = showing()
     const tail = !wasShowing || follow.pinned()
-    const reset = tail && (!history.atEnd || history.full)
+    const reset = tail && !history.atEnd
     if (allowFastPatch && wasShowing && sameStructure && !reset && history.atEnd && thread.live.length) {
       const result = applyStreamPatch(thread)
       if (result === 'noop') return
@@ -440,10 +430,10 @@ export const chatController = (ctx: ChatContext, id: string) => {
         return
       }
     }
-    slot.clear()
+    if (problem) slot.show(`failed:${problem}`, () => failed(kit, problem, () => void ctx.threads.load(id)))
+    else slot.clear()
     view.visible.set(true)
     try {
-      if (tail && history.full && list.current) measure(list.current)
       if (!tail) view.restore ??= follow.hold()
       paint(thread, view, reset ? 'latest' : undefined)
     } catch (error) {

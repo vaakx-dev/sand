@@ -14,13 +14,13 @@ const FIRST_WRITE_MS = 500
 const WRITE_GAP_MS = 10_000
 
 const readRecord = (scope: string, owner: string, key: string) =>
-  transact('readonly', pick => {
+  transact(['records'], 'readonly', pick => {
     const found = pick('records').get([scope, owner, key])
     return () => found.result
   })
 
 const writeRecords = (scope: string, queues: Queue[]) =>
-  transact('readwrite', pick => {
+  transact(['records'], 'readwrite', pick => {
     for (const { owner, waiting } of queues)
       for (const [key, value] of waiting) {
         if (value === undefined) pick('records').delete([scope, owner, key])

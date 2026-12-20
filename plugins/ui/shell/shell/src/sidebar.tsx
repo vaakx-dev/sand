@@ -3,7 +3,7 @@ import { useSandTheme } from '@sand/ui'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { drawerPositionStyle, useDrawerSlideRef } from './drawer'
 import type { Model } from './model'
-import { Brand, FootRow, GroupList, NavList, QuietNavList, RowWindow } from './rows'
+import { Brand, FootRow, GroupList, NavList, QuietNavList } from './rows'
 import type { Built, Nav } from './screens'
 import { syncBarSurface } from './viewport'
 
@@ -59,7 +59,7 @@ const AppList = memo(function AppList({ model, hidden }: { model: Model; hidden:
 
 const PhoneList = memo(function PhoneList({ model }: { model: Model }) {
   const scroll = useRef<HTMLDivElement>(null)
-  const look = useMemo(() => ({ phone: true, window: new RowWindow(scroll) }), [])
+  const mobile = useMemo(() => ({ phone: true, scroll }), [])
   const menu = useMemo(() => model.kit.contextMenu(), [model.kit])
   return (
     <div style={{ display: 'flex', minHeight: 0, flex: 1, flexDirection: 'column' }}>
@@ -84,7 +84,7 @@ const PhoneList = memo(function PhoneList({ model }: { model: Model }) {
         }}
       >
         <NavList model={model} phone={true} />
-        <GroupList model={model} menu={menu} look={look} />
+        <GroupList model={model} menu={menu} look={mobile} />
       </div>
       <div style={{ flexShrink: 0, paddingLeft: 12, paddingRight: 12, paddingBottom: 4 }}>
         <QuietNavList model={model} phone={true} />
