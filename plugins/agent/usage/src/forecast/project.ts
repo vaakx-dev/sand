@@ -5,6 +5,7 @@ import { demand, hour, startOfHour, type Pattern } from './hours'
 export interface Point {
   breakBefore?: boolean
   refill?: number
+  estimated?: boolean
   at: number
   left: number
 }
@@ -74,13 +75,14 @@ const pastOf = (drawn: Drawn[], start: number, now: number) => {
     if (at < start || at > now) continue
     const previous = latest.get(index)
     if (previous) {
-      if (!sameReset(previous.reset, reading.reset) || previous.used > reading.used) refill = previous.reset && previous.reset <= at ? previous.reset : at
-      if (at - previous.at > 2 * hour) gap = true
+      const changed = !sameReset(previous.reset, reading.reset)
+      if (changed && previous.reset && (previous.reset <= at || sameReset(previous.reset, at))) refill = Math.min(previous.reset, at)
+      if (changed || previous.used > reading.used || at - previous.at > 2 * hour) gap = true
     }
     latest.set(index, reading)
     const rows = [...latest.values()]
     if (latest.size < drawn.length || rows.some(row => at - row.at > 2 * hour || (row.reset && row.reset <= at))) continue
-    const point = { at, left: mean(rows.map(row => 1 - row.used)), breakBefore: gap || !!refill, refill }
+    const point = { at, left: mean(rows.map(row => 1 - row.used)), breakBefore: gap, refill, estimated: rows.some(row => row.estimated) }
     points.push(point)
     refill = undefined
     gap = false

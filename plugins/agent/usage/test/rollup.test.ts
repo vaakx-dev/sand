@@ -8,6 +8,9 @@ import {
   decodeCompactHistory,
   decodeCompactSummary,
   historyOf,
+  day,
+  hour,
+  poolForecast,
   usageQuery,
   isUsageUnchanged,
   type UsageSummary,
@@ -52,6 +55,62 @@ const makeLlm = (prices: Record<string, ModelPrice>, past: PastTurn[] = []): LLM
     makeSource('api', 'API', 'openai', 'api'),
   ],
   pastTurns: async since => past.filter(t => t.at >= since),
+})
+
+test('a single quota sample anchors a week of ledger and outside activity for each plan and scope', async () => {
+  const sand = await startSand([])
+  try {
+    const now = Date.UTC(2030, 3, 15, 14)
+    const duration = 7 * day
+    const since = now - duration
+    const plans = [
+      { source: 'codex', model: 'gpt', scope: null, used: 0.16, remaining: 162 },
+      { source: 'agy', model: 'gemini-pro', scope: 'Gemini', used: 0.06, remaining: 164 },
+      { source: 'agy', model: 'claude', scope: 'Claude and GPT models', used: 0.02, remaining: 6 },
+    ]
+    const limits: Limits[] = []
+    const past: PastTurn[] = []
+    const chat = sand.sessions.thread(sand.home)
+    for (const { source, model, scope, used, remaining } of plans) {
+      const window = { id: model, label: scope ? 'Weekly · ' + scope : 'Weekly', used, duration, resetsAt: now + remaining * hour }
+      const limit = limits.find(item => item.source === source)
+      if (limit) limit.windows.push(window)
+      else limits.push({ source, updated: now, windows: [window] })
+      const name = source + '/' + model
+      for (let i = 0; i < 168; i++) {
+        const at = since + (i + 0.5) * hour
+        const id = model + i
+        const record = makeRecord(id, { source, model: name })
+        if (model === 'claude') past.push({ at, native: id, source, model: name, usage: record.usage })
+        else chat.append('usage', record, { at, turn: id })
+      }
+    }
+    const llm: LLM = {
+      ...makeLlm({}, past),
+      sourceLimits: () => limits,
+      quotaReadings: () => plans.map(({ source, model, scope, used, remaining }) => ({ source, windowId: model, scope, used, duration, at: now, reset: now + remaining * hour })),
+    }
+    const ready = Promise.withResolvers<void>()
+    const outside = new OutsideTurns({ llm: () => llm, native: () => undefined, changed: () => ready.resolve() })
+    outside.snapshot(since)
+    await ready.promise
+    const rollup = new UsageRollup({ sessions: sand.sessions, llm: () => llm, outside })
+    await rollup.prime(since, () => false)
+    const profiles = await rollup.profiles(since, now, () => false)
+    expect(profiles).toHaveLength(3)
+    for (const { source, window } of limits.flatMap(({ source, windows }) => windows.map(window => ({ source, window })))) {
+      const forecast = poolForecast([{ account: source, window }], { profiles, since, periods: [] }, now)!
+      expect(forecast.past[0]).toMatchObject({ at: since, estimated: true })
+      expect(forecast.past.at(-1)).toMatchObject({ at: now, left: 1 - window.used, estimated: false })
+      expect(forecast.past.filter(point => point.breakBefore)).toMatchObject([{ at: window.resetsAt! - duration, left: 1 }])
+      expect(forecast.past).toHaveLength(169)
+      expect(forecast.ahead[0]).toEqual({ at: now, left: 1 - window.used })
+      expect(forecast.ahead.at(-1)?.at).toBe(window.resetsAt!)
+      expect(forecast.ahead[1]?.left).toBeCloseTo(1 - window.used - window.used * hour / (now + duration - window.resetsAt!), 6)
+    }
+  } finally {
+    await sand.stop()
+  }
 })
 
 test('rollup matches reference summarize and history field-for-field across duplicates, multi-step turns, boundaries, appends, relocations, and prices', async () => {
