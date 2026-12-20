@@ -38,7 +38,7 @@ export const createStream = (ctx: ServerContext, publish: Publish, tracker: Live
     if (found) publish(liveSnapshot.id, () => eventFrame(liveSnapshot.id, [session, found]), client => client === socket)
   }
 
-  const focus = async (socket: Socket, session: string | undefined) => {
+  const focus = async (socket: Socket, session: string | undefined, firstVisit = false) => {
     if (session) coalescer.flush(session)
     watchers.focus(socket, session)
     if (!session) return
@@ -47,7 +47,7 @@ export const createStream = (ctx: ServerContext, publish: Publish, tracker: Live
     const chat = store && markSeen(store, session)
     if (!chat) return
     const { pending } = await ctx.waterfall(sessionOpened, { info: info(chat), entries: [] }, chat)
-    if (pending && watchers.sees(socket, session)) {
+    if (pending && (!firstVisit || pending.length) && watchers.sees(socket, session)) {
       publish(turnPendingWire.id, () => eventFrame(turnPendingWire.id, [session, pending]), client => client === socket)
     }
   }

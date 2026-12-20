@@ -1,8 +1,9 @@
 import { sessions } from '@sand/chats/contract'
 import { type Caller, type ClientMessage, createHandlers, hello, parseInput, type Request } from '@sand/host-hub/contract'
 import { hostChannel } from '@sand/host-runtimes/contract'
+import { isRecord } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { helloSafe, pageLeft, pagesChange, type Server, server as serverService, uiFocus, uiWatch } from './contract'
+import { helloSafe, pageLeft, pagesChange, type Server, server as serverService, sessionOpen, sessionSince, uiFocus, uiWatch } from './contract'
 import { inject } from './context'
 import { createHello } from './requests/hello'
 import { createRoutes } from './routes'
@@ -22,10 +23,13 @@ export default definePlugin({
     const handlers = createHandlers()
     const hellos = createHello(ctx)
     const live = createLiveTracker(ctx)
+    const cold = new WeakMap<Socket, boolean>()
 
     const focus = async (socket: Socket, request: ClientMessage) => {
+      const firstVisit = cold.get(socket)
+      cold.set(socket, false)
       const { session } = await parseInput(uiFocus, request.input)
-      await stream.focus(socket, session)
+      await stream.focus(socket, session, firstVisit)
       return true
     }
 
@@ -42,6 +46,11 @@ export default definePlugin({
       },
       counted: pages => ctx.emit(pagesChange, pages),
       answer(socket, request) {
+        if (request.type === hello.id) {
+          const { input } = request
+          cold.set(socket, !cold.has(socket) && isRecord(input) && input.since === null && !input.known && !input.tags)
+        }
+        if (request.type === sessionOpen.id || request.type === sessionSince.id) cold.set(socket, false)
         if (request.type === uiFocus.id) return focus(socket, request)
         if (request.type === uiWatch.id) return watch(socket, request)
         return handlers.answer(request.type, request.input, socket.data)

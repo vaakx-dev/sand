@@ -3,7 +3,6 @@ import { createOutbound, createTraffic, measureResponse } from '@sand/host-hub/c
 import { broadcastToWatchers } from '../src/socket/forward'
 import { eventFrame, type Socket } from '../src/socket/sockets'
 
-const decoder = new TextDecoder()
 const marker = 'unrelated-content'
 const bandwidth = 256 * 1024 / 1000
 const response = 'idle'.repeat(180)
@@ -12,7 +11,6 @@ const handset = {} as Socket
 async function measure(priority: boolean) {
   const times: number[] = []
   let rawBytes = 0
-  let encodedBytes = 0
   let httpBytes = 0
   let peakDepth = 0
   let peakBytes = 0
@@ -25,9 +23,9 @@ async function measure(priority: boolean) {
     const queue: { end: number; start?: number; bytes: number }[] = []
     const starts = new Map<number, number>()
     let buffered = 0
-    function send(raw: string, size: number) {
-      rawBytes += Buffer.byteLength(raw)
-      encodedBytes += size
+    function send(raw: string) {
+      const size = Buffer.byteLength(raw)
+      rawBytes += size
       if (raw.includes(marker)) leaked++
       const message = JSON.parse(raw)
       finish = Math.max(now, finish) + size / bandwidth
@@ -36,17 +34,13 @@ async function measure(priority: boolean) {
       return -1
     }
     const out = priority ? createOutbound({
-      send: raw => send(raw, Buffer.byteLength(raw)),
-      sendBinary: bytes => send(decoder.decode(Bun.gunzipSync(bytes.slice())), bytes.byteLength),
+      send,
       getBufferedAmount: () => buffered,
       close() {}, terminate() { throw new Error('disconnected') },
-    }, traffic, 'gzip') : undefined
+    }, traffic) : undefined
     function enqueue(raw: string, name: string, id?: number) {
       if (out) out.send(raw, name, id)
-      else {
-        const size = Buffer.byteLength(raw)
-        send(raw, size >= 256 ? Math.min(size, Bun.gzipSync(raw, { level: 1 }).byteLength) : size)
-      }
+      else send(raw)
       const stats = out?.snapshot()
       peakDepth = Math.max(peakDepth, (stats?.depth ?? 0) + queue.length)
       peakBytes = Math.max(peakBytes, (stats?.bytes ?? 0) + buffered)
@@ -87,7 +81,7 @@ async function measure(priority: boolean) {
   if (times.length !== 240 || leaked) throw new Error('lost replies or unrelated content')
   times.sort((a, b) => a - b)
   const percentile = (p: number) => Number(times[Math.ceil(times.length * p) - 1]!.toFixed(3))
-  return { p50: percentile(.5), p95: percentile(.95), max: percentile(1), rawBytes, encodedBytes, httpBytes, peakDepth, peakBytes, coalesced, leaked }
+  return { p50: percentile(.5), p95: percentile(.95), max: percentile(1), rawBytes, httpBytes, peakDepth, peakBytes, coalesced, leaked }
 }
 
 console.log({ fifo: await measure(false), priority: await measure(true) })

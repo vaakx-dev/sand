@@ -52,7 +52,7 @@ async function delayDraftUntilSend(page: Page) {
       server.send(message)
     })
     server.onMessage(message => {
-      const answer = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(Bun.gunzipSync(new Uint8Array(message)))) as { type: string; id?: number }
+      const answer = JSON.parse(String(message)) as { type: string; id?: number }
       if (answer.type !== 'result' || answer.id !== read) return client.send(message)
       reading.resolve()
       void sent.promise.then(() => client.send(message))

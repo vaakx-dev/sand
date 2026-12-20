@@ -1,5 +1,5 @@
 import { type IdentityReply, socketRefused, type TicketRefusal } from '@sand/devices-contract'
-import { connectionLog, maxPayloadLength, socketDiagnostics, wireGzip, type Encoding, type Caller, type Hub, type ServerMessage } from '@sand/host-hub/contract'
+import { connectionLog, maxPayloadLength, socketDiagnostics, type Encoding, type Caller, type Hub, type ServerMessage } from '@sand/host-hub/contract'
 import type { Server, ServerWebSocket } from 'bun'
 import type { Proofs } from './access/proofs'
 import type { Sessions } from './access/sessions'
@@ -65,11 +65,7 @@ export const createListen =
         respond(request, {
           address: server.requestIP(request)?.address,
           upgrade(data) {
-            if (data.ok) {
-              const gzip = new URL(request.url).searchParams.get('wire') === wireGzip
-              if (gzip) request.headers.delete('sec-websocket-extensions')
-              data.encoding = gzip ? 'gzip' : request.headers.get('sec-websocket-extensions')?.includes('permessage-deflate') ? 'native' : 'plain'
-            }
+            if (data.ok) data.encoding = request.headers.get('sec-websocket-extensions')?.includes('permessage-deflate') ? 'native' : 'plain'
             return server.upgrade(request, { data })
           },
         }),

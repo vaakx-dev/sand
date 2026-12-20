@@ -31,7 +31,7 @@ test('a message typed while the page catches up stays, and sends once it has', a
       server.send(message)
     })
     server.onMessage(message => {
-      const answer = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(Bun.gunzipSync(new Uint8Array(message)))) as { type: string; id?: number }
+      const answer = JSON.parse(String(message)) as { type: string; id?: number }
       if (answer.type !== 'result' || answer.id !== hello) return client.send(message)
       void greeted.promise.then(() => client.send(message))
     })

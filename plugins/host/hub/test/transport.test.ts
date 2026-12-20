@@ -80,24 +80,29 @@ test('overflow sheds snapshots once per blocked interval and still accepts inter
   expect(drain().name).toBe('agent.change')
 })
 
-test('wire counters measure actual encoded data and chunked bodies without recording payloads or arbitrary methods', async () => {
+test('wire counters distinguish native compression from known payload sizes and count chunked bodies without recording payloads or arbitrary methods', async () => {
   using logs = spyOn(console, 'error').mockImplementation(() => {})
   const traffic = createTraffic('test', 'private-device')
-  let sent = 0
+  const writes: boolean[] = []
   const out = createOutbound({
-    send: () => 0,
-    sendBinary(data) { return sent = data.byteLength },
+    send(raw, compress) {
+      writes.push(!!compress)
+      return Buffer.byteLength(raw)
+    },
     close() {}, terminate() {},
-  }, traffic, 'gzip')
+  }, traffic, 'native')
   const raw = eventFrame('agent.change', { id: 'a', value: 'private-α'.repeat(200) })
   out.send(raw, 'agent.change')
-  expect(sent).toBeGreaterThan(0)
-  expect(sent).toBeLessThan(Buffer.byteLength(raw))
+  const small = eventFrame('session.head', ['α'])
+  out.send(small, 'session.head')
+  expect(writes).toEqual([true, false])
   const reply = measureResponse(traffic, 'GET', '/assets/*', new Response('private-α'))
   expect(await reply.text()).toBe('private-α')
   traffic.record('in ' + methodName('private-rpc'), 12)
   expect(traffic.snapshot()).toMatchObject({
-    'GET /assets/*': { raw: 10 }, 'in unknown': { raw: 12 }, 'out agent.change': { raw: Buffer.byteLength(raw), encoded: sent },
+    'GET /assets/*': { raw: 10 }, 'in unknown': { raw: 12 },
+    'out agent.change': { raw: Buffer.byteLength(raw), encoded: 0, unknownEncoding: 1 },
+    'out session.head': { raw: Buffer.byteLength(small), encoded: Buffer.byteLength(small), unknownEncoding: 0 },
   })
   out.close()
   expect(JSON.stringify(logs.mock.calls)).not.toContain('private-')

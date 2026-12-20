@@ -1,7 +1,7 @@
 import type { HubSocket } from '.'
 import type { Traffic } from './traffic'
 
-export type Encoding = 'plain' | 'native' | 'gzip'
+export type Encoding = 'plain' | 'native'
 const snapshots = new Set(['agent.change', 'session.head', 'session.update', 'turn.change', 'usage.thread.change', 'context.change'])
 const barriers = new Set(['session.entry', 'session.remove', 'turn.start', 'turn.end', 'agent.remove'])
 const backgroundLimit = 256 * 1024
@@ -70,11 +70,8 @@ export function createOutbound(socket: HubSocket, traffic: Traffic, encoding: En
   function write(frame: Frame): void {
     const { raw, bytes, name } = frame
     maxWaitMs = Math.max(maxWaitMs, performance.now() - frame.at)
-    const compress = bytes >= 256
-    const gzip = compress && encoding === 'gzip' && socket.sendBinary ? Bun.gzipSync(raw, { level: 1 }) : undefined
-    const binary = gzip && gzip.byteLength < bytes ? gzip : undefined
-    const native = compress && encoding === 'native'
-    const sent = binary ? socket.sendBinary!(binary, false) : socket.send(raw, native)
+    const native = bytes >= 256 && encoding === 'native'
+    const sent = socket.send(raw, native)
     if (sent === 0) {
       if (frame.id === undefined) return terminate()
       const error = JSON.stringify({ type: 'result', id: frame.id, error: 'The response was too large to send over the WebSocket' })
@@ -82,7 +79,7 @@ export function createOutbound(socket: HubSocket, traffic: Traffic, encoding: En
     }
     if (raw === resync) pendingResync = false
     blocked = sent === -1
-    traffic.record('out ' + name, bytes, native ? null : binary?.byteLength ?? bytes)
+    traffic.record('out ' + name, bytes, native ? null : bytes)
   }
 
   function pump() {

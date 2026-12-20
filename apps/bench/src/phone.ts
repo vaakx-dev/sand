@@ -75,8 +75,6 @@ const watch = ({ editable, composer }: { editable: string; composer: string }) =
   }
   let scrolled: { text: string; element: Element } | undefined
   let socket: WebSocket | undefined
-  const encoder = new TextEncoder()
-  const pending = new Map<number, { socket: WebSocket; resolve(value: unknown): void; reject(error: Error): void }>()
   let asked = 1_000_000_000
   const waiting: ((open: WebSocket) => void)[] = []
   const connected = () => (socket?.readyState === WebSocket.OPEN ? Promise.resolve(socket) : new Promise<WebSocket>(resolve => waiting.push(resolve)))
@@ -97,15 +95,19 @@ const watch = ({ editable, composer }: { editable: string; composer: string }) =
     },
     ask: async (type, input) => {
       const open = await connected()
-      const id = ++asked
-      try {
-        return await new Promise((resolve, reject) => {
-          pending.set(id, { socket: open, resolve, reject })
-          open.send(JSON.stringify({ type, id, input }))
-        })
-      } finally {
-        pending.delete(id)
-      }
+      return new Promise((resolve, reject) => {
+        const id = ++asked
+        const answer = (event: MessageEvent) => {
+          if (typeof event.data !== 'string') return
+          const message = JSON.parse(event.data)
+          if (message.type !== 'result' || message.id !== id) return
+          open.removeEventListener('message', answer)
+          if (message.error) reject(new Error(message.error))
+          else resolve(message.result)
+        }
+        open.addEventListener('message', answer)
+        open.send(JSON.stringify({ type, id, input }))
+      })
     },
   }
   window.bench = bench
@@ -128,33 +130,21 @@ const watch = ({ editable, composer }: { editable: string; composer: string }) =
         if (typeof data === 'string')
           try {
             const message = JSON.parse(data)
-            if (typeof message.id === 'number') sent.set(message.id, { type: message.type, at: performance.now(), bytes: encoder.encode(data).byteLength })
+            if (typeof message.id === 'number') sent.set(message.id, { type: message.type, at: performance.now(), bytes: data.length })
           } catch {}
         send(data)
       }
-      const fail = (error: Error) => {
-        for (const call of pending.values()) if (call.socket === this) call.reject(error)
-      }
-      let incoming = Promise.resolve()
-      this.addEventListener('message', ({ data }: MessageEvent<string | ArrayBuffer | Blob>) => {
-        const at = performance.now()
-        incoming = incoming.then(async () => {
-          const binary = typeof data === 'string' ? undefined : data instanceof Blob ? data : new Blob([data])
-          const raw = binary ? await new Response(binary.stream().pipeThrough(new DecompressionStream('gzip'))).text() : String(data)
-          const bytes = binary?.size ?? encoder.encode(raw).byteLength
-          const message = JSON.parse(raw)
-          if (message.type === 'event') return void bench.events.push({ name: message.name, at, bytes })
-          const request = message.type === 'result' && sent.get(message.id)
-          if (!request) return
+      this.addEventListener('message', event => {
+        if (typeof event.data !== 'string') return
+        try {
+          const message = JSON.parse(event.data)
+          if (message.type === 'event') return void bench.events.push({ name: message.name, at: performance.now(), bytes: event.data.length })
+          const asked = message.type === 'result' && sent.get(message.id)
+          if (!asked) return
           sent.delete(message.id)
-          bench.calls.push({ type: request.type, start: request.at, end: at, sent: request.bytes, received: bytes })
-          const call = pending.get(message.id)
-          if (call?.socket !== this) return
-          if (message.error) call.reject(new Error(message.error))
-          else call.resolve(message.result)
-        }).catch(fail)
+          bench.calls.push({ type: asked.type, start: asked.at, end: performance.now(), sent: asked.bytes, received: event.data.length })
+        } catch {}
       })
-      this.addEventListener('close', () => void incoming.then(() => fail(new Error('Benchmark socket closed'))))
     }
   }
 }

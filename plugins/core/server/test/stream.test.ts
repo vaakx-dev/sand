@@ -42,9 +42,19 @@ test('repeated focus and watch flush live deltas then replay once per requested 
   )
 })
 
+test('a cold focus skips empty pending state but a reconnect clears stale items', async () => {
+  const { stream, socket, frames, clearPending } = fixture()
+  clearPending()
+  await stream.focus(socket, 'chat', true)
+  expect(frames.some(frame => frame.name === 'turn.pending')).toBe(false)
+  stream.forget(socket)
+  await stream.focus(socket, 'chat')
+  expect(frames.filter(frame => frame.name === 'turn.pending').map(frame => frame.payload)).toEqual([['chat', []]])
+})
+
 test('returning to a loaded thread clears pending items removed while away', async () => {
   const { stream, socket, frames, clearPending } = fixture()
-  await stream.focus(socket, 'chat')
+  await stream.focus(socket, 'chat', true)
   await stream.focus(socket, undefined)
   clearPending()
   await stream.focus(socket, 'chat')

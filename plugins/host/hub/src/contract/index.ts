@@ -4,7 +4,6 @@ import { declareMethod } from './traffic'
 
 export { createTraffic, measureResponse, methodName, type Traffic } from './traffic'
 export { createOutbound, type Outbound, type Encoding } from './outbound'
-export const wireGzip = 'sand-gzip-v1'
 export const maxPayloadLength = 64 * 1024 * 1024
 
 export { connectionLog, deviceHint, socketDiagnostics } from './diagnostics'
@@ -125,7 +124,6 @@ export const hubResync = wireEvent<void>('hub.resync')
 export interface HubSocket {
   send(data: string, compress?: boolean): number
   getBufferedAmount?(): number
-  sendBinary?(data: Uint8Array, compress?: boolean): number
   close(): void
   terminate(): void
 }
