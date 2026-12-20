@@ -10,7 +10,6 @@ import { type PageOrigin, pageOrigins, pageRanges } from '../../prefs'
 import { rangeLabel } from '../../range'
 import { Plot } from '../chart/plot'
 import { seriesOf } from '../chart/series'
-import { usageTile } from '../section'
 import { headline, modelList, resolveFocusedModel } from './figures'
 
 const periodPicker = ({ segmented }: Kit, model: UsageModel) =>
@@ -36,30 +35,9 @@ const unpricedText = (models: string[]) =>
     ? `Leaves out ${listText(models)}, which have no price. Ask sand to add their prices.`
     : `Leaves out ${models[0]}, which has no price. Ask sand to add its price.`
 
-const SpendSkeleton = () => (
-  <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-4">
-    <div className="flex min-w-0 shrink-0 flex-col gap-3 md:w-48">
-      {usageTile(
-        'gap-2 p-4',
-        <div className="h-8 w-24 animate-pulse rounded-sm bg-neutral-800/70" />,
-        <div className="h-3.5 w-36 animate-pulse rounded-sm bg-neutral-900" />,
-      )}
-      {usageTile(
-        'gap-2 p-3',
-        <div className="h-4 w-full animate-pulse rounded-sm bg-neutral-900" />,
-        <div className="h-4 w-5/6 animate-pulse rounded-sm bg-neutral-900" />,
-      )}
-    </div>
-    <div className="ui-tile min-w-0 flex-1 bg-neutral-950 p-4">
-      <div className="h-48 w-full animate-pulse rounded-md bg-neutral-900" />
-    </div>
-  </div>
-)
-
 export function SpendSection({ kit, model }: Props) {
   const usage = useSignal(model.usage)
   const busy = useSignal(model.busy)
-  const pending = useSignal(model.spendPending)
   const notices = useSignal(model.notices)
   const pcs = useSignal(model.pcs)
   const current = useSignal(model.pc)
@@ -74,15 +52,13 @@ export function SpendSection({ kit, model }: Props) {
   const selected = options.find(pc => pc.key === current) ?? all
 
   const body = !usage ? (
-    busy ? (
-      <SpendSkeleton />
-    ) : notices.length ? (
+    busy ? null : notices.length ? (
       kit.emptyState({ text: notices.some(notice => notice.pc.online && notice.failure) ? "Couldn't load spend." : 'No cached spend for offline PCs.' })
     ) : (
       kit.emptyState({ text: 'No usage yet.' })
     )
   ) : usage.total.turns && chart ? (
-    <div className={['flex flex-col gap-4 transition-opacity md:flex-row md:items-start md:gap-4', pending ? 'opacity-70' : ''].join(' ')}>
+    <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-4">
       <div className="flex min-w-0 shrink-0 flex-col gap-3 md:w-48">
         {headline(usage)}
         {!!usage.unpriced.length && <span className="text-xs text-neutral-500">{unpricedText(usage.unpriced.map(item => item.model))}</span>}
@@ -93,7 +69,7 @@ export function SpendSection({ kit, model }: Props) {
       </div>
     </div>
   ) : (
-    <div className={pending ? 'opacity-70 transition-opacity' : ''}>{kit.emptyState({ text: 'No usage in this range.' })}</div>
+    kit.emptyState({ text: 'No usage in this range.' })
   )
 
   return (
@@ -102,7 +78,6 @@ export function SpendSection({ kit, model }: Props) {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h2 className="ui-section-head px-1 text-neutral-400">Spend</h2>
-            {pending && kit.spinner('sm')}
           </div>
           {pcs.length > 1 && (
             <div className="sm:hidden">

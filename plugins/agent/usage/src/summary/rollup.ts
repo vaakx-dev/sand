@@ -23,6 +23,7 @@ import {
   type UsageSummarySlimResponse,
 } from '../contract/compact'
 import { isBilled } from '../contract/billed'
+import { profileOf, type Activity } from '../forecast/calibrate'
 import type { HourUsage, Spend, UsageHistory } from '../forecast/history'
 import { limitsOf } from '../limits'
 import { byCost, costOf, emptyTotals, emptyUsage, sumUsage, tokensOf } from '../records'
@@ -36,7 +37,7 @@ import type { Turn } from './turns'
 
 const HOUR_MS = 3_600_000
 
-export type RollupSessions = UsageEntries & Partial<Pick<Sessions, 'usageWatermark' | 'usageAll' | 'usageAfter'>>
+export type RollupSessions = UsageEntries & Partial<Pick<Sessions, 'usageWatermark' | 'usageAll' | 'usageAfter' | 'usagePage'>>
 
 export interface RollupSources {
   sessions: RollupSessions
@@ -396,6 +397,7 @@ function resolveStoreSeries(store: OriginStore, llm: LLM | undefined, known: Ret
 }
 
 class UsageRollup {
+  private readonly instance = crypto.randomUUID()
   private watermark: UsageWatermark | undefined
   private sandVersion = 0
   private cwdVersion = 0
@@ -403,10 +405,68 @@ class UsageRollup {
   private seenRecords = new Map<string, number>()
   private turnsByKey = new Map<string, StoredTurn>()
   private readonly sand = createOriginStore()
-  private readonly outside = createOriginStore()
+  private outside = createOriginStore()
   private outsideRevision = ''
 
   constructor(private readonly sources: RollupSources) {}
+
+  async prime(since: number, stopped: () => boolean) {
+    const snapshot = this.sources.outside?.snapshot(since)
+    if (snapshot && snapshot.revision !== this.outsideRevision) {
+      const next = createOriginStore()
+      for (const [index, turn] of snapshot.turns.entries()) {
+        if (index && index % 512 === 0) await Bun.sleep(0)
+        if (stopped()) return
+        addTurnToStore(next, turn, turn.cwd ?? '')
+      }
+      this.outside = next
+      this.outsideRevision = snapshot.revision
+    }
+    const { sessions } = this.sources
+    if (!sessions.usagePage || !sessions.usageWatermark || this.watermark) return
+    const before = sessions.usageWatermark()
+    this.refreshSessionCwds()
+    let at = Number.MIN_SAFE_INTEGER
+    let rowid = 0
+    while (!stopped() && !this.watermark) {
+      const page = sessions.usagePage(at, rowid)
+      const last = page.at(-1)
+      if (!last) {
+        this.watermark = before
+        this.sandVersion++
+        return
+      }
+      this.ingest(page)
+      at = last.at
+      rowid = last.rowid
+      await Bun.sleep(0)
+    }
+  }
+
+  async profiles(since: number, now: number, stopped: () => boolean) {
+    const llm = this.sources.llm()
+    const snapshots = llm?.quotaReadings?.(since)
+    if (!snapshots?.length) return []
+    const activity = new Map<string, Activity[]>()
+    const identify = identityResolver(llm)
+    const prices = new Map<string, ModelPrice | undefined>()
+    let processed = 0
+    for (const store of this.storesFor(undefined)) {
+      for (const [hour, turns] of store.turnsByHour) {
+        if ((hour + 1) * HOUR_MS <= since) continue
+        for (const turn of turns) {
+          if (turn.at < since) continue
+          if (++processed % 512 === 0) await Bun.sleep(0)
+          if (stopped()) return []
+          const account = identify(turn).key
+          if (!prices.has(turn.model)) prices.set(turn.model, llm?.price?.(turn.model))
+          const price = prices.get(turn.model)
+          grouped(activity, account, () => []).push({ at: turn.at, model: turn.model, cost: price ? costOf(turn.usage, price) : 0, tokens: tokensOf(turn.usage) })
+        }
+      }
+    }
+    return limitsOf(llm).flatMap(limit => limit.pc ? [] : limit.windows.map(window => profileOf(limit.source, window, snapshots, activity.get(limit.source) ?? [], now)))
+  }
 
   summary(query: UsageQuery): UsageSummary {
     const llm = this.sources.llm()
@@ -547,7 +607,10 @@ class UsageRollup {
     this.seenRecords.clear()
     this.turnsByKey.clear()
     clearOriginStore(this.sand)
+    this.ingest(rows)
+  }
 
+  private ingest(rows: UsageRow[]) {
     for (const row of rows) {
       const record = parseUsageRecord(row.data)
       if (!record) continue
@@ -658,6 +721,7 @@ class UsageRollup {
       for (const m of store.models) models.add(m)
     }
     return hashRevision([
+      this.instance,
       kind,
       String(since),
       bucket,

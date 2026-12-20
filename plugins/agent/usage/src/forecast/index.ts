@@ -1,6 +1,5 @@
 import type { LimitWindow } from '@sand/accounts/contract'
 import type { History } from './history'
-import { hourlyOf, weeklyPattern } from './hours'
 import { budgetOf, type Drawn, type Forecast, paceAt, projectPool, usedNow } from './project'
 
 export interface Member {
@@ -14,12 +13,11 @@ export interface PoolState {
 }
 
 export const poolForecast = (members: Member[], history: History, now: number): Forecast | undefined => {
-  const hourly = hourlyOf(history.periods, [...new Set(members.map(member => member.account))])
   const drawn = members.flatMap(({ account, window }): Drawn[] => {
     const budget = budgetOf(window, now)
-    return budget ? [{ ...budget, hourly: hourly.each.get(account) ?? new Map() }] : []
+    return budget ? [{ ...budget, profile: history.profiles?.find(item => item.account === account && item.id === window.id) }] : []
   })
-  return drawn.length ? projectPool(drawn, weeklyPattern(hourly.total, history.since, now), now) : undefined
+  return drawn.length ? projectPool(drawn, now) : undefined
 }
 
 export const forecastsOf = (account: string, windows: LimitWindow[], history: History, now: number) =>

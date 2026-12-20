@@ -23,7 +23,7 @@ export { busyStatus, DROPPED_CODES, ProviderTrouble, RATE_LIMITED } from './trou
 export { loadedTools } from './tools'
 export type * from './usage'
 export { cacheLifetimes, writtenTtl } from './usage'
-export { windowText } from './window'
+export { sameReset, windowText } from './window'
 
 export interface SavedKey {
   key: string

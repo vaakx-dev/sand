@@ -97,7 +97,7 @@ export default definePlugin({
 
     await Promise.all([accounts.ready, catalog.ready])
     const local = createLocal({ accounts, plans, catalog, claude, openai, compat, bridges, limits })
-    const merged = mergeLLM(local, peers, accounts, catalog, options.stream_idle_ms)
+    const merged = mergeLLM(local, peers, accounts, catalog, options.stream_idle_ms, limitsPersistence.readings)
     const state = () => loginState(accounts, peers, users)
     const signature = () => JSON.stringify([merged.llm.models(), merged.llm.sources()])
     const lent = () => JSON.stringify(shareInfo(local, accounts, prices))

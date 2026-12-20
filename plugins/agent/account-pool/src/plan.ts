@@ -18,7 +18,7 @@ interface Pace {
 
 const paceOf = (window: LimitWindow, forecast: Forecast | undefined, now: number): Pace => {
   const ahead = (window.resetsAt ?? now + (window.duration ?? 0)) - now
-  const left = forecast ? forecast.leftAtReset : 1 - window.used
+  const left = forecast?.ahead.length ? forecast.leftAtReset : 1 - window.used
   return {
     span: window.duration ?? ahead,
     strained: window.used >= HEADROOM || forecast?.outAt !== undefined,

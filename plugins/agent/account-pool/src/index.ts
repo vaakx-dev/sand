@@ -1,12 +1,10 @@
 import { type LimitWindow, llm, type LLM, type ModelInfo, unavailable, windowsBySource } from '@sand/accounts/contract'
 import type { Session } from '@sand/chats/contract'
 import { turns } from '@sand/engine/contract'
-import { accountKey, type History, historyOf, historyQuery, usageReader } from '@sand/usage/contract'
+import { accountKey, usageReader } from '@sand/usage/contract'
 import { definePlugin } from 'drydock'
 import { accountPool, type Placement } from './contract'
 import { planAccounts } from './plan'
-
-const HISTORY_TTL = 10 * 60_000
 
 const backOf = (windows: LimitWindow[]) => {
   const spent = windows.filter(window => window.used >= 1)
@@ -17,16 +15,6 @@ export default definePlugin({
   name: 'account-pool',
   description: 'Runs each plan model on the pool of accounts signed in to that plan: a chat starts on the account that would otherwise waste the most usage at its pace, stays there for its cache, and moves on when that account runs out',
   apply(ctx) {
-    let kept: { at: number; history: History } | undefined
-
-    const history = (now: number) => {
-      if (kept && now - kept.at < HISTORY_TTL) return kept.history
-      const reader = ctx.get(usageReader)
-      if (!reader) return undefined
-      kept = { at: now, history: historyOf(reader.summary(historyQuery(now))) }
-      return kept.history
-    }
-
     const usable = (models: LLM, members: ModelInfo[], except?: string) => {
       const out = unavailable(models)
       return members.filter(member => member.source && member.source !== except && !out.has(member.source))
@@ -41,7 +29,7 @@ export default definePlugin({
         return accountKey({ source: found?.account ?? source, ...(found?.pc && { pc: found.pc }) })
       }
       const candidates = members.flatMap(({ source }) => (source ? [{ source, key: keyOf(source), windows: windows.get(source) ?? [] }] : []))
-      return planAccounts(candidates, history(now), now)[0]?.source
+      return planAccounts(candidates, ctx.get(usageReader)?.forecast?.(), now)[0]?.source
     }
 
     const latest = (session: Session) => ctx.get(turns)?.list(session, undefined, 1)[0]

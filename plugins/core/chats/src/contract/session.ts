@@ -120,6 +120,7 @@ export interface Sessions {
   synced(since: string | null, active: string[]): SyncedSummaries
   usageSince(since: number): Entry[]
   usageWatermark(): UsageWatermark
+  usagePage?(at: number, rowid: number): UsageRow[]
   usageAll(): UsageRow[]
   usageAfter(afterRowid: number): UsageRow[]
   entriesOfType(type: string): Entry[]

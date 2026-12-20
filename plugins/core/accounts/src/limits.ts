@@ -1,6 +1,7 @@
 import type { Ledger } from '@sand/ledger/contract'
 import { isRecord } from '@sand/util'
-import type { Limits, Plan, PlanLimits } from './contract'
+import type { Limits, Plan, PlanLimits, QuotaReading } from './contract'
+import { sameReset } from './contract/window'
 
 interface LimitOptions {
   saved: Record<string, Limits>
@@ -10,11 +11,15 @@ interface LimitOptions {
 }
 
 export interface PersistedLimits {
+  readings(since: number): QuotaReading[]
   load(): Record<string, Limits>
   write(limits: Limits): void
 }
 
-const MIGRATIONS = [['create table if not exists limits_cache (source text primary key, payload text not null, updated integer not null)']]
+const MIGRATIONS = [['create table if not exists limits_cache (source text primary key, payload text not null, updated integer not null)'], [
+  `create table if not exists quota_readings (source text not null, windowId text not null, at integer not null, reset integer, duration integer, used real not null, scope text, primary key(source, windowId, at))`,
+  `create index if not exists quota_time on quota_readings(at)`,
+]]
 
 const validLimits = (value: unknown): value is Limits =>
   isRecord(value) &&
@@ -40,7 +45,15 @@ export const createLimitsPersistence = (ledger: Ledger): PersistedLimits => {
   const selectAll = ledger.db.query<{ payload: string }, []>('select payload from limits_cache')
   const upsert = ledger.db.query('insert or replace into limits_cache (source, payload, updated) values ($source, $payload, $updated)')
 
+  const latest = ledger.db.query<QuotaReading, [string, string]>('select * from quota_readings where source = ? and windowId = ? order by at desc limit 1')
+  const select = ledger.db.query<QuotaReading, [number]>('select * from quota_readings where at >= ? order by at')
+  const append = ledger.db.query('insert or replace into quota_readings values (?, ?, ?, ?, ?, ?, ?)')
+  const prune = ledger.db.query('delete from quota_readings where at < ?')
+  const hour = 3_600_000
+  const cutoff = () => Date.now() - 35 * 24 * hour
+  prune.run(cutoff())
   return {
+    readings: since => select.all(Math.max(cutoff(), since)),
     load() {
       const loaded: Record<string, Limits> = {}
       for (const row of selectAll.all()) {
@@ -51,9 +64,18 @@ export const createLimitsPersistence = (ledger: Ledger): PersistedLimits => {
       }
       return loaded
     },
-    write(limits) {
+    write: ledger.db.transaction((limits: Limits) => {
       upsert.run({ source: limits.source, payload: JSON.stringify(limits), updated: limits.updated })
-    },
+      const { source, updated } = limits
+      for (const window of limits.windows) {
+        const { id, used, resetsAt = null, duration = null } = window
+        const scope = window.scope ?? window.label.split(' · ')[1] ?? null
+        const prior = latest.get(source, id)
+        if (prior && sameReset(prior.reset, resetsAt) && prior.used === used && prior.scope === scope && prior.duration === duration && updated - prior.at < hour) continue
+        append.run(source, id, updated, resetsAt, duration, used, scope)
+      }
+      prune.run(cutoff())
+    }),
   }
 }
 

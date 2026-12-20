@@ -185,3 +185,29 @@ test('concurrent refreshLimits calls are deduped and transient probe failures pr
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+
+test('quota history keeps changes, scoped anchors and resets but prunes expired observations', () => {
+  const db = new Database(':memory:', { strict: true })
+  try {
+    const store = createLimitsPersistence(createLedger(db))
+    const now = Date.now()
+    const hour = 3_600_000
+    const window = sampleLimits.windows[0]!
+    const record = (at: number, used: number, resetsAt = now) => store.write({ source: 'sample', windows: [{ ...window, used, resetsAt }], updated: at })
+    record(now - 36 * 24 * hour, 0.1)
+    record(now - 2 * hour, 0.2)
+    record(now - 1.5 * hour, 0.2, now + 1)
+    record(now - 1.25 * hour, 0.2, now - 5_000)
+    record(now - 1.1 * hour, 0.2, now + 60_000)
+    record(now - hour, 0.2)
+    record(now - 1, 0.21)
+    record(now, 0.21, now + 7 * 24 * hour)
+    const rows = store.readings(0)
+    expect(rows.map(row => row.at)).toEqual([now - 2 * hour, now - hour, now - 1, now])
+    expect(rows.at(-1)).toMatchObject({ source: 'sample', windowId: window.id, scope: 'Gemini', used: 0.21, reset: now + 7 * 24 * hour })
+    expect(db.query('select count(*) as n from quota_readings').get()).toEqual({ n: 4 })
+  } finally {
+    db.close()
+  }
+})

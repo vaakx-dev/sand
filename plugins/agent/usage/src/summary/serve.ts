@@ -1,3 +1,4 @@
+import { warmUsage } from './warm'
 import type { LLM } from '@sand/accounts/contract'
 import type { UsageQuery } from '../contract'
 import type { OutsideTurns } from './outside'
@@ -13,13 +14,15 @@ const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
 const withZone = <T extends { zone: string }>(query: T): T => ({ ...query, zone: query.zone || localZone() })
 
-function usageHandlers(sources: ServeSources) {
+function usageHandlers(sources: ServeSources, changed = () => {}, report: (error: unknown) => void = () => {}) {
   const rollup = new UsageRollup(sources)
+  const warm = warmUsage(rollup, changed, report)
   return {
+    warm,
     summary: (query: UsageQuery) => rollup.summary(withZone(query)),
-    summarySlim: (query: SummarySlimQuery) => rollup.summarySlim(withZone(query)),
+    summarySlim: (query: SummarySlimQuery & { cached?: boolean }) => query.cached ? warm.summary(withZone(query), query.ifNoneMatch) : rollup.summarySlim(withZone(query)),
     history: (query: HistoryQueryInput) => rollup.history(withZone(query)),
-    historySlim: (query: HistorySlimQuery) => rollup.historySlim(withZone(query)),
+    historySlim: (query: HistorySlimQuery & { cached?: boolean }) => query.cached ? warm.history(!!query.includeAccounts, query.ifNoneMatch) : warm.freshHistory(withZone(query)),
     readerSummary: (query: UsageQuery) => rollup.summary(withZone({ ...query, origin: 'sand' })),
   }
 }

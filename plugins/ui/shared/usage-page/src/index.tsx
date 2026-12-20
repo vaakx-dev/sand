@@ -1,7 +1,7 @@
 import { pcs, wire } from '@sand/devices-contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Shell } from '@sand/ui-shell/contract'
-import { collectScope, derive, disposeAll, lazyValues, owned, scoped, sig, useComputed, useSignal, type Lazy } from '@sand/reactive'
+import { collectScope, derive, disposeAll, lazyValues, owned, scoped, sig, useComputed, useSignal, whenSettled, type Lazy } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
 import type { ReactElement, ReactNode } from 'react'
 import { definePlugin } from 'drydock'
@@ -30,13 +30,16 @@ export default definePlugin({
       order: 0,
       body: async () => {
         const [{ usageModel, usageParts }, { UsagePage, Refresh }] = await Promise.all([import('./model'), import('./view/page')])
-        const model = owned(ctx, () => usageModel(usageParts(ctx)))
-        return () => {
-          scoped(model.open())
-          return { main: <UsagePage kit={ctx.kit} model={model} />, action: <Refresh kit={ctx.kit} model={model} /> }
-        }
+        const model = owned(ctx, () => {
+          const data = usageModel(usageParts(ctx))
+          scoped(data.open())
+          return data
+        })
+        return () => ({ main: <UsagePage kit={ctx.kit} model={model} />, action: <Refresh kit={ctx.kit} model={model} /> })
       },
     }
+    const mounted = globalThis.performance.now()
+    ctx.effect(() => whenSettled(() => bodies.prefetch(usage.body), mounted))
     const performance: Tab = {
       id: 'performance',
       label: 'Performance',

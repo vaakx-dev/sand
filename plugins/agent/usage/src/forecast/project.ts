@@ -1,9 +1,10 @@
-import type { LimitWindow } from '@sand/accounts/contract'
-import { hour, hourSpend, spentBetween, startOfHour, type Hourly, type Pattern } from './hours'
-
-const SPREAD = 0.3
+import { type LimitWindow, sameReset } from '@sand/accounts/contract'
+import type { Profile, Observation } from './calibrate'
+import { demand, hour, startOfHour, type Pattern } from './hours'
 
 export interface Point {
+  breakBefore?: boolean
+  refill?: number
   at: number
   left: number
 }
@@ -30,7 +31,7 @@ export interface Budget {
 }
 
 export interface Drawn extends Budget {
-  hourly: Hourly
+  profile?: Profile
 }
 
 interface Run {
@@ -63,26 +64,26 @@ const paceOf = (budgets: Budget[], start: number, end: number): Point[] =>
     .map(at => ({ at, left: paceAt(budgets, at) }))
 
 const pastOf = (drawn: Drawn[], start: number, now: number) => {
-  const ratios = drawn.map(budget => {
-    const spent = spentBetween(budget.hourly, budget.start, now)
-    return spent > 0 ? budget.used / spent : undefined
-  })
-  const spent = drawn.map(() => 0)
-  const begun = (budget: Drawn, at: number) => startOfHour(budget.start) <= at
-  const leftAt = (at: number) =>
-    mean(
-      drawn.map((budget, index) => {
-        const ratio = ratios[index]
-        if (!begun(budget, at)) return 1
-        return ratio === undefined ? 1 - budget.used : clamp(1 - spent[index]! * ratio)
-      }),
-    )
-  const points: Point[] = [{ at: start, left: leftAt(start) }]
-  for (let at = startOfHour(start); at < now; at += hour) {
-    drawn.forEach((budget, index) => {
-      spent[index]! += hourSpend(budget.hourly, budget.start, at)
-    })
-    points.push({ at: Math.max(start, Math.min(at + hour, now)), left: leftAt(at) })
+  const events = drawn.flatMap(({ profile }, index) => (profile?.readings ?? []).map(reading => ({ index, reading })))
+  const latest = new Map<number, Observation>()
+  const points: Point[] = []
+  let refill: number | undefined
+  let gap = false
+  for (const { index, reading } of events.sort((a, b) => a.reading.at - b.reading.at)) {
+    const { at } = reading
+    if (at < start || at > now) continue
+    const previous = latest.get(index)
+    if (previous) {
+      if (!sameReset(previous.reset, reading.reset) || previous.used > reading.used) refill = previous.reset && previous.reset <= at ? previous.reset : at
+      if (at - previous.at > 2 * hour) gap = true
+    }
+    latest.set(index, reading)
+    const rows = [...latest.values()]
+    if (latest.size < drawn.length || rows.some(row => at - row.at > 2 * hour || (row.reset && row.reset <= at))) continue
+    const point = { at, left: mean(rows.map(row => 1 - row.used)), breakBefore: gap || !!refill, refill }
+    points.push(point)
+    refill = undefined
+    gap = false
   }
   return points
 }
@@ -111,25 +112,28 @@ const drain = (budgets: Budget[], perHour: Pattern, now: number, end: number): R
   return { ahead, outAt, left: mean(left) }
 }
 
-export const projectPool = (drawn: Drawn[], pattern: Pattern, now: number): Forecast | undefined => {
-  const spent = drawn.map(budget => spentBetween(budget.hourly, budget.start, now))
-  const used = sum(drawn.filter((_, index) => spent[index]! > 0).map(budget => budget.used))
-  if (used <= 0) return undefined
-  const ratio = used / sum(spent)
-  const start = Math.min(...drawn.map(budget => budget.start))
+export const projectPool = (drawn: Drawn[], now: number): Forecast | undefined => {
+  const start = now - Math.max(...drawn.map(budget => budget.duration))
   const end = Math.max(...drawn.map(budget => budget.reset))
-  const run = (scale: number) => drain(drawn, at => pattern(at) * ratio * scale, now, end)
-  const even = run(1)
+  const past = pastOf(drawn, start, now)
+  const paces = drawn.flatMap(({ profile, reset }) => {
+    const last = profile?.readings.at(-1)
+    if (last && !sameReset(last.reset, reset)) return []
+    return profile?.pace && now - profile.pace.at <= 2 * hour ? [profile.pace] : []
+  })
+  const base = { start, now, reset: end, past, pace: paceOf(drawn, Math.min(...drawn.map(budget => budget.start)), end) }
+  if (paces.length !== drawn.length) {
+    if (!past.length) return undefined
+    return { ...base, ahead: [], low: [], high: [], leftAtReset: mean(drawn.map(budget => 1 - budget.used)) }
+  }
+  const run = (direction: number) => drain(drawn, at => sum(paces.map(pace => demand(pace, at, direction))), now, end)
+  const even = run(0)
   const firstReset = Math.min(...drawn.map(budget => budget.reset))
   return {
-    start,
-    now,
-    reset: end,
-    past: pastOf(drawn, start, now),
+    ...base,
     ahead: even.ahead,
-    low: run(1 + SPREAD).ahead,
-    high: run(1 - SPREAD).ahead,
-    pace: paceOf(drawn, start, end),
+    low: run(1).ahead,
+    high: run(-1).ahead,
     ...(even.outAt !== undefined && { outAt: even.outAt, backAt: firstReset }),
     leftAtReset: even.left,
   }

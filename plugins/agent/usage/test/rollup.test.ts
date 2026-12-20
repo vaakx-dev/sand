@@ -8,12 +8,14 @@ import {
   decodeCompactHistory,
   decodeCompactSummary,
   historyOf,
+  usageQuery,
   isUsageUnchanged,
   type UsageSummary,
 } from '../src/contract'
 import { OutsideTurns } from '../src/summary/outside'
 import { isWholeHourZone, periodKeyOf } from '../src/summary/periods'
 import { UsageRollup } from '../src/summary/rollup'
+import { usageHandlers } from '../src/summary/serve'
 import { summarize } from '../src/summary/summarize'
 
 const makeRecord = (id: string, overrides: Partial<UsageRecord> = {}): UsageRecord => ({
@@ -349,6 +351,59 @@ test('ifNoneMatch invalidates when limit status, limit updated, window status, o
       expect(afterModelLabel.models[0]?.label).toBe('Claude Opus')
     }
   } finally {
+    await sand.stop()
+  }
+})
+
+
+test('a warmed page serves all standard ranges directly while the CLI scan is unresolved, then publishes new turns', async () => {
+  const sand = await startSand([])
+  const scan = Promise.withResolvers<PastTurn[]>()
+  let ready = Promise.withResolvers<void>()
+  const at = Date.now()
+  const duration = 5 * 3_600_000
+  const reset = at + duration
+  const llm: LLM = {
+    ...makeLlm({}),
+    pastTurns: () => scan.promise,
+    sourceLimits: () => [{ source: 'claude', updated: at, windows: [{ id: 'five', label: '5-hour', duration, used: 0.2, resetsAt: reset }] }],
+    quotaReadings: () => [{ source: 'claude', windowId: 'five', at, reset, duration, used: 0.2, scope: null }],
+  }
+  let reads = 0
+  const sessions = { ...sand.sessions, usageWatermark: () => { reads++; return sand.sessions.usageWatermark() } }
+  const outside = new OutsideTurns({ llm: () => llm, native: () => undefined, changed: () => handlers.warm.schedule(0) })
+  const handlers = usageHandlers({ sessions, outside, llm: () => llm }, () => ready.resolve(), error => ready.reject(error))
+  try {
+    const chat = sand.sessions.thread(sand.home)
+    chat.append('usage', makeRecord('one'))
+    handlers.warm.schedule(0)
+    await ready.promise
+    const before = reads
+    for (const range of ['24h', '7d', '30d', '90d'] as const) {
+      const summary = handlers.summarySlim({ ...usageQuery(range), cached: true })
+      expect(summary).toMatchObject({ total: { turns: 1 } })
+    }
+    expect(handlers.historySlim({ since: 0, zone: 'UTC', includeAccounts: true, cached: true })).toMatchObject({
+      profiles: [{ account: 'claude', id: 'five', readings: [{ at, reset, used: 0.2 }] }],
+    })
+    expect(reads).toBe(before)
+    ready = Promise.withResolvers<void>()
+    chat.append('usage', makeRecord('two'))
+    expect(handlers.summarySlim({ ...usageQuery('30d'), cached: false })).toMatchObject({ total: { turns: 2 } })
+    expect(await handlers.historySlim({ since: 0, zone: 'UTC', includeAccounts: true, cached: false })).toMatchObject({
+      profiles: [{ account: 'claude', id: 'five', readings: [{ at, reset, used: 0.2 }] }],
+    })
+    handlers.warm.schedule(0)
+    await ready.promise
+    expect(handlers.summarySlim({ ...usageQuery('30d'), cached: true })).toMatchObject({ total: { turns: 2 } })
+    ready = Promise.withResolvers<void>()
+    scan.resolve([{ at, native: 'outside', model: 'claude/opus', source: 'claude', usage: makeRecord('cli').usage }])
+    await ready.promise
+    expect(handlers.summarySlim({ ...usageQuery('30d'), cached: true })).toMatchObject({ total: { turns: 3 } })
+    expect(handlers.summarySlim({ ...usageQuery('30d'), origin: 'outside', cached: true })).toMatchObject({ total: { turns: 1 } })
+  } finally {
+    scan.resolve([])
+    handlers.warm.stop()
     await sand.stop()
   }
 })

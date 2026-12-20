@@ -1,7 +1,7 @@
 import type { Block, ChatKind, Message, StopReason } from '@sand/chats/contract'
 import type { LiveEvent } from './live'
 import type { AccountKind } from './login'
-import type { Billing, Effort, LimitWindow, ModelInfo, ModelPrice, ProviderInfo, SourceRef, Speed } from './models'
+import type { Billing, Effort, LimitWindow, ModelInfo, ModelPrice, ProviderInfo, QuotaReading, SourceRef, Speed } from './models'
 import type { ContextReport, PastTurn, Usage } from './usage'
 
 export interface ToolSpec {
@@ -128,6 +128,7 @@ export interface LLM {
   stream(request: LLMRequest, signal?: AbortSignal): AsyncIterable<LLMEvent>
   provider?(model?: string): ProviderInfo
   limits?(): Limits | undefined
+  quotaReadings?(since: number): QuotaReading[]
   sourceLimits?(): Limits[]
   refreshLimits?(): Promise<Limits | undefined>
   pastTurns?(since: number, signal?: AbortSignal): Promise<PastTurn[]>

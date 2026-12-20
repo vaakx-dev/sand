@@ -5,7 +5,7 @@ import { chromium } from 'playwright'
 import { day, encodeCompactHistory, encodeCompactSummary, hourKey, type UsageSummary } from '@sand/usage/contract'
 import { accounts as sample, history as steady, now } from '../forecast-fixture'
 
-test('mixed pricing keeps both forecast paths and phone rows fit even with large text', async () => {
+test('observed paths break at resets and the Now strip clears the chart on desktop and phone', async () => {
   const codex = sample[1]!
   const idle = { ...codex, key: 'idle', source: 'idle', kind: 'idle', label: 'Idle', provider: 'idle' }
   const accounts = [...sample, idle]
@@ -20,20 +20,13 @@ test('mixed pricing keeps both forecast paths and phone rows fit even with large
     await page.clock.setFixedTime(now)
     await page.routeWebSocket(/\/ws\b/, client => {
       const server = client.connectToServer()
-      const summaries = new Set<number>()
       client.onMessage(message => {
         const { type, id } = JSON.parse(String(message))
         if (type === 'usage.history') return client.send(JSON.stringify({ type: 'result', id, result: { accounts, ...history } }))
         if (type === 'usage.history.slim') return client.send(JSON.stringify({ type: 'result', id, result: encodeCompactHistory({ accounts, ...history }, 'hist-rev-1', true) }))
-        if (type === 'usage.summary' || type === 'usage.summary.slim') summaries.add(id)
         server.send(message)
       })
-      server.onMessage(message => {
-        const reply = JSON.parse(String(message))
-        if (reply.type !== 'result' || !summaries.delete(reply.id)) return client.send(message)
-        reply.result.accounts = accounts
-        client.send(JSON.stringify(reply))
-      })
+      server.onMessage(message => client.send(message))
     })
     await page.goto(sand.url)
     await page.waitForFunction(() => window.sand?.get<Shell>({ id: 'shell' }))
@@ -57,7 +50,17 @@ test('mixed pricing keeps both forecast paths and phone rows fit even with large
 
     const section = page.locator('.ui-tile').filter({ has: page.getByRole('img', { name: /limit left, with forecast/ }) })
     expect(await section.getByRole('button', { name: /Codex/ }).count()).toBe(1)
-    expect(await section.locator('path[stroke-width]:not([stroke-dasharray])').count()).toBe(3)
+    const graph = section.getByRole('img', { name: /limit left, with forecast/ })
+    const paths = graph.locator(':scope > g > path[stroke-width]:not([stroke-dasharray])')
+    expect(await paths.count()).toBe(3)
+    expect((await paths.first().getAttribute('d'))?.match(/M/g)).toHaveLength(2)
+    expect(await graph.locator('title').allTextContents()).toEqual(['Quota reset', 'Quota reset', 'Quota reset'])
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      const label = (await graph.locator('..').getByText('Now', { exact: true }).boundingBox())!
+      const grid = (await graph.locator('line').first().boundingBox())!
+      expect(label.y + label.height).toBeLessThan(grid.y)
+    }
     expect(await section.locator('path[stroke-width][stroke-dasharray]').count()).toBe(3)
     const status = section.getByText('Not enough usage yet')
     expect(await status.count()).toBe(1)
@@ -173,9 +176,14 @@ test('usage page supports 24h range, clickable model isolation, and instant SWR 
     })
     await page.goto(sand.url)
     await page.waitForFunction(() => window.sand?.get<Shell>({ id: 'shell' }))
+    await page.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith('sand.usage.summary.') && key.endsWith('.history')))
+    expect(summaryCalls).toBeGreaterThan(0)
+    expect(historyCalls).toBeGreaterThan(0)
+    const primed = [summaryCalls, historyCalls]
     await page.evaluate(() => window.sand.get<Shell>({ id: 'shell' })!.open({ kind: 'usage' }))
-
     await page.getByText('$84.20').waitFor()
+    expect([summaryCalls, historyCalls]).toEqual(primed)
+    expect(await page.locator('.ui-page-column .animate-pulse').count()).toBe(0)
     await page.getByText(/API value · \$0\.00 billed/).waitFor()
     await page.getByText(/90% cached/).waitFor()
 

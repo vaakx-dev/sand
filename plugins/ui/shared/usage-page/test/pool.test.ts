@@ -42,7 +42,8 @@ const account = (source: string, saved: Limits): AccountUsage => ({
 const steadyUse = (accounts: string[]): History => {
   const since = startOfHour(now) - 3 * day
   const periods = Array.from({ length: 72 }, (_, index) => ({ key: hourKey(since + index * hour), accounts: Object.fromEntries(accounts.map(key => [key, { cost: 1, tokens: 0 }])) }))
-  return { since, periods }
+  const profiles = accounts.flatMap(account => ['session', '5h', 'weekly_all', '7d'].map(id => ({ account, id, readings: [], pace: { at: now, baseline: Array(24).fill(0.001), recent: 0.001, error: 0.0005 } })))
+  return { since, periods, profiles }
 }
 
 const rows = (accounts: AccountUsage[], live: Limits[]) =>

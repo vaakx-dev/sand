@@ -51,3 +51,18 @@ export const accounts = [
   ]),
 ]
 export const history = steadyUse(accounts.map(item => item.key))
+
+history.profiles = accounts.flatMap(account => account.limits!.windows.map(window => {
+  const reset = window.resetsAt! - window.duration!
+  return {
+    account: account.key,
+    id: window.id,
+    readings: Array.from({ length: window.duration! / hour + 1 }, (_, i) => {
+      const at = now - window.duration! + i * hour
+      return at < reset
+        ? { at, reset, used: 0.4 + 0.4 * (at - now + window.duration!) / window.duration! }
+        : { at, reset: window.resetsAt!, used: window.used * (at - reset) / (now - reset) }
+    }),
+    pace: { at: now, baseline: Array(24).fill(0.002), recent: 0.002, error: 0.001 },
+  }
+}))

@@ -42,5 +42,5 @@ export const mergeHistory = (parts: UsageHistory[]): History => {
       const into = grouped(byKey, period.key, (): HourUsage => ({ key: period.key, accounts: {} }))
       for (const [account, spend] of Object.entries(period.accounts)) into.accounts[account] = addSpend(into.accounts[account], spend)
     }
-  return { since: Math.min(...parts.map(part => part.since)), periods: [...byKey.values()] }
+  return { profiles: parts.flatMap(part => part.profiles ?? []), since: Math.min(...parts.map(part => part.since)), periods: [...byKey.values()] }
 }

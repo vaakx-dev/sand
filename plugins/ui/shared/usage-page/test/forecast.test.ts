@@ -97,7 +97,10 @@ describe('forecast model', () => {
 
     expect(readingAt(codex, undefined)).toEqual({ left: codex.gauge.state.left })
     expect(Math.round((readingAt(codex, undefined).left ?? 0) * 100)).toBe(70)
-    expect(readingAt(codex, codex.forecast!.start)).toEqual({ left: 1 })
+    expect(readingAt(codex, codex.forecast!.start)).toEqual({ left: 0.6 })
+    const reset = codex.forecast!.reset - 7 * day
+    expect(readingAt(codex, reset - hour / 2)).toEqual({})
+    expect(readingAt(codex, reset)).toEqual({ left: 1 })
     expect(readingAt(codex, codex.forecast!.reset + hour)).toEqual({ afterReset: codex.forecast!.reset })
   })
 })
