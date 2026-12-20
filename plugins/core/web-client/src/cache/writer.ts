@@ -47,6 +47,7 @@ export const createWriter = (store: Store) => {
   return {
     flush,
     scope: () => scope,
+    has: (id: string) => !scope || written.bytes.has(id),
     busy: () => working() && (dirty.size > 0 || removed.size > 0 || touched),
     usable: working,
     opened: (id: string) => opened.get(id),

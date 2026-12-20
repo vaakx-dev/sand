@@ -43,7 +43,7 @@ export const createCache = (ctx: Context, store: Store, wire: Wire, pcs: Pcs) =>
 
   const read = (id: string) => {
     const thread = store.threads.get(id)
-    if (forgotten || !unread(thread)) return
+    if (forgotten || !unread(thread) || !writer.has(id)) return
     const existing = reading.get(id)
     if (existing) return existing
     const pending = readThread(scope, id).then(found => {

@@ -1,4 +1,5 @@
-const INITIAL_ROWS = 16
+const INITIAL_ROWS = 2
+const JUMP_ROWS = 16
 const STEP = 4
 const MIN_ROWS = 40
 const PREFETCH_SCREENS = 3
@@ -106,7 +107,7 @@ class HistoryWindow {
     const available = end > this.start ? end : items.length
     this.end = available
     if (move === 'latest') {
-      this.start = Math.max(0, items.length - INITIAL_ROWS)
+      this.start = Math.max(0, items.length - JUMP_ROWS)
       this.end = items.length
     }
     return items.slice(this.start, this.end)
