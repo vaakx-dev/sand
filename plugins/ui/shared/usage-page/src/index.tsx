@@ -38,7 +38,8 @@ export default definePlugin({
         return () => ({ main: <UsagePage kit={ctx.kit} model={model} />, action: <Refresh kit={ctx.kit} model={model} /> })
       },
     }
-    ctx.effect(() => whenSettled(() => bodies.prefetch(usage.body)))
+    const mounted = globalThis.performance.now()
+    ctx.effect(() => whenSettled(() => bodies.prefetch(usage.body), mounted))
     const performance: Tab = {
       id: 'performance',
       label: 'Performance',
