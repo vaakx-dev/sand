@@ -15,6 +15,8 @@ export interface StoredMedia extends MediaRef {
 
 export interface Media {
   put(bytes: Uint8Array, mediaType: string): StoredMedia
+  putAsync?(bytes: Uint8Array, mediaType: string): Promise<StoredMedia>
+  dataAsync?(media: StoredMedia): Promise<string | undefined>
   putFile(path: string, mediaType: string): Promise<StoredMedia>
   path(media: StoredMedia): string
   data(media: StoredMedia): string | undefined

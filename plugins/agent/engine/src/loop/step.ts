@@ -1,5 +1,5 @@
 import { type LLMEvent, ProviderTrouble, RequestRejected, StreamStalled } from '@sand/accounts/contract'
-import { internalNoteBlock, type Message, promptContent, textOf, type ToolCallBlock, type ToolResultBlock } from '@sand/chats/contract'
+import { internalNoteBlock, jsonPreview, type Message, promptContent, textOf, type ToolCallBlock, type ToolResultBlock } from '@sand/chats/contract'
 import { media } from '@sand/media/contract'
 import { contextOverflow, providerThreads } from '@sand/provider-threads/contract'
 import { conceal } from '@sand/tools/contract'
@@ -32,7 +32,9 @@ interface Sent {
   sentAt: number
 }
 
-function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun): TurnHooks {
+type Kickoff = (prepare: () => Promise<Step>) => Promise<Step>
+
+function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun, kickoff?: Kickoff): TurnHooks {
   const { stores, leases, announce } = owned
   const { session, signal, info } = run
   const turn = { turn: info.id }
@@ -44,7 +46,7 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun): TurnHooks 
     outputTimer = undefined
     if (!outputDirty) return
     outputDirty = false
-    stores.turns.outputs(info.id, open)
+    stores.turns.outputs(info.id, leases.holder, open)
   }
 
   const stopOutputs = () => {
@@ -55,19 +57,28 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun): TurnHooks 
 
   const wait = createWaiting(stores.turns, info.id, leases.holder, () => announce.turn(info.id))
 
-  const append = (message: Message) => session.append('message', message, turn)
+  const checkOwner = () => stores.turns.assertOwner(info.id, leases.holder)
+  const append = (message: Message) => {
+    const save = session.prepareAppend('message', message)
+    return ctx.ledger.tx(() => {
+      checkOwner()
+      return save(turn)
+    })
+  }
 
   const answer = (results: ToolResultBlock[]) =>
     results.forEach(result => {
       open.delete(result.callId)
-      append({ role: 'user', content: [result] })
+      const preview = jsonPreview(result.content, 600_000)
+      const content = preview.truncated ? [{ type: 'text' as const, text: preview.text + '\n… tool output truncated …' }] : result.content
+      append({ role: 'user', content: [{ ...result, content }] })
     })
 
   const output = (call: ToolCallBlock, text: string) => {
     if (!open.has(call.id)) return
     open.set(call.id, tail(text, MAX_STORED_OUTPUT_CHARS))
     if (!outputTimer) {
-      stores.turns.outputs(info.id, open)
+      stores.turns.outputs(info.id, leases.holder, open)
       outputTimer = setTimeout(flushOutputs, OUTPUT_FLUSH_MS)
       return
     }
@@ -87,8 +98,14 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun): TurnHooks 
   const send = async (again = true, tries = 0, recover = true): Promise<Sent> => {
     const threads = ctx.get(providerThreads)
     if (!threads) throw new Error('Provider threads service is not loaded')
-    const step = await threads.step(session, info, signal)
-    if (step.thread) stores.turns.thread(info.id, step.thread)
+    const prepare = () => {
+      signal.throwIfAborted()
+      return threads.step(session, info, signal)
+    }
+    const first = kickoff
+    kickoff = undefined
+    const step = await (first ? first(prepare) : prepare())
+    if (step.thread) stores.turns.thread(info.id, leases.holder, step.thread)
     const sentAt = Date.now()
     try {
       return { step, done: await streamStep(ctx, step.request, run), sentAt }
@@ -104,8 +121,10 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun): TurnHooks 
 
   const record = ({ step, sentAt, done: { message, usage, cacheTtlMs, context, source, native, delivered, finish } }: Sent) => {
     const { model } = step.request
+    const save = session.prepareAppend('message', conceal(message, ctx.tools.secrets()))
     ctx.ledger.tx(() => {
-      const reply = append(conceal(message, ctx.tools.secrets()))
+      checkOwner()
+      const reply = save(turn)
       if (finish) session.append('finish', finish, turn)
       if (tokensOf(usage)) session.append('usage', usageRecord(ctx.llm.provider?.(model), model, usage, source), turn)
       run.usage = sumUsage(run.usage, usage)
@@ -127,9 +146,11 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun): TurnHooks 
     const steers = signal.aborted ? [] : stores.pending.steers(session.id)
     if (!steers.length) return false
     const expanded = await Promise.all(steers.map(item => expand(ctx, promptContent(item.prompt), session)))
+    const prepared = expanded.map(content => session.prepareAppend('message', { role: 'user', content }))
     const taken = ctx.ledger.tx(() => {
-      const kept = steers.flatMap((item, index) => (stores.pending.remove(session.id, item.id) ? [{ at: item.at, content: expanded[index]! }] : []))
-      for (const { at, content } of kept) session.append('message', { role: 'user', content }, { ...turn, at })
+      checkOwner()
+      const kept = steers.flatMap((item, index) => (stores.pending.remove(session.id, item.id) ? [{ at: item.at, save: prepared[index]! }] : []))
+      for (const { at, save } of kept) save({ ...turn, at })
       return kept.length > 0
     })
     if (taken) announce.pending(session)
@@ -148,7 +169,7 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun): TurnHooks 
 
   return {
     async step() {
-      stores.turns.step(info.id)
+      stores.turns.step(info.id, leases.holder)
       run.steps++
       const sent = await send()
       record(sent)
@@ -159,6 +180,7 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun): TurnHooks 
       return { message, stopReason }
     },
     async tools(calls) {
+      checkOwner()
       if (calls.length) nudged = false
       for (const call of calls) open.set(call.id, '')
       const messaged = watchMessages(owned, session)

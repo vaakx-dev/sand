@@ -87,10 +87,11 @@ export interface UsageRow {
 }
 
 export interface Session extends SessionInfo {
+  prepareAppend(type: string, data: unknown): (meta?: AppendMeta) => Entry
   append(type: string, data: unknown, meta?: AppendMeta): Entry
   entry(id: string): Entry | undefined
   entriesById(ids: string[]): Entry[]
-  path(): Entry[]
+  path(turn?: string, through?: string): Entry[]
   page(before?: string | null, size?: PageSize): EntryPage
   since(after: number | string): Entry[] | undefined
   carried(before: string, types: string[]): Entry[]

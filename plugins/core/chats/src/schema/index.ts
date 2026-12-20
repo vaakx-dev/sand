@@ -78,6 +78,7 @@ const schema: string[][] = [
   indexEntriesByType,
   usageIndexes,
   usageWatermarkSchema,
+  ['create index chats_updated on chats(coalesce(updated, created) desc)'],
 ]
 
 const migrateChats = (ledger: Ledger) => ledger.migrate('chats', schema)

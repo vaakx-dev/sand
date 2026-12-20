@@ -3,6 +3,7 @@ import { freeBytes } from '@sand/util/fs'
 import type { Database } from 'bun:sqlite'
 import { tmpdir } from 'node:os'
 import { dirname } from 'node:path'
+import { phase } from './phase'
 
 interface Space {
   used: number
@@ -37,7 +38,12 @@ const roomProblem = (db: Database, { used, unused }: Space) => {
 const vacuum = (db: Database): CompactFailure | undefined => {
   try {
     db.run('vacuum')
-    db.run('pragma wal_checkpoint(truncate)')
+    const finish = phase('sqlite.wal.checkpoint')
+    try {
+      db.run('pragma wal_checkpoint(truncate)')
+    } finally {
+      finish()
+    }
     return undefined
   } catch (error) {
     return { error: `sand.db could not give back its unused space: ${errorMessage(error)}` }

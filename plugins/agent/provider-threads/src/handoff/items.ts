@@ -1,6 +1,5 @@
-import { type Block, type Entry, fileText, type Message, textOf, type ToolReferenceBlock, type ToolResultBlock } from '@sand/chats/contract'
+import { type Block, type Entry, fileText, jsonPreview, type Message, textOf, type ToolReferenceBlock, type ToolResultBlock } from '@sand/chats/contract'
 import type { TurnEnding } from '@sand/engine/contract'
-import { clip } from '@sand/util'
 import type { HandoffStrategy } from '../contract'
 import type { Path } from '../view/path'
 import { resetOf } from '../view/path'
@@ -79,7 +78,8 @@ export const itemsOf = (path: Path, entries: Entry[], made: Producers, { input }
     const tools = message.content.flatMap(block => {
       if (block.type !== 'tool_call') return []
       const result = results.get(block.id)
-      const call = `Tool ${block.name}(${clip(JSON.stringify(block.input ?? {}), input)}) → ${outcome(result)}`
+      const preview = jsonPreview(block.input ?? {}, Math.min(input, 524_288))
+      const call = `Tool ${block.name}(${preview.text}${preview.truncated ? '…' : ''}) → ${outcome(result)}`
       const output = result ? contentText(result.content) : ''
       return [{ ...item(entry, 'tool', 'assistant', call, `${entry.id}#${block.id}`), ...(output && { output }) }]
     })

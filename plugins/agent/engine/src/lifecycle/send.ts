@@ -51,7 +51,7 @@ function createSend(ctx: EngineContext, { stores, holds, announce }: Owned, { op
   }
 
   const route = (session: Session, waiting: Waiting, opening: Opening | undefined, held: boolean): Routed => {
-    const running = stores.turns.current(session.id)
+    const running = stores.turns.current(session.id, true)
     if (!running && opening) {
       const started = opener.open(opening)
       return { kind: 'started', started, result: { disposition: 'started', turn: started.info.id } }
@@ -78,7 +78,7 @@ function createSend(ctx: EngineContext, { stores, holds, announce }: Owned, { op
     recover(new Set([session.id]))
     const waiting = waitingOf(input)
     const held = await holds.check(session, waiting.origin, 'send')
-    const opening = held || !ready() || stores.turns.current(session.id) ? undefined : await opener.prepare(session, waiting)
+    const opening = held || !ready() || stores.turns.current(session.id, true) ? undefined : await opener.prepare(session, waiting)
     const routed = store(session, input.clientRequestId, waiting, opening, held)
     if (routed.kind === 'started') drive.start(routed.started)
     if (routed.kind === 'pending') {

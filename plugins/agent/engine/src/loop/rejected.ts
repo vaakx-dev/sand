@@ -13,11 +13,14 @@ const unanswered = ({ messages }: LLMRequest) => {
   return messages.slice(answered + 1).flatMap(mediaIn).reverse()
 }
 
-const readable = (media: Media) => (block: MediaBlock) => media.data(block) !== undefined
-
 export const recoverRejected = async <T>(media: Media | undefined, request: LLMRequest, error: unknown, attempt: () => Promise<T>): Promise<T> => {
-  const suspects = media ? unanswered(request).filter(readable(media)) : []
-  if (!media || !suspects.length) throw error
+  if (!media) throw error
+  const suspects: MediaBlock[] = []
+  for (const block of unanswered(request)) {
+    const data = media.dataAsync ? await media.dataAsync(block) : media.data(block)
+    if (data !== undefined) suspects.push(block)
+  }
+  if (!suspects.length) throw error
   const without = async (left: MediaBlock[]) => {
     left.forEach(block => media.exclude(block))
     try {

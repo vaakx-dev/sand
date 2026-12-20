@@ -7,7 +7,7 @@ import { definePlugin } from 'drydock'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { BUSY_TIMEOUT_MS, createLedger, databaseFile, ledger } from './contract'
+import { BUSY_TIMEOUT_MS, createLedger, databaseFile, ledger, phase } from './contract'
 
 const CACHE_SIZE_KIB = -16_000
 const WAL_AUTOCHECKPOINT_PAGES = 2_000
@@ -30,10 +30,12 @@ export default definePlugin({
   inject: { paths, cli },
   config: z.object({ path: z.string().optional() }),
   async apply(ctx, config) {
+    const booted = phase('boot.ledger')
     const { home } = ctx.paths
     const build = await readStamp(join(ctx.cli.builtins, '..'))
     const db = open(config.path ? expandHome(config.path, home) : databaseFile(home))
     ctx.effect(() => () => db.close())
     ctx.provide(ledger, createLedger(db, build))
+    booted()
   },
 })

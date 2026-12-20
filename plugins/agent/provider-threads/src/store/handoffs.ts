@@ -35,10 +35,10 @@ export const createHandoffStore = (db: Database) => {
   const removed = db.query('delete from handoffs where conversation = $conversation')
 
   return {
-    create({ conversation, items, omitted, ...handoff }: NewHandoff) {
+    prepare({ conversation, items, omitted, ...handoff }: NewHandoff) {
       const id = Bun.randomUUIDv7()
-      insert.run({ ...handoff, conversation, id, items: JSON.stringify(items), omitted: JSON.stringify(omitted), tokens: Buffer.byteLength(handoff.text), at: Date.now() })
-      return id
+      const row = { ...handoff, conversation, id, items: JSON.stringify(items), omitted: JSON.stringify(omitted), tokens: Buffer.byteLength(handoff.text), at: Date.now() }
+      return { id, save: () => insert.run(row) }
     },
     text: (id: string) => text.get({ id })?.text,
     pending(thread: string) {

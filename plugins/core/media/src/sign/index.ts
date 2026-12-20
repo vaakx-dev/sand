@@ -16,7 +16,7 @@ export const createSigner = (store: Store, tokens: Tokens, cwdOf: CwdOf) => {
 
   const local = async (src: string, session?: string): Promise<Signed> => {
     const image = await localImage(src, cwdOf(session))
-    const media = store.put(await Bun.file(image.path).bytes(), image.mediaType)
+    const media = await store.putAsync(await Bun.file(image.path).bytes(), image.mediaType)
     return { ...link(media.hash, basename(image.path)), media }
   }
 

@@ -4,7 +4,7 @@ import { runtime } from '@sand/host-runtimes/contract'
 import { errorMessage, isRecord, joinDisposers } from '@sand/util'
 import { enrichTurnInfo } from '../agent'
 import type { EngineContext } from '../context'
-import { Interruption, turnEnd, type TurnEnding, type TurnInfo, turnReady, type TurnResult, turnStart, type TurnStatus } from '../contract'
+import { Interruption, turnEnd, type TurnEnding, type Step, type TurnInfo, turnReady, type TurnResult, turnStart, type TurnStatus } from '../contract'
 import { createPartial } from '../loop/partial'
 import { runReact } from '../loop/react'
 import { createHooks } from '../loop/step'
@@ -79,8 +79,29 @@ interface DriverOptions {
   ended(session: Session): void
 }
 
+const MAX_PREPARING = 4
+
+function recoveryKickoff() {
+  const priority: Array<() => void> = []
+  const background: Array<() => void> = []
+  let active = 0
+
+  return async (requested: boolean, prepare: () => Promise<Step>) => {
+    if (active < MAX_PREPARING) active++
+    else await new Promise<void>(resolve => (requested ? priority : background).push(resolve))
+    try {
+      return await prepare()
+    } finally {
+      const next = priority.shift() ?? background.shift()
+      if (next) next()
+      else active--
+    }
+  }
+}
+
 function createDriver(ctx: EngineContext, owned: Owned, { ended }: DriverOptions) {
   const { stores, leases, announce } = owned
+  const kickoff = recoveryKickoff()
 
   const react = async ({ run, hooks }: Opened, begun: Begun, leaving: () => boolean): Promise<Outcome> => {
     try {
@@ -92,23 +113,27 @@ function createDriver(ctx: EngineContext, owned: Owned, { ended }: DriverOptions
     }
   }
 
-  const close = (run: TurnRun, result: TurnResult, partial: Message | undefined) =>
-    ctx.ledger.tx(() => {
+  const close = (run: TurnRun, result: TurnResult, partial: Message | undefined) => {
+    const save = partial && run.session.prepareAppend('message', partial)
+    return ctx.ledger.tx(() => {
       const { session, info } = run
       const ending: TurnEnding = { stopReason: result.stopReason, ...(result.error && { error: result.error }), ...(result.resetsAt && { resetsAt: result.resetsAt }) }
       const status = statuses[result.stopReason] ?? 'completed'
-      if (!stores.turns.finish(info.id, leases.holder, { ...ending, status, ...(result.detail && { detail: result.detail }) })) return false
+      if (!stores.turns.finish(info.id, leases.holder, { ...ending, status, ...(result.detail && { detail: result.detail }) })) return undefined
       const turn = { turn: info.id }
-      if (partial) session.append('message', partial, turn)
+      save?.(turn)
       if (result.stopReason !== 'end_turn') session.append('turn-ending', ending, turn)
       return stores.pending.settle(session.id, holdings[result.stopReason] ?? 'none')
     })
+  }
 
   const end = (run: TurnRun, outcome: Outcome) => {
     const partial = run.partial.message()
     if (partial) run.reply = textOf(partial.content)
     const result = resultOf(run, outcome)
-    if (close(run, result, partial)) announce.pending(run.session)
+    const changed = close(run, result, partial)
+    if (changed === undefined) return undefined
+    if (changed) announce.pending(run.session)
     return result
   }
 
@@ -117,9 +142,9 @@ function createDriver(ctx: EngineContext, owned: Owned, { ended }: DriverOptions
     const info = enrichTurnInfo(begun.info, owned.agentOf(session))
     const controller = new AbortController()
     const signal = external ? AbortSignal.any([external, controller.signal]) : controller.signal
-    const partial = createPartial(message => stores.turns.partial(info.id, message))
+    const partial = createPartial(message => stores.turns.partial(info.id, leases.holder, message))
     const run: TurnRun = { info, session, signal, partial, usage: info.usage, reply: '', steps: info.step }
-    const hooks = createHooks(ctx, owned, run)
+    const hooks = createHooks(ctx, owned, run, 'priority' in begun ? prepare => kickoff(begun.priority, prepare) : undefined)
     const release = joinDisposers(leases.hold(info.id, controller), ctx.busy(), ctx.effect(() => run.partial.stop))
     if ('user' in begun) {
       if (info.origin === 'user') ctx.get(sessions)?.update(session.id, { talked: info.started })
@@ -133,7 +158,9 @@ function createDriver(ctx: EngineContext, owned: Owned, { ended }: DriverOptions
     const { session, info } = run
     let result: TurnResult
     try {
-      result = end(run, outcome)
+      const closed = end(run, outcome)
+      if (!closed) return { result: resultOf(run, { stopReason: 'interrupted' }) }
+      result = closed
     } finally {
       release()
     }
@@ -171,7 +198,7 @@ function createDriver(ctx: EngineContext, owned: Owned, { ended }: DriverOptions
       return finish(opened, await react(opened, begun, keep))
     },
     start(begun: Begun) {
-      detached(begun).catch(error => ctx.report(error))
+      void detached(begun).catch(error => ctx.report(error))
     },
   }
 }

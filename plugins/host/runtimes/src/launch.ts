@@ -1,3 +1,4 @@
+import { connectionLog } from '@sand/host-hub/contract'
 import type { Socket } from 'node:net'
 import { type FailedPlugin, listFailed } from './contract'
 import { terminate } from './kill'
@@ -13,6 +14,7 @@ export const createLauncher = (main: () => string, home: string, detached: boole
 
   const launch = (safe: boolean) =>
     new Promise<Launched>(resolve => {
+      const start = performance.now()
       const child = spawnRuntime(main(), home, safe, detached)
       children.add(child)
       const timer = setTimeout(
@@ -23,6 +25,8 @@ export const createLauncher = (main: () => string, home: string, detached: boole
         if (!pending.has(child)) return
         clearTimeout(timer)
         pending.delete(child)
+        const durationMs = Math.round(performance.now() - start)
+        if (durationMs >= 200) connectionLog('runtime.slow', { phase: 'boot.runtime', durationMs })
         if ('error' in result) terminate(child)
         resolve(result)
       }

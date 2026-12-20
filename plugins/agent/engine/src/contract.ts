@@ -33,6 +33,8 @@ interface Conversation {
   role?: ConversationRole
   parent?: string | null
   append(type: string, data: unknown, meta?: AppendMeta): Entry
+  readonly head?: string | null
+  entry?(id: string): Entry | undefined
   path(): Entry[]
   entries(): Entry[]
 }

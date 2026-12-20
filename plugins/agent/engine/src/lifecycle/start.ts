@@ -8,6 +8,7 @@ import type { Owned } from '../owned'
 interface Opening {
   session: Session
   user: Message
+  append: ReturnType<Session['prepareAppend']>
   selection: Selection
   origin: TurnOrigin
   fresh: boolean
@@ -23,6 +24,7 @@ interface Started {
 }
 
 interface Resumed extends Resumption {
+  priority: boolean
   session: Session
   info: TurnInfo
 }
@@ -40,14 +42,14 @@ function createOpener(ctx: EngineContext, { stores, leases }: Owned) {
       const selection = ctx.modelSettings.select(session)
       if (!selection) throw new Error('Pick a model')
       const user: Message = { role: 'user', content: await expand(ctx, promptContent(prompt), session) }
-      return { session, user, selection, origin, fresh }
+      return { session, user, selection, origin, fresh, append: session.prepareAppend('message', user) }
     },
-    open({ session, user, selection, origin, fresh }: Opening, queued?: Pick<PendingItem, 'id' | 'at'>): Started {
+    open({ session, user, selection, origin, fresh, append }: Opening, queued?: Pick<PendingItem, 'id' | 'at'>): Started {
       const id = Bun.randomUUIDv7()
       const started = Date.now()
       const at = queued?.at ?? started
       if (fresh) session.append(freshEntry, null, { at })
-      const entry = session.append('message', user, { turn: id, at })
+      const entry = append({ turn: id, at })
       const info = stores.turns.open({
         id,
         session: session.id,

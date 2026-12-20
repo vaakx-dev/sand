@@ -1,4 +1,5 @@
 import { type Entry, errorResult, type Message, openCalls, type Session, sessions, type ToolCallBlock, unrecorded } from '@sand/chats/contract'
+import { phase } from '@sand/ledger/contract'
 import { providerThreads } from '@sand/provider-threads/contract'
 import { enrichTurnInfo } from '../agent'
 import type { EngineContext } from '../context'
@@ -21,22 +22,21 @@ const interrupted = (call: ToolCallBlock, output: string | undefined) =>
   errorResult(call, output ? `${unrecorded}\n\nIts last output:\n${output}` : unrecorded)
 
 function createRecovery(ctx: EngineContext, { stores, leases, announce, agentOf }: Owned, { drive, running }: RecoveryDeps) {
-  const settle = (session: Session, stale: Stale, rerun: (call: ToolCallBlock) => boolean) => {
-    const entries = session.path().filter(entry => entry.turn === stale.id)
+  const settle = (session: Session, stale: Stale, entries: Entry[], rerun: (call: ToolCallBlock) => boolean) => {
     const calls = openCalls(entries).map(open => open.call)
     for (const call of calls)
       if (!rerun(call)) session.append('message', { role: 'user', content: [interrupted(call, stale.outputs[call.id])] }, { turn: stale.id })
     return { calls, replied: !calls.length && messages(entries).at(-1)?.role === 'assistant' }
   }
 
-  const lose = (stale: Stale) => {
-    const session = ctx.get(sessions)?.open(stale.session)
+  const lose = (stale: Stale, session: Session | undefined, head: string | null | undefined, entries: Entry[]) => {
     const lost = ctx.ledger.tx(() => {
       if (!stores.turns.lose(stale.id)) return false
       if (stale.thread) ctx.get(providerThreads)?.abandon(stale.thread)
       if (!session) return true
+      const current = session.head === head ? entries : session.path(stale.id, stale.prompt)
       if (stale.partial) session.append('message', stale.partial, { turn: stale.id })
-      settle(session, stale, () => false)
+      settle(session, stale, current, () => false)
       session.append('turn-ending', { stopReason: 'lost' } satisfies TurnEnding, { turn: stale.id })
       stores.pending.settle(session.id, 'user')
       return true
@@ -54,26 +54,72 @@ function createRecovery(ctx: EngineContext, { stores, leases, announce, agentOf 
     return (call: ToolCallBlock) => ctx.tools.effect(call, session) === 'read' && !secrets.has(call.name)
   }
 
-  const resume = (stale: Stale) => {
+  const resume = (stale: Stale, priority: boolean) => {
     const session = ctx.get(sessions)?.open(stale.session)
-    if (!session || (!stale.handed && stale.recoveries >= mostRecoveries)) return lose(stale)
+    const head = session?.head
+    const entries = session?.path(stale.id, stale.prompt) ?? []
+    if (!session || (!stale.handed && stale.recoveries >= mostRecoveries)) return lose(stale, session, head, entries)
     const resumed = ctx.ledger.tx(() => {
+      if (session.head !== head) return null
       const info = stores.turns.adopt(stale.id, leases.holder, leases.until())
       if (!info) return undefined
       const rerun = rerunnable(session)
-      const { calls, replied } = settle(session, stale, rerun)
+      const { calls, replied } = settle(session, stale, entries, rerun)
       if (stale.thread && !stale.handed && !calls.length && !replied) ctx.get(providerThreads)?.abandon(stale.thread)
       return { session, info, calls: calls.filter(rerun), replied }
     })
-    if (!resumed) return lose(stale)
-    drive.start(resumed)
+    if (resumed === null) return
+    if (!resumed) return lose(stale, session, head, entries)
+    drive.start({ ...resumed, priority })
   }
 
-  const due = (released: ReadonlySet<string>) => (stale: Stale) =>
-    !stale.handed || released.has(stale.session) || Date.now() - stale.handed.at >= handoverGraceMs
+  const queued = new Set<string>()
+  const requested = new Set<string>()
+  let draining: Promise<void> | undefined
 
-  return (released: ReadonlySet<string> = new Set()) => {
-    if (running()) stores.turns.expired(leases.holder).filter(due(released)).forEach(resume)
+  function recoverOne(id: string) {
+    queued.delete(id)
+    const priority = requested.delete(id)
+    const finish = phase('turn.recover')
+    try {
+      const stale = stores.turns.stale(id, leases.holder)
+      if (stale) resume(stale, priority)
+    } finally {
+      finish()
+    }
+  }
+
+  async function drain() {
+    while (running() && queued.size) {
+      const next = requested.size ? requested : queued
+      try {
+        recoverOne(next.values().next().value!)
+      } catch (error) {
+        ctx.report(error)
+      }
+      if (queued.size) await new Promise<void>(resolve => setImmediate(resolve))
+    }
+  }
+
+  return (released?: ReadonlySet<string>) => {
+    if (!running()) return
+    const finish = phase('turn.sweep')
+    const expired = stores.turns.expired(leases.holder)
+    let immediate: string | undefined
+    for (const row of expired) {
+      if (released?.has(row.conversation)) {
+        requested.add(row.id)
+        if (released.size === 1) immediate = row.id
+      } else if (row.handed && Date.now() - row.lease < handoverGraceMs) continue
+      queued.add(row.id)
+    }
+    finish(expired.length)
+    if (immediate) recoverOne(immediate)
+    if (queued.size && !draining) {
+      draining = Promise.resolve()
+      draining = drain().finally(() => { draining = undefined })
+    }
+    return draining
   }
 }
 

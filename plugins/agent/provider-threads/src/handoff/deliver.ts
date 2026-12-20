@@ -37,7 +37,7 @@ const coveredBy = (path: Path, thread: ProviderThreadInfo, strategy: HandoffStra
   return { covered: [...summaries, ...tail], end }
 }
 
-export const handOff = (handoffs: HandoffStore, { conversation, turn, path, thread, strategy, made, budget }: HandoffInput): Segment[] | undefined => {
+export const prepareHandoff = (handoffs: HandoffStore, { conversation, turn, path, thread, strategy, made, budget }: HandoffInput) => {
   const prompt = path.index.get(turn.prompt) ?? path.entries.length
   const { covered, end } = coveredBy(path, thread, strategy, prompt)
   const before = path.entries[end - 1]
@@ -63,7 +63,7 @@ export const handOff = (handoffs: HandoffStore, { conversation, turn, path, thre
   const lastModel = items.findLast(item => item.role === 'assistant' && item.model)?.model ?? items.findLast(item => item.model)?.model
   const switched = lastModel !== undefined && lastModel !== thread.model
   const from = shownModels.length ? shownModels : switched ? [lastModel] : []
-  const id = handoffs.create({
+  const { id, save } = handoffs.prepare({
     conversation: conversation.id,
     turn: turn.id,
     thread: thread.id,
@@ -85,6 +85,9 @@ export const handOff = (handoffs: HandoffStore, { conversation, turn, path, thre
     omitted: selected.omitted.length,
     tokens: Buffer.byteLength(text),
   }
-  if (switched) conversation.append('handoff', entry, { turn: turn.id })
-  return [...(strategy === 'delta' ? thread.seen : []), { handoff: id, to: before.id }]
+  return (): Segment[] => {
+    save()
+    if (switched) conversation.append('handoff', entry, { turn: turn.id })
+    return [...(strategy === 'delta' ? thread.seen : []), { handoff: id, to: before.id }]
+  }
 }
