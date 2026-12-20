@@ -47,8 +47,6 @@ const newest = (saved?: Limits, live?: Limits) => {
   return fresh.updated > kept.updated ? fresh : kept
 }
 
-const keyedByLabel = (window: LimitWindow): LimitWindow => ({ ...window, id: window.label })
-
 const reportsLimitsOf = (account: AccountUsage, sources: SourceInfo[], home: string): boolean => {
   if (account.reportsLimits !== undefined) return account.reportsLimits
   const match = sources.find(source => (source.account ?? source.id) === account.source && (source.pc ?? home) === (account.pc ?? home))
@@ -61,7 +59,7 @@ const poolAccount = (account: AccountUsage, limits: Limits | undefined, reportsL
   label: account.label,
   pcName: account.pcName ?? '',
   ...(account.plan && { plan: account.plan }),
-  windows: limits?.windows.map(keyedByLabel) ?? [],
+  windows: limits?.windows ?? [],
   updated: limits?.updated ?? 0,
   reportsLimits,
 })
@@ -77,7 +75,7 @@ const sourceAccount = (
   label: source.label,
   pcName: nameOf?.(pc) ?? limits?.pcName ?? '',
   ...(source.plan && { plan: source.plan }),
-  windows: limits?.windows.map(keyedByLabel) ?? [],
+  windows: limits?.windows ?? [],
   updated: limits?.updated ?? 0,
   reportsLimits: source.reportsLimits ?? true,
 })
@@ -85,7 +83,7 @@ const sourceAccount = (
 const windowsOf = (accounts: PoolAccount[]) => {
   const windows = new Map<string, PlanWindow>()
   for (const account of accounts)
-    for (const window of account.windows) grouped(windows, window.id, (): PlanWindow => ({ id: window.id, label: window.label, members: [] })).members.push({ account: account.key, window })
+    for (const window of account.windows) grouped(windows, window.label, (): PlanWindow => ({ id: window.label, label: window.label, members: [] })).members.push({ account: account.key, window })
   return [...windows.values()]
 }
 

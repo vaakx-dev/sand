@@ -16,7 +16,7 @@ export function Refresh({ kit, model }: Props) {
   useEffect(
     () =>
       effect(() => {
-        const delayed = kit.delayed(() => model.busy.get() || model.historyBusy.get() || model.checking.get())
+        const delayed = kit.delayed(() => model.checking.get())
         effect(() => setWaiting(delayed.get()))
       }),
     [kit, model],
@@ -44,7 +44,7 @@ export function Refresh({ kit, model }: Props) {
         </span>
       )}
       {kit.iconButton(
-        { 'aria-label': label, title: label, disabled: () => model.busy.get() || model.historyBusy.get() || model.checking.get(), onClick: model.reload },
+        { 'aria-label': label, title: label, disabled: () => model.checking.get(), onClick: model.reload },
         waiting ? kit.spinner('md') : kit.icon('reload', 'md'),
       )}
     </div>

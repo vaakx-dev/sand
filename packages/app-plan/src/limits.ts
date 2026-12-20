@@ -36,6 +36,7 @@ const limitWindow = ({ id, used, durationMs, resetsAt, scope, status }: WindowSp
   return {
     id: id ?? label,
     label,
+    ...(scope && { scope }),
     used: fraction,
     ...(resetsAt && { resetsAt }),
     ...(durationMs && { duration: durationMs }),

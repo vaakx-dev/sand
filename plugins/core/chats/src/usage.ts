@@ -86,10 +86,14 @@ export const usageReader = (db: Database) => {
 
 export const usageFeed = (db: Database) => {
   const watermarkQuery = db.query<UsageWatermark, []>(watermarkSql)
+  const page = db.query<UsageRow, [number, number]>(
+    "select rowid, session, at, turn, data from entries where type = 'usage' and (at, rowid) > (?, ?) order by at, rowid limit 512",
+  )
   const allQuery = db.query<UsageRow, []>(allUsageSql)
   const afterQuery = db.query<UsageRow, { afterRowid: number }>(afterUsageSql)
   return {
     usageWatermark: (): UsageWatermark => watermarkQuery.get() ?? { count: 0, maxRowid: 0, rev: 0, chatSeq: 0, epoch: '' },
+    usagePage: (at: number, rowid: number) => page.all(at, rowid),
     usageAll: (): UsageRow[] => allQuery.all(),
     usageAfter: (afterRowid: number): UsageRow[] => afterQuery.all({ afterRowid }),
   }

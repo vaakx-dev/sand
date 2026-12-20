@@ -11,9 +11,9 @@ export const DASH = '5 4'
 
 const WIDTH = 1000
 const HEIGHT = 170
-const TOP = 6
+const TOP = 28
 const LEVELS = [1, 0.5, 0]
-const NOW_FLIP = 0.85
+const NOW_FLIP = 0.7
 const LAST_TICK = 0.82
 const EDGE_MARGIN = 0.04
 const SCRUB_THRESHOLD_PX = 6
@@ -95,8 +95,12 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
     })
     return (
       <>
-        {ticks.map(tick => (
-          <span key={tick.at} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: pctOf(tick.at) }}>
+        {ticks.map((tick, index) => (
+          <span
+            key={tick.at}
+            className={'absolute -translate-x-1/2 whitespace-nowrap' + (index % 2 || (sharedReset && xOf(tick.at) / WIDTH > 0.65) ? ' hidden sm:inline' : '')}
+            style={{ left: pctOf(tick.at) }}
+          >
             <Meta>{tick.label}</Meta>
           </span>
         ))}
@@ -111,7 +115,7 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
 
   const staticSvg = useMemo(() => {
     const xOf = (at: number) => ((at - start) / spanMs) * WIDTH
-    const trace = (points: Point[]) => points.map((point, index) => `${index ? 'L' : 'M'}${xOf(point.at).toFixed(1)},${toY(point.left).toFixed(1)}`).join(' ')
+    const trace = (points: Point[]) => points.map((point, index) => `${index && !point.breakBefore ? 'L' : 'M'}${xOf(point.at).toFixed(1)},${toY(point.left).toFixed(1)}`).join(' ')
     const bandOf = (high: Point[], low: Point[]) =>
       `${trace(high)} ${low
         .toReversed()
@@ -125,7 +129,7 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
         {LEVELS.map(level => gridLine(WIDTH, toY(level)))}
         {sharedReset && !single && !activeKey && (
           <line
-            x1={xOf(start)}
+            x1={xOf(plotted[0]!.forecast.pace[0]?.at ?? start)}
             y1={toY(1)}
             x2={xOf(end)}
             y2={toY(0)}
@@ -144,21 +148,16 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
               {outAt ? (
                 <rect
                   x={xOf(outAt)}
-                  y={0}
+                  y={TOP}
                   width={Math.max(0, xOf(backAt) - xOf(outAt))}
-                  height={HEIGHT}
+                  height={HEIGHT - TOP}
                   className="text-neutral-600"
                   fill="currentColor"
                   fillOpacity={0.16}
                 />
               ) : null}
               <path d={trace(forecast.pace)} fill="none" stroke="currentColor" className="text-neutral-500" strokeDasharray={DASH} vectorEffect="non-scaling-stroke" />
-              <path
-                d={`${trace(forecast.past)} L${xOf(forecast.now).toFixed(1)},${HEIGHT} L${xOf(forecast.start).toFixed(1)},${HEIGHT} Z`}
-                fill={color}
-                fillOpacity={0.08}
-              />
-              <path d={bandOf(forecast.high, forecast.low)} fill={color} fillOpacity={0.08} />
+              {forecast.ahead.length > 0 && <path d={bandOf(forecast.high, forecast.low)} fill={color} fillOpacity={0.08} />}
             </Fragment>
           )
         })}
@@ -170,7 +169,19 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
           return (
             <Fragment key={key}>
               <path d={trace(forecast.past)} {...style} />
-              <path d={trace(forecast.ahead)} {...style} strokeDasharray={DASH} />
+              {forecast.past.map((point, index) => (
+                <Fragment key={index}>
+                  {(index === 0 || point.breakBefore) && <circle cx={xOf(point.at)} cy={toY(point.left)} r={3} fill={color} opacity={strokeOpacity} />}
+                  {point.refill && (
+                    <g transform={'translate(' + xOf(point.refill) + ',0)'} opacity={strokeOpacity}>
+                      <title>Quota reset</title>
+                      <line x1={0} y1={HEIGHT} x2={0} y2={TOP} stroke={color} strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
+                      <path d={'M-12,' + (TOP + 8) + ' l12,-8 12,8'} {...style} strokeWidth={1.5} />
+                    </g>
+                  )}
+                </Fragment>
+              ))}
+              {last && <path d={trace(forecast.ahead)} {...style} strokeDasharray={DASH} />}
               {!sharedReset && forecast.reset < end - 60000 && last && (
                 <line
                   x1={xOf(forecast.reset)}
@@ -189,7 +200,7 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
         <line
           x1={xOf(now)}
           x2={xOf(now)}
-          y1={0}
+          y1={TOP}
           y2={HEIGHT}
           stroke="currentColor"
           className="text-neutral-500"

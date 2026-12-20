@@ -46,6 +46,7 @@ export type CompactSpendRow =
 export type CompactHistoryPeriod = [key: string, rows: CompactSpendRow[]]
 
 export interface CompactUsageHistory {
+  profiles?: UsageHistory['profiles']
   unchanged?: false
   since: number
   rev: string
@@ -171,6 +172,7 @@ function encodeCompactHistory(history: UsageHistory, rev: string, includeAccount
 
   return {
     since: history.since,
+    profiles: history.profiles,
     rev,
     ...(includeAccounts && { accounts: history.accounts }),
     accountKeys,
@@ -194,6 +196,7 @@ function decodeCompactHistory(compact: CompactUsageHistory, fallbackAccounts: Ac
     since: compact.since,
     rev: compact.rev,
     accounts: compact.accounts ?? fallbackAccounts,
+    profiles: compact.profiles,
     periods,
   }
 }

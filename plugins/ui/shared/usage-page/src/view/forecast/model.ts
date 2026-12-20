@@ -134,7 +134,10 @@ const nearest = (points: Point[], at: number) =>
 export const pointIn = (forecast: Forecast, at: number): Point | undefined => {
   if (at < forecast.start || at > forecast.reset) return undefined
   const points = at > forecast.now ? forecast.ahead : forecast.past
-  return points.length ? nearest(points, at) : undefined
+  if (!points.length || at < points[0]!.at || at > points.at(-1)!.at) return undefined
+  const next = points.find(point => point.at >= at)
+  if (next?.breakBefore && next.at !== at) return undefined
+  return nearest(points, at)
 }
 
 export const readingAt = (item: ForecastSeries, hovered: number | undefined): { left?: number; afterReset?: number } => {

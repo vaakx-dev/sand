@@ -36,7 +36,7 @@ const pinOf = (pc: string | undefined, { request, movable }: Remote): Pin | unde
   return native ? { pc: native, native: true } : undefined
 }
 
-export const mergeLLM = (local: LocalLLM, peers: Peers, accounts: Accounts, catalog: Catalog, idleMs: number) => {
+export const mergeLLM = (local: LocalLLM, peers: Peers, accounts: Accounts, catalog: Catalog, idleMs: number, quotaReadings: NonNullable<LLM['quotaReadings']>) => {
   const remotes = cached(() => remoteIndex(peers, accounts))
   const pooled = cached(() =>
     poolEntries([...local.view.entries(), ...remotes.get().sources.map(({ meta, models }) => catalog.entry(meta, models))], { label: accounts.planLabel, entry: catalog.entry }),
@@ -98,6 +98,7 @@ export const mergeLLM = (local: LocalLLM, peers: Peers, accounts: Accounts, cata
     },
     provider,
     limits: () => local.limits() ?? borrowed()[0],
+    quotaReadings,
     sourceLimits: () => [...local.allLimits(), ...borrowed()],
     refreshLimits: async () => {
       const [own] = await Promise.all([local.refreshLimits(), peers.refresh(true)])

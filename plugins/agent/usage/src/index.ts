@@ -1,4 +1,4 @@
-import { limitsRefresh, llm } from '@sand/accounts/contract'
+import { limitsRefresh, llm, llmLimits } from '@sand/accounts/contract'
 import { sessions } from '@sand/chats/contract'
 import { server } from '@sand/server/contract'
 import { joinDisposers } from '@sand/util'
@@ -29,10 +29,13 @@ export default definePlugin({
     const outside = new OutsideTurns({
       llm: () => ctx.get(llm),
       native: () => ctx.get(nativeSessions),
-      changed: () => ctx.get(server)?.broadcast(usageChanged, undefined),
+      changed: () => handlers.warm.schedule(),
     })
-    const handlers = usageHandlers({ sessions: ctx.sessions, llm: () => ctx.get(llm), outside })
-    ctx.provide(usageReader, { summary: handlers.readerSummary })
+    const handlers = usageHandlers({ sessions: ctx.sessions, llm: () => ctx.get(llm), outside }, () => ctx.get(server)?.broadcast(usageChanged, undefined), error => ctx.report(error))
+    ctx.watch(llm, () => { handlers.warm.schedule(0) })
+    ctx.on(llmLimits, () => handlers.warm.schedule())
+    ctx.effect(() => handlers.warm.stop)
+    ctx.provide(usageReader, { summary: handlers.readerSummary, forecast: handlers.warm.forecast })
     ctx.watch(server, found =>
       found
         ? joinDisposers(

@@ -1,3 +1,4 @@
+import type { Profile } from './calibrate'
 import type { AccountUsage, UsageQuery, UsageSummary, UsageTotals } from '../contract'
 import { tokensOf } from '../records'
 import { day, historyWeeks, startOfHour } from './hours'
@@ -14,6 +15,7 @@ export interface HourUsage {
 }
 
 export interface History {
+  profiles?: Profile[]
   since: number
   periods: HourUsage[]
 }

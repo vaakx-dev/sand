@@ -179,11 +179,7 @@ class OutsideTurns {
 
   private async read(since: number) {
     const pastTurns = this.sources.llm()?.pastTurns
-    if (!pastTurns) {
-      this.since = since
-      this.readAt = Date.now()
-      return
-    }
+    if (!pastTurns) return
     try {
       const result = await withTimeout(signal => pastTurns(since, signal), this.sources.timeoutMs ?? DEFAULT_TIMEOUT_MS)
       if (result === TIMEOUT) {

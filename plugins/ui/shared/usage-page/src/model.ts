@@ -2,7 +2,7 @@ import type { Limits, SourceInfo } from '@sand/accounts/contract'
 import { pcHello, pcs, pcsChange, type Wire, type wire } from '@sand/devices-contract'
 import { limits, limitsChange, models, modelsChange } from '@sand/web-client/contract'
 import type { Context } from 'drydock'
-import { usageChanged, type UsageHistory } from '@sand/usage/contract'
+import { hour, usageChanged, type UsageHistory } from '@sand/usage/contract'
 import { derive, effect, pulse, scoped, sig, untrack } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
 import { fleetLoader, historyView, summaryView } from './data/fleet'
@@ -19,7 +19,6 @@ import { flushCache } from './integrations/cache'
 import { allPcs, usagePrefs } from './prefs'
 
 const CLOCK_INTERVAL_MS = 30_000
-const HOUR_MS = 3_600_000
 const CHANGED_DEBOUNCE_MS = 500
 
 export interface UsageDeps {
@@ -191,8 +190,6 @@ export const usageModel = (deps: UsageDeps) => {
     return list.length ? mergeHistory(list) : undefined
   })
 
-  const hasHistory = derive(() => !!merged.get())
-
   const plans = derive(() => {
     const self = home.get()
     const homeId = self?.id ?? ''
@@ -206,11 +203,10 @@ export const usageModel = (deps: UsageDeps) => {
     })
   })
 
-  const forecastHour = derive(() => Math.floor(now.get() / HOUR_MS))
+  const forecastHour = derive(() => Math.floor(now.get() / hour))
   const gauges = derive(() => {
     forecastHour.get()
-    const at = untrack(() => now.get())
-    return gaugesOf(plans.get(), merged.get(), at)
+    return gaugesOf(plans.get(), merged.get(), untrack(() => now.get()))
   })
 
   const notices = derive(() => {
@@ -260,7 +256,9 @@ export const usageModel = (deps: UsageDeps) => {
   }
 
   const checkOutdated = () => {
-    if (limitsOutdated({ limits: deps.limits(), sources: deps.sources(), now: getNow() })) checkWith()
+    if (limitsOutdated({ limits: deps.limits(), sources: deps.sources(), now: getNow() })) {
+      void deps.refreshLimits().catch(() => refreshFailed.set(true))
+    }
   }
 
   const homeOnline = derive(() => !!home.get()?.online)
@@ -274,12 +272,12 @@ export const usageModel = (deps: UsageDeps) => {
     if (homeOnline.get()) checkOutdated()
     const stopRange = range.subscribe(() => fleet.load())
     const stopOrigin = origin.subscribe(() => fleet.load())
-    const stopPcs = pcs.subscribe(() => {
+    const stopPcs = pcs.subscribe(() => untrack(() => {
       fleet.sync()
       history.sync()
-    })
+    }))
     const stopHome = homeOnline.subscribe(() => {
-      if (homeOnline.get()) checkOutdated()
+      if (homeOnline.get()) untrack(checkOutdated)
     })
     return joinDisposers(
       () => {
@@ -311,7 +309,6 @@ export const usageModel = (deps: UsageDeps) => {
     now,
     usage,
     spendPending,
-    hasHistory,
     plans,
     gauges,
     notices,

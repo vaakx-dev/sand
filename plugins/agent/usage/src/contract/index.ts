@@ -1,7 +1,7 @@
 import type { Billing, Limits, ModelPrice, Usage } from '@sand/accounts/contract'
 import { request, type, wireEvent } from '@sand/host-hub/contract'
 import { service } from 'drydock'
-import type { UsageHistory } from '../forecast/history'
+import type { History, UsageHistory } from '../forecast/history'
 import type { UsageHistorySlimResponse, UsageSummarySlimResponse } from './compact'
 
 export * from '../records'
@@ -115,6 +115,7 @@ export interface ThreadUsage {
 }
 
 export interface UsageReader {
+  forecast?(): History | undefined
   summary(query: UsageQuery): UsageSummary
 }
 
@@ -139,9 +140,10 @@ export const usageSummarySlim = request('usage.summary.slim', {
       bucket: z.enum(['hour', 'day']),
       zone: z.string(),
       origin: z.enum(usageOrigins).optional(),
+      cached: z.boolean().optional(),
       ifNoneMatch: z.string().optional(),
     }),
-  output: type<UsageSummarySlimResponse>(),
+  output: type<UsageSummarySlimResponse | { pending: true }>(),
 })
 
 export const usageChanged = wireEvent<void>('usage.changed')
@@ -157,9 +159,10 @@ export const usageHistorySlim = request('usage.history.slim', {
       since: z.number(),
       zone: z.string(),
       includeAccounts: z.boolean().optional(),
+      cached: z.boolean().optional(),
       ifNoneMatch: z.string().optional(),
     }),
-  output: type<UsageHistorySlimResponse>(),
+  output: type<UsageHistorySlimResponse | { pending: true }>(),
 })
 
 export const usagePrices = request('usage.prices', {

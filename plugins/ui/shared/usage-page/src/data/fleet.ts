@@ -77,7 +77,8 @@ export const summaryView = (range: UsageRange, origin: PageOrigin, legacyPcs?: S
     const query = queryOf(range, origin)
     if (legacyPcs?.has(pc)) return wire.call(usageSummary, query, pc)
     try {
-      const result = await wire.call(usageSummarySlim, { ...query, ...(context?.rev && { ifNoneMatch: context.rev }) }, pc)
+      const result = await wire.call(usageSummarySlim, { ...query, cached: true, ...(context?.rev && { ifNoneMatch: context.rev }) }, pc)
+      if ('pending' in result) return { unchanged: true }
       if (isUsageUnchanged(result)) return { unchanged: true, rev: result.rev }
       return { data: decodeCompactSummary(result), rev: result.rev }
     } catch (error) {
@@ -99,9 +100,10 @@ export const historyView = (legacyPcs?: Set<string>): FleetView<UsageHistory> =>
     try {
       const result = await wire.call(
         usageHistorySlim,
-        { since, zone, includeAccounts: context?.home ?? true, ...(context?.rev && { ifNoneMatch: context.rev }) },
+        { since, zone, cached: true, includeAccounts: context?.home ?? true, ...(context?.rev && { ifNoneMatch: context.rev }) },
         pc,
       )
+      if ('pending' in result) return { unchanged: true }
       if (isUsageUnchanged(result)) return { unchanged: true, rev: result.rev }
       return { data: decodeCompactHistory(result, context?.previous?.accounts), rev: result.rev }
     } catch (error) {

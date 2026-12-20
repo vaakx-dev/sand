@@ -64,7 +64,18 @@ export interface SourceRef {
   pcName?: string
 }
 
+export interface QuotaReading {
+  source: string
+  windowId: string
+  at: number
+  reset: number | null
+  duration: number | null
+  used: number
+  scope: string | null
+}
+
 export interface LimitWindow {
+  scope?: string
   id: string
   label: string
   used: number

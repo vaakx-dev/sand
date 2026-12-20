@@ -1,17 +1,8 @@
-import type { HourUsage, Spend } from './history'
-import { hourKey } from './keys'
-
 export const hour = 3_600_000
 export const day = 24 * hour
-
 export const historyWeeks = 4
-const slots = 7 * 24
-
-export type Hourly = Map<string, number>
 
 export type Pattern = (at: number) => number
-
-type Measure = (spend: Spend) => number
 
 export const startOfHour = (at: number) => {
   const date = new Date(at)
@@ -19,75 +10,53 @@ export const startOfHour = (at: number) => {
   return date.getTime()
 }
 
-const byCost: Measure = spend => spend.cost
-
-const byTokens: Measure = spend => spend.tokens
-
-const measureOf = (periods: HourUsage[], accounts: string[]): Measure => {
-  for (const period of periods)
-    for (const account of accounts) {
-      const spend = period.accounts[account]
-      if (spend && spend.tokens > 0 && (spend.unpriced || spend.cost === 0)) return byTokens
-    }
-  return byCost
+export interface Pace {
+  baseline: number[]
+  recent: number
+  error: number
+  at: number
 }
 
-const recordOf = (periods: HourUsage[], accounts: string[], measure: Measure) => {
-  const record: Hourly = new Map()
-  for (const period of periods) {
-    const found = accounts.flatMap(account => period.accounts[account] ?? [])
-    if (found.length) record.set(period.key, found.reduce((sum, spend) => sum + measure(spend), 0))
+export const paceOf = (hours: Map<number, number>, now: number, rounding: number): Pace | undefined => {
+  const end = startOfHour(now)
+  const start = Math.min(...hours.keys())
+  if (end - start < 24 * hour || hours.size < 4) return undefined
+  const active = [...hours.values()].sort((a, b) => a - b)
+  const cap = 3 * active[Math.floor(active.length / 2)]!
+  const sums = Array<number>(24).fill(0)
+  const weights = Array<number>(24).fill(0)
+  let sum = 0
+  let weight = 0
+  let recent = 0
+  let recentWeight = 0
+  let squared = 0
+  for (let at = start; at < end; at += hour) {
+    const observed = hours.get(at) ?? 0
+    const value = Math.min(observed, cap)
+    const slot = new Date(at).getHours()
+    const age = (end - at) / hour
+    const w = 2 ** (-age / (7 * 24))
+    sums[slot]! += value * w
+    weights[slot]! += w
+    sum += value * w
+    squared += observed * observed * w
+    weight += w
+    const short = 2 ** (-age / 3)
+    recent += observed * short
+    recentWeight += short
   }
-  return record
+  if (!sum) return undefined
+  const mean = sum / weight
+  const smooth = (slot: number) => (sums[slot]! + 4 * mean) / (weights[slot]! + 4)
+  const baseline = sums.map((_, i) => (smooth((i + 23) % 24) + 2 * smooth(i) + smooth((i + 1) % 24)) / 4)
+  const deviation = Math.sqrt(Math.max(0, squared / weight - mean ** 2))
+  return { at: now, baseline, recent: Math.min(3 * mean, recent / recentWeight), error: Math.hypot(deviation, mean * rounding) }
 }
 
-export const hourlyOf = (periods: HourUsage[], accounts: string[]) => {
-  const measure = measureOf(periods, accounts)
-  return {
-    total: recordOf(periods, accounts, measure),
-    each: new Map(accounts.map(account => [account, recordOf(periods, [account], measure)])),
-  }
-}
-
-const shareAfter = (from: number, at: number) => Math.max(0, Math.min(1, (at + hour - from) / hour))
-
-export const hourSpend = (hourly: Hourly, from: number, at: number) => (hourly.get(hourKey(at)) ?? 0) * shareAfter(from, at)
-
-export const spentBetween = (hourly: Hourly, from: number, until: number) => {
-  let total = 0
-  for (let at = startOfHour(from); at < until; at += hour) total += hourSpend(hourly, from, at)
-  return total
-}
-
-const slotOf = (at: number) => {
-  const date = new Date(at)
-  return date.getDay() * 24 + date.getHours()
-}
-
-const firstUse = (hourly: Hourly, since: number, until: number) => {
-  for (let at = startOfHour(since); at < until; at += hour) if (hourly.get(hourKey(at))) return at
-  return until
-}
-
-const averages = (size: number) => {
-  const sums = new Array<number>(size).fill(0)
-  const counts = new Array<number>(size).fill(0)
-  return {
-    add: (index: number, value: number) => {
-      sums[index]! += value
-      counts[index]! += 1
-    },
-    at: (index: number) => (counts[index] ? sums[index]! / counts[index]! : undefined),
-  }
-}
-
-export const weeklyPattern = (hourly: Hourly, since: number, until: number): Pattern => {
-  const bySlot = averages(slots)
-  const byHour = averages(24)
-  for (let at = firstUse(hourly, since, until); at < startOfHour(until); at += hour) {
-    const value = hourly.get(hourKey(at)) ?? 0
-    bySlot.add(slotOf(at), value)
-    byHour.add(new Date(at).getHours(), value)
-  }
-  return at => bySlot.at(slotOf(at)) ?? byHour.at(new Date(at).getHours()) ?? 0
+export const demand = (pace: Pace, at: number, direction: number) => {
+  const age = Math.max(0, (at - pace.at) / hour)
+  const blend = 0.5 * Math.exp(-age / 4)
+  const normal = pace.baseline[new Date(at).getHours()]!
+  const margin = pace.error * (Math.sqrt(age + 1) - Math.sqrt(age))
+  return Math.max(0, normal * (1 - blend) + pace.recent * blend + direction * margin)
 }

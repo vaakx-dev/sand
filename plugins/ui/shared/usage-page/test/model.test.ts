@@ -223,6 +223,26 @@ const createHarness = (overrides?: {
 }
 
 describe('usage model', () => {
+  test('a PC appearing during startup does not subscribe fleet sync to its own failed reads', async () => {
+    let attempts = 0
+    const { model, pcsSig, calls, dispose } = createHarness({
+      pcs: [],
+      onSummarySlim: () => ++attempts === 1 ? Promise.reject(new Error('not ready')) : Promise.resolve(encodeCompactSummary(makeSummary(42), 'late')),
+    })
+    const close = model.open()
+    try {
+      pcsSig.set([{ id: 'new-machine', name: 'New', home: true, online: true }])
+      await Bun.sleep(0)
+      expect(calls.filter(call => call.type === 'summary')).toHaveLength(1)
+      model.retryPc('new-machine')
+      await Bun.sleep(0)
+      expect(model.usage.get()?.total.cost).toBe(42)
+    } finally {
+      close()
+      dispose()
+    }
+  })
+
   test('plans render immediately from live sources and limits while summary and history are still pending', async () => {
     const pendingSummary = deferred<UsageSummary>()
     const pendingHistory = deferred<UsageHistory>()
@@ -616,6 +636,7 @@ describe('usage model', () => {
     expect(normalised.periods[0]?.accounts.codex).toBeUndefined()
 
     const { model, dispose } = createHarness({
+      now: () => fixtureNow,
       pcs: [
         { id: home, name: 'Home', home: true, online: true },
         remotePc,
@@ -640,7 +661,8 @@ describe('usage model', () => {
         const query = input as { includeAccounts?: boolean }
         if (pc === remote) {
           expect(query.includeAccounts).toBe(false)
-          return Promise.resolve(encodeCompactHistory({ since, accounts: [], periods: remotePeriods }, 'remote-rev', false))
+          const profiles = [{ account: 'codex', id: 'weekly', readings: [{ at: fixtureNow, used: 0.4, reset: fixtureNow + 4 * day }] }]
+          return Promise.resolve(encodeCompactHistory({ since, accounts: [], periods: remotePeriods, profiles }, 'remote-rev', false))
         }
         return Promise.resolve(encodeCompactHistory({ since, accounts: [], periods: [] }, 'home-rev', true))
       },
@@ -651,7 +673,7 @@ describe('usage model', () => {
       await Bun.sleep(0)
       const codexGauge = model.gauges.get().find(gauge => gauge.plan.kind === 'codex')
       expect(codexGauge?.window.members.map(member => member.account)).toEqual([`codex|${remote}`])
-      expect(codexGauge?.forecast).toBeDefined()
+      expect(codexGauge?.forecast?.past).toMatchObject([{ at: fixtureNow, left: 0.6 }])
     } finally {
       close()
       dispose()

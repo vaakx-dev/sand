@@ -25,5 +25,6 @@ export const normaliseHistory = (history: UsageHistory, pc: Pc, nameOf: NameOf):
     }
     return next
   }
-  return { ...history, accounts, periods: history.periods.map(period => ({ ...period, accounts: remap(period.accounts) })) }
+  const profiles = history.profiles?.map(profile => ({ ...profile, account: keys.get(profile.account) ?? accountKey({ source: profile.account, pc: pc.id }) }))
+  return { ...history, profiles, accounts, periods: history.periods.map(period => ({ ...period, accounts: remap(period.accounts) })) }
 }
