@@ -11,7 +11,7 @@ type Routed = { result: SendResult } & (
   | { kind: 'pending'; running?: TurnInfo }
 )
 
-type Waiting = Pick<PendingItem, 'prompt' | 'label' | 'origin' | 'priority' | 'fresh'>
+type Waiting = Required<Pick<PendingItem, 'clientRequestId' | 'prompt' | 'label' | 'origin' | 'priority' | 'fresh'>>
 
 interface SendDeps {
   opener: Opener
@@ -27,7 +27,8 @@ const LABEL_JOINER = ' · '
 
 const merged = (first: Prompt, second: Prompt): Prompt => [...promptContent(first), ...promptContent(second)]
 
-const waitingOf = ({ prompt, label, origin = 'user', priority = 'user', fresh = false }: SendInput): Waiting => ({
+const waitingOf = ({ clientRequestId, prompt, label, origin = 'user', priority = 'user', fresh = false }: SendInput): Waiting => ({
+  clientRequestId,
   prompt,
   label: label ?? promptLabel(prompt),
   origin,
@@ -62,12 +63,12 @@ function createSend(ctx: EngineContext, { stores, holds, announce }: Owned, { op
     return { kind: 'pending', running, result: { disposition, pending, ...(running && { turn: running.id }) } }
   }
 
-  const store = (session: Session, request: string, waiting: Waiting, opening: Opening | undefined, held: boolean) =>
+  const store = (session: Session, waiting: Waiting, opening: Opening | undefined, held: boolean) =>
     ctx.ledger.tx((): Routed => {
-      const earlier = stores.receipts.get(session.id, request)
+      const earlier = stores.receipts.get(session.id, waiting.clientRequestId)
       if (earlier) return { kind: 'repeat', result: earlier }
       const routed = route(session, waiting, opening, held)
-      stores.receipts.put(session.id, request, routed.result)
+      stores.receipts.put(session.id, waiting.clientRequestId, routed.result)
       return routed
     })
 
@@ -79,7 +80,7 @@ function createSend(ctx: EngineContext, { stores, holds, announce }: Owned, { op
     const waiting = waitingOf(input)
     const held = await holds.check(session, waiting.origin, 'send')
     const opening = held || !ready() || stores.turns.current(session.id, true) ? undefined : await opener.prepare(session, waiting)
-    const routed = store(session, input.clientRequestId, waiting, opening, held)
+    const routed = store(session, waiting, opening, held)
     if (routed.kind === 'started') drive.start(routed.started)
     if (routed.kind === 'pending') {
       announce.pending(session)

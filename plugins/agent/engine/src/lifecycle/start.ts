@@ -6,6 +6,7 @@ import type { Resumption } from '../loop/turn'
 import type { Owned } from '../owned'
 
 interface Opening {
+  clientRequestId?: string
   session: Session
   user: Message
   append: ReturnType<Session['prepareAppend']>
@@ -14,7 +15,7 @@ interface Opening {
   fresh: boolean
 }
 
-type Asked = Pick<PendingItem, 'prompt' | 'origin' | 'fresh'>
+type Asked = Pick<PendingItem, 'clientRequestId' | 'prompt' | 'origin' | 'fresh'>
 
 interface Started {
   session: Session
@@ -38,18 +39,18 @@ async function expand(ctx: EngineContext, content: UserContent[], session: Sessi
 
 function createOpener(ctx: EngineContext, { stores, leases }: Owned) {
   return {
-    async prepare(session: Session, { prompt, origin, fresh }: Asked): Promise<Opening> {
+    async prepare(session: Session, { clientRequestId, prompt, origin, fresh }: Asked): Promise<Opening> {
       const selection = ctx.modelSettings.select(session)
       if (!selection) throw new Error('Pick a model')
       const user: Message = { role: 'user', content: await expand(ctx, promptContent(prompt), session) }
-      return { session, user, selection, origin, fresh, append: session.prepareAppend('message', user) }
+      return { session, user, selection, origin, fresh, clientRequestId, append: session.prepareAppend('message', user) }
     },
-    open({ session, user, selection, origin, fresh, append }: Opening, queued?: Pick<PendingItem, 'id' | 'at'>): Started {
+    open({ session, user, selection, origin, fresh, clientRequestId, append }: Opening, queued?: Pick<PendingItem, 'id' | 'at'>): Started {
       const id = Bun.randomUUIDv7()
       const started = Date.now()
       const at = queued?.at ?? started
       if (fresh) session.append(freshEntry, null, { at })
-      const entry = append({ turn: id, at })
+      const entry = append({ turn: id, at, clientRequestId })
       const info = stores.turns.open({
         id,
         session: session.id,

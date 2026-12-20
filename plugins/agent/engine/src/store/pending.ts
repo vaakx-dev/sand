@@ -3,6 +3,7 @@ import type { Database } from 'bun:sqlite'
 import { type PendingItem, type PendingKind, type Priority, priorities, type TurnOrigin } from '../contract'
 
 interface Row {
+  client_request_id: string | null
   id: string
   kind: PendingKind
   prompt: string
@@ -14,7 +15,7 @@ interface Row {
   at: number
 }
 
-export type NewPending = Pick<PendingItem, 'kind' | 'prompt' | 'label' | 'origin' | 'priority' | 'fresh'>
+export type NewPending = Pick<PendingItem, 'clientRequestId' | 'kind' | 'prompt' | 'label' | 'origin' | 'priority' | 'fresh'>
 
 type Revision = Pick<PendingItem, 'prompt' | 'label'>
 
@@ -34,6 +35,7 @@ function parsePrompt(raw: string, fallback: string): Prompt {
 
 const itemOf = (row: Row): PendingItem => ({
   id: row.id,
+  ...(row.client_request_id && { clientRequestId: row.client_request_id }),
   kind: row.kind,
   label: row.label,
   prompt: parsePrompt(row.prompt, row.label),
@@ -53,9 +55,9 @@ const scoped = 'conversation = $conversation'
 const waitingSql = `kind = 'queue' and held = 0`
 
 export const createPendingStore = (db: Database) => {
-  const inserted = db.query<Row, Record<string, string | number>>(
-    `insert into pending (id, owner, conversation, kind, prompt, label, origin, rank, fresh, at)
-      values ($id, 'thread', $conversation, $kind, $prompt, $label, $origin, $rank, $fresh, $at) returning *`,
+  const inserted = db.query<Row, Record<string, string | number | null>>(
+    `insert into pending (id, owner, conversation, kind, prompt, label, origin, rank, fresh, at, client_request_id)
+      values ($id, 'thread', $conversation, $kind, $prompt, $label, $origin, $rank, $fresh, $at, $clientRequestId) returning *`,
   )
   const listed = db.query<Row, { conversation: string }>(`select * from pending where ${scoped} order by at, id`)
   const steers = db.query<Row, { conversation: string }>(`select * from pending where ${scoped} and kind = 'steer' order by at, id`)
@@ -80,6 +82,7 @@ export const createPendingStore = (db: Database) => {
       itemOf(
         inserted.get({
           ...item,
+          clientRequestId: item.clientRequestId ?? null,
           conversation,
           id: Bun.randomUUIDv7(),
           prompt: JSON.stringify(prompt),

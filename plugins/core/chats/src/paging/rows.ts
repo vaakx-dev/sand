@@ -1,9 +1,9 @@
 import type { Entry } from '../contract'
 import type { Database } from 'bun:sqlite'
 
-export type Row = Omit<Entry, 'data' | 'turn'> & { data: string; turn: string | null }
+export type Row = Omit<Entry, 'data' | 'turn' | 'clientRequestId'> & { data: string; turn: string | null; clientRequestId: string | null }
 
-export const entryColumns = 'e.id, e.session, e.parent, e.at, e.type, e.data, coalesce(e.seq, e.rowid) as seq, e.turn'
+export const entryColumns = 'e.id, e.session, e.parent, e.at, e.type, e.data, coalesce(e.seq, e.rowid) as seq, e.turn, e.client_request_id as clientRequestId'
 
 const parseData = (data: string): unknown => {
   try {
@@ -13,7 +13,7 @@ const parseData = (data: string): unknown => {
   }
 }
 
-export const parseRow = ({ id, session, parent, at, type, data, seq, turn }: Row): Entry => ({
+export const parseRow = ({ id, session, parent, at, type, data, seq, turn, clientRequestId }: Row): Entry => ({
   id,
   session,
   parent,
@@ -22,6 +22,7 @@ export const parseRow = ({ id, session, parent, at, type, data, seq, turn }: Row
   data: parseData(data),
   seq,
   ...(turn && { turn }),
+  ...(clientRequestId && { clientRequestId }),
 })
 
 export const rowsById = (db: Database) => {

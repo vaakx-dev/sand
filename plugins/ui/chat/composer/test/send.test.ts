@@ -151,6 +151,28 @@ test('only an accepted Send ends draft input, before the composer clears', async
   expect(submitted).toEqual(['First words'])
 })
 
+test('only the first message uses the draft ID when two sends precede thread creation', async () => {
+  const draft = { id: 'draft', device: 'office', cwd: '' }
+  const opened = Promise.withResolvers<void>()
+  const ids: string[] = []
+  const target = targetIn(() => draft.id, async (_, message) => {
+    ids.push(message.id)
+    await opened.promise
+  })
+  target.destination = () => ({ conversation: draft.id, draft })
+  const model = createModel(target, [], sig(undefined), unsaved)
+  model.text.set('Check again')
+  await model.send()
+  model.text.set('Check again')
+  await model.send()
+  const shown = model.sending().map(send => send.id)
+  expect(shown[0]).toBe(draft.id)
+  expect(new Set(shown).size).toBe(2)
+  opened.resolve()
+  await delivered(model)
+  expect(ids).toEqual(shown)
+})
+
 test('a message sent again after its answer was lost reaches sand once', async () => {
   const { target, delivered: sent } = sandLosingFirstAnswer()
   const model = createModel(target, [], sig(undefined), unsaved)

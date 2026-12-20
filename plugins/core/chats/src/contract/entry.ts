@@ -7,6 +7,7 @@ export interface Entry {
   data: unknown
   seq: number
   turn?: string
+  clientRequestId?: string
   slim?: boolean
 }
 
@@ -14,4 +15,5 @@ export interface AppendMeta {
   id?: string
   at?: number
   turn?: string
+  clientRequestId?: string
 }

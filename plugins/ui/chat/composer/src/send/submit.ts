@@ -59,7 +59,7 @@ export const submit = async (ctx: ComposerContext, thread: string | undefined, t
   const label = labelOf(text, content)
   if (thread) return ctx.turns.send(await known(ctx, thread), prompt, { label, clientRequestId: id })
   if (!to.draft) throw new Error('Pick a project for a new thread first')
-  await ctx.threads.start(to.draft, { prompt, label, settings })
+  await ctx.threads.start(to.draft, { prompt, label, settings, clientRequestId: id })
 }
 
 const typedContent = (content: UserContent[]) =>

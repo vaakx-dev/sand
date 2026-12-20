@@ -7,6 +7,7 @@ import type { MenuAction } from '@sand/ui-shell/contract'
 import { type Entry, promptContent, userParts } from '@sand/chats/contract'
 import type { Item, Row, Rows } from '@sand/transcript/contract'
 import type { ChatContext } from '../context'
+import { remainingSends } from '../sends'
 
 type Look = 'steer' | 'waiting' | 'held'
 
@@ -121,13 +122,12 @@ export const outboxForThread = (ctx: ChatContext, thread: Thread): OutboxItem[] 
 export const sendingRows = (ctx: ChatContext, session: string, rows: Rows, sending: Sending[] = []): Row[] =>
   sending.filter(found => found.conversation === session).flatMap(found => rowsOf(ctx, session, sendingOf(found), rows))
 
-export const pendingRows = (ctx: ChatContext, thread: Thread, rows: Rows, sending: Sending[] = []): Row[] => {
+export const pendingRows = (ctx: ChatContext, thread: Thread, rows: Rows, saved: ReadonlySet<string>, sending: Sending[] = []): Row[] => {
   const box = ctx.get(outbox)
-  const seen = new Set([...thread.pending.map(item => item.id), ...sending.filter(item => item.conversation === thread.id).map(item => item.id)])
-  const queued = box ? outboxForThread(ctx, thread).filter(item => !seen.has(item.id)) : []
+  const { pending, local, queued } = remainingSends(thread, saved, sending, box?.list(thread.device) ?? [])
   return [
-    ...thread.pending.flatMap(pending => rowsOf(ctx, thread.id, shownOf(ctx, thread, pending), rows)),
-    ...sendingRows(ctx, thread.id, rows, sending),
+    ...pending.flatMap(item => rowsOf(ctx, thread.id, shownOf(ctx, thread, item), rows)),
+    ...local.flatMap(item => rowsOf(ctx, thread.id, sendingOf(item), rows)),
     ...queued.flatMap(item => rowsOf(ctx, thread.id, outboxOf(ctx, box!, item), rows)),
   ]
 }

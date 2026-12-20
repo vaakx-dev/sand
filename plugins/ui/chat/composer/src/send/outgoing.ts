@@ -50,7 +50,13 @@ export const createOutgoing = ({ target, shelves, saved, returned, edit }: Outgo
 
   const persist = () => void saved.save(untrack(() => sends.get()))
 
-  const listed = (send: Send) => untrack(() => sends.get()).some(found => found.id === send.id)
+  const listed = (id: string) => untrack(() => sends.get()).some(found => found.id === id)
+
+  const newRequestId = (to: Destination) => {
+    const draft = to.draft?.id
+    if (draft && !listed(draft) && target.shownIn(to) === draft) return draft
+    return crypto.randomUUID()
+  }
 
   const replace = (id: string, change: (send: Send) => Send[]) => {
     sends.update(all => all.flatMap(send => (send.id === id ? change(send) : [send])))
@@ -60,7 +66,7 @@ export const createOutgoing = ({ target, shelves, saved, returned, edit }: Outgo
   const remove = (id: string) => replace(id, () => [])
 
   const fail = (send: Send, error: unknown) => {
-    if (!listed(send)) return
+    if (!listed(send.id)) return
     const message = sendError(error)
     if (returned(send, message)) return remove(send.id)
     replace(send.id, found => [{ ...found, failed: message }])
@@ -105,9 +111,9 @@ export const createOutgoing = ({ target, shelves, saved, returned, edit }: Outgo
   }
 
   const deliver = async (send: Send) => {
-    if (!listed(send)) return
+    if (!listed(send.id)) return
     const message = await outboundOf(send)
-    if (!listed(send)) return
+    if (!listed(send.id)) return
     await handOver(send, message)
   }
 
@@ -194,7 +200,7 @@ export const createOutgoing = ({ target, shelves, saved, returned, edit }: Outgo
     for (const send of found) if (!send.failed) run(send)
   }
 
-  return { add, retry, resume, sending: () => shown.get() }
+  return { add, newRequestId, retry, resume, sending: () => shown.get() }
 }
 
 export type Outgoing = ReturnType<typeof createOutgoing>
