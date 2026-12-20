@@ -1,4 +1,4 @@
-import type { LimitWindow, QuotaReading } from '@sand/accounts/contract'
+import { type LimitWindow, type QuotaReading, sameReset } from '@sand/accounts/contract'
 import { day, hour, paceOf, startOfHour, type Pace } from './hours'
 
 export interface Activity {
@@ -46,7 +46,8 @@ const calibration = (readings: Observation[], events: Activity[], measure: (even
     errors += (0.01 * w) ** 2
   }
   for (const reading of readings) {
-    const fresh = previous && previous.reset !== null && previous.reset === reading.reset && reading.used >= previous.used && reading.at - previous.at <= 2 * hour && reading.at < reading.reset
+    const fresh = previous && reading.reset !== null && sameReset(previous.reset, reading.reset) &&
+      reading.used >= previous.used && reading.at - previous.at <= 2 * hour && reading.at < reading.reset
     if (!fresh) {
       finish()
       spend = 0
@@ -64,11 +65,11 @@ const calibration = (readings: Observation[], events: Activity[], measure: (even
 
 export const profileOf = (account: string, window: LimitWindow, snapshots: QuotaReading[], activity: Activity[], now: number): Profile => {
   const scope = window.scope ?? window.label.split(' · ')[1] ?? null
-  const matching = snapshots.filter(row => row.source === account && row.windowId === window.id && row.scope === scope && row.duration === window.duration && row.at <= now)
+  const matching = snapshots.filter(row => row.source === account && row.windowId === window.id && row.scope === scope && row.duration === (window.duration ?? null) && row.at <= now)
   const readings = matching.map(({ at, reset, used }) => ({ at, reset, used }))
   const profile: Profile = { account, id: window.id, readings: readings.filter(row => row.at >= now - (window.duration ?? 0)) }
   const last = readings.at(-1)
-  if (!last || now - last.at > 2 * hour || !window.resetsAt || last.reset !== window.resetsAt || window.resetsAt <= now) return profile
+  if (!last || now - last.at > 2 * hour || !window.resetsAt || !sameReset(last.reset, window.resetsAt) || window.resetsAt <= now) return profile
   const events = activity.filter(event => matches(event.model, scope) && event.at <= now && (event.tokens || event.cost)).sort((a, b) => a.at - b.at)
   const tokens = events.some(event => !event.cost && event.tokens)
   const measure = (event: Activity) => tokens ? event.tokens : event.cost

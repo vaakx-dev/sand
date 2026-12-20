@@ -42,6 +42,16 @@ test('a rounded post-reset 1% does not override prior calibration, and weak evid
   expect(weak.outAt).toBeUndefined()
 })
 
+test('reset timestamp jitter preserves calibration, the projected run and only the real refill', () => {
+  const offsets = [0, 1, 0, 5_000, -2_000, 1]
+  const jittered = observations.map((row, i) => ({ ...row, reset: row.reset! + offsets[i]! }))
+  const forecast = project(jittered, activity)
+  expect(forecast.outAt).toBeCloseTo(now + 16.5 * hour, -2)
+  expect(forecast.ahead).toEqual(project(observations, activity).ahead)
+  expect(forecast.past.filter(point => point.refill)).toHaveLength(1)
+  expect(forecast.past.at(-1)?.breakBefore).toBe(false)
+})
+
 test('only matching activity between readings counts, and incomplete pricing switches the entire scope to tokens', () => {
   const mixed = activity.map((event, i) => ({ ...event, cost: i === 2 ? 0 : 10 }))
   const unrelated = { ...mixed[2]!, model: 'sample/claude', tokens: 500_000 }

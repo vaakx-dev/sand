@@ -1,4 +1,4 @@
-import type { LimitWindow } from '@sand/accounts/contract'
+import { type LimitWindow, sameReset } from '@sand/accounts/contract'
 import type { Profile, Observation } from './calibrate'
 import { demand, hour, startOfHour, type Pattern } from './hours'
 
@@ -74,7 +74,7 @@ const pastOf = (drawn: Drawn[], start: number, now: number) => {
     if (at < start || at > now) continue
     const previous = latest.get(index)
     if (previous) {
-      if (previous.reset !== reading.reset || previous.used > reading.used) refill = previous.reset && previous.reset <= at ? previous.reset : at
+      if (!sameReset(previous.reset, reading.reset) || previous.used > reading.used) refill = previous.reset && previous.reset <= at ? previous.reset : at
       if (at - previous.at > 2 * hour) gap = true
     }
     latest.set(index, reading)
@@ -118,7 +118,7 @@ export const projectPool = (drawn: Drawn[], now: number): Forecast | undefined =
   const past = pastOf(drawn, start, now)
   const paces = drawn.flatMap(({ profile, reset }) => {
     const last = profile?.readings.at(-1)
-    if (last && last.reset !== reset) return []
+    if (last && !sameReset(last.reset, reset)) return []
     return profile?.pace && now - profile.pace.at <= 2 * hour ? [profile.pace] : []
   })
   const base = { start, now, reset: end, past, pace: paceOf(drawn, Math.min(...drawn.map(budget => budget.start)), end) }

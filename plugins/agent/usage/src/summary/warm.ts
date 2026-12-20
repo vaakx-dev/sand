@@ -1,5 +1,5 @@
 import { type CompactUsageHistory, type CompactUsageSummary, type History, historyQuery, usageOrigins, usageQuery, type UsageQuery } from '../contract'
-import type { UsageRollup } from './rollup'
+import type { HistorySlimQuery, UsageRollup } from './rollup'
 
 const key = ({ since, bucket, zone, origin }: UsageQuery) => JSON.stringify([since, bucket, zone, origin])
 const reply = <T extends { rev: string }>(data: T | undefined, rev?: string) => {
@@ -17,6 +17,13 @@ export function warmUsage(rollup: UsageRollup, changed: () => void, report: (err
   let pending = false
   let timer: ReturnType<typeof setTimeout> | undefined
 
+  const freshHistory = async (query: HistorySlimQuery, now = Date.now()) => {
+    const result = rollup.historySlim(query)
+    if (result.unchanged) return result
+    const profiles = await rollup.profiles(query.since, now, () => stopped)
+    return { ...result, profiles }
+  }
+
   const update = async () => {
     const ranges = (['30d', '24h', '7d', '90d'] as const).map(usageQuery)
     await rollup.prime(Math.min(...ranges.map(range => range.since)), () => stopped)
@@ -29,12 +36,11 @@ export function warmUsage(rollup: UsageRollup, changed: () => void, report: (err
     const keep = new Set(queries.map(key))
     for (const id of summaries.keys()) if (!keep.has(id)) summaries.delete(id)
     let updated = false
-    const result = rollup.historySlim({ since, zone, includeAccounts: true, ifNoneMatch: history?.rev })
+    const result = await freshHistory({ since, zone, includeAccounts: true, ifNoneMatch: history?.rev }, now)
+    if (stopped) return
     if (!result.unchanged) {
-      const profiles = await rollup.profiles(since, now, () => stopped)
-      if (stopped) return
-      history = { ...result, profiles }
-      forecast = { since, periods: [], profiles }
+      history = result
+      forecast = { since, periods: [], profiles: result.profiles }
       updated = true
     }
     for (const query of queries) {
@@ -71,6 +77,7 @@ export function warmUsage(rollup: UsageRollup, changed: () => void, report: (err
 
   return {
     schedule,
+    freshHistory,
     stop() {
       stopped = true
       clearTimeout(timer)

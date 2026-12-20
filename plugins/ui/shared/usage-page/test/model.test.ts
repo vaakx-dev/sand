@@ -153,8 +153,8 @@ const createHarness = (overrides?: {
   sources?: SourceInfo[]
   onSummary?: (input: unknown, pc?: string) => Promise<UsageSummary>
   onHistory?: (input: unknown, pc?: string) => Promise<UsageHistory>
-  onSummarySlim?: (input: unknown, pc?: string) => Promise<UsageSummarySlimResponse>
-  onHistorySlim?: (input: unknown, pc?: string) => Promise<UsageHistorySlimResponse>
+  onSummarySlim?: (input: unknown, pc?: string) => Promise<UsageSummarySlimResponse | { pending: true }>
+  onHistorySlim?: (input: unknown, pc?: string) => Promise<UsageHistorySlimResponse | { pending: true }>
   refreshLimits?: () => Promise<void>
   changedDebounceMs?: number
 }) => {
@@ -280,14 +280,12 @@ describe('usage model', () => {
     try {
       await Bun.sleep(0)
       expect(model.usage.get()?.total.cost).toBe(120)
-      expect(model.spendPending.get()).toBe(false)
 
       expect(pageRanges).toContain('24h')
       expect(rangeLabel('24h')).toBe('24h')
       model.range.set('24h')
 
       expect(model.busy.get()).toBe(true)
-      expect(model.spendPending.get()).toBe(true)
       expect(model.usage.get()?.total.cost).toBe(120)
 
       pending24h.resolve(makeSummary(18, 'hour'))
@@ -295,7 +293,6 @@ describe('usage model', () => {
       await Bun.sleep(0)
 
       expect(model.busy.get()).toBe(false)
-      expect(model.spendPending.get()).toBe(false)
       expect(model.usage.get()?.total.cost).toBe(18)
       expect(model.usage.get()?.bucket).toBe('hour')
     } finally {
@@ -342,6 +339,65 @@ describe('usage model', () => {
     expect(calls.filter(c => c.type === 'history')).toHaveLength(3)
     close5()
     dispose()
+  })
+
+  test('only manual refresh and explicit retry bypass the server cache', async () => {
+    const { model, calls, emitChanged, dispose } = createHarness({ changedDebounceMs: 0 })
+    const close = model.open()
+    const requests = () => calls.splice(0).map(({ type, input }) => [type, (input as { cached: boolean }).cached])
+    try {
+      await Bun.sleep(0)
+      expect(requests()).toEqual([['summary', true], ['history', true]])
+      model.reload()
+      await Bun.sleep(0)
+      expect(requests()).toEqual([['summary', false], ['history', false]])
+      model.retryPc(home)
+      await Bun.sleep(0)
+      expect(requests()).toEqual([['summary', false], ['history', false]])
+      emitChanged()
+      await Bun.sleep(10)
+      expect(requests()).toEqual([['summary', true], ['history', true]])
+    } finally {
+      close()
+      dispose()
+    }
+  })
+
+  test('pending reads keep stale data retryable and cold views busy until a warmed update arrives', async () => {
+    const at = fixtureNow - SUMMARY_FRESH_MS - 1
+    writeCache(home, '30d|all', { at, summary: makeSummary(9), rev: 'old' })
+    flushCache()
+    let ready = false
+    const { model, calls, emitChanged, dispose } = createHarness({
+      now: () => fixtureNow,
+      changedDebounceMs: 0,
+      sources: [],
+      limits: [],
+      onSummarySlim: async () => ready ? encodeCompactSummary(makeSummary(15), 'new') : { pending: true },
+      onHistorySlim: async () => ready ? encodeCompactHistory(makeHistory(), 'new', true) : { pending: true },
+    })
+    const close = model.open()
+    try {
+      await Bun.sleep(0)
+      expect(model.usage.get()?.total.cost).toBe(9)
+      expect(model.busy.get()).toBe(false)
+      expect(model.historyBusy.get()).toBe(true)
+      model.range.set('7d')
+      await Bun.sleep(0)
+      expect(model.busy.get()).toBe(true)
+      model.range.set('30d')
+      await Bun.sleep(0)
+      expect(calls.filter(call => call.type === 'summary')).toHaveLength(3)
+      ready = true
+      emitChanged()
+      await Bun.sleep(10)
+      expect(model.historyBusy.get()).toBe(false)
+      expect(model.plans.get().length).toBeGreaterThan(0)
+      expect(model.usage.get()?.total.cost).toBe(15)
+    } finally {
+      close()
+      dispose()
+    }
   })
 
   test('manual reload fires summary and history in parallel without waiting on slow refreshLimits, and retryPc recovers a failed PC', async () => {
@@ -451,7 +507,6 @@ describe('usage model', () => {
       clockMs += 1_000
       model.range.set('30d')
       expect(model.busy.get()).toBe(false)
-      expect(model.spendPending.get()).toBe(false)
 
       pendingRefresh.resolve(makeSummary(999, 'day'))
       await pendingRefresh.promise

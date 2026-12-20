@@ -27,6 +27,7 @@ export const HISTORY_FRESH_MS = 60_000
 
 export interface LoadContext<T = unknown> {
   rev?: string
+  force?: boolean
   home: boolean
   previous?: T
 }
@@ -34,6 +35,7 @@ export interface LoadContext<T = unknown> {
 export interface LoadResult<T> {
   data?: T
   rev?: string
+  pending?: boolean
   unchanged?: boolean
 }
 
@@ -68,7 +70,7 @@ const preserveAccountLimits = <T extends { accounts: AccountUsage[] }>(previous:
 }
 
 const isLoadResult = <T>(value: T | LoadResult<T>): value is LoadResult<T> =>
-  !!value && typeof value === 'object' && ('unchanged' in value || ('data' in value && !('accounts' in value)))
+  !!value && typeof value === 'object' && ('pending' in value || 'unchanged' in value || ('data' in value && !('accounts' in value)))
 
 export const summaryView = (range: UsageRange, origin: PageOrigin, legacyPcs?: Set<string>): FleetView<UsageSummary> => ({
   key: `${range}|${origin}`,
@@ -77,8 +79,8 @@ export const summaryView = (range: UsageRange, origin: PageOrigin, legacyPcs?: S
     const query = queryOf(range, origin)
     if (legacyPcs?.has(pc)) return wire.call(usageSummary, query, pc)
     try {
-      const result = await wire.call(usageSummarySlim, { ...query, cached: true, ...(context?.rev && { ifNoneMatch: context.rev }) }, pc)
-      if ('pending' in result) return { unchanged: true }
+      const result = await wire.call(usageSummarySlim, { ...query, cached: !context?.force, ...(context?.rev && { ifNoneMatch: context.rev }) }, pc)
+      if ('pending' in result) return result
       if (isUsageUnchanged(result)) return { unchanged: true, rev: result.rev }
       return { data: decodeCompactSummary(result), rev: result.rev }
     } catch (error) {
@@ -100,10 +102,10 @@ export const historyView = (legacyPcs?: Set<string>): FleetView<UsageHistory> =>
     try {
       const result = await wire.call(
         usageHistorySlim,
-        { since, zone, cached: true, includeAccounts: context?.home ?? true, ...(context?.rev && { ifNoneMatch: context.rev }) },
+        { since, zone, cached: !context?.force, includeAccounts: context?.home ?? true, ...(context?.rev && { ifNoneMatch: context.rev }) },
         pc,
       )
-      if ('pending' in result) return { unchanged: true }
+      if ('pending' in result) return result
       if (isUsageUnchanged(result)) return { unchanged: true, rev: result.rev }
       return { data: decodeCompactHistory(result, context?.previous?.accounts), rev: result.rev }
     } catch (error) {
@@ -175,20 +177,24 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
   const isFresh = (state: PcState<T> | undefined, freshMs: number) =>
     !!state?.summary && !state.failure && state.at > 0 && now() - state.at < freshMs
 
-  const ask = (pc: Pc, current: FleetView<T>) => {
+  const ask = (pc: Pc, current: FleetView<T>, force: boolean) => {
     const run = generation
     const flightKey = `${current.key}|${pc.id}`
     const existing = bucketFor(current.key).get(pc.id)
     inFlight.set(flightKey, run)
     put(current.key, pc.id, { busy: true })
     current
-      .load(wire, pc.id, { home: pc.home, ...(existing?.summary && existing.rev && { rev: existing.rev }), ...(existing?.summary && { previous: existing.summary }) })
+      .load(wire, pc.id, { home: pc.home, force, ...(existing?.summary && existing.rev && { rev: existing.rev }), ...(existing?.summary && { previous: existing.summary }) })
       .then(raw => {
         releaseFlight(flightKey, run)
         if (run !== generation) return
         const prior = bucketFor(current.key).get(pc.id)
         const at = now()
         if (isLoadResult(raw)) {
+          if (raw.pending) {
+            put(current.key, pc.id, { busy: !prior?.summary, failure: '' })
+            return
+          }
           if (raw.unchanged && prior?.summary) {
             const rev = raw.rev ?? prior.rev
             put(current.key, pc.id, { at, summary: prior.summary, ...(rev && { rev }), failure: '', busy: false })
@@ -251,7 +257,7 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
         continue
       }
       if (running) continue
-      ask(pc, current)
+      ask(pc, current, force)
     }
     if (changed) {
       const latest = bucketFor(current.key)
@@ -263,13 +269,13 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
     }
   }
 
-  const reload = (id: string) => {
+  const reload = (id: string, force = true) => {
     const current = view()
     activeKey = current.key
     const found = pcs().find(pc => pc.id === id && pc.online)
     if (!found) return
     seedState(current, found)
-    ask(found, current)
+    ask(found, current, force)
   }
 
   const invalidate = (id?: string) => {

@@ -389,6 +389,10 @@ test('a warmed page serves all standard ranges directly while the CLI scan is un
     expect(reads).toBe(before)
     ready = Promise.withResolvers<void>()
     chat.append('usage', makeRecord('two'))
+    expect(handlers.summarySlim({ ...usageQuery('30d'), cached: false })).toMatchObject({ total: { turns: 2 } })
+    expect(await handlers.historySlim({ since: 0, zone: 'UTC', includeAccounts: true, cached: false })).toMatchObject({
+      profiles: [{ account: 'claude', id: 'five', readings: [{ at, reset, used: 0.2 }] }],
+    })
     handlers.warm.schedule(0)
     await ready.promise
     expect(handlers.summarySlim({ ...usageQuery('30d'), cached: true })).toMatchObject({ total: { turns: 2 } })

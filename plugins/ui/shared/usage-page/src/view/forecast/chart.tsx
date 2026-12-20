@@ -1,3 +1,4 @@
+import { sameReset } from '@sand/accounts/contract'
 import { percent } from '@sand/util'
 import { Fragment, useMemo, useRef, type PointerEvent } from 'react'
 import type { Point } from '@sand/usage/contract'
@@ -182,7 +183,7 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
                 </Fragment>
               ))}
               {last && <path d={trace(forecast.ahead)} {...style} strokeDasharray={DASH} />}
-              {!sharedReset && forecast.reset < end - 60000 && last && (
+              {!sharedReset && !sameReset(forecast.reset, end) && last && (
                 <line
                   x1={xOf(forecast.reset)}
                   x2={xOf(forecast.reset)}

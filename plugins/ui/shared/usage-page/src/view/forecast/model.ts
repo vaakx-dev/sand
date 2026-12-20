@@ -1,3 +1,4 @@
+import { sameReset } from '@sand/accounts/contract'
 import { day, hour, type Forecast, type Point } from '@sand/usage/contract'
 import type { Gauge } from '../../data/gauges'
 import type { Plan } from '../../data/pool'
@@ -27,7 +28,6 @@ export interface ForecastDomain {
 
 const MINUTE = 60_000
 const WEEK = 7 * day
-const RESET_EPSILON = MINUTE
 
 const NAMED_WINDOWS: Record<number, string> = {
   [5 * hour]: '5-hour',
@@ -124,7 +124,7 @@ export const domainOf = (series: ForecastSeries[]): ForecastDomain | undefined =
   const start = Math.min(...forecasts.map(forecast => forecast.start))
   const end = Math.max(...forecasts.map(forecast => forecast.reset))
   const now = forecasts[0]!.now
-  const sharedReset = forecasts.every(forecast => Math.abs(forecast.reset - end) <= RESET_EPSILON && Math.abs(forecast.start - start) <= RESET_EPSILON)
+  const sharedReset = forecasts.every(forecast => sameReset(forecast.reset, end) && Math.abs(forecast.start - start) <= MINUTE)
   return { start, end, now, sharedReset }
 }
 

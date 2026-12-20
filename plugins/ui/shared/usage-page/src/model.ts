@@ -122,8 +122,8 @@ export const usageModel = (deps: UsageDeps) => {
           setTimeout(() => {
             pendingChanged.delete(machine)
             if (!openCount) return
-            fleet.reload(machine)
-            history.reload(machine)
+            fleet.reload(machine, false)
+            history.reload(machine, false)
           }, changedDebounceMs),
         )
       },
@@ -182,8 +182,6 @@ export const usageModel = (deps: UsageDeps) => {
     keptUsage = undefined
     return undefined
   })
-
-  const spendPending = derive(() => fleet.busy.get() && !!usage.get())
 
   const merged = derive(() => {
     const list = [...histories.get().values()]
@@ -308,7 +306,6 @@ export const usageModel = (deps: UsageDeps) => {
     refreshFailed,
     now,
     usage,
-    spendPending,
     plans,
     gauges,
     notices,

@@ -22,7 +22,7 @@ function usageHandlers(sources: ServeSources, changed = () => {}, report: (error
     summary: (query: UsageQuery) => rollup.summary(withZone(query)),
     summarySlim: (query: SummarySlimQuery & { cached?: boolean }) => query.cached ? warm.summary(withZone(query), query.ifNoneMatch) : rollup.summarySlim(withZone(query)),
     history: (query: HistoryQueryInput) => rollup.history(withZone(query)),
-    historySlim: (query: HistorySlimQuery & { cached?: boolean }) => query.cached ? warm.history(!!query.includeAccounts, query.ifNoneMatch) : rollup.historySlim(withZone(query)),
+    historySlim: (query: HistorySlimQuery & { cached?: boolean }) => query.cached ? warm.history(!!query.includeAccounts, query.ifNoneMatch) : warm.freshHistory(withZone(query)),
     readerSummary: (query: UsageQuery) => rollup.summary(withZone({ ...query, origin: 'sand' })),
   }
 }

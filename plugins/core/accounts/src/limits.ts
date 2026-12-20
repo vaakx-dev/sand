@@ -1,6 +1,7 @@
 import type { Ledger } from '@sand/ledger/contract'
 import { isRecord } from '@sand/util'
 import type { Limits, Plan, PlanLimits, QuotaReading } from './contract'
+import { sameReset } from './contract/window'
 
 interface LimitOptions {
   saved: Record<string, Limits>
@@ -16,8 +17,8 @@ export interface PersistedLimits {
 }
 
 const MIGRATIONS = [['create table if not exists limits_cache (source text primary key, payload text not null, updated integer not null)'], [
-  `create table quota_readings (source text not null, windowId text not null, at integer not null, reset integer, duration integer, used real not null, scope text, primary key(source, windowId, at))`,
-  `create index quota_time on quota_readings(at)`,
+  `create table if not exists quota_readings (source text not null, windowId text not null, at integer not null, reset integer, duration integer, used real not null, scope text, primary key(source, windowId, at))`,
+  `create index if not exists quota_time on quota_readings(at)`,
 ]]
 
 const validLimits = (value: unknown): value is Limits =>
@@ -70,7 +71,7 @@ export const createLimitsPersistence = (ledger: Ledger): PersistedLimits => {
         const { id, used, resetsAt = null, duration = null } = window
         const scope = window.scope ?? window.label.split(' · ')[1] ?? null
         const prior = latest.get(source, id)
-        if (prior && prior.reset === resetsAt && prior.used === used && prior.scope === scope && prior.duration === duration && updated - prior.at < hour) continue
+        if (prior && sameReset(prior.reset, resetsAt) && prior.used === used && prior.scope === scope && prior.duration === duration && updated - prior.at < hour) continue
         append.run(source, id, updated, resetsAt, duration, used, scope)
       }
       prune.run(cutoff())
