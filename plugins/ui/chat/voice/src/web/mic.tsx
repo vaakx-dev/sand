@@ -93,7 +93,17 @@ const titleOf = (look: Look, state: VoiceState | undefined) => {
 const glyph = (kit: Kit, name: IconName | 'busy') => (name === 'busy' ? kit.spinner('md') : kit.icon(name, name === 'stop' ? 14 : 'md', name === 'stop'))
 
 const micButton = ({ kit, model, here, toasts, openSettings, dictation }: MicParts) => {
-  const { phase, since, level, start, finish, discard } = dictation
+  const { since, level, start, finish } = dictation
+  const recovery = derive(() => {
+    if (dictation.phase.get() !== 'idle') return
+    return dictation.saved.get().find(clip => clip.thread === (here.conversation() ?? ''))
+  })
+  const phase = derive(() => recovery.get() ? 'retry' : dictation.phase.get())
+  const discard = () => {
+    const clip = recovery.get()
+    if (clip) dictation.forget(clip.id)
+    else dictation.discard()
+  }
   const look = derive(() => lookOf(phase.get(), model.state.get(), model.ready.get()))
   const press = () => {
     switch (look.get()) {
@@ -101,7 +111,10 @@ const micButton = ({ kit, model, here, toasts, openSettings, dictation }: MicPar
         return void toasts.show({ tone: 'warning', title: NEEDS_HTTPS })
       case 'ready':
         return void start(here, model.state.get()?.destination === 'local' ? 'local' : 'cloud')
-      case 'retry':
+      case 'retry': {
+        const clip = recovery.get()
+        return void (clip ? dictation.retry(here, clip.id) : finish())
+      }
       case 'recording':
         return void finish()
       case 'starting':

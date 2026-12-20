@@ -5,6 +5,7 @@ import { settingMark } from '@sand/settings/contract'
 import { derive, sig } from '@sand/reactive'
 import type { Destination } from '../../contract'
 import type { VoiceModel } from '../model'
+import { accuracy } from './accuracy'
 import { cloudForm } from './cloud'
 import { localStatus } from './local'
 
@@ -53,6 +54,7 @@ const voicePage = (kit: Kit, model: VoiceModel, openAccounts: () => void) => {
         kit.errorText(() => error.get()),
       )}
       <Watch source={active}>{details}</Watch>
+      {accuracy(kit, model)}
     </div>
   )
 }

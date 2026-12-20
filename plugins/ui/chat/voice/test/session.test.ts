@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from 'bun:test'
 import type { ComposerView } from '@sand/composer/contract'
+import { IDBFactory } from 'fake-indexeddb'
+import { clips } from '../src/web/clips'
 import { session } from '../src/web/session'
 import type { Recording } from '../src/web/recorder'
 import type { PartialText } from '../src/contract'
@@ -14,6 +16,8 @@ const draft = () => {
   const committed: string[] = []
   const sent = new EventTarget()
   const here: ComposerView = {
+    conversation: () => current ? 'original' : 'other',
+    text: () => committed.join(' '),
     onSend(handler, signal) {
       sent.addEventListener('send', handler, { signal })
     },
@@ -97,6 +101,44 @@ test('a failed Send does not submit a preview, and retry restores the original d
   field.switch()
   expect(await field.send()).toBe('Final words')
   expect(attempts).toBe(2)
+})
+
+test.each(['original', undefined])('a disconnect in draft %s warns, retries the original audio and consumes it after commit', async conversation => {
+  jest.useRealTimers()
+  const field = draft()
+  field.here.conversation = () => conversation
+  const warnings: (string | undefined)[] = []
+  const storage = clips(new IDBFactory())
+  const samples = new Float32Array([0.1, -0.15, 0.25])
+  const attempts: number[][] = []
+  const voice = session({
+    storage, warn: (_, detail) => warnings.push(detail),
+    capture: async ({ append }) => {
+      append(samples)
+      return recording
+    },
+    model: { stream() {
+      const sent: number[] = []
+      attempts.push(sent)
+      return {
+        append(chunk) { sent.push(...chunk) },
+        async finish() {
+          if (attempts.length === 1) throw new Error('Disconnected')
+          return ['Final words']
+        },
+      }
+    } },
+  })
+  await voice.start(field.here, 'local')
+  expect(await voice.finish()).toBe(false)
+  expect(warnings).toEqual(['Disconnected'])
+  expect(voice.phase.get()).toBe('retry')
+  expect(await storage.scan()).toHaveLength(1)
+  expect(await voice.finish()).toBe(true)
+  expect(attempts).toEqual([[...samples], [...samples]])
+  expect(field.committed).toEqual(['Final words'])
+  expect(await storage.scan()).toEqual([])
+  voice.dispose()
 })
 
 test.each(['send', 'discard'])('%s while permission is pending releases the microphone when it opens', async action => {

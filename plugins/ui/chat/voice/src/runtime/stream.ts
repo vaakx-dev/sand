@@ -7,8 +7,10 @@ import { Segments } from './segments'
 interface Recognition {
   id: string
   model: string
+  replay?: boolean
   partial(result: PartialText): void
   recognize(pcm: Float32Array, signal: AbortSignal, prompt: string): Promise<string>
+  finalize?(text: string, signal: AbortSignal): Promise<string>
   preview?(pcm: Float32Array, signal: AbortSignal): Promise<string>
 }
 
@@ -49,10 +51,14 @@ class Stream {
     this.#segments.append(new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2), clip => this.#pending.push(clip))
     if (this.#pending.length) {
       this.#start()
+      if (this.#input.replay) return this.#processing?.then(() => {
+        if (this.#failure) throw this.#failure
+        return undefined
+      })
       if (this.#failure || this.#pending.length >= 4) return 'Dictation paused because transcription fell behind.'
       return
     }
-    if (!this.#input.preview || this.#previewing) return
+    if (this.#input.replay || !this.#input.preview || this.#previewing) return
     const clip = this.#segments.preview()
     if (clip) void this.#preview(clip, this.#input.preview)
   }
@@ -135,7 +141,10 @@ class Stream {
       segments: this.#committed.length, passes: this.#passes, firstPartialMs: this.#firstPartialMs ?? null,
       stopToFinalMs: Math.round(performance.now() - start), rtf: audioMs ? Number((this.#inferenceMs / audioMs).toFixed(3)) : 0,
     })
-    return this.#committed
+    if (!this.#input.finalize) return this.#committed
+    const text = await this.#input.finalize(this.#committed.join(' '), this.#controller.signal)
+    this.#controller.signal.throwIfAborted()
+    return [text]
   }
 }
 

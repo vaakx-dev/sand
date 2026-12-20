@@ -70,12 +70,12 @@ class LocalSpeech {
     return this.#engine.warm()
   }
 
-  transcribe(pcm: Float32Array, preview: boolean, signal: AbortSignal) {
+  transcribe(pcm: Float32Array, preview: boolean, signal: AbortSignal, vocabulary: string[]) {
     if (this.#status.status !== 'ready') throw new Error('The speech model on this PC isn’t ready yet. See Settings › Voice.')
     const padding = sampleRate * 0.16
     const padded = new Float32Array(pcm.length + 2 * padding)
     padded.set(pcm, padding)
-    return this.#engine.transcribe(padded, preview, signal)
+    return this.#engine.transcribe(padded, preview, signal, vocabulary)
   }
 
   stop() {

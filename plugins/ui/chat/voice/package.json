@@ -25,6 +25,9 @@
   },
   "dependencies": {
     "@sand/accounts": "workspace:*",
+    "@sand/agents": "workspace:*",
+    "@sand/chats": "workspace:*",
+    "@sand/ledger": "workspace:*",
     "@sand/composer": "workspace:*",
     "@sand/config": "workspace:*",
     "@sand/devices-contract": "workspace:*",
@@ -42,6 +45,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@sand/harness": "workspace:*"
+    "@sand/harness": "workspace:*",
+    "fake-indexeddb": "^6.2.9"
   }
 }

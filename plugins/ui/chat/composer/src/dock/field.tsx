@@ -135,6 +135,8 @@ export const field = ({ ctx, model, slots, plus, actions, typed, placeholder, as
   })
 
   const here = {
+    conversation: model.target.conversation,
+    text: () => model.text.get(),
     restore: createHandoff(model, () => editor.focusEnd()).restore,
     onSend: model.onSend,
     beforeSend: model.beforeSend,

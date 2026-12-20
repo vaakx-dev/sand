@@ -11,6 +11,8 @@ test('local choices switch independently of the cloud model and survive reopenin
   let settings: Settings = { destination: 'off', model: 'remote' }
   const open = () => createVoice({
     folder,
+    dictionary: () => [],
+    vocabulary: () => [],
     settings,
     async save(next) { settings = next },
     openaiKey: () => undefined,
