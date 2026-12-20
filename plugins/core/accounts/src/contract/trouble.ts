@@ -1,4 +1,7 @@
-class ProviderTrouble extends Error {
+import { ContractError } from '@sand/util'
+
+class ProviderTrouble extends ContractError {
+  static override readonly brand = Symbol.for('sand.error.ProviderTrouble')
   override name = 'ProviderTrouble'
 
   constructor(

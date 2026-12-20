@@ -5,9 +5,10 @@ import { startSand, type Sand } from '@sand/harness'
 import { modelSettings } from '@sand/model/contract'
 import type { Source } from '@sand/replay/contract'
 import { afterEach, expect, test } from 'bun:test'
+import { evict } from 'drydock'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 let sand: Sand
 
@@ -33,6 +34,23 @@ const threadOf = (chat: Session) => sand.turns.get(chat.path().at(-1)!.turn!)!.p
 const kinds = () => sand.native('n').map(call => call.type)
 
 const sent = () => sand.native('n').flatMap(call => (call.type === 'send' ? [call.text] : []))
+
+test('a fixed tool set changed after an accounts reload starts a fresh thread with the conversation intact', async () => {
+  await import('../src/prepare')
+  evict(dirname(dirname(require.resolve('@sand/accounts/contract'))))
+  sand = await startSand([app([[said('n1')], [said('n2')]], { toolLoading: 'fixed' })])
+  const chat = sand.chat('n/m')
+
+  await sand.turns.run(chat, 'one')
+  sand.tool('echo', ({ word }) => String(word))
+  const result = await sand.turns.run(chat, 'two')
+
+  expect(result).toMatchObject({ stopReason: 'end_turn', text: 'n2' })
+  expect(kinds()).toEqual(['open', 'send', 'close', 'open', 'send'])
+  expect(sent()[1]).toMatch(handoff)
+  expect(sent()[1]).toContain('\nn1')
+  expect(generations()).toEqual(['1:retired', '2:idle'])
+})
 
 test('a released native thread is reopened by its native id and sent only what is new', async () => {
   sand = await startSand([app([[{ type: 'call', id: 'c1', name: 'echo', input: { word: 'x' } }], [said('n1')], [said('n2')]])])

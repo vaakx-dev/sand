@@ -1,6 +1,7 @@
 import { addonFault } from '@sand/util/release'
 import { afterEach, expect, test } from 'bun:test'
-import { createApp } from 'drydock'
+import { Database } from 'bun:sqlite'
+import { type Context, createApp, scopeStatus } from 'drydock'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -12,17 +13,18 @@ afterEach(() => {
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
 })
 
-const writePlugin = async (dir: string, name: string, body: string) => {
+const writePlugin = async (dir: string, name: string, body: string, needs?: string) => {
   await Bun.write(join(dir, 'package.json'), JSON.stringify({ name, type: 'module', sand: { runtime: './index.ts' } }))
-  await Bun.write(join(dir, 'index.ts'), `export default { name: '${name}', apply() { ${body} } }\n`)
+  const inject = needs ? `inject: { dependency: { kind: 'service', id: '${needs}' } },` : ''
+  await Bun.write(join(dir, 'index.ts'), `export default { name: '${name}', ${inject} apply(ctx) { ${body} } }\n`)
 }
 
-const faultOf = async (folder: string) => {
-  for (let tries = 0; tries < 100; tries++) {
-    const fault = await addonFault(folder)
-    if (fault) return fault
-    await Bun.sleep(50)
-  }
+function disposed(app: Context, name: string) {
+  return new Promise<void>(resolve => {
+    app.on(scopeStatus, scope => {
+      if (scope.name === name && scope.status === 'disposed') resolve()
+    })
+  })
 }
 
 test('an add-on that fails to load is turned off and recorded, and is no core problem', async () => {
@@ -36,10 +38,12 @@ test('an add-on that fails to load is turned off and recorded, and is no core pr
 
   const app = createApp()
   app.provide(cli, { place: 'runtime', home, cwd: home, builtins, safe: false, sandbox: false, args: [], exit() {} })
+  const disabled = disposed(app, 'broken')
   app.load(resolve(import.meta.dir, '..', 'src', 'index.ts'))
+  await disabled
   await app.settled()
 
-  const fault = await faultOf(addon)
+  const fault = await addonFault(addon)
   expect(fault).toMatchObject({ build: 'source' })
   expect(fault?.error).toContain('sessionSettle is not exported')
   expect(coreProblems(app)).toEqual([])
@@ -47,27 +51,47 @@ test('an add-on that fails to load is turned off and recorded, and is no core pr
   await app.dispose()
 })
 
-test('an add-on that finds sand.db busy while it loads is tried again, not turned off', async () => {
+test('a busy plugin keeps its dependents pending until it recovers, then only missing dependencies fault', async () => {
   const home = mkdtempSync(join(tmpdir(), 'sand-fault-'))
   homes.push(home)
   const builtins = join(home, 'core', 'plugins')
   const addon = join(home, 'plugins', 'search')
-  const tried = join(home, 'tried')
+  const dependent = join(home, 'plugins', 'catalog')
+  const missing = join(home, 'plugins', 'preview')
+  for (const [id, needs] of [['catalog', 'llm'], ['preview', 'absent']] as const) {
+    const folder = join(home, 'plugins', id)
+    await Bun.write(join(folder, 'sand-addon.json'), JSON.stringify({ id, source: 'test', version: '1', hash: 'a', sha256: 'b' }))
+    await writePlugin(join(folder, id), id, '', needs)
+  }
+  const path = join(home, 'sand.db')
+  using db = new Database(path)
+  db.run('BEGIN EXCLUSIVE')
   await Bun.write(join(addon, 'sand-addon.json'), JSON.stringify({ id: 'search', source: 'test', version: '1', hash: 'a', sha256: 'b' }))
   await writePlugin(
     join(addon, 'index'),
     'index',
-    `const fs = require('node:fs'); if (fs.existsSync(${JSON.stringify(tried)})) return; fs.writeFileSync(${JSON.stringify(tried)}, ''); throw Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' })`,
+    `using db = new (require('bun:sqlite').Database)(${JSON.stringify(path)})
+     db.run('CREATE TABLE entries (id INTEGER)')
+     ctx.provide({ kind: 'service', id: 'llm' }, {})`,
   )
 
   const app = createApp()
   app.provide(cli, { place: 'runtime', home, cwd: home, builtins, safe: false, sandbox: false, args: [], exit() {} })
+  const disabled = disposed(app, 'preview')
   app.load(resolve(import.meta.dir, '..', 'src', 'index.ts'))
   await app.settled()
 
-  const active = () => app.scopes().some(scope => scope.name === 'index' && scope.status === 'active')
-  for (let tries = 0; tries < 200 && !active(); tries++) await Bun.sleep(50)
-  expect(active()).toBe(true)
+  const scope = (name: string) => app.scopes().find(scope => scope.name === name)
+  const original = scope('index')?.plugin
+  expect(scope('index')?.error).toMatchObject({ code: 'SQLITE_BUSY' })
+  expect(scope('catalog')?.status).toBe('pending')
+  db.run('COMMIT')
+  await disabled
+  await app.settled()
+  expect(scope('catalog')?.status).toBe('active')
+  expect(scope('index')?.plugin).toBe(original)
   expect(await addonFault(addon)).toBeUndefined()
+  expect(await addonFault(dependent)).toBeUndefined()
+  expect((await addonFault(missing))?.error).toContain('waiting for: absent')
   await app.dispose()
 }, 20_000)

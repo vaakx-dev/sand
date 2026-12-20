@@ -1,3 +1,5 @@
+import { ContractError } from '@sand/util'
+
 type CalendarFetch = (input: string | URL, init?: RequestInit) => Promise<Response>
 
 interface CalendarJsonCallOptions {
@@ -16,7 +18,9 @@ interface ErrorBody {
   }
 }
 
-class ProviderHttpError extends Error {
+class ProviderHttpError extends ContractError {
+  static override readonly brand = Symbol.for('sand.error.ProviderHttpError')
+
   constructor(
     readonly status: number,
     message: string,
