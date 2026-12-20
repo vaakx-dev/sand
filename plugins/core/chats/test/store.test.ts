@@ -3,6 +3,7 @@ import { ledger } from '@sand/ledger/contract'
 import { Database } from 'bun:sqlite'
 import { startSand, type Sand } from '@sand/harness'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { summaryIndex } from '../src/summaries'
 
 let sand: Sand
 let chat: Session
@@ -13,6 +14,18 @@ beforeEach(async () => {
 })
 
 afterEach(() => sand.stop())
+
+test('a synchronous chat list and a yielding warm-up each read the complete summary index', async () => {
+  const { db } = sand.app.get(ledger)!
+  db.run(`with recursive rows(n) as (values(1) union all select n + 1 from rows where n < 1200)
+    insert into chats (id, created, cwd, kind) select 'chat-' || n, n, '.', 'thread' from rows`)
+  const index = summaryIndex(db)
+  const warming = index.warm()
+  const during = index.list().map(chat => chat.id)
+  await warming
+  expect(during).toHaveLength(1201)
+  expect(index.list().map(chat => chat.id)).toEqual(during)
+})
 
 test('entry observers can acquire a second write lock and never see rolled back appends', () => {
   const { db, tx } = sand.app.get(ledger)!

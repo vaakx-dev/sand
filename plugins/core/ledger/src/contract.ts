@@ -99,7 +99,15 @@ export const createLedger = (db: Database, build?: BuildInfo): Ledger => {
       commit?.()
       finish()
     }
-    for (const listener of pending) afterCommit(db, listener)
+    let failure: { error: unknown } | undefined
+    for (const listener of pending) {
+      try {
+        afterCommit(db, listener)
+      } catch (error) {
+        failure ??= { error }
+      }
+    }
+    if (failure) throw failure.error
     return result
   }
 

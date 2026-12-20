@@ -31,6 +31,7 @@ const blockOf = async (media: Media, block: ContentBlock): Promise<ToolResultCon
 export const outputOf = async (media: Media, result: CallToolResult): Promise<ToolOutput> => {
   const blocks: ToolResultContent[] = []
   let length = 0
+  let hasText = false
   let first = ''
   let last = ''
   const half = MAX_TEXT_CHARS / 2
@@ -40,7 +41,8 @@ export const outputOf = async (media: Media, result: CallToolResult): Promise<To
       blocks.push(item)
       continue
     }
-    const separator = length ? '\n' : ''
+    const separator = hasText ? '\n' : ''
+    hasText = true
     length += separator.length + item.text.length
     if (first.length < half) first = (first + separator + item.text.slice(0, half)).slice(0, half)
     last = (last + separator + item.text.slice(-half)).slice(-half)

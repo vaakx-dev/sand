@@ -8,7 +8,6 @@ import type { Owned } from '../owned'
 import type { Stale } from '../store/turns'
 import type { Drive } from './run'
 
-const MAX_RESUMING = 4
 const mostRecoveries = 3
 const handoverGraceMs = 5_000
 
@@ -30,13 +29,14 @@ function createRecovery(ctx: EngineContext, { stores, leases, announce, agentOf 
     return { calls, replied: !calls.length && messages(entries).at(-1)?.role === 'assistant' }
   }
 
-  const lose = (stale: Stale, session: Session | undefined, entries: Entry[]) => {
+  const lose = (stale: Stale, session: Session | undefined, head: string | null | undefined, entries: Entry[]) => {
     const lost = ctx.ledger.tx(() => {
       if (!stores.turns.lose(stale.id)) return false
       if (stale.thread) ctx.get(providerThreads)?.abandon(stale.thread)
       if (!session) return true
+      const current = session.head === head ? entries : session.path(stale.id, stale.prompt)
       if (stale.partial) session.append('message', stale.partial, { turn: stale.id })
-      settle(session, stale, entries, () => false)
+      settle(session, stale, current, () => false)
       session.append('turn-ending', { stopReason: 'lost' } satisfies TurnEnding, { turn: stale.id })
       stores.pending.settle(session.id, 'user')
       return true
@@ -54,11 +54,11 @@ function createRecovery(ctx: EngineContext, { stores, leases, announce, agentOf 
     return (call: ToolCallBlock) => ctx.tools.effect(call, session) === 'read' && !secrets.has(call.name)
   }
 
-  const resume = (stale: Stale) => {
+  const resume = (stale: Stale, priority: boolean) => {
     const session = ctx.get(sessions)?.open(stale.session)
     const head = session?.head
     const entries = session?.path(stale.id, stale.prompt) ?? []
-    if (!session || (!stale.handed && stale.recoveries >= mostRecoveries)) return lose(stale, session, entries)
+    if (!session || (!stale.handed && stale.recoveries >= mostRecoveries)) return lose(stale, session, head, entries)
     const resumed = ctx.ledger.tx(() => {
       if (session.head !== head) return null
       const info = stores.turns.adopt(stale.id, leases.holder, leases.until())
@@ -69,32 +69,33 @@ function createRecovery(ctx: EngineContext, { stores, leases, announce, agentOf 
       return { session, info, calls: calls.filter(rerun), replied }
     })
     if (resumed === null) return
-    if (!resumed) return lose(stale, session, entries)
-    return drive.start(resumed)
+    if (!resumed) return lose(stale, session, head, entries)
+    drive.start({ ...resumed, priority })
   }
 
   const queued = new Set<string>()
-  const active = new Set<Promise<void>>()
+  const requested = new Set<string>()
   let draining: Promise<void> | undefined
+
+  function recoverOne(id: string) {
+    queued.delete(id)
+    const priority = requested.delete(id)
+    const finish = phase('turn.recover')
+    try {
+      const stale = stores.turns.stale(id, leases.holder)
+      if (stale) resume(stale, priority)
+    } finally {
+      finish()
+    }
+  }
 
   async function drain() {
     while (running() && queued.size) {
-      if (active.size >= MAX_RESUMING) await Promise.race(active)
-      if (!running()) break
-      const id = queued.values().next().value!
-      queued.delete(id)
-      const finish = phase('turn.recover')
+      const next = requested.size ? requested : queued
       try {
-        const stale = stores.turns.stale(id, leases.holder)
-        const driven = stale && resume(stale)
-        if (driven) {
-          active.add(driven)
-          void driven.finally(() => active.delete(driven))
-        }
+        recoverOne(next.values().next().value!)
       } catch (error) {
         ctx.report(error)
-      } finally {
-        finish()
       }
       if (queued.size) await new Promise<void>(resolve => setImmediate(resolve))
     }
@@ -104,10 +105,16 @@ function createRecovery(ctx: EngineContext, { stores, leases, announce, agentOf 
     if (!running()) return
     const finish = phase('turn.sweep')
     const expired = stores.turns.expired(leases.holder)
+    let immediate: string | undefined
     for (const row of expired) {
-      if (!row.handed || released?.has(row.conversation) || Date.now() - row.lease >= handoverGraceMs) queued.add(row.id)
+      if (released?.has(row.conversation)) {
+        requested.add(row.id)
+        if (released.size === 1) immediate = row.id
+      } else if (row.handed && Date.now() - row.lease < handoverGraceMs) continue
+      queued.add(row.id)
     }
     finish(expired.length)
+    if (immediate) recoverOne(immediate)
     if (queued.size && !draining) {
       draining = Promise.resolve()
       draining = drain().finally(() => { draining = undefined })

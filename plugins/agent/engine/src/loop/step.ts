@@ -32,7 +32,9 @@ interface Sent {
   sentAt: number
 }
 
-function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun): TurnHooks {
+type Kickoff = (prepare: () => Promise<Step>) => Promise<Step>
+
+function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun, kickoff?: Kickoff): TurnHooks {
   const { stores, leases, announce } = owned
   const { session, signal, info } = run
   const turn = { turn: info.id }
@@ -96,7 +98,13 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun): TurnHooks 
   const send = async (again = true, tries = 0, recover = true): Promise<Sent> => {
     const threads = ctx.get(providerThreads)
     if (!threads) throw new Error('Provider threads service is not loaded')
-    const step = await threads.step(session, info, signal)
+    const prepare = () => {
+      signal.throwIfAborted()
+      return threads.step(session, info, signal)
+    }
+    const first = kickoff
+    kickoff = undefined
+    const step = await (first ? first(prepare) : prepare())
     if (step.thread) stores.turns.thread(info.id, leases.holder, step.thread)
     const sentAt = Date.now()
     try {

@@ -50,11 +50,11 @@ const summaryIndex = (db: Database) => {
   const gone = db.query<{ id: string; seq: number }, { since: number }>(removedSql)
   let state: CacheState | undefined
 
-  function* rebuild(epoch: string, seq: number) {
+  function* rebuild(epoch: string, seq: number, rows = all) {
     const finish = phase('chats.summaries')
     const byId = new Map<string, TrackedSummary>()
     const sorted: TrackedSummary[] = []
-    for (const row of all.iterate()) {
+    for (const row of rows.iterate()) {
       const tracked = toTracked(row)
       byId.set(tracked.summary.id, tracked)
       sorted.push(tracked)
@@ -65,8 +65,13 @@ const summaryIndex = (db: Database) => {
   }
 
   const warm = async () => {
-    const rows = rebuild(epochOf.get()?.epoch ?? '', latest.get()!.seq)
-    while (!rows.next().done) await new Promise<void>(resolve => setImmediate(resolve))
+    const statement = db.prepare<TrackedRow, []>(allSql)
+    try {
+      const rows = rebuild(epochOf.get()?.epoch ?? '', latest.get()!.seq, statement)
+      while (!rows.next().done) await new Promise<void>(resolve => setImmediate(resolve))
+    } finally {
+      statement.finalize()
+    }
   }
 
   const patch = (current: CacheState, seq: number): CacheState => {
