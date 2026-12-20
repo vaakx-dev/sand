@@ -12,22 +12,21 @@ test('local choices switch independently of the cloud model and survive reopenin
   const open = () => createVoice({
     folder,
     settings,
-    transfers: { received: async () => undefined, async release() {} },
     async save(next) { settings = next },
     openaiKey: () => undefined,
     changed() {},
   })
   try {
     const voice = await open()
-    expect((await voice.use({ destination: 'local' })).localModel).toBe('nano')
+    expect((await voice.use({ destination: 'local' })).localModel).toBe('parakeet')
     await voice.use({ destination: 'local', localModel: 'cohere' })
     expect(voice.state()).toMatchObject({ localModel: 'cohere', model: 'remote' })
     await voice.use({ destination: 'cloud', model: 'other' })
     expect((await voice.use({ destination: 'local' })).localModel).toBe('cohere')
-    await voice.use({ destination: 'local', localModel: 'parakeet' })
+    await voice.use({ destination: 'local', localModel: 'nano' })
     await voice.stop()
     const again = await open()
-    expect(again.state()).toMatchObject({ destination: 'local', localModel: 'parakeet', model: 'other' })
+    expect(again.state()).toMatchObject({ destination: 'local', localModel: 'nano', model: 'other' })
     await again.stop()
   } finally {
     prepare.mockRestore()

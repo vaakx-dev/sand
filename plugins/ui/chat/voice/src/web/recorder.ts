@@ -1,18 +1,16 @@
 import { listen, once, onTimeout } from '@sand/reactive'
 import { sampleRate, workletPath } from '../audio'
 import { resampler } from './resample'
-import { rms, Segments } from './segments'
 
 interface Capture {
   signal: AbortSignal
   level(value: number): void
   interrupted(reason: string): void
-  roll(clip: Blob | undefined, overlap: boolean): void
+  append(samples: Float32Array): void
 }
 
 interface Recording {
-  finish(): Promise<Blob | undefined>
-  preview: Segments['preview']
+  finish(): Promise<void>
   cancel(): void
 }
 
@@ -103,15 +101,14 @@ async function record(capture: Capture): Promise<Recording> {
     const graph = microphone(stream)
     const { context } = graph
     dispose.push(() => void context.close())
-    const segments = new Segments(capture.roll)
     let meter = 0
     const converter = resampler(context.sampleRate, samples => {
       if (signal.aborted) return
-      segments.append(samples)
+      capture.append(samples)
       meter += samples.length
       if (meter < sampleRate * 0.08) return
       meter = 0
-      capture.level(Math.min(1, rms(samples) * 8))
+      capture.level(Math.min(1, Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length) * 8))
     })
     const node = await processor(context).catch(() => undefined)
     if (signal.aborted) node?.port.close()
@@ -119,12 +116,20 @@ async function record(capture: Capture): Promise<Recording> {
     const flush = connect(graph, node, converter.feed, interrupt, dispose)
     const tracks = stream.getAudioTracks()
     const live = Promise.withResolvers<void>()
+    let clearMute: (() => void) | undefined
+    dispose.push(() => clearMute?.())
     const check = () => {
       if (tracks.some(track => track.readyState === 'ended')) return interrupt()
-      if (!tracks.some(track => track.muted)) live.resolve()
+      if (tracks.some(track => track.muted)) {
+        if (!starting) clearMute ??= onTimeout(interrupt, 1500)
+        return
+      }
+      clearMute?.()
+      clearMute = undefined
+      live.resolve()
     }
     for (const track of tracks) {
-      dispose.push(listen(track, 'mute', () => { if (!starting) interrupt() }), listen(track, 'unmute', check), listen(track, 'ended', interrupt))
+      dispose.push(listen(track, 'mute', check), listen(track, 'unmute', check), listen(track, 'ended', interrupt))
     }
     check()
     const clear = onTimeout(interrupt, STARTUP_MS)
@@ -136,20 +141,18 @@ async function record(capture: Capture): Promise<Recording> {
     signal.throwIfAborted()
     if (stopping || tracks.some(track => track.muted)) throw new Error('The microphone did not start. Check the audio device and try again.')
     starting = false
-    let finished: Promise<Blob | undefined> | undefined
+    let finished: Promise<void> | undefined
     const finish = async () => {
       stopping = true
       try {
         await flush()
         converter.flush()
-        return segments.finish()
       } finally {
         cleanup()
       }
     }
     return {
       finish: () => finished ??= finish(),
-      preview: from => segments.preview(from),
       cancel: cleanup,
     }
   } catch (error) {

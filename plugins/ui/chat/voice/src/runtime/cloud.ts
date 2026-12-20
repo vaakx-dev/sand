@@ -1,5 +1,29 @@
 import { trimSlash } from '@sand/util'
 import { z } from 'zod'
+import { sampleRate } from '../audio'
+
+const WAV_HEADER_BYTES = 44
+
+const writeText = (view: DataView, at: number, text: string) => [...text].forEach((char, index) => view.setUint8(at + index, char.charCodeAt(0)))
+
+const wavOf = (samples: Float32Array) => {
+  const size = samples.length * 2
+  const view = new DataView(new ArrayBuffer(WAV_HEADER_BYTES + size))
+  writeText(view, 0, 'RIFF')
+  view.setUint32(4, 36 + size, true)
+  writeText(view, 8, 'WAVEfmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, sampleRate, true)
+  view.setUint32(28, sampleRate * 2, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  writeText(view, 36, 'data')
+  view.setUint32(40, size, true)
+  samples.forEach((sample, index) => view.setInt16(WAV_HEADER_BYTES + index * 2, Math.round(sample * 32768), true))
+  return new Blob([view.buffer], { type: 'audio/wav' })
+}
 
 interface Service {
   url: string
@@ -19,9 +43,9 @@ const refusal = async (response: Response) => {
   return `The speech service answered HTTP ${response.status}${detail ? `: ${detail}` : ''}`
 }
 
-const transcribeInCloud = async ({ url, key, model }: Service, audio: Blob, prompt?: string) => {
+const transcribeInCloud = async ({ url, key, model }: Service, pcm: Float32Array, signal: AbortSignal, prompt: string) => {
   const form = new FormData()
-  form.append('file', audio, 'speech.wav')
+  form.append('file', wavOf(pcm), 'speech.wav')
   form.append('model', model)
   if (prompt) form.append('prompt', prompt)
   form.append('response_format', 'json')
@@ -29,7 +53,7 @@ const transcribeInCloud = async ({ url, key, model }: Service, audio: Blob, prom
     method: 'POST',
     headers: { authorization: `Bearer ${key}`, 'user-agent': 'sand' },
     body: form,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
   })
   if (!response.ok) throw new Error(await refusal(response))
   const parsed = answer.safeParse(await response.json().catch(() => undefined))

@@ -85,3 +85,61 @@ test('a late draft read cannot bring back the first word after Send', async () =
   expect(await box.innerText()).not.toContain('whatever')
   await page.close()
 }, 60_000)
+
+test('a tap toggles dictation, a hold ends on release, and tentative words stay out of draft writes', async () => {
+  const page = await browser.newPage()
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext()
+      const output = context.createMediaStreamDestination()
+      const tone = context.createOscillator()
+      tone.connect(output)
+      tone.start()
+      return output.stream
+    }
+  })
+  const writes: string[] = []
+  let chunks = 0
+  await page.routeWebSocket(/\/ws\b/, client => {
+    const server = client.connectToServer()
+    server.onMessage(message => {
+      const frame = JSON.parse(String(message))
+      const voice = frame.result?.shared?.voice
+      if (voice) {
+        voice.destination = 'local'
+        voice.local = { status: 'ready' }
+      }
+      client.send(JSON.stringify(frame))
+    })
+    client.onMessage(message => {
+      const { type, id, input } = JSON.parse(String(message))
+      if (type === 'drafts.write') writes.push(input.draft?.text)
+      if (!type.startsWith('voice.stream.')) return server.send(message)
+      if (type === 'voice.stream.chunk') {
+        const payload = { id: input.id, index: 0, committed: false, text: 'Tentative ' + ++chunks }
+        client.send(JSON.stringify({ type: 'event', name: 'voice.stream.partial', payload }))
+      }
+      client.send(JSON.stringify({ type: 'result', id, result: type === 'voice.stream.finish' ? ['Final words.'] : undefined }))
+    })
+  })
+  await page.goto(await sand.pairedUrl())
+  await page.waitForURL(/view=draft/)
+  page.setDefaultTimeout(8000)
+  const mic = page.locator('[data-voice=ready]')
+  await mic.click()
+  const box = page.getByRole('textbox', { name: 'Message' }).first()
+  await box.getByText(/Tentative [4-9]/).waitFor()
+  expect(writes).toEqual([])
+  await page.locator('[data-voice=recording]').click()
+  await mic.waitFor()
+  await page.waitForTimeout(500)
+  expect(writes).toEqual(['Final words.'])
+  await mic.hover()
+  await page.mouse.down()
+  await page.locator('[data-voice=recording]').waitFor()
+  await page.waitForTimeout(400)
+  await page.mouse.up()
+  await mic.waitFor()
+  expect(await box.innerText()).toBe('Final words. Final words.')
+  await page.close()
+}, 60_000)

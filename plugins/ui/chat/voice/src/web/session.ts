@@ -1,19 +1,16 @@
 import type { ComposerView } from '@sand/composer/contract'
-import { onInterval, onTimeout, sig } from '@sand/reactive'
+import { onTimeout, sig } from '@sand/reactive'
 import { errorMessage } from '@sand/util'
 import type { VoiceModel } from './model'
-import { record, type Recording } from './recorder'
-import { Transcript } from './transcript'
+import { record } from './recorder'
 
 type Phase = 'idle' | 'starting' | 'recording' | 'transcribing' | 'retry'
 
 interface Options {
-  model: Pick<VoiceModel, 'transcribe' | 'warm'>
+  model: Pick<VoiceModel, 'stream'>
   warn(title: string, detail?: string): void
   capture?: typeof record
 }
-
-const SEND_DEADLINE_MS = 9000
 
 function session({ model, warn, capture = record }: Options) {
   const phase = sig<Phase>('idle')
@@ -35,46 +32,26 @@ function session({ model, warn, capture = record }: Options) {
     phase.set('starting')
     const controller = new AbortController()
     const { signal } = controller
-    const ended = Promise.withResolvers<boolean>()
     let cancelDraft: (() => void) | undefined
-    let submission = new AbortController()
-    let sending = false
+    let released = false
 
-    function reset(accept: boolean) {
+    function reset() {
       if (signal.aborted) return
-      submission.abort()
       controller.abort()
       finishTake = undefined
       cancelTake = undefined
       since.set(undefined)
       level.set(0)
       phase.set('idle')
-      ended.resolve(accept)
     }
 
     cancelTake = () => {
       cancelDraft?.()
-      reset(false)
+      reset()
     }
-
-    function fallback(detail: string) {
-      reset(true)
-      warn('Could not finish dictation. Using the visible draft.', detail)
-    }
-
-    async function prepare() {
-      if (phase.get() === 'starting') {
-        reset(true)
-        return true
-      }
-      sending = true
-      const clear = onTimeout(() => fallback('Transcription took too long.'), SEND_DEADLINE_MS)
-      void finish()
-      try {
-        return await ended.promise
-      } finally {
-        clear()
-      }
+    finishTake = async () => {
+      released = true
+      return false
     }
 
     function interrupt(reason: string) {
@@ -84,73 +61,85 @@ function session({ model, warn, capture = record }: Options) {
     }
 
     try {
-      here.beforeSend(prepare, submission.signal)
-      here.onSend(() => reset(true), signal)
+      here.beforeSend(async () => {
+        if (phase.get() !== 'starting') return finish()
+        reset()
+        return true
+      }, signal)
+      here.onSend(reset, signal)
       const target = await here.beginDictation()
       if (signal.aborted) return target.release()
       cancelDraft = target.cancel
       signal.addEventListener('abort', () => target.release(), { once: true })
-      const local = destination === 'local'
-      if (local) void model.warm().catch(() => undefined)
-      const transcript = new Transcript({ model, target, destination, signal, warn, interrupt })
-      const recording = await capture({
-        signal,
-        roll: (clip, overlap) => transcript.roll(clip, overlap),
-        level: value => level.set(value),
-        interrupted: interrupt,
-      })
-      if (signal.aborted) return recording.cancel()
-      const stop = local ? onInterval(() => void transcript.preview(recording).catch(() => undefined), 800) : undefined
-      const stopPreview = () => {
-        stop?.()
-        transcript.stopPreview()
+      let cursor = 0
+      function commit(text: string) {
+        const result = text ? target.commit(text) : true
+        if (!result) return false
+        if (!text) target.cancel()
+        if (result === 'edited') warn('Kept your edits instead of replacing them. Check the last words.')
+        cursor++
+        return true
       }
-      signal.addEventListener('abort', () => {
-        stopPreview()
-        recording.cancel()
-      }, { once: true })
-      let active: Recording | undefined = recording
+      const stream = model.stream({
+        destination, signal, interrupt,
+        failed(reason) {
+          if (signal.aborted) return
+          discard()
+          warn('Recording stopped. Check the last words.', reason)
+        },
+        partial({ index, committed, text }) {
+          if (signal.aborted || index !== cursor) return
+          if (committed) commit(text)
+          else target.update(text)
+        },
+      })
+      const recording = await capture({ signal, append: stream.append, level: value => level.set(value), interrupted: interrupt })
+      if (signal.aborted) return recording.cancel()
+      signal.addEventListener('abort', recording.cancel, { once: true })
+      let results: string[] | undefined
+      let stopped = false
       let pending: Promise<boolean> | undefined
       async function finalize() {
-        if (submission.signal.aborted) {
-          submission = new AbortController()
-          here.beforeSend(prepare, submission.signal)
-        }
         phase.set('transcribing')
-        stopPreview()
+        const aborted = Promise.withResolvers<false>()
+        const abort = () => aborted.resolve(false)
+        signal.addEventListener('abort', abort, { once: true })
+        const clear = onTimeout(() => {
+          discard()
+          warn('Transcription timed out. Check the draft before sending.')
+        }, 180_000)
         try {
-          if (active) {
-            const clip = await active.finish().catch(error => {
-              if (!signal.aborted) warn('Could not finish the audio. Check the last words.', errorMessage(error))
-              return undefined
-            })
-            if (signal.aborted) return false
-            active = undefined
-            await transcript.finish(clip)
-          } else await transcript.retry()
+          if (!stopped) {
+            await recording.finish()
+            stopped = true
+          }
           if (signal.aborted) return false
-          reset(true)
+          const final = results ?? await Promise.race([stream.finish(), aborted.promise])
+          if (!final || signal.aborted) return false
+          results = final
+          while (cursor < final.length) {
+            if (!commit(final[cursor]!)) throw new Error('Return to the original draft and retry. The selected text must still be intact.')
+          }
+          reset()
           return true
         } catch (error) {
           if (signal.aborted) return false
-          if (sending) {
-            fallback(errorMessage(error))
-            return true
-          }
-          submission.abort()
           phase.set('retry')
-          warn('Recording kept. Retry or discard.', errorMessage(error))
+          warn('Could not finish dictation. Retry or discard.', errorMessage(error))
           return false
         } finally {
+          clear()
+          signal.removeEventListener('abort', abort)
           pending = undefined
         }
       }
       finishTake = () => pending ??= finalize()
       phase.set('recording')
       since.set(Date.now())
+      if (released) void finish()
     } catch (error) {
       if (signal.aborted) return
-      reset(false)
+      reset()
       warn("Couldn't start the microphone", errorMessage(error))
     }
   }

@@ -1,5 +1,6 @@
 import { helloField, request, type, wireEvent, type Zod } from '@sand/host-hub/contract'
 import type { z } from 'zod'
+import { chunkSamples } from './audio'
 import { modelIds, type ModelId } from './models'
 
 export const destinations = ['off', 'local', 'cloud'] as const
@@ -23,8 +24,11 @@ export interface VoiceState {
   openai?: { url: string }
 }
 
-export interface Transcript {
+export interface PartialText {
+  id: string
+  index: number
   text: string
+  committed: boolean
 }
 
 export const defaultCloudModel = 'gpt-4o-mini-transcribe'
@@ -43,19 +47,28 @@ export const voiceState = request('voice.state', { input: z => z.object({}), out
 
 export const voiceUse = request('voice.use', { input: choice, output: type<VoiceState>() })
 
-export const voiceWarm = request('voice.warm', { input: z => z.object({}), output: type<void>() })
+const encodedLimit = 4 * Math.ceil(chunkSamples * 2 / 3)
 
-export const voiceTranscribe = request('voice.transcribe', {
-  input: z => z.object({
-    destination: z.enum(['local', 'cloud']).optional(),
-    preview: z.boolean().optional(),
-    prompt: z.string().max(512).optional(),
-    transfer: z.string().min(1),
-    size: z.number().int().positive(),
-    chunks: z.number().int().positive(),
-  }),
-  output: type<Transcript>(),
+const stream = (z: Zod) => z.object({ id: z.string().uuid() })
+
+export const voiceStart = request('voice.stream.start', {
+  input: z => stream(z).extend({ destination: z.enum(['local', 'cloud']) }),
+  output: type<void>(),
 })
+
+export const voiceChunk = request('voice.stream.chunk', {
+  input: z => stream(z).extend({ index: z.number().int().nonnegative(), pcm: z.string().min(4).max(encodedLimit).base64() }),
+  output: type<string | undefined>(),
+})
+
+export const voiceFinish = request('voice.stream.finish', {
+  input: z => stream(z).extend({ chunks: z.number().int().nonnegative() }),
+  output: type<string[]>(),
+})
+
+export const voiceCancel = request('voice.stream.cancel', { input: stream, output: type<void>() })
+
+export const voicePartial = wireEvent<PartialText>('voice.stream.partial')
 
 export const voiceChanged = wireEvent<VoiceState>('voice.changed')
 
