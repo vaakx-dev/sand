@@ -41,13 +41,13 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
   const empty = derive(() => !text.get().trim() && !attachments.get().length)
   const blocked = derive(() => Boolean(shelf.get()?.rejected()))
   const holds = createHolds()
-  const input = sig<{ conversation: string | undefined; prepare(): Promise<boolean> } | undefined>(undefined)
+  const input = sig<{ conversation: string | undefined; prepare(): Promise<boolean>; savedText?: (draft: string) => string } | undefined>(undefined)
   const activeInput = derive(() => {
     const current = input.get()
     return current?.conversation === target.conversation() ? current : undefined
   })
-  const beforeSend = (prepare: () => Promise<boolean>, signal: AbortSignal) => {
-    const entry = { conversation: target.conversation(), prepare }
+  const beforeSend = (prepare: () => Promise<boolean>, signal: AbortSignal, savedText?: (draft: string) => string) => {
+    const entry = { conversation: target.conversation(), prepare, savedText }
     input.set(entry)
     signal.addEventListener('abort', () => {
       if (input.get() === entry) input.set(undefined)
@@ -104,7 +104,12 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
 
   const fail = (message: string) => failure.set({ text: message })
 
-  const draft = (): Saved => ({ text: text.get(), items: attached.get(), records: records.linked(text.get()), settings: picked.get() })
+  const draft = (conversation = target.conversation()): Saved => {
+    const active = input.get()
+    const value = text.get()
+    const saved = active?.conversation === conversation ? active?.savedText?.(value) ?? value : value
+    return { text: saved, items: attached.get(), records: records.linked(saved), settings: picked.get() }
+  }
 
   const unchanged = (before: Saved) => {
     const now = draft()

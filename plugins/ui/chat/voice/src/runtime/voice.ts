@@ -2,19 +2,23 @@ import type { SavedKey } from '@sand/accounts/contract'
 import type { Caller } from '@sand/host-hub/contract'
 import { serial } from '@sand/util'
 import { mkdir } from 'node:fs/promises'
-import type { Choice, Destination, PartialText, VoiceState } from '../contract'
+import { cleaner } from '../words'
+import { endpoint, refine, type Cleanup } from './cleanup'
+import type { Replacement, Choice, Destination, PartialText, VoiceState } from '../contract'
 import { transcribeInCloud } from './cloud'
 import { defaultModel, type ModelId } from '../models'
 import { Stream } from './stream'
 import { LocalSpeech } from './local/speech'
 
-interface Settings {
+interface Settings extends Cleanup {
   destination: Destination
   model: string
   localModel?: ModelId
 }
 
 interface VoiceOptions {
+  dictionary(): Replacement[]
+  vocabulary(thread: string | undefined, entries: Replacement[]): string[]
   folder: string
   settings: Settings
   save(settings: Settings): Promise<void>
@@ -28,7 +32,7 @@ const OFF = 'Voice is off. Choose where your speech is turned into text in Setti
 
 const NO_KEY = 'Add an OpenAI API key in Settings › Accounts to use a cloud service for voice.'
 
-const createVoice = async ({ folder, settings: initial, save, openaiKey, changed }: VoiceOptions) => {
+const createVoice = async ({ folder, dictionary, vocabulary, settings: initial, save, openaiKey, changed }: VoiceOptions) => {
   await mkdir(folder, { recursive: true })
   let settings = initial
   let localModel = initial.localModel ?? defaultModel
@@ -86,7 +90,20 @@ const createVoice = async ({ folder, settings: initial, save, openaiKey, changed
     return state()
   })
 
-  function start(caller: Caller, id: string, destination: Destination, partial: (result: PartialText) => void) {
+  const configure = (cleanup: Required<Cleanup>) => queue(async () => {
+    if (cleanup.cleanupUrl || cleanup.cleanupModel) {
+      if (!cleanup.cleanupUrl || !cleanup.cleanupModel) throw new Error('Enter both a local address and a model.')
+      endpoint(cleanup.cleanupUrl)
+    }
+    const next = { ...settings, ...cleanup }
+    await save(next)
+    settings = next
+    changed(state())
+    return state()
+  })
+
+  function start(caller: Caller, input: { id: string; destination: Destination; thread?: string; replay?: boolean }, partial: (result: PartialText) => void) {
+    const { id, destination, thread, replay } = input
     if (settings.destination === 'off') throw new Error(OFF)
     if (destination !== settings.destination) throw new Error('Voice settings changed. Start recording again.')
     const account = openai()
@@ -95,15 +112,24 @@ const createVoice = async ({ folder, settings: initial, save, openaiKey, changed
     if (streams.has(caller)) throw new Error('A recording is already in progress.')
     warm()
     const { model } = settings
+    const entries = dictionary()
+    const terms = vocabulary(thread, entries)
+    const cleanup = settings
     const recognition = destination === 'cloud' && account ? {
       model,
       recognize: (pcm: Float32Array, signal: AbortSignal, prompt: string) => transcribeInCloud({ ...account, model }, pcm, signal, prompt),
     } : {
       model: localModel,
-      recognize: (pcm: Float32Array, signal: AbortSignal) => local.transcribe(pcm, false, signal),
-      preview: (pcm: Float32Array, signal: AbortSignal) => local.transcribe(pcm, true, signal),
+      recognize: (pcm: Float32Array, signal: AbortSignal) => local.transcribe(pcm, false, signal, terms),
+      preview: (pcm: Float32Array, signal: AbortSignal) => local.transcribe(pcm, true, signal, terms),
     }
-    streams.set(caller, new Stream({ id, partial, ...recognition }))
+    streams.set(caller, new Stream({
+      id, partial, replay, ...recognition,
+      finalize: async (text, signal) => {
+        const clean = cleaner(entries, terms)(text)
+        return refine(clean, terms, cleanup, signal)
+      },
+    }))
   }
 
   function stream(caller: Caller, id: string) {
@@ -126,7 +152,7 @@ const createVoice = async ({ folder, settings: initial, save, openaiKey, changed
 
   if (settings.destination === 'local') prepareLocal()
 
-  return { state, use, warm, start, stream, finish, cancel, stop }
+  return { state, use, configure, warm, start, stream, finish, cancel, stop }
 }
 
 export { createVoice, type Settings }

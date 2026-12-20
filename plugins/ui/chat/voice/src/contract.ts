@@ -21,6 +21,8 @@ export interface VoiceState {
   local: Local
   localModel: ModelId
   model: string
+  cleanupUrl?: string
+  cleanupModel?: string
   openai?: { url: string }
 }
 
@@ -43,6 +45,36 @@ const choice = (z: Zod) => z.discriminatedUnion('destination', [
 
 export type Choice = z.output<ReturnType<typeof choice>>
 
+export interface Replacement {
+  source: string
+  term: string
+}
+
+export interface DictionaryEntry extends Replacement {
+  count: number
+}
+
+const entry = (z: Zod) => z.string().trim().min(1).max(64).regex(/^[^\r\n]+$/)
+
+const dictionaryAction = (z: Zod) => z.discriminatedUnion('action', [
+  z.object({ action: z.literal('list') }),
+  z.object({ action: z.literal('delete'), source: entry(z) }),
+  z.object({ action: z.literal('save'), source: entry(z), term: entry(z), previous: entry(z).optional() }),
+  z.object({ action: z.literal('learn'), source: entry(z), term: entry(z) }),
+])
+
+export type DictionaryAction = z.output<ReturnType<typeof dictionaryAction>>
+
+export const voiceDictionary = request('voice.dictionary', {
+  input: dictionaryAction,
+  output: type<DictionaryEntry[]>(),
+})
+
+export const voiceCleanup = request('voice.cleanup', {
+  input: z => z.object({ cleanupUrl: z.string().trim().max(512), cleanupModel: z.string().trim().max(128) }),
+  output: type<VoiceState>(),
+})
+
 export const voiceState = request('voice.state', { input: z => z.object({}), output: type<VoiceState>() })
 
 export const voiceUse = request('voice.use', { input: choice, output: type<VoiceState>() })
@@ -52,7 +84,7 @@ const encodedLimit = 4 * Math.ceil(chunkSamples * 2 / 3)
 const stream = (z: Zod) => z.object({ id: z.string().uuid() })
 
 export const voiceStart = request('voice.stream.start', {
-  input: z => stream(z).extend({ destination: z.enum(['local', 'cloud']) }),
+  input: z => stream(z).extend({ destination: z.enum(['local', 'cloud']), thread: z.string().max(128).optional(), replay: z.boolean().optional() }),
   output: type<void>(),
 })
 

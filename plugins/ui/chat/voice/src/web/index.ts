@@ -5,6 +5,7 @@ import { settings } from '@sand/settings/contract'
 import { toastsOf } from '@sand/toasts/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { definePlugin } from 'drydock'
+import { clips } from './clips'
 import { micButton } from './mic'
 import { session } from './session'
 import { voiceModel } from './model'
@@ -21,8 +22,8 @@ export default definePlugin({
   apply(ctx) {
     const model = voiceModel(ctx, ctx.wire)
     const toasts = toastsOf(ctx)
-    const dictation = session({ model, warn: (title, detail) => toasts.show({ tone: 'warning', title, detail }) })
-    ctx.effect(() => dictation.discard)
+    const dictation = session({ model, storage: clips(), warn: (title, detail) => toasts.show({ tone: 'warning', title, detail }) })
+    ctx.effect(() => dictation.dispose)
     ctx.effect(() => listen<KeyboardEvent>(window, 'keydown', event => {
       if (event.key !== 'Escape' || event.isComposing || ctx.kit.hasOpenLayer() || dictation.phase.get() === 'idle') return
       event.preventDefault()

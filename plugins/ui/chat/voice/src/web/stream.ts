@@ -4,6 +4,8 @@ import { chunkSamples } from '../audio'
 import { type PartialText, voiceCancel, voiceChunk, voiceFinish, voicePartial, voiceStart } from '../contract'
 
 interface Options {
+  thread?: string
+  replay?: boolean
   destination: 'local' | 'cloud'
   signal: AbortSignal
   partial(result: PartialText): void
@@ -23,7 +25,7 @@ function encode(bytes: Uint8Array) {
 }
 
 function stream(wire: Pick<Wire, 'call' | 'on'>) {
-  return ({ destination, signal, partial, failed, interrupt }: Options) => {
+  return ({ thread, replay, destination, signal, partial, failed, interrupt }: Options) => {
     const id = crypto.randomUUID()
     const buffer = new Int16Array(chunkSamples)
     let used = 0
@@ -45,7 +47,7 @@ function stream(wire: Pick<Wire, 'call' | 'on'>) {
       failed(failure.message)
     }
 
-    let pending = wire.call(voiceStart, { id, destination }).catch(fail)
+    let pending = wire.call(voiceStart, { id, destination, thread, replay }).catch(fail)
 
     function flush() {
       if (!used) return
@@ -68,6 +70,7 @@ function stream(wire: Pick<Wire, 'call' | 'on'>) {
         buffer[used++] = Math.max(-32768, Math.min(32767, Math.round(value * 32768)))
         if (used === buffer.length) flush()
       }
+      if (replay) return pending.then(() => { if (failure) throw failure })
     }
 
     async function finish() {

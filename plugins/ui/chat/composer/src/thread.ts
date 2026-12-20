@@ -49,6 +49,7 @@ export const threadTarget = (ctx: ComposerContext): Target => {
   const started = sig(new Map<string, string>())
   ctx.on(draftStarted, (draft, thread) => started.update(known => new Map(known).set(draft, thread)))
   const threadOf = (to: Destination) => (to.draft ? started.get().get(to.draft.id) : to.conversation)
+  const conversation = status.read(() => ctx.threads.current()?.id ?? ctx.threads.drafting()?.id)
   const running = status.read(() => Boolean(ctx.threads.current()?.turn))
   const stopping = status.read(() => stoppable(ctx.threads.current()))
   const delivery = changes.read(() => deliveryOf(ctx))
@@ -67,7 +68,7 @@ export const threadTarget = (ctx: ComposerContext): Target => {
     pcName: () => pcName.get(),
     name: () => name.get(),
     chat: () => chat.get(),
-    conversation: () => ctx.threads.current()?.id ?? ctx.threads.drafting()?.id,
+    conversation: () => conversation.get(),
     path() {
       const thread = ctx.threads.current()
       return thread ? ctx.threads.path(thread.id) : []

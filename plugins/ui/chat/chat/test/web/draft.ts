@@ -86,7 +86,7 @@ test('a late draft read cannot bring back the first word after Send', async () =
   await page.close()
 }, 60_000)
 
-test('a tap toggles dictation, a hold ends on release, and tentative words stay out of draft writes', async () => {
+async function voicePage(holdFirst = false) {
   const page = await browser.newPage({ hasTouch: true })
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {
@@ -99,6 +99,9 @@ test('a tap toggles dictation, a hold ends on release, and tentative words stay 
     }
   })
   const writes: string[] = []
+  const audio: string[][] = []
+  const waiting = Promise.withResolvers<void>()
+  const learned = Promise.withResolvers<{ source: string; term: string }>()
   let chunks = 0
   await page.routeWebSocket(/\/ws\b/, client => {
     const server = client.connectToServer()
@@ -114,8 +117,12 @@ test('a tap toggles dictation, a hold ends on release, and tentative words stay 
     client.onMessage(message => {
       const { type, id, input } = JSON.parse(String(message))
       if (type === 'drafts.write') writes.push(input.draft?.text)
+      if (type === 'voice.dictionary' && input.action === 'learn') learned.resolve(input)
       if (!type.startsWith('voice.stream.')) return server.send(message)
+      if (type === 'voice.stream.start') audio.push([])
+      if (type === 'voice.stream.finish' && holdFirst && audio.length === 1) return waiting.resolve()
       if (type === 'voice.stream.chunk') {
+        audio.at(-1)!.push(input.pcm)
         const payload = { id: input.id, index: 0, committed: false, text: 'Tentative ' + ++chunks }
         client.send(JSON.stringify({ type: 'event', name: 'voice.stream.partial', payload }))
       }
@@ -126,12 +133,41 @@ test('a tap toggles dictation, a hold ends on release, and tentative words stay 
   await page.waitForURL(/view=draft/)
   page.setDefaultTimeout(8000)
   const mic = page.locator('[data-voice=ready]')
+  const box = page.getByRole('textbox', { name: 'Message' }).first()
+  return { page, mic, box, writes, audio, waiting: waiting.promise, learned: learned.promise }
+}
+
+test('reload during finalization retries the original audio once and the whole dictation is undoable', async () => {
+  const { page, mic, box, audio, waiting, learned } = await voicePage(true)
+  await mic.tap()
+  await box.getByText(/Tentative/).waitFor()
+  await page.locator('[data-voice=recording]').tap()
+  await waiting
+  await page.reload()
+  await page.getByText('Retry', { exact: true }).tap()
+  await mic.waitFor()
+  expect(audio[1]).toEqual(audio[0]!)
+  expect(await box.innerText()).toBe('Final words.')
+  await box.focus()
+  await page.keyboard.press('Control+z')
+  expect(await box.innerText()).not.toMatch(/Final|Tentative/)
+  await page.keyboard.press('Control+y')
+  expect(await box.innerText()).toBe('Final words.')
+  await box.fill('Final Words.')
+  await page.getByRole('button', { name: 'Send', exact: true }).tap()
+  expect(await learned).toMatchObject({ source: 'words', term: 'Words' })
+  await page.reload()
+  await mic.waitFor()
+  await page.close()
+}, 60_000)
+
+test('a tap toggles dictation, a hold ends on release, and tentative words stay out of draft writes', async () => {
+  const { page, mic, box, writes } = await voicePage()
   await page.evaluate(() => {
     Reflect.deleteProperty(Uint8Array.prototype, 'toBase64')
     AudioContext.prototype.createScriptProcessor = () => { throw new Error('The audio worklet failed to load') }
   })
   await mic.tap()
-  const box = page.getByRole('textbox', { name: 'Message' }).first()
   await box.getByText(/Tentative [4-9]/).waitFor()
   expect(writes).toEqual([])
   await page.locator('[data-voice=recording]').tap()

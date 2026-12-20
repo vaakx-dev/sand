@@ -1,3 +1,4 @@
+import { isolateHistory } from '@codemirror/commands'
 import type { ChangeDesc, EditorState, TransactionSpec } from '@codemirror/state'
 
 interface Editor {
@@ -39,9 +40,12 @@ export const dictation = (view: Editor, current: () => boolean) => {
   let preview = ''
   let writing = false
   let conflict = false
+  let continued = false
+  let span: { from: number; to: number } | undefined
 
   const track = (changes: ChangeDesc) => {
     if (writing || !current()) return
+    continued = false
     changes.iterChangedRanges((start, end) => {
       if (start < to && end > from) conflict = true
     })
@@ -61,19 +65,31 @@ export const dictation = (view: Editor, current: () => boolean) => {
     const cursor = view.state.selection.main
     const end = from + insert.length
     const follow = cursor.to === to && (cursor.empty || cursor.from === from)
+    const prior = preview
+    preview = restore ? '' : text
     writing = true
     try {
-      view.dispatch({ changes: { from, to, insert }, ...(follow && { selection: { anchor: end }, scrollIntoView: true }), userEvent: 'input' })
+      view.dispatch({ changes: { from, to, insert }, ...(follow && { selection: { anchor: end }, scrollIntoView: true }), userEvent: continued ? 'input.type.compose' : 'input', annotations: isolateHistory.of('after') })
+      continued = true
+      span = { from: from + prefix.length, to: end - suffix.length }
+    } catch (error) {
+      preview = prior
+      throw error
     } finally {
       writing = false
     }
     to = end
     document = view.state.doc
-    preview = restore ? '' : text
     return true
   }
 
   const target = {
+    span: () => span,
+    savedText: (draft: string) => {
+      if (!preview || conflict || (!writing && document.toString() !== draft)) return draft
+      const end = writing ? from + draft.length - document.length + (to - from) : to
+      return draft.slice(0, from) + original + draft.slice(end)
+    },
     update: (text: string) => change(text, false),
     commit(text: string): boolean | 'edited' {
       if (!writable()) return false

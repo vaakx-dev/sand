@@ -1,6 +1,7 @@
 interface Ask {
   id: number
   pcm: Float32Array
+  vocabulary: string[]
 }
 
 type Reply =

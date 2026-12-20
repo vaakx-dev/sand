@@ -43,7 +43,7 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
 
   const keep = (leaving = false) => {
     if (!key || state === 'loading') return
-    const saved = model.draft()
+    const saved = model.draft(key.id)
     publish(saved, leaving)
     store.save(key.id, { ...saved, target: key.target, updated: listed.updated(key.id) ?? Date.now() })
   }

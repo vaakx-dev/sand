@@ -27,6 +27,8 @@ export interface ComposerContent {
 }
 
 export interface Dictation {
+  savedText?(draft: string): string
+  span?(): { from: number; to: number } | undefined
   release(): void
   update(text: string): boolean
   commit(text: string): boolean | 'edited'
@@ -34,9 +36,11 @@ export interface Dictation {
 }
 
 export interface ComposerView {
+  conversation(): string | undefined
+  text(): string
   restore(saved: ComposerContent): void
   onSend(handler: () => void, signal: AbortSignal): void
-  beforeSend(prepare: () => Promise<boolean>, signal: AbortSignal): void
+  beforeSend(prepare: () => Promise<boolean>, signal: AbortSignal, savedText?: (draft: string) => string): void
   beginDictation(): Promise<Dictation>
 }
 

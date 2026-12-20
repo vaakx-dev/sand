@@ -9,11 +9,12 @@ interface Device {
 }
 
 interface Session {
-  run(pcm: Float32Array, params: typeof options & { signal?: AbortSignal }): Promise<{ text: string; aborted: boolean; truncated: boolean }>
+  run(pcm: Float32Array, params: ReturnType<typeof options> & { signal?: AbortSignal }): Promise<{ text: string; aborted: boolean; truncated: boolean }>
   dispose(): void
 }
 
 interface Model {
+  supports(feature: string): boolean
   createSession(options: { nThreads: number }): Session
   dispose(): void
 }
@@ -30,7 +31,17 @@ interface Loaded {
   loadMs: number
 }
 
-const options = { transcriptStyle: 'verbatim', timestamps: 'none' } as const
+function options(model: Model, vocabulary: string[] = []) {
+  const terms = vocabulary.length && model.supports('vocabulary')
+  return {
+    timestamps: 'none',
+    ...(model.supports('transcript_style') && { transcriptStyle: 'clean' }),
+    ...(model.supports('pnc') && { pnc: 'on' }),
+    ...(model.supports('itn') && { itn: 'on' }),
+    ...(terms && { vocabulary }),
+    ...(!terms && vocabulary.length && model.supports('context_prompt') && { prompt: vocabulary.join(', ') }),
+  } as const
+}
 
 function quietMiddle(pcm: Float32Array) {
   const middle = Math.floor(pcm.length / 2)
@@ -65,7 +76,7 @@ const loadOn = async (engine: Engine, device: Device): Promise<Loaded> => {
   let session: Session | undefined
   try {
     session = model.createSession({ nThreads: Math.min(16, Math.ceil(availableParallelism() / 2)) })
-    await session.run(new Float32Array(sampleRate), options)
+    await session.run(new Float32Array(sampleRate), options(model))
     return { session, model, device, loadMs: Math.round(performance.now() - start) }
   } catch (error) {
     session?.dispose()
@@ -91,7 +102,7 @@ const start = async () => {
 
   const cpu = devices.find(device => device.deviceType === 'cpu')
 
-  const againOnCpu = async (pcm: Float32Array, signal: AbortSignal, error: unknown) => {
+  const againOnCpu = async (pcm: Float32Array, signal: AbortSignal, vocabulary: string[], error: unknown) => {
     signal.throwIfAborted()
     if (!cpu || loaded.device === cpu) throw error
     console.error(messageOf(error))
@@ -99,27 +110,27 @@ const start = async () => {
     loaded.model.dispose()
     loaded = await loadOn(engine, cpu)
     send({ kind: 'loaded', device: cpu.description, loadMs: loaded.loadMs })
-    return loaded.session.run(pcm, { ...options, signal })
+    return loaded.session.run(pcm, { ...options(loaded.model, vocabulary), signal })
   }
 
-  async function transcribe(pcm: Float32Array, signal: AbortSignal): Promise<string> {
+  async function transcribe(pcm: Float32Array, signal: AbortSignal, vocabulary: string[]): Promise<string> {
     signal.throwIfAborted()
-    const result = await loaded.session.run(pcm, { ...options, signal }).catch((error: unknown) => againOnCpu(pcm, signal, error))
+    const result = await loaded.session.run(pcm, { ...options(loaded.model, vocabulary), signal }).catch((error: unknown) => againOnCpu(pcm, signal, vocabulary, error))
     if (result.aborted) throw new Error('Transcription stopped.')
     if (!result.truncated) return result.text.trim()
     if (pcm.length < 4 * sampleRate) throw new Error('The speech engine stopped before the end of the recording. Try again.')
     const middle = quietMiddle(pcm)
-    const left = await transcribe(pcm.slice(0, middle), signal)
-    const right = await transcribe(pcm.slice(middle), signal)
+    const left = await transcribe(pcm.slice(0, middle), signal, vocabulary)
+    const right = await transcribe(pcm.slice(middle), signal, vocabulary)
     return [left, right].filter(Boolean).join(' ')
   }
 
   let running: { id: number; controller: AbortController } | undefined
-  const answer = async ({ id, pcm }: Ask) => {
+  const answer = async ({ id, pcm, vocabulary }: Ask) => {
     const controller = new AbortController()
     running = { id, controller }
     try {
-      send({ kind: 'text', id, text: await transcribe(pcm, controller.signal) })
+      send({ kind: 'text', id, text: await transcribe(pcm, controller.signal, vocabulary) })
     } catch (error) {
       send({ kind: 'error', id, error: messageOf(error) })
     } finally {
