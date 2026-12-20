@@ -48,7 +48,8 @@ const advanceTail = (tail: TailCache, entry: Entry, size: number): TailCache => 
 export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionHooks, cache: EntryCache, paging: Paging): Session => {
   const { db, tx } = ledger
   const insert = db.query(
-    'insert into entries (id, session, parent, at, type, data, size, seq, turn) values ($id, $session, $parent, $at, $type, $data, $size, $seq, $turn)',
+    `insert into entries (id, session, parent, at, type, data, size, seq, turn, client_request_id)
+     values ($id, $session, $parent, $at, $type, $data, $size, $seq, $turn, $clientRequestId)`,
   )
   const nextSeq = db.query<{ seq: number }, { session: string }>('insert or replace into changes (session) values ($session) returning seq')
   const headOf = db.query<{ head: string | null }, { id: string }>('select head from chats where id = $id')
@@ -87,15 +88,15 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
     return map
   }
 
-  const write = (type: string, data: unknown, json: string, { id = Bun.randomUUIDv7(), at = Date.now(), turn }: AppendMeta) => {
+  const write = (type: string, data: unknown, json: string, { id = Bun.randomUUIDv7(), at = Date.now(), turn, clientRequestId }: AppendMeta) => {
     const size = json.length
     return tx(() => {
       const parent = current()
       const { seq } = nextSeq.get({ session: info.id })!
-      insert.run({ id, session: info.id, parent, at, type, data: json, size, seq, turn: turn ?? null })
+      insert.run({ id, session: info.id, parent, at, type, data: json, size, seq, turn: turn ?? null, clientRequestId: clientRequestId ?? null })
       setHead.run({ head: id, id: info.id })
       known = id
-      const entry: Entry = { id, session: info.id, parent, at, type, data, seq, ...(turn && { turn }) }
+      const entry: Entry = { id, session: info.id, parent, at, type, data, seq, ...(turn && { turn }), ...(clientRequestId && { clientRequestId }) }
       return { entry, size }
     })
   }

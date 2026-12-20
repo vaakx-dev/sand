@@ -72,4 +72,5 @@ export const schema = [
   [],
   [],
   repairPending,
+  ['alter table pending add column client_request_id text'],
 ]

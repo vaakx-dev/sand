@@ -117,6 +117,7 @@ type SendResult = { disposition: 'started'; turn: string } | { disposition: 'ste
 type PendingKind = 'steer' | 'queue'
 
 interface PendingItem {
+  clientRequestId?: string
   id: string
   kind: PendingKind
   label: string

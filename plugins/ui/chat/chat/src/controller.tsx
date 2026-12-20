@@ -198,6 +198,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
         ctx,
         thread,
         rows,
+        cache.requests(thread, loadPath),
         untrack(() => ctx.get(composer)?.sending()),
       ),
     ])

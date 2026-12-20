@@ -149,8 +149,8 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun, kickoff?: K
     const prepared = expanded.map(content => session.prepareAppend('message', { role: 'user', content }))
     const taken = ctx.ledger.tx(() => {
       checkOwner()
-      const kept = steers.flatMap((item, index) => (stores.pending.remove(session.id, item.id) ? [{ at: item.at, save: prepared[index]! }] : []))
-      for (const { at, save } of kept) save({ ...turn, at })
+      const kept = steers.flatMap((item, index) => (stores.pending.remove(session.id, item.id) ? [{ item, save: prepared[index]! }] : []))
+      for (const { item, save } of kept) save({ ...turn, at: item.at, clientRequestId: item.clientRequestId })
       return kept.length > 0
     })
     if (taken) announce.pending(session)

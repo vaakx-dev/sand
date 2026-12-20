@@ -105,8 +105,8 @@ export const createThreads = (ctx: Context, wire: Wire, pcs: Pcs, store: Store, 
     get: id => store.threads.get(id),
     current: () => store.currentThread(),
     children: id => [...store.threads.values()].filter(chat => chat.info.parent === id),
-    async start(draft, { prompt, label, settings }) {
-      const sent = await wire.call(threadStart, { ...placeOf(draft), prompt, label, ...settings, origin: 'user', clientRequestId: draft.id }, draft.device)
+    async start(draft, { clientRequestId, prompt, label, settings }) {
+      const sent = await wire.call(threadStart, { ...placeOf(draft), prompt, label, ...settings, origin: 'user', clientRequestId }, draft.device)
       plans.delete(draft.id)
       ctx.emit(draftStarted, draft.id, sent.thread)
     },

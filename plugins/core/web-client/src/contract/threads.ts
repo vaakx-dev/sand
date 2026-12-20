@@ -51,6 +51,7 @@ export interface DraftTarget {
 export type OpenChat = { thread: string } | { draft: string }
 
 export interface FirstMessage {
+  clientRequestId: string
   prompt: Prompt
   label: string
   settings: SessionSettings

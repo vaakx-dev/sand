@@ -131,9 +131,9 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
     edit: send => merge(send.draft),
   })
 
-  const requestId = () => {
+  const requestId = (to: Destination) => {
     const failed = failure.get()?.retry
-    return failed && unchanged(failed.draft) ? failed.id : crypto.randomUUID()
+    return failed && unchanged(failed.draft) ? failed.id : outgoing.newRequestId(to)
   }
 
   const uploaded = (items: Held[]) => shelves.get()?.uploaded(items, target.place.device()) ?? items.filter(stored)
@@ -168,7 +168,7 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
     if (to) sendPrompt({ ...send, to, at: Date.now(), failed: undefined })
   }
 
-  const sendTo = (to: Destination, message: Message) => outgoing.add({ id: crypto.randomUUID(), to, draft: message, at: Date.now() })
+  const sendTo = (to: Destination, message: Message) => outgoing.add({ id: outgoing.newRequestId(to), to, draft: message, at: Date.now() })
 
   const send = async () => {
     if (preparing.get() || blocked.get() || holds.reason.get()) return
@@ -181,7 +181,7 @@ export const createModel = (target: Target, registries: Triggers[], shelves: Sig
     if (!value && !withAttachments) return target.interrupt().catch(error => fail(errorMessage(error)))
     const to = target.destination()
     if (!to || !target.ready(picked.get())) return
-    sendPrompt({ id: requestId(), to, draft: draft(), at: Date.now() })
+    sendPrompt({ id: requestId(to), to, draft: draft(), at: Date.now() })
   }
 
   return {
