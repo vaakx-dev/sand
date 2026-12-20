@@ -53,7 +53,9 @@ test('observed paths break at resets and the Now strip clears the chart on deskt
     const graph = section.getByRole('img', { name: /limit left, with forecast/ })
     expect(await section.getByText('Now', { exact: true }).count()).toBe(1)
     expect(await graph.locator('line[stroke-dasharray="2 3"]').count()).toBe(1)
-    expect(await graph.locator('circle title').allTextContents()).toEqual(['Quota reset', 'Quota reset', 'Quota reset'])
+    const resets = graph.locator('..').getByTitle('Quota reset')
+    expect(await resets.count()).toBe(3)
+    expect(await graph.locator('circle').count()).toBe(0)
     const paths = graph.locator(':scope > g > path[stroke-width]:not([stroke-dasharray])')
     expect(await paths.count()).toBe(3)
     expect((await paths.first().getAttribute('d'))?.match(/M/g)).toHaveLength(2)
@@ -62,6 +64,13 @@ test('observed paths break at resets and the Now strip clears the chart on deskt
       const label = (await graph.locator('..').getByText('Now', { exact: true }).boundingBox())!
       const grid = (await graph.locator('line').first().boundingBox())!
       expect(label.y + label.height).toBeLessThan(grid.y)
+      for (const reset of await resets.all()) {
+        const dot = (await reset.boundingBox())!
+        expect(dot.width).toBeGreaterThan(0)
+        expect(dot.width).toBe(dot.height)
+        expect(dot.y).toBeCloseTo(grid.y + grid.height / 2, 1)
+        expect(await reset.evaluate(el => parseFloat(getComputedStyle(el).borderRadius))).toBeGreaterThanOrEqual(dot.width / 2)
+      }
     }
     expect(await section.locator('path[stroke-width][stroke-dasharray]').count()).toBe(3)
     const status = section.getByText('Not enough usage yet')
