@@ -1,7 +1,7 @@
 import { pcs, wire } from '@sand/devices-contract'
 import { kit } from '@sand/ui-kit/contract'
 import { shell, type Shell } from '@sand/ui-shell/contract'
-import { collectScope, derive, disposeAll, lazyValues, owned, scoped, sig, useComputed, useSignal, type Lazy } from '@sand/reactive'
+import { collectScope, derive, disposeAll, lazyValues, owned, scoped, sig, useComputed, useSignal, whenSettled, type Lazy } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
 import type { ReactElement, ReactNode } from 'react'
 import { definePlugin } from 'drydock'
@@ -38,7 +38,7 @@ export default definePlugin({
         return () => ({ main: <UsagePage kit={ctx.kit} model={model} />, action: <Refresh kit={ctx.kit} model={model} /> })
       },
     }
-    bodies.prefetch(usage.body)
+    ctx.effect(() => whenSettled(() => bodies.prefetch(usage.body)))
     const performance: Tab = {
       id: 'performance',
       label: 'Performance',
