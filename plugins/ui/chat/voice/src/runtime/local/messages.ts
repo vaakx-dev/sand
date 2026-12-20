@@ -1,10 +1,10 @@
 interface Ask {
   id: number
-  file: string
+  pcm: Float32Array
 }
 
 type Reply =
-  | { kind: 'loaded'; device: string }
+  | { kind: 'loaded'; device: string; loadMs: number }
   | { kind: 'failed'; error: string }
   | { kind: 'text'; id: number; text: string }
   | { kind: 'error'; id: number; error: string }

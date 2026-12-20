@@ -3,7 +3,7 @@ import type { Kit } from '@sand/ui-kit/contract'
 import { bytes } from '@sand/util'
 import { derive } from '@sand/reactive'
 import type { Local } from '../../contract'
-import { modelIds, models, type ModelId } from '../../models'
+import { defaultModel, modelIds, models, type ModelId } from '../../models'
 import type { VoiceModel } from '../model'
 
 type Status = Local['status']
@@ -15,7 +15,7 @@ const deviceOf = (local: Local | undefined) => (local?.status === 'ready' && loc
 const messageOf = (local: Local | undefined) => (local?.status === 'failed' || local?.status === 'unsupported' ? local.message : '')
 
 const localStatus = (kit: Kit, model: VoiceModel, choose: (id: ModelId) => void) => {
-  const selected = () => model.state.get()?.localModel ?? 'nano'
+  const selected = () => model.state.get()?.localModel ?? defaultModel
   const local = derive(() => model.state.get()?.local)
   const status = derive((): Status | undefined => local.get()?.status)
 

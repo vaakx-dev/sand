@@ -34,7 +34,6 @@
     "@sand/server": "workspace:*",
     "@sand/settings": "workspace:*",
     "@sand/toasts": "workspace:*",
-    "@sand/transfers": "workspace:*",
     "@sand/ui-kit": "workspace:*",
     "@sand/util": "workspace:*",
     "@sand/web-client": "workspace:*",

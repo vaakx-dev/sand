@@ -1,11 +1,12 @@
 import type { SavedKey } from '@sand/accounts/contract'
-import type { Transfers } from '@sand/transfers/contract'
+import type { Caller } from '@sand/host-hub/contract'
 import { serial } from '@sand/util'
 import { mkdir } from 'node:fs/promises'
-import type { Choice, Destination, VoiceState } from '../contract'
+import type { Choice, Destination, PartialText, VoiceState } from '../contract'
 import { transcribeInCloud } from './cloud'
-import type { ModelId } from '../models'
-import { defaultModel, LocalSpeech } from './local/speech'
+import { defaultModel, type ModelId } from '../models'
+import { Stream } from './stream'
+import { LocalSpeech } from './local/speech'
 
 interface Settings {
   destination: Destination
@@ -15,20 +16,10 @@ interface Settings {
 
 interface VoiceOptions {
   folder: string
-  transfers: Pick<Transfers, 'received' | 'release'>
   settings: Settings
   save(settings: Settings): Promise<void>
   openaiKey(): SavedKey | undefined
   changed(state: VoiceState): void
-}
-
-interface Upload {
-  destination?: Destination
-  preview?: boolean
-  prompt?: string
-  transfer: string
-  chunks: number
-  size: number
 }
 
 const OPENAI_URL = 'https://api.openai.com/v1'
@@ -37,10 +28,10 @@ const OFF = 'Voice is off. Choose where your speech is turned into text in Setti
 
 const NO_KEY = 'Add an OpenAI API key in Settings › Accounts to use a cloud service for voice.'
 
-const createVoice = async ({ folder, transfers, settings: initial, save, openaiKey, changed }: VoiceOptions) => {
+const createVoice = async ({ folder, settings: initial, save, openaiKey, changed }: VoiceOptions) => {
   await mkdir(folder, { recursive: true })
   let settings = initial
-  let localModel = initial.localModel ?? (await defaultModel(folder))
+  let localModel = initial.localModel ?? defaultModel
   const queue = serial()
 
   const openai = () => {
@@ -56,14 +47,33 @@ const createVoice = async ({ folder, transfers, settings: initial, save, openaiK
   const open = (id: ModelId) => LocalSpeech.open(folder, () => changed(state()), id)
   let local = await open(localModel)
 
-  const prepareLocal = () => {
-    if (local.status().status !== 'ready') void local.prepare()
+  const streams = new Map<Caller, Stream>()
+
+  function cancel(caller: Caller, reason: string, id?: string) {
+    const active = streams.get(caller)
+    if (!active || (id && active.id !== id)) return
+    streams.delete(caller)
+    active.cancel(reason)
+  }
+
+  function cancelAll() {
+    for (const caller of streams.keys()) cancel(caller, 'settings changed')
+  }
+
+  function warm() {
+    if (settings.destination === 'local' && local.status().status === 'ready') void local.warm().catch(() => undefined)
+  }
+
+  function prepareLocal() {
+    if (local.status().status === 'ready') warm()
+    else void local.prepare()
   }
 
   const use = (choice: Choice) => queue(async () => {
     const next = { ...settings, ...choice }
     if (choice.destination === 'local') next.localModel = choice.localModel ?? localModel
     await save(next)
+    cancelAll()
     if (next.localModel && next.localModel !== localModel) {
       await local.stop()
       local = await open(next.localModel)
@@ -76,42 +86,47 @@ const createVoice = async ({ folder, transfers, settings: initial, save, openaiK
     return state()
   })
 
-  const warm = async () => {
-    if (settings.destination === 'local') await local.warm()
-  }
-
-  const inCloud = (file: string, prompt?: string) => {
+  function start(caller: Caller, id: string, destination: Destination, partial: (result: PartialText) => void) {
+    if (settings.destination === 'off') throw new Error(OFF)
+    if (destination !== settings.destination) throw new Error('Voice settings changed. Start recording again.')
     const account = openai()
-    if (!account) throw new Error(NO_KEY)
-    return transcribeInCloud({ ...account, model: settings.model }, Bun.file(file), prompt)
+    if (destination === 'cloud' && !account) throw new Error(NO_KEY)
+    if (destination === 'local' && local.status().status !== 'ready') throw new Error('The local speech model is not ready.')
+    if (streams.has(caller)) throw new Error('A recording is already in progress.')
+    warm()
+    const { model } = settings
+    const recognition = destination === 'cloud' && account ? {
+      model,
+      recognize: (pcm: Float32Array, signal: AbortSignal, prompt: string) => transcribeInCloud({ ...account, model }, pcm, signal, prompt),
+    } : {
+      model: localModel,
+      recognize: (pcm: Float32Array, signal: AbortSignal) => local.transcribe(pcm, false, signal),
+      preview: (pcm: Float32Array, signal: AbortSignal) => local.transcribe(pcm, true, signal),
+    }
+    streams.set(caller, new Stream({ id, partial, ...recognition }))
   }
 
-  const transcribeFile = (file: string, preview: boolean, prompt?: string) => {
-    switch (settings.destination) {
-      case 'off':
-        throw new Error(OFF)
-      case 'local':
-        return local.transcribe(file, preview)
-      case 'cloud':
-        return inCloud(file, prompt)
-    }
+  function stream(caller: Caller, id: string) {
+    const active = streams.get(caller)
+    if (!active || active.id !== id) throw new Error('Recording ended. Start recording again.')
+    return active
   }
 
-  const transcribe = async ({ transfer, chunks, size, destination, prompt, preview = false }: Upload) => {
-    try {
-      if (settings.destination === 'off') throw new Error(OFF)
-      const file = await transfers.received(transfer, chunks, size)
-      if (!file) throw new Error('The recording was empty')
-      if ((destination && destination !== settings.destination) || (preview && settings.destination !== 'local')) throw new Error('Voice settings changed. Restore the original destination before retrying.')
-      return { text: await transcribeFile(file, preview, prompt) }
-    } finally {
-      await transfers.release(transfer)
-    }
+  async function finish(caller: Caller, id: string, chunks: number) {
+    const active = stream(caller, id)
+    const text = await active.finish(chunks)
+    if (streams.get(caller) === active) streams.delete(caller)
+    return text
+  }
+
+  function stop() {
+    cancelAll()
+    return local.stop()
   }
 
   if (settings.destination === 'local') prepareLocal()
 
-  return { state, use, warm, transcribe, stop: () => local.stop() }
+  return { state, use, warm, start, stream, finish, cancel, stop }
 }
 
 export { createVoice, type Settings }

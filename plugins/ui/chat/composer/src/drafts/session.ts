@@ -106,7 +106,7 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
     if (isBlank(saved) && state !== 'edited') return
     state = 'edited'
     untrack(() => publish(saved, false))
-    return onTimeout(() => keep(), 300)
+    return onTimeout(() => keep(), model.activeInput.get() ? 5000 : 300)
   })
 
   const drafts: Drafts = {

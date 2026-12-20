@@ -1,6 +1,7 @@
 import { errorMessage } from '@sand/util'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { sampleRate } from '../../audio'
 import type { Local } from '../../contract'
 import { models, type ModelId } from '../../models'
 import { download, type Source, type Step } from './download'
@@ -23,8 +24,6 @@ interface Files {
 const filesIn = (folder: string, id: ModelId): Files => ({ engine: join(folder, 'engine'), model: join(folder, 'models', models[id].file) })
 
 const modelPresent = (file: string, bytes: number) => stat(file).then(info => info.size === bytes, () => false)
-
-export const defaultModel = async (folder: string) => (await modelPresent(filesIn(folder, 'parakeet').model, models.parakeet.bytes)) ? 'parakeet' : 'nano'
 
 const firstStatus = async (files: Files, source: Source): Promise<Local> => {
   const problem = await platformProblem()
@@ -71,9 +70,12 @@ class LocalSpeech {
     return this.#engine.warm()
   }
 
-  transcribe(file: string, preview: boolean) {
+  transcribe(pcm: Float32Array, preview: boolean, signal: AbortSignal) {
     if (this.#status.status !== 'ready') throw new Error('The speech model on this PC isn’t ready yet. See Settings › Voice.')
-    return this.#engine.transcribe(file, preview)
+    const padding = sampleRate * 0.16
+    const padded = new Float32Array(pcm.length + 2 * padding)
+    padded.set(pcm, padding)
+    return this.#engine.transcribe(padded, preview, signal)
   }
 
   stop() {

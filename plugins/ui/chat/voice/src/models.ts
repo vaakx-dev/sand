@@ -1,3 +1,5 @@
+export const defaultModel = 'parakeet'
+
 export const modelIds = ['nano', 'cohere', 'parakeet'] as const
 
 export type ModelId = (typeof modelIds)[number]

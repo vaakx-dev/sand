@@ -7,6 +7,7 @@ import { derive } from '@sand/reactive'
 import { type VoiceState } from '../contract'
 import type { VoiceModel } from './model'
 import type { Phase, session } from './session'
+import { gesture } from './gesture'
 import { canRecord } from './recorder'
 
 interface MicParts {
@@ -138,8 +139,8 @@ const micButton = ({ kit, model, here, toasts, openSettings, dictation }: MicPar
           'aria-label': () => titleOf(look.get(), model.state.get()),
           'aria-pressed': () => String(recordingNow()),
           'data-voice': () => look.get(),
-          class: () => tones[look.get()],
-          onClick: press,
+          class: ['touch-none select-none', () => tones[look.get()]],
+          onMount: gesture({ ready: () => look.get() === 'ready', press, finish }),
         },
         <Watch source={look}>{current => glyph(kit, glyphs[current])}</Watch>,
       )}</When>

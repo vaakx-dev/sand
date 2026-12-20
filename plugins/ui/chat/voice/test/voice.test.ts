@@ -1,11 +1,12 @@
 import { loginKey } from '@sand/accounts/contract'
 import { startSand, type Sand } from '@sand/harness'
-import { uploadBlob } from '@sand/transfers/contract'
+import { pageLeft } from '@sand/server/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { voiceState, voiceTranscribe, voiceUse } from '../src/contract'
+import { voiceCancel, voiceChunk, voiceFinish, voiceStart, voiceState, voiceUse } from '../src/contract'
+import { stream } from '../src/web/stream'
 
 interface Heard {
   prompt: FormDataEntryValue | null
@@ -27,14 +28,19 @@ const service = Bun.serve({
   },
 })
 
-const speech = new Uint8Array(2048).map((_, index) => index % 251)
+const speech = Int16Array.from({ length: 21000 }, (_, index) => index % 2048 - 1024)
 
-const plugins = ['core/transfers', 'ui/chat/voice']
+const plugins = ['ui/chat/voice']
 
 const start = (home?: string, voice?: Record<string, unknown>) =>
   startSand([{ id: 'fake', models: ['m'], replies: [] }], { plugins, ...(home && { home }), ...(voice && { options: { voice } }) })
 
-const transcribe = async (sand: Sand) => sand.ask(voiceTranscribe, await uploadBlob((path, init) => sand.fetch(path, init), new Blob([speech])))
+async function transcribe(sand: Sand) {
+  const make = stream({ call: sand.ask, on: () => () => {} })
+  const capture = make({ destination: 'cloud', signal: new AbortController().signal, partial() {}, failed() {}, interrupt() {} })
+  for (let index = 0; index < speech.length; index += 2048) capture.append(Float32Array.from(speech.subarray(index, index + 2048), value => value / 32768))
+  return capture.finish()
+}
 
 const saveOpenAiKey = (sand: Sand) => sand.ask(loginKey, { account: 'openai', key: 'sk-test', baseUrl: service.url.href })
 
@@ -54,7 +60,7 @@ afterAll(() => {
 })
 
 test('recordings go nowhere until the user picks a place, then only there, with the choice kept in sand.toml', async () => {
-  expect(await first.ask(voiceState, {})).toMatchObject({ destination: 'off', localModel: 'nano' })
+  expect(await first.ask(voiceState, {})).toMatchObject({ destination: 'off', localModel: 'parakeet' })
   await expect(transcribe(first)).rejects.toThrow('Voice is off')
 
   await first.ask(voiceUse, { destination: 'cloud', model: 'whisper-test' })
@@ -62,23 +68,35 @@ test('recordings go nowhere until the user picks a place, then only there, with 
   expect(heard).toHaveLength(0)
 
   await saveOpenAiKey(first)
-  const local = await uploadBlob((path, init) => first.fetch(path, init), new Blob([speech]))
-  await expect(first.ask(voiceTranscribe, { ...local, destination: 'local', preview: true })).rejects.toThrow('Voice settings changed')
+  await expect(first.ask(voiceStart, { id: crypto.randomUUID(), destination: 'local' })).rejects.toThrow('Voice settings changed')
   expect(await first.ask(voiceState, {})).toMatchObject({ destination: 'cloud', model: 'whisper-test', openai: { url: service.url.href } })
-  expect(await transcribe(first)).toEqual({ text: 'Meet me at the library at noon.' })
-  expect(heard).toEqual([{ prompt: null, key: 'Bearer sk-test', model: 'whisper-test', audio: speech }])
-  const next = await uploadBlob((path, init) => first.fetch(path, init), new Blob([speech]))
-  await first.ask(voiceTranscribe, { ...next, destination: 'cloud', prompt: 'Meet me at the library' })
-  expect(heard.at(-1)?.prompt).toBe('Meet me at the library')
+  expect(await transcribe(first)).toEqual(['Meet me at the library at noon.'])
+  expect(heard).toHaveLength(1)
+  expect(heard[0]).toMatchObject({ prompt: null, key: 'Bearer sk-test', model: 'whisper-test' })
+  expect(heard[0]!.audio.slice(44)).toEqual(new Uint8Array(speech.buffer))
+  const caller = { device: 'b', kind: 'browser' } as const
+  const ask = first.askAs(caller)
+  const id = crypto.randomUUID()
+  const chunk = { id, index: 0, pcm: 'AQABAA==' }
+  await ask(voiceStart, { id, destination: 'cloud' })
+  await expect(first.ask(voiceChunk, chunk)).rejects.toThrow('Recording ended')
+  await ask(voiceChunk, chunk)
+  await expect(ask(voiceChunk, chunk)).rejects.toThrow('out of order')
+  await expect(ask(voiceFinish, { id, chunks: 2 })).rejects.toThrow('missing audio')
+  await ask(voiceCancel, { id })
+  await expect(ask(voiceChunk, chunk)).rejects.toThrow('Recording ended')
+  await ask(voiceStart, { id, destination: 'cloud' })
+  first.app.emit(pageLeft, caller)
+  await expect(ask(voiceChunk, chunk)).rejects.toThrow('Recording ended')
   const settings = await savedSettings(first)
   expect(settings).toEqual({ destination: 'cloud', model: 'whisper-test' })
   await first.app.dispose()
 
   const again = await start(first.home, settings)
   await saveOpenAiKey(again)
-  expect(await transcribe(again)).toEqual({ text: 'Meet me at the library at noon.' })
+  expect(await transcribe(again)).toEqual(['Meet me at the library at noon.'])
   await again.ask(voiceUse, { destination: 'off' })
   await expect(transcribe(again)).rejects.toThrow('Voice is off')
-  expect(heard).toHaveLength(3)
+  expect(heard).toHaveLength(2)
   await again.app.dispose()
 })

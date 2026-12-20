@@ -75,7 +75,7 @@ export const dictation = (view: Editor, current: () => boolean) => {
 
   const target = {
     update: (text: string) => change(text, false),
-    commit(text: string, replaceSuffix?: string): boolean | 'edited' {
+    commit(text: string): boolean | 'edited' {
       if (!writable()) return false
       let edited = false
       if (conflict) {
@@ -84,8 +84,6 @@ export const dictation = (view: Editor, current: () => boolean) => {
         from = to = Math.max(from, to)
         text = tail.text
         edited = tail.uncertain
-      } else if (replaceSuffix && from >= replaceSuffix.length && document.sliceString(from - replaceSuffix.length, from) === replaceSuffix) {
-        from -= replaceSuffix.length
       }
       if (text && !change(text, false)) return false
       from = to

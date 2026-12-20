@@ -1,9 +1,7 @@
 import { availableParallelism } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { sampleRate } from '../../audio'
-import { afterOverlap, overlapSamples } from '../../boundary'
 import type { Ask, Reply } from './messages'
-import { pcmOf } from './wav'
 
 interface Device {
   deviceType: string
@@ -29,6 +27,7 @@ interface Loaded {
   session: Session
   model: Model
   device: Device
+  loadMs: number
 }
 
 const options = { transcriptStyle: 'verbatim', timestamps: 'none' } as const
@@ -56,17 +55,18 @@ const send = (reply: Reply) => process.send?.(reply)
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 const isAsk = (message: unknown): message is Ask =>
-  typeof message === 'object' && message !== null && 'id' in message && typeof message.id === 'number' && 'file' in message && typeof message.file === 'string'
+  typeof message === 'object' && message !== null && 'id' in message && typeof message.id === 'number' && 'pcm' in message && message.pcm instanceof Float32Array
 
-const preferred = (devices: Device[]) => [...devices.filter(device => device.deviceType === 'gpu'), ...devices.filter(device => device.deviceType === 'cpu')]
+const preferred = (devices: Device[]) => ['gpu', 'igpu', 'accel', 'cpu'].flatMap(kind => devices.filter(device => device.deviceType === kind))
 
 const loadOn = async (engine: Engine, device: Device): Promise<Loaded> => {
+  const start = performance.now()
   const model = await engine.TranscribeModel.load(modelFile, { device })
   let session: Session | undefined
   try {
-    session = model.createSession({ nThreads: Math.min(4, availableParallelism()) })
+    session = model.createSession({ nThreads: Math.min(16, Math.ceil(availableParallelism() / 2)) })
     await session.run(new Float32Array(sampleRate), options)
-    return { session, model, device }
+    return { session, model, device, loadMs: Math.round(performance.now() - start) }
   } catch (error) {
     session?.dispose()
     model.dispose()
@@ -78,7 +78,10 @@ const loadFirst = async (engine: Engine, devices: Device[]): Promise<Loaded> => 
   const [first, ...rest] = devices
   if (!first) throw new Error('The speech engine found no device to run on')
   if (!rest.length) return loadOn(engine, first)
-  return loadOn(engine, first).catch(() => loadFirst(engine, rest))
+  return loadOn(engine, first).catch(error => {
+    console.error(messageOf(error))
+    return loadFirst(engine, rest)
+  })
 }
 
 const start = async () => {
@@ -91,10 +94,11 @@ const start = async () => {
   const againOnCpu = async (pcm: Float32Array, signal: AbortSignal, error: unknown) => {
     signal.throwIfAborted()
     if (!cpu || loaded.device === cpu) throw error
+    console.error(messageOf(error))
     loaded.session.dispose()
     loaded.model.dispose()
     loaded = await loadOn(engine, cpu)
-    send({ kind: 'loaded', device: cpu.description })
+    send({ kind: 'loaded', device: cpu.description, loadMs: loaded.loadMs })
     return loaded.session.run(pcm, { ...options, signal })
   }
 
@@ -105,17 +109,17 @@ const start = async () => {
     if (!result.truncated) return result.text.trim()
     if (pcm.length < 4 * sampleRate) throw new Error('The speech engine stopped before the end of the recording. Try again.')
     const middle = quietMiddle(pcm)
-    const left = await transcribe(pcm.slice(0, middle + overlapSamples / 2), signal)
-    const right = await transcribe(pcm.slice(middle - overlapSamples / 2), signal)
-    return afterOverlap(left, right)
+    const left = await transcribe(pcm.slice(0, middle), signal)
+    const right = await transcribe(pcm.slice(middle), signal)
+    return [left, right].filter(Boolean).join(' ')
   }
 
   let running: { id: number; controller: AbortController } | undefined
-  const answer = async ({ id, file }: Ask) => {
+  const answer = async ({ id, pcm }: Ask) => {
     const controller = new AbortController()
     running = { id, controller }
     try {
-      send({ kind: 'text', id, text: await transcribe(pcmOf(await Bun.file(file).bytes()), controller.signal) })
+      send({ kind: 'text', id, text: await transcribe(pcm, controller.signal) })
     } catch (error) {
       send({ kind: 'error', id, error: messageOf(error) })
     } finally {
@@ -127,7 +131,7 @@ const start = async () => {
     if (isAsk(message)) return void answer(message)
     if (typeof message === 'object' && message !== null && 'cancel' in message && running && running.id === message.cancel) running.controller.abort()
   })
-  send({ kind: 'loaded', device: loaded.device.description })
+  send({ kind: 'loaded', device: loaded.device.description, loadMs: loaded.loadMs })
 }
 
 process.on('disconnect', () => process.exit(0))
