@@ -64,11 +64,21 @@ const listeningOn = async (browser: Bun.Subprocess<'ignore', 'ignore', 'pipe'>, 
   return endpoint
 }
 
-const connect = (endpoint: string) =>
+const connect = (endpoint: string, deadline: number) =>
   new Promise<WebSocket>((resolve, reject) => {
     const socket = new WebSocket(endpoint)
-    socket.onopen = () => resolve(socket)
-    socket.onerror = () => reject(new Error('The browser refused the debug connection.'))
+    const timer = setTimeout(() => {
+      reject(new Error('The browser did not open the debug connection in time.'))
+      socket.close()
+    }, deadline - Date.now())
+    socket.onopen = () => {
+      clearTimeout(timer)
+      resolve(socket)
+    }
+    socket.onerror = () => {
+      clearTimeout(timer)
+      reject(new Error('The browser refused the debug connection.'))
+    }
   })
 
 const graceMs = 5_000
@@ -144,7 +154,7 @@ export type Browser = ReturnType<typeof session>
 export const launch = async ({ executable, profile, args, deadline }: Launch): Promise<Browser> => {
   const browser = Bun.spawn([executable, ...args, '--remote-debugging-port=0', `--user-data-dir=${profile}`], { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' })
   try {
-    return session(await connect(await listeningOn(browser, deadline)), browser)
+    return session(await connect(await listeningOn(browser, deadline), deadline), browser)
   } catch (error) {
     browser.kill()
     await browser.exited
@@ -152,6 +162,8 @@ export const launch = async ({ executable, profile, args, deadline }: Launch): P
   }
 }
 
-export const attach = async (profile: string, deadline: number): Promise<Browser> => session(await connect(await endpointOf(profile, deadline)))
+export const connectBrowser = async (endpoint: string, deadline = Date.now() + graceMs): Promise<Browser> => session(await connect(endpoint, deadline))
+
+export const attach = async (profile: string, deadline: number): Promise<Browser> => connectBrowser(await endpointOf(profile, deadline), deadline)
 
 export { Unanswered }
