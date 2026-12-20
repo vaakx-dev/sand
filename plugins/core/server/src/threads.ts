@@ -22,6 +22,7 @@ export const markSeen = (sessions: Sessions, id: string) => {
   const session = sessions.open(id)
   const patch = session && openedPatch(session)
   if (patch && Object.keys(patch).length > 0) sessions.update(id, patch)
+  return session
 }
 
 export const serveThreads = (ctx: ServerContext, sessions: Sessions, wire: Pick<WireHost, 'handle'>, watched: Watched) =>

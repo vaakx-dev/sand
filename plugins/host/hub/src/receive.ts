@@ -1,7 +1,7 @@
 import type { Runtimes, RuntimeView } from '@sand/host-runtimes/contract'
 import { errorMessage, isRecord } from '@sand/util'
-import { answer, type Client, type HelloKnown } from './client'
-import { connectionLog, deviceHint, type ClientMessage, type Handlers, type HelloTags, hello } from './contract'
+import { answer, type Client, type HelloKnown, type Pending } from './client'
+import { connectionLog, deviceHint, methodName, type ClientMessage, type Handlers, type HelloTags, hello } from './contract'
 import { route } from './route'
 import type { Upstream } from './upstream'
 
@@ -54,7 +54,7 @@ export const createReceiver = ({ runtimes, handlers, upstream }: ReceiveOptions)
     }
   }
 
-  const forward = async (client: Client, request: ClientMessage, raw: string) => {
+  const forward = async (client: Client, request: ClientMessage, raw: string, pending: Pending) => {
     let runtime = target(request)
     if (!runtime) {
       await runtimes.wait(request.type === hello.id ? helloWaitTimeout : waitTimeout)
@@ -65,8 +65,7 @@ export const createReceiver = ({ runtimes, handlers, upstream }: ReceiveOptions)
       connectionLog('hub.runtime.timeout', { device: deviceHint(client.caller.device), timeoutMs: request.type === hello.id ? helloWaitTimeout : waitTimeout })
       return answer(client, request.id, { error: 'sand is not running a runtime right now' })
     }
-    client.waiting.set(request.id, runtime.id)
-    if (request.type === hello.id) client.hellos.set(request.id, helloKnownOf(request.input))
+    pending.runtime = runtime.id
     upstream(client, runtime).send(raw)
     if (everyRuntime.has(request.type)) copyToOthers(client, request, runtime)
   }
@@ -78,15 +77,33 @@ export const createReceiver = ({ runtimes, handlers, upstream }: ReceiveOptions)
     } catch {
       return connectionLog('hub.frame.invalid', { device: deviceHint(client.caller.device) })
     }
+    const method = methodName(request.type)
+    const bytes = Buffer.byteLength(raw)
+    client.traffic.record('in ' + method, bytes, client.encoding === 'native' ? null : bytes)
+    if (client.waiting.has(request.id)) return
+    if (client.waiting.size >= 256 || (client.pendingBytes && client.pendingBytes + bytes > 8 * 1024 * 1024)) {
+      client.outbound.send(JSON.stringify({ type: 'result', id: request.id, error: 'Too many outstanding requests' }), method, request.id)
+      return
+    }
+    const pending: Pending = { method, bytes }
+    if (isRecord(request.input) && typeof request.input.session === 'string') pending.session = request.input.session
+    if (request.type === hello.id) {
+      const key = JSON.stringify(request.input)
+      const runtime = target(request)?.id
+      for (const other of client.waiting.values()) {
+        if (other.runtime === runtime && other.hello?.key === key && other.hello.copies.length < 8) {
+          other.hello.copies.push(request.id)
+          return
+        }
+      }
+      pending.hello = { key, known: helloKnownOf(request.input), copies: [] }
+    }
+    client.waiting.set(request.id, pending)
+    client.pendingBytes += bytes
     if (handlers.has(request.type)) return void local(client, request, handlers)
-    client.queue = client.queue
-      .then(() => forward(client, request, raw))
-      .catch(error => {
-        const message = errorMessage(error)
-        connectionLog('hub.forward.failed', { device: deviceHint(client.caller.device) })
-        client.waiting.delete(request.id)
-        client.hellos.delete(request.id)
-        answer(client, request.id, { error: message })
-      })
+    void forward(client, request, raw, pending).catch(error => {
+      connectionLog('hub.forward.failed', { device: deviceHint(client.caller.device) })
+      answer(client, request.id, { error: errorMessage(error) })
+    })
   }
 }

@@ -9,10 +9,12 @@ const currentOnly = new Set(['web.build', 'skills.change', 'models.change'])
 
 export const createDownstream = (runtimes: Runtimes, greetings: Pick<Greetings, 'values'>) => {
   const helloResult = (raw: string, client: Client, runtime: RuntimeView, known: HelloKnown) => {
+    const host = greetings.values(client)
+    const others = runtimes.live().filter(other => other.id !== runtime.id && other.state === 'draining')
+    if (!others.length && !Object.keys(host.fresh).length && !Object.keys(host.shared).length) return raw
     const message = JSON.parse(raw) as { error?: string; result?: Hello }
     if (message.error !== undefined || !message.result) return raw
-    const others = runtimes.live().filter(other => other.id !== runtime.id)
-    return JSON.stringify({ ...message, result: mergeHello(message.result, others, greetings.values(client), known) })
+    return JSON.stringify({ ...message, result: mergeHello(message.result, others, host, known) })
   }
 
   return (client: Client, runtime: RuntimeView, raw: string) => {
@@ -21,12 +23,12 @@ export const createDownstream = (runtimes: Runtimes, greetings: Pick<Greetings, 
     if (!frame) return console.error(`hub dropped a malformed frame from runtime ${runtime.id}`)
     if (frame.type === 'result') {
       if (frame.id < 0) return
-      client.waiting.delete(frame.id)
-      const known = client.hellos.get(frame.id)
-      if (known) client.hellos.delete(frame.id)
+      const pending = client.waiting.get(frame.id)
+      if (pending?.runtime !== runtime.id) return
+      const known = pending.hello?.known
       return sendResult(client, frame.id, known ? helloResult(raw, client, runtime, known) : raw)
     }
     if (currentOnly.has(frame.name) && runtimes.current()?.id !== runtime.id) return
-    send(client, raw)
+    send(client, raw, frame.name)
   }
 }

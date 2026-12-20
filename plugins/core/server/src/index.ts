@@ -1,16 +1,17 @@
 import { sessions } from '@sand/chats/contract'
 import { type Caller, type ClientMessage, createHandlers, hello, parseInput, type Request } from '@sand/host-hub/contract'
 import { hostChannel } from '@sand/host-runtimes/contract'
+import { isRecord } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { helloSafe, pageLeft, pagesChange, type Server, server as serverService, uiFocus, uiWatch } from './contract'
+import { helloSafe, pageLeft, pagesChange, type Server, server as serverService, sessionOpen, sessionSince, uiFocus, uiWatch } from './contract'
 import { inject } from './context'
 import { createHello } from './requests/hello'
 import { createRoutes } from './routes'
-import { forwardEvents, type Emit, type Send } from './socket/forward'
+import { broadcastToWatchers, forwardEvents, type Emit, type Send } from './socket/forward'
 import { createSockets, eventFrame, everyone, type Socket } from './socket/sockets'
 import { createLiveTracker } from './stream/live'
 import { createStream } from './stream/stream'
-import { markSeen, serveThreads } from './threads'
+import { serveThreads } from './threads'
 
 const idleTimeoutSecs = 120
 
@@ -22,12 +23,13 @@ export default definePlugin({
     const handlers = createHandlers()
     const hellos = createHello(ctx)
     const live = createLiveTracker(ctx)
+    const cold = new WeakMap<Socket, boolean>()
 
     const focus = async (socket: Socket, request: ClientMessage) => {
+      const firstVisit = cold.get(socket)
+      cold.set(socket, false)
       const { session } = await parseInput(uiFocus, request.input)
-      stream.focus(socket, session)
-      const found = ctx.get(sessions)
-      if (session && found) markSeen(found, session)
+      await stream.focus(socket, session, firstVisit)
       return true
     }
 
@@ -44,6 +46,11 @@ export default definePlugin({
       },
       counted: pages => ctx.emit(pagesChange, pages),
       answer(socket, request) {
+        if (request.type === hello.id) {
+          const { input } = request
+          cold.set(socket, !cold.has(socket) && isRecord(input) && input.since === null && !input.known && !input.tags)
+        }
+        if (request.type === sessionOpen.id || request.type === sessionSince.id) cold.set(socket, false)
         if (request.type === uiFocus.id) return focus(socket, request)
         if (request.type === uiWatch.id) return watch(socket, request)
         return handlers.answer(request.type, request.input, socket.data)
@@ -53,7 +60,7 @@ export default definePlugin({
     })
     const stream = createStream(ctx, sockets.publish, live)
     const emit: Emit = (event, payload, to = everyone) => {
-      sockets.publish(() => eventFrame(event.id, payload), to)
+      sockets.publish(event.id, () => eventFrame(event.id, payload), to)
     }
     const send: Send = (event, payload, to = everyone, session) => {
       if (session !== undefined) stream.flush(session)
@@ -75,7 +82,7 @@ export default definePlugin({
     const server: Server = {
       route: routes.route,
       handle: handlers.handle,
-      broadcast: (event, payload) => send(event, payload),
+      broadcast: broadcastToWatchers(send, stream.sees),
       hello: hellos.register,
       pages: sockets.pages,
       ask,

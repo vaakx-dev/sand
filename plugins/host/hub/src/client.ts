@@ -1,4 +1,4 @@
-import type { Caller, HelloTags, HubSocket } from './contract'
+import { createOutbound, createTraffic, type Caller, type Encoding, type HelloTags, type HubSocket, type Outbound, type Traffic } from './contract'
 import type { Upstream } from './upstream'
 
 export interface HelloKnown {
@@ -6,46 +6,58 @@ export interface HelloKnown {
   tags?: HelloTags
 }
 
+export interface Pending {
+  runtime?: string
+  method: string
+  session?: string
+  bytes: number
+  hello?: { key: string; known: HelloKnown; copies: number[] }
+}
+
 export interface Client {
   readonly socket: HubSocket
   readonly caller: Caller
   readonly upstreams: Map<string, Upstream>
-  readonly waiting: Map<number, string>
-  readonly hellos: Map<number, HelloKnown>
-  queue: Promise<void>
+  readonly waiting: Map<number, Pending>
+  readonly outbound: Outbound
+  readonly traffic: Traffic
+  readonly encoding: Encoding
+  pendingBytes: number
   open: boolean
 }
 
-export const createClient = (socket: HubSocket, caller: Caller): Client => ({
-  socket,
-  caller,
-  upstreams: new Map(),
-  waiting: new Map(),
-  hellos: new Map(),
-  queue: Promise.resolve(),
-  open: true,
-})
+export const createClient = (socket: HubSocket, caller: Caller, encoding: Encoding = 'native'): Client => {
+  const traffic = createTraffic('gateway', caller.device)
+  return {
+    socket, caller, encoding, traffic, outbound: createOutbound(socket, traffic, encoding),
+    upstreams: new Map(), waiting: new Map(), pendingBytes: 0, open: true,
+  }
+}
 
-const COMPRESS_MIN_BYTES = 256
+export const send = (client: Client, raw: string, name: string) => {
+  if (client.open) client.outbound.send(raw, name)
+}
 
-export const send = (client: Client, raw: string) => {
-  if (client.open && client.socket.send(raw, raw.length >= COMPRESS_MIN_BYTES) === 0) client.socket.terminate()
+export const sendResult = (client: Client, id: number, raw: string) => {
+  const pending = client.waiting.get(id)
+  if (!client.open || !pending) return
+  client.waiting.delete(id)
+  client.pendingBytes -= pending.bytes
+  client.outbound.send(raw, pending.method, id, pending.session)
+  if (!pending.hello?.copies.length) return
+  const prefix = '{"type":"result","id":' + id + ','
+  const body = raw.startsWith(prefix) ? raw.slice(prefix.length) : undefined
+  for (const copy of pending.hello.copies) {
+    const result = body ? '{"type":"result","id":' + copy + ',' + body : JSON.stringify({ ...JSON.parse(raw), id: copy })
+    client.outbound.send(result, pending.method, copy)
+  }
 }
 
 export const answer = (client: Client, id: number, outcome: { result?: unknown; error?: string }) =>
-  send(client, JSON.stringify({ type: 'result', id, ...outcome }))
-
-export const sendResult = (client: Client, id: number, raw: string) => {
-  if (!client.open) return
-  if (client.socket.send(raw, raw.length >= COMPRESS_MIN_BYTES) !== 0) return
-  answer(client, id, { error: 'The response was too large to send over the WebSocket' })
-}
+  sendResult(client, id, JSON.stringify({ type: 'result', id, ...outcome }))
 
 export const fail = (client: Client, runtime: string) => {
-  for (const [id, owner] of client.waiting) {
-    if (owner !== runtime) continue
-    client.waiting.delete(id)
-    client.hellos.delete(id)
-    answer(client, id, { error: 'The sand runtime stopped' })
+  for (const [id, pending] of client.waiting) {
+    if (pending.runtime === runtime) answer(client, id, { error: 'The sand runtime stopped' })
   }
 }

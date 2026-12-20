@@ -1,5 +1,10 @@
 import { type Dispose, event, service, type StandardSchemaV1 } from 'drydock'
 import { schema, type Zod } from './zod'
+import { declareMethod } from './traffic'
+
+export { createTraffic, measureResponse, methodName, type Traffic } from './traffic'
+export { createOutbound, type Outbound, type Encoding } from './outbound'
+export const maxPayloadLength = 64 * 1024 * 1024
 
 export { connectionLog, deviceHint, socketDiagnostics } from './diagnostics'
 export { callerAllowed } from './callers'
@@ -58,7 +63,7 @@ export type ValueOf<F> = F extends HelloField<infer T> ? T : never
 export const type = <T>() => undefined as unknown as T
 
 export const request = <S extends StandardSchemaV1, O>(id: string, spec: RequestSpec<S, O>): Request<InferInput<S>, O> =>
-  Object.freeze({ kind: 'request', id, input: schema(spec.input), callers: spec.callers ?? 'user', place: spec.place ?? 'home', ...(spec.waitMs && { waitMs: spec.waitMs }) })
+  Object.freeze({ kind: 'request', id: declareMethod(id), input: schema(spec.input), callers: spec.callers ?? 'user', place: spec.place ?? 'home', ...(spec.waitMs && { waitMs: spec.waitMs }) })
 
 export const wireEvent = <P>(id: string): WireEvent<P> => Object.freeze({ kind: 'wireEvent', id })
 
@@ -118,6 +123,7 @@ export const hubResync = wireEvent<void>('hub.resync')
 
 export interface HubSocket {
   send(data: string, compress?: boolean): number
+  getBufferedAmount?(): number
   close(): void
   terminate(): void
 }
@@ -125,7 +131,8 @@ export interface HubSocket {
 export type HelloSource<T> = (caller: Caller, socket: HubSocket) => T | undefined
 
 export interface Hub extends WireHost {
-  open(socket: HubSocket, caller: Caller): void
+  open(socket: HubSocket, caller: Caller, encoding?: import('./outbound').Encoding): void
+  drain?(socket: HubSocket): void
   message(socket: HubSocket, raw: string): void
   close(socket: HubSocket): void
   disconnect(device: string): void

@@ -1,8 +1,5 @@
-const LINGERING_MS = 3_000
-
 interface Watch {
   focus: string | undefined
-  recent: Map<string, number>
   watched: Set<string>
 }
 
@@ -10,18 +7,13 @@ export const createWatchers = <S>() => {
   const watches = new Map<S, Watch>()
 
   const watchOf = (socket: S) => {
-    const watch = watches.get(socket) ?? { focus: undefined, recent: new Map(), watched: new Set() }
+    const watch = watches.get(socket) ?? { focus: undefined, watched: new Set() }
     watches.set(socket, watch)
     return watch
   }
 
   const focus = (socket: S, session: string | undefined) => {
-    const now = Date.now()
-    const watch = watchOf(socket)
-    for (const [id, until] of watch.recent) if (until <= now) watch.recent.delete(id)
-    if (watch.focus && watch.focus !== session) watch.recent.set(watch.focus, now + LINGERING_MS)
-    if (session) watch.recent.delete(session)
-    watch.focus = session
+    watchOf(socket).focus = session
   }
 
   const watch = (socket: S, sessions: string[]) => {
@@ -31,8 +23,7 @@ export const createWatchers = <S>() => {
   const sees = (socket: S, session: string) => {
     const watch = watches.get(socket)
     if (!watch) return false
-    if (watch.focus === session || watch.watched.has(session)) return true
-    return (watch.recent.get(session) ?? 0) > Date.now()
+    return watch.focus === session || watch.watched.has(session)
   }
 
   const forget = (socket: S) => void watches.delete(socket)
