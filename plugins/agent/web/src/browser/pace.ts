@@ -1,5 +1,3 @@
-import { timeoutMs } from '../http'
-
 export interface Pace {
   gapMs: number
   lanes: number
@@ -46,7 +44,7 @@ export const paced = ({ gapMs, lanes }: Pace) => {
   return async <T>(signal: AbortSignal, send: (deadline: AbortSignal) => Promise<T>) => {
     await turn(signal)
     try {
-      return await send(AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]))
+      return await send(signal)
     } finally {
       sending--
       next()
