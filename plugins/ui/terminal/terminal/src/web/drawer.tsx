@@ -2,7 +2,7 @@ import { derive, useComputed, useSignal } from '@sand/reactive'
 import { Button, Icon, IconButton, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Route, Shell, Subject } from '@sand/ui-shell/contract'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Copy, Plus, Trash2 } from 'lucide'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ClipboardPaste, Plus, Trash2 } from 'lucide'
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useMemo } from 'react'
 import { clipboardText } from './integrations/page'
 import type { Modifier } from './keys'
@@ -94,7 +94,7 @@ function KeyRow({ tab }: { tab: Tab }) {
       {keyBtn('Down', <Icon node={ArrowDown} size={14} />, () => tab.arrow('B'))}
       {keyBtn('Right', <Icon node={ArrowRight} size={14} />, () => tab.arrow('C'))}
       {SYMBOLS.map(symbol => keyBtn(symbol, symbol, () => tab.send(symbol)))}
-      {readClipboard ? keyBtn('Paste', <Icon node={Copy} size={14} />, () => void readClipboard().then(tab.paste, () => {})) : null}
+      {readClipboard ? keyBtn('Paste', <Icon node={ClipboardPaste} size={14} />, () => void readClipboard().then(tab.paste, () => {})) : null}
     </div>
   )
 }
@@ -142,13 +142,11 @@ async function closeTab(kit: Kit, shelf: Shelf, event: ReactMouseEvent<HTMLButto
 }
 
 export function TerminalDrawerHead({ parts, route }: { parts: Parts; route: () => Route }) {
-  const { tokens } = useSandTheme()
   const shelf = useCurrentShelf(parts, route)
   const tabsDerived = useMemo(() => derive(() => shelf?.tabs() ?? []), [shelf])
   useEffect(() => () => tabsDerived.dispose(), [tabsDerived])
   const tabs = useSignal(tabsDerived)
   const selected = useComputed(() => shelf?.selected.get())
-  const failure = useComputed(() => shelf?.failure.get() ?? '')
 
   if (!shelf) return null
 
@@ -174,19 +172,7 @@ export function TerminalDrawerHead({ parts, route }: { parts: Parts; route: () =
         </div>
       ) : null}
       <IconButton size="sm" label="New terminal" title="New terminal" icon={<Icon node={Plus} size={14} />} onClick={shelf.add} />
-      <span
-        style={{
-          minWidth: 0,
-          flex: 1,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-          fontSize: 12,
-          color: tokens.colorMuted,
-        }}
-      >
-        {failure}
-      </span>
+      <span style={{ flex: 1 }} />
       <IconButton
         size="sm"
         label="Close this terminal"
@@ -202,6 +188,7 @@ export function TerminalDrawer({ parts, route }: { parts: Parts; route: () => Ro
   const { tokens } = useSandTheme()
   const shelf = useCurrentShelf(parts, route)
   const selected = useComputed(() => shelf?.selected.get())
+  const failure = useComputed(() => shelf?.failure.get())
   const isPhone = useComputed(() => parts.shell.state() === 'phone')
 
   return (
@@ -214,6 +201,12 @@ export function TerminalDrawer({ parts, route }: { parts: Parts; route: () => Ro
         backgroundColor: tokens.background,
       }}
     >
+      {failure && shelf ? (
+        <div role="alert" className="flex min-h-0 flex-col items-start gap-2 overflow-auto p-3 text-sm whitespace-pre-wrap wrap-anywhere text-danger-400">
+          {failure}
+          <Button size="sm" onClick={() => void shelf.retry()}>Retry</Button>
+        </div>
+      ) : null}
       {selected ? <TerminalScreen tab={selected} /> : null}
       {isPhone && selected ? <KeyRow tab={selected} /> : null}
     </div>

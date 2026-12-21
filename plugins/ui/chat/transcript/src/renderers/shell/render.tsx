@@ -12,8 +12,8 @@ const parse = (text: string) => {
 
 export const shellRenderer = ({ codeBlock, fold, metaLine, statusLabel }: Kit, { errorBody, field, resultText, truncatedNote }: ToolViews): ToolRenderer => {
   const command = (tool: ToolView) => field(tool.call.input, 'command')
-  const multiline = (tool: ToolView) =>
-    command(tool).includes('\n') && <div className="mb-2">{codeBlock({}, <span className="text-neutral-500">{'$ '}</span>, tildeHome(command(tool)))}</div>
+  const commandBlock = (tool: ToolView) =>
+    <div className="mb-2">{codeBlock({}, <span className="text-neutral-500">{'$ '}</span>, tildeHome(command(tool)))}</div>
   return {
     icon: 'term',
     verb: 'Ran',
@@ -33,11 +33,11 @@ export const shellRenderer = ({ codeBlock, fold, metaLine, statusLabel }: Kit, {
     },
     copy: command,
     body(tool) {
-      if (!tool.result) return multiline(tool) || undefined
+      if (!tool.result) return commandBlock(tool)
       if (tool.result.isError)
         return (
           <div>
-            {multiline(tool)}
+            {commandBlock(tool)}
             {errorBody(tool)}
           </div>
         )
@@ -47,7 +47,7 @@ export const shellRenderer = ({ codeBlock, fold, metaLine, statusLabel }: Kit, {
       const shown = lines.slice(hidden).join('\n')
       return (
         <div>
-          {multiline(tool)}
+          {commandBlock(tool)}
           {hidden > 0 && truncatedNote(hidden, 'before')}
           {shown ? fold({ lines: lines.length - hidden, chars: shown.length }, codeBlock({}, tildeHome(shown))) : <div className="flex">{metaLine('No output')}</div>}
           {stopped && <div className="mt-1 flex">{metaLine(`Stopped: ${stopped}`)}</div>}

@@ -11,7 +11,7 @@ const columns = (plan: Plan) => ({ gridTemplateColumns: `repeat(${plan.windows.l
 
 const detailOf = (account: PoolAccount) => [account.pcName, account.plan].filter(Boolean).join(' · ')
 
-const cell = (account: PoolAccount, { id }: PlanWindow, now: number) => {
+const cell = (account: PoolAccount, { id, label }: PlanWindow, now: number) => {
   const window = account.windows.find(found => found.id === id)
   if (!window)
     return (
@@ -24,6 +24,7 @@ const cell = (account: PoolAccount, { id }: PlanWindow, now: number) => {
   const reset = window.resetsAt && window.resetsAt > now ? whenText(window.resetsAt) : 'not started'
   return (
     <div key={id} className="flex min-w-0 flex-col gap-1">
+      <span className="text-xs text-neutral-400 sm:hidden">{label}</span>
       <div className="h-1 overflow-hidden rounded-full bg-neutral-800">
         <div className={['h-full rounded-full', TONE_FILL[tone]].join(' ')} style={{ width: `${(tone === 'out' ? 1 : state.left) * 100}%` }} />
       </div>
@@ -41,14 +42,14 @@ const accountRow = (plan: Plan, account: PoolAccount, now: number) => (
       <span className="truncate text-sm text-neutral-200">{account.label}</span>
       <span className="truncate text-xs text-neutral-500">{detailOf(account)}</span>
     </div>
-    <div className="grid min-w-0 flex-1 gap-3" style={columns(plan)}>
+    <div className="flex min-w-0 flex-1 flex-col gap-3 sm:grid" style={columns(plan)}>
       {plan.windows.map(window => cell(account, window, now))}
     </div>
   </div>
 )
 
 const header = (plan: Plan) => (
-  <div className="flex gap-3 px-2 py-1.5">
+  <div className="hidden gap-3 px-2 py-1.5 sm:flex">
     <span className="hidden w-40 shrink-0 sm:block" />
     <div className="grid min-w-0 flex-1 gap-3" style={columns(plan)}>
       {plan.windows.map(window => (

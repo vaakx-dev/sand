@@ -1,11 +1,12 @@
 import type { Caller, Hub } from '@sand/host-hub/contract'
 import type { Dispose } from 'drydock'
-import { type SshPrompt, type SshState, sshAnswer, sshAsk, sshCancel, sshConnect, sshProgress, sshReconnect, sshState } from '../contract'
+import { type SshPrompt, type SshState, sshAnswer, sshAsk, sshCancel, sshConnect, sshDisconnect, sshProgress, sshReconnect, sshState } from '../contract'
 import type { Attempt } from './setup'
 
 export interface SshService {
   state(): Promise<SshState>
   connect(host: string, attempt: Attempt): Promise<string>
+  disconnect(pc: string): Promise<void>
   reconnect(pc: string, attempt: Attempt): Promise<void>
 }
 
@@ -52,6 +53,7 @@ export const sshRequests = (hub: Hub, service: SshService): (() => Dispose)[] =>
   return [
     () => hub.handle(sshState, () => service.state()),
     () => hub.handle(sshConnect, ({ host, attempt }, caller) => run(attempt, caller, made => service.connect(host, made)).then(pc => ({ pc }))),
+    () => hub.handle(sshDisconnect, ({ pc }) => service.disconnect(pc)),
     () => hub.handle(sshReconnect, ({ pc, attempt }, caller) => run(attempt, caller, made => service.reconnect(pc, made))),
     () =>
       hub.handle(sshAnswer, ({ attempt, id, value }, caller) => {

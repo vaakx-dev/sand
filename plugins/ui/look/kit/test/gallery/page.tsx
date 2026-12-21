@@ -17,6 +17,7 @@ const branchItem = () =>
 
 const menuSample = () => {
   const menu = kit.contextMenu()
+  const deleted = sig(false)
   const spec = () => ({
     title: 'Fix the flaky cache test',
     actions: [
@@ -24,13 +25,16 @@ const menuSample = () => {
       { id: 'rename', label: 'Rename', icon: 'pencil', quick: true, run: () => {} },
       { id: 'share', label: 'Share', icon: 'link', quick: true, run: () => {} },
       { id: 'copy', label: 'Copy link', icon: 'copy', run: () => {} },
-      { id: 'fork', label: 'Fork thread', icon: 'branch', run: () => {} },
-      { id: 'move', label: 'Move to project', icon: 'folder', run: () => {} },
+      { id: 'fork', label: 'Fork thread', run: () => {} },
+      {
+        id: 'move', label: 'Move to project', icon: 'folder', run: () => {},
+        choices: ['Harbor tide tables', 'Station summaries', 'Coastal rainfall outlook', 'A-folder-name-without-whitespace-longer-than-the-menu-viewport', 'Weekend reports'].map(label => ({ id: label, label, run: () => {} })),
+      },
       { id: 'archive', label: 'Archive', icon: 'archive', run: () => {} },
-      { id: 'delete', label: 'Delete', icon: 'trash', group: 'danger', danger: true, confirm: 'Delete this thread?', run: () => {} },
+      { id: 'delete', label: 'Delete', icon: 'trash', group: 'danger', danger: true, confirm: 'Delete this thread?', run: () => deleted.set(true) },
     ],
   })
-  return kit.settingsRow({ ...menu.target(spec), title: 'Fix the flaky cache test' }, menu.button(spec), menu.view())
+  return kit.settingsRow({ ...menu.target(spec), title: () => deleted.get() ? 'Thread deleted' : 'Fix the flaky cache test' }, menu.button(spec), menu.view())
 }
 
 const enabled = sig(false)

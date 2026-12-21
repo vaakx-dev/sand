@@ -84,6 +84,7 @@ export function Items({ request, close }: { request: MenuRequest; close(): void 
   if (current?.ask) return <Ask ask={current.ask} close={close} />
   const tiles = touch ? actions.filter(action => action.quick || action.tile) : []
   const rest = actions.filter(action => !tiles.includes(action))
+  const reserveIcon = rest.some(action => action.icon)
   const finish = (item: MenuChoice) => {
     close()
     void item.run()
@@ -94,10 +95,10 @@ export function Items({ request, close }: { request: MenuRequest; close(): void 
     finish(action)
   }
   const choices = (action: MenuAction) => (
-    <span className="flex items-center gap-1">
+    <span className="flex min-w-0 flex-wrap items-center gap-1">
       {action.choices?.map(choice => (
         <Fragment key={choice.id}>
-          {quietButton({ size, role: 'menuitem', title: choice.tip, surface: 'raised', onClick: () => finish(choice) }, choice.label)}
+          {quietButton({ size, role: 'menuitem', title: choice.tip, class: 'max-w-full', surface: 'raised', onClick: () => finish(choice) }, <span className="min-w-0 truncate">{choice.label}</span>)}
         </Fragment>
       ))}
       {action.ask && quietButton({ size, role: 'menuitem', title: action.ask.tip, onClick: () => setCurrent(action) }, '…')}
@@ -131,14 +132,16 @@ export function Items({ request, close }: { request: MenuRequest; close(): void 
         <Fragment key={action.id}>
           {index > 0 && action.group !== rest[index - 1]?.group && menuSeparator()}
           {action.choices && !action.confirm ? (
-            <div className="flex items-center gap-3 px-2 text-sm">
-              {action.icon && icon(action.icon)}
-              <span className="min-w-0 flex-1 truncate">{action.label}</span>
-              {choices(action)}
+            <div className={classes('flex min-w-0 items-start gap-3 py-1 text-sm', touch ? 'px-3' : 'px-2')}>
+              {reserveIcon && <span className="inline-flex w-4 shrink-0 justify-center text-neutral-400">{action.icon && icon(action.icon)}</span>}
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span>{action.label}</span>
+                {choices(action)}
+              </div>
             </div>
           ) : (
             menuItem(
-              { size, icon: action.icon, tone: action.danger ? 'danger' : undefined, onClick: () => choose(action) },
+              { size, reserveIcon, icon: action.icon, tone: action.danger ? 'danger' : undefined, onClick: () => choose(action) },
               <span className="min-w-0 flex-1 truncate">{action.label}</span>,
               choiceCheck(!!action.active),
               action.count && content(action.count),

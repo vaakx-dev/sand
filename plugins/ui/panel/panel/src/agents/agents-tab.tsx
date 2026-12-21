@@ -1,11 +1,11 @@
 import type { AgentChildSummary } from '@sand/agents/contract'
 import { derive, useSignal } from '@sand/reactive'
 import type { Toasts } from '@sand/toasts/contract'
-import { ContextMenu, EmptyState, Icon, IconButton, Input, useSandTheme } from '@sand/ui'
+import { EmptyState, Icon, Input, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Shell } from '@sand/ui-shell/contract'
 import { threadRouteKind } from '@sand/web-client/contract'
-import { Bot, Copy, MoreHorizontal, Search, Square, Trash2 } from 'lucide'
+import { Bot, Search } from 'lucide'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { childBadgeOf, descendantRowsOf, groupChildren, isAgentActive, statusBadgeOf, type DescendantRow } from './model'
 import type { AgentsStore } from './store'
@@ -110,29 +110,28 @@ function AgentItem({ parts, child }: { parts: AgentsPanelParts; child: AgentChil
   const active = isAgentActive(child)
   const descendants = descendantRowsOf(child.id, child.activeDescendantList)
 
-  const menuItems = [
-    ...(active
-      ? [
-          {
-            id: 'stop',
-            label: 'Stop',
-            icon: <Icon node={Square} size={14} />,
-            danger: true,
-            onSelect: () => void toasts.attempt(`Couldn’t stop “${child.name}”`, () => store.stop(parentId, child.id)),
-          },
-        ]
-      : []),
-    { id: 'copy-id', label: 'Copy ID', icon: <Icon node={Copy} size={14} />, onSelect: () => kit.copyText(child.id) },
-    {
-      id: 'delete',
-      label: 'Delete',
-      icon: <Icon node={Trash2} size={14} />,
-      danger: true,
-      onSelect: () => void toasts.attempt(`Couldn’t delete “${child.name}”`, () => store.remove(parentId, child.id)),
-    },
-  ]
-
-  const [menuOpen, setMenuOpen] = useState(false)
+  const menu = useMemo(() => kit.contextMenu(), [kit])
+  const spec = () => ({
+    title: child.name,
+    actions: [
+      ...(active ? [{
+        id: 'stop',
+        label: 'Stop',
+        icon: 'stop',
+        danger: true,
+        run: () => toasts.attempt(`Couldn’t stop “${child.name}”`, () => store.stop(parentId, child.id)),
+      }] : []),
+      { id: 'copy-id', label: 'Copy ID', icon: 'copy', run: () => kit.copyText(child.id) },
+      {
+        id: 'delete',
+        label: 'Delete',
+        icon: 'trash',
+        danger: true,
+        confirm: `Delete “${child.name}” and its chat?`,
+        run: () => store.remove(parentId, child.id),
+      },
+    ],
+  })
 
   return (
     <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column', gap: 1 }}>
@@ -178,19 +177,8 @@ function AgentItem({ parts, child }: { parts: AgentsPanelParts; child: AgentChil
             </span>
           )}
         </button>
-        <ContextMenu
-          open={menuOpen}
-          onOpenChange={setMenuOpen}
-          items={menuItems}
-          trigger={
-            <IconButton
-              size="sm"
-              label={`Actions for ${child.name}`}
-              icon={<Icon node={MoreHorizontal} size={14} />}
-              onClick={() => setMenuOpen(o => !o)}
-            />
-          }
-        />
+        {menu.button(spec, { size: 'sm', title: `Actions for ${child.name}` })}
+        {menu.view()}
       </div>
       {descendants.map(entry => (
         <DescendantItem key={entry.item.id} parts={parts} entry={entry} />

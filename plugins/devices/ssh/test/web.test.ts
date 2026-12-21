@@ -54,7 +54,12 @@ test('devices-ssh web plugin defers ssh.state on wireHello until hosts or machin
   app.emit(wireHello)
   expect(calls).toEqual(['ssh.state'])
 
+  emit(sshStateChange, { hosts: [], machines: [{ pc: 'dev', name: 'Build box', target: 'dev@box', state: 'connected' }] })
+  await machines.disconnect('dev')
+  expect(calls.at(-1)).toBe('ssh.disconnect')
+  expect(machines.machines()).toHaveLength(1)
   emit(sshStateChange, { hosts: [], machines: [] })
+  expect(machines.machines()).toEqual([])
   expect(machines.hosts()).toEqual([])
   await app.dispose()
 })

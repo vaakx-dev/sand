@@ -17,7 +17,7 @@ export default definePlugin({
     const runner = createRunner(book, registry)
     ctx.effect(() => runner.stop)
     ctx.on(runtimeDrain, runner.stop)
-    ctx.provide(schedules, createSchedules(book, registry, runner.plan))
+    ctx.provide(schedules, createSchedules(book, registry, runner))
     void ctx.settled().then(runner.start)
   },
 })

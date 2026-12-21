@@ -68,6 +68,7 @@ test('replyImage mounts both placeholder and loaded image states', () => {
     setMediaView({
       image: (_source, _thread, options) => createElement('img', { src: 'https://example.com/photo.png', alt: options?.alt ?? '' }),
       video: () => null,
+      download: async () => {},
       remember: () => {},
     }),
   )

@@ -1,6 +1,7 @@
 import type { AgentSummary } from '@sand/agents/contract'
 import type { ChatAction } from '@sand/transcript/contract'
-import { Watch, When } from '@sand/web-client/web/contract'
+import { agentMenu } from '../sidebar'
+import { menuTarget, Watch, When } from '@sand/web-client/web/contract'
 import { chatView } from '../chat/view'
 import type { PendingCreate } from '../pending'
 import { saveAgent, type Parts } from '../parts'
@@ -65,6 +66,12 @@ function headerOf(parts: Parts, id: string) {
   const { kit } = parts.ctx
   const agent = () => parts.store.find(id)
   const title = () => agentName(agent() ?? {})
+  const menu = kit.contextMenu()
+  const spec = () => {
+    const current = agent()
+    return current && { title: title(), actions: agentMenu(parts, current) }
+  }
+  const target = menuTarget(menu.target(spec, event => menu.openBelow(event, spec)))
   const face = (found: AgentSummary | undefined) => {
     if (!found) return null
     const state = faceStateOf(found)
@@ -76,7 +83,11 @@ function headerOf(parts: Parts, id: string) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <Watch source={agent}>{face}</Watch>
-      {kit.barTitle(title)}
+      <button ref={target} type="button" aria-haspopup="menu" className="ui-control flex min-w-0 items-center gap-1 px-1 hover:bg-neutral-800 touch:min-h-10">
+        {kit.barTitle(title)}
+        {kit.icon('down', 'xs')}
+      </button>
+      {menu.view()}
       <Watch source={actions}>{shown => (shown.length ? <div className="flex shrink-0">{shown.map(actionButton)}</div> : null)}</Watch>
     </div>
   )

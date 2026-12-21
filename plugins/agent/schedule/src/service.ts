@@ -2,7 +2,7 @@ import { failure } from '@sand/orchestrator/contract'
 import type { Schedules } from '@sand/schedules/contract'
 import type { Watches } from '@sand/watches/contract'
 import { z } from 'zod'
-import type { AgentSchedules, ScheduleAddInput, ScheduleItem, ScheduleWatchKind } from './contract'
+import type { AgentSchedules, ScheduleAddInput, ScheduleItem, ScheduleUpdateInput, ScheduleWatchKind, WatchScheduleItem } from './contract'
 import { ROUTINE_OWNER, routineItemOf } from './routine'
 import { whenOf } from './time'
 import { checkWatchLoop, filterOf, paceOf, WATCH_OWNER, watchItemOf } from './watch'
@@ -10,6 +10,7 @@ import { checkWatchLoop, filterOf, paceOf, WATCH_OWNER, watchItemOf } from './wa
 interface ScheduleServiceDeps {
   schedules(): Schedules | undefined
   watches(): Watches | undefined
+  runWatch(watch: WatchScheduleItem): Promise<void>
   onWatchChange(agentId: string): void
 }
 
@@ -18,7 +19,7 @@ interface UnifiedSchedules extends AgentSchedules {
   forgetAgent(agentId: string): void
 }
 
-function createScheduleService({ schedules, watches, onWatchChange }: ScheduleServiceDeps): UnifiedSchedules {
+function createScheduleService({ schedules, watches, runWatch, onWatchChange }: ScheduleServiceDeps): UnifiedSchedules {
   const pausedWatches = new Set<string>()
 
   function requireSchedules() {
@@ -79,6 +80,35 @@ function createScheduleService({ schedules, watches, onWatchChange }: ScheduleSe
       pace: paceOf(input.watchKind, input),
     })
     return watchItemOf(created, store.kinds(), false)
+  }
+
+  async function update({ id, name, instructions, repeat, at }: ScheduleUpdateInput): Promise<ScheduleItem> {
+    const routines = schedules()
+    const routine = routines?.get(id)
+    if (routines && routine?.owner === ROUTINE_OWNER) {
+      const item = routineItemOf(routine)
+      const { when, fresh, check } = item
+      if ((repeat && when.kind !== 'cron') || (at && when.kind !== 'once')) throw failure('invalid_request', 'Incompatible schedule type')
+      let timing
+      if (when.kind === 'cron' && repeat && repeat !== when.cron) timing = { ...when, cron: repeat }
+      if (when.kind === 'once' && at && at !== when.at) timing = { ...when, at }
+      return routineItemOf(routines.update(id, { name, instructions, fresh, check }, timing))
+    }
+    const store = watches()
+    const watch = store?.get(id)
+    if (!store || watch?.owner !== WATCH_OWNER) throw failure('not_found', `No schedule ${id}`)
+    if (repeat || at) throw failure('invalid_request', 'A watch has no timed schedule')
+    const { fresh } = watchItemOf(watch, store.kinds(), pausedWatches.has(id))
+    return watchItemOf(store.update(id, name, { instructions, fresh }), store.kinds(), pausedWatches.has(id))
+  }
+
+  async function run(id: string) {
+    const routines = schedules()
+    if (routines?.get(id)?.owner === ROUTINE_OWNER) return routines.run(id)
+    const store = watches()
+    const watch = store?.get(id)
+    if (!store || watch?.owner !== WATCH_OWNER) throw failure('not_found', `No schedule ${id}`)
+    await runWatch(watchItemOf(watch, store.kinds(), pausedWatches.has(id)))
   }
 
   async function pause(id: string, paused: boolean): Promise<ScheduleItem> {
@@ -149,6 +179,8 @@ function createScheduleService({ schedules, watches, onWatchChange }: ScheduleSe
   return {
     list,
     add,
+    update,
+    run,
     pause,
     remove,
     retry,

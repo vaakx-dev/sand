@@ -1,6 +1,6 @@
 import type { Subject } from '@sand/ui-shell/contract'
 import { threadRouteKind } from '@sand/web-client/contract'
-import { Rows, Watch } from '@sand/web-client/web/contract'
+import { Rows, Watch, When } from '@sand/web-client/web/contract'
 import { derive, onInterval, sig, type Sig } from '@sand/reactive'
 import type { ReactNode as Child } from 'react'
 import type { Parts } from '../parts'
@@ -20,17 +20,15 @@ interface ActivityRowOptions {
   title: () => string
   meta: () => string
   trailing: Child
-  metaTone?: 'text' | 'metric'
 }
 
-function activityRow({ lead, title, meta, trailing, metaTone = 'text' }: ActivityRowOptions) {
-  const metaClass = metaTone === 'metric' ? 'ui-metric truncate text-xs text-neutral-400' : 'truncate text-xs text-neutral-400'
+function activityRow({ lead, title, meta, trailing }: ActivityRowOptions) {
   return (
     <div className="flex min-w-0 items-center gap-2 px-2 py-1.5">
       {lead}
       <div className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="truncate text-sm font-medium text-neutral-100"><Watch source={title}>{value => value}</Watch></span>
-        <span className={metaClass}><Watch source={meta}>{value => value}</Watch></span>
+        <span className="truncate text-xs text-neutral-400"><Watch source={meta}>{value => value}</Watch></span>
       </div>
       {trailing}
     </div>
@@ -57,13 +55,19 @@ function serverRow(deps: ActivityDeps, item: Sig<RunningServer>) {
 function jobRow(deps: ActivityDeps, item: Sig<RunningJob>, now: Sig<number>) {
   const { kit } = deps.parts.ctx
   const stop = () => void deps.parts.toasts.attempt(`Couldn’t stop ${item.get().title}`, () => deps.jobs()?.cancel(item.get().job.id) ?? Promise.resolve())
-  return activityRow({
-    lead: <span className="inline-flex shrink-0 text-neutral-400">{kit.icon('term', 'sm')}</span>,
-    title: () => item.get().title,
-    meta: () => `Owner: ${item.get().ownerName} · ${formatElapsed(now.get() - item.get().job.started)}`,
-    metaTone: 'metric',
-    trailing: kit.iconButton({ size: 'sm', title: 'Stop', 'aria-label': () => `Stop ${item.get().title}`, onClick: stop }, kit.icon('stop', 'sm')),
-  })
+  const open = sig(false)
+  return kit.expandRow(
+    {},
+    kit.listRow({
+      lead: kit.icon('term', 'sm'),
+      title: () => item.get().title,
+      meta: () => `Owner: ${item.get().ownerName} · ${formatElapsed(now.get() - item.get().job.started)}`,
+      expanded: open,
+      onClick: open.toggle(),
+      actions: kit.iconButton({ size: 'sm', title: 'Stop', 'aria-label': () => `Stop ${item.get().title}`, onClick: stop }, kit.icon('stop', 'sm')),
+    }),
+    <When source={open}>{() => kit.rowDetail(deps.jobs()?.detail(item.get().job))}</When>,
+  )
 }
 
 function runningActivityView(deps: ActivityDeps, subject: () => Subject) {

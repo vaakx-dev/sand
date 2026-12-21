@@ -5,11 +5,15 @@ import { useState } from 'react'
 import { cssLimit } from '../../contract'
 import type { ThemeModel } from '../model'
 
-function CssPageView({ model }: { model: ThemeModel }) {
+type CssModel = Pick<ThemeModel, 'saved' | 'set'>
+
+function CssPageView({ model }: { model: CssModel }) {
   const { tokens } = useSandTheme()
   const saved = useSignal(model.saved)
   const savedCss = saved?.css ?? ''
-  const [draft, setDraft] = useState(savedCss)
+  const [edit, setEdit] = useState<string>()
+  const draft = edit ?? savedCss
+  if (edit === savedCss) setEdit(undefined)
   const changed = draft !== savedCss
 
   return (
@@ -24,7 +28,7 @@ function CssPageView({ model }: { model: ThemeModel }) {
             aria-label="Custom CSS"
             placeholder="/* Target [data-part=&quot;sidebar&quot;], [data-part=&quot;main&quot;], ... */"
             style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12 }}
-            onChange={event => setDraft(event.target.value)}
+            onInput={event => setEdit(event.currentTarget.value)}
           />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontSize: 12, color: tokens.colorMuted }}>
@@ -32,7 +36,7 @@ function CssPageView({ model }: { model: ThemeModel }) {
             </span>
             <div style={{ display: 'flex', gap: 8 }}>
               {changed ? (
-                <Button size="sm" variant="default" onClick={() => setDraft(savedCss)}>
+                <Button size="sm" variant="default" onClick={() => setEdit(undefined)}>
                   Revert
                 </Button>
               ) : null}
@@ -70,4 +74,4 @@ function CssPageView({ model }: { model: ThemeModel }) {
   )
 }
 
-export const cssPage = (model: ThemeModel) => <CssPageView model={model} />
+export const cssPage = (model: CssModel) => <CssPageView model={model} />

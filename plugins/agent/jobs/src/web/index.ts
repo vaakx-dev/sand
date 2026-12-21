@@ -1,7 +1,8 @@
+import { jobDetail } from './detail'
 import { pcHello, pcs, wire, type WireListen } from '@sand/devices-contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { helloJobs, jobCancel, jobEndWire, jobNoteWire, jobs, jobsChange, jobStartWire, type JobNote, type Jobs, type WireJob } from '../contract'
+import { helloJobs, jobCancel, jobEndWire, jobNoteWire, jobs, jobsChange, jobStartWire, jobTail, type JobNote, type Jobs, type WireJob } from '../contract'
 
 const everyPc: WireListen = { from: 'all' }
 
@@ -45,6 +46,7 @@ export default definePlugin({
 
     const service: Jobs = {
       list: parent => [...devices.values()].flatMap(known => [...known.values()]).filter(job => !parent || job.parent === parent),
+      detail: job => jobDetail(job, () => ctx.wire.call(jobTail, { job: job.id, parent: job.parent }, deviceOf(job.id))),
       cancel: id => ctx.wire.call(jobCancel, { job: id }, deviceOf(id)).then(() => undefined),
     }
     ctx.provide(jobs, service)

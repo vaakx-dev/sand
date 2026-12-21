@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Session } from '@sand/chats/contract'
 import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
 import { event, service } from 'drydock'
@@ -62,10 +63,13 @@ export const jobNoteWire = wireEvent<JobNote>('job.note')
 
 export const helloJobs = helloField<WireJob[]>('jobs')
 
+export const jobTail = request('job.tail', { input: z => z.object({ job: z.string(), parent: z.string() }), output: type<string>() })
+
 export const jobCancel = request('job.cancel', { input: z => z.object({ job: z.string() }), output: type<boolean>() })
 
 export interface Jobs {
   list(parent?: string): WireJob[]
+  detail(job: WireJob): ReactNode
   cancel(id: string): Promise<void>
 }
 

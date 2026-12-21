@@ -82,6 +82,7 @@ export interface Watches {
   kinds(): Kind[]
   handle(owner: string, handler: Handler): Dispose
   create(spec: NewWatch): Promise<Watch>
+  update(id: string, label: string, data: unknown): Watch
   remove(id: string): boolean
   get(id: string): Watch | undefined
   list(owner: string, subject?: string): Watch[]

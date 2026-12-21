@@ -33,6 +33,7 @@ export interface SshMachines {
   hosts(): SshHost[]
   machines(): SshMachine[]
   connect(host: string, options?: SshConnectOptions): Promise<string>
+  disconnect(pc: string): Promise<void>
   reconnect(pc: string, options?: SshConnectOptions): Promise<void>
 }
 
@@ -63,6 +64,8 @@ export const sshConnect = request('ssh.connect', {
   input: z => z.object({ host: z.string().trim().min(1).max(500), attempt: attempt(z) }),
   output: type<{ pc: string }>(),
 })
+
+export const sshDisconnect = request('ssh.disconnect', { input: z => z.object({ pc: z.string().min(1) }), output: type<void>() })
 
 export const sshReconnect = request('ssh.reconnect', { input: z => z.object({ pc: z.string().min(1), attempt: attempt(z) }), output: type<void>() })
 

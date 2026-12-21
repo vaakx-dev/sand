@@ -63,6 +63,7 @@ export const mountServer = ({ tools, media, changed, report }: Needs, name: stri
 
   return {
     state: (): ServerState => ({ name, address: addressOf(config), status: link?.status() ?? { state: 'off' } }),
+    reconnect: () => link?.reconnect(),
     sync,
     dispose() {
       stop()

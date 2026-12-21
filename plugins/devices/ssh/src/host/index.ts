@@ -75,6 +75,11 @@ export default definePlugin({
         return state()
       },
       ...machines,
+      async disconnect(pc: string) {
+        if (!store.get(pc)) throw new Error('Unknown SSH machine')
+        await fleet.remove(pc)
+        changed()
+      },
     }
     for (const register of sshRequests(hub, service)) ctx.effect(register)
   },

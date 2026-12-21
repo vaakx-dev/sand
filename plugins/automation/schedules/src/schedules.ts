@@ -1,7 +1,7 @@
 import { uuid } from '@sand/util'
 import type { Book } from './book'
 import type { NewSchedule, Schedule, Schedules, When } from './contract'
-import type { Registry } from './runner'
+import type { createRunner, Registry } from './runner'
 import { nextRun } from './time/next'
 import { checkZone } from './time/zone'
 
@@ -21,7 +21,7 @@ const resumed = (schedule: Schedule, now: number): Schedule => {
   return { ...schedule, paused: false, next: schedule.next === undefined ? undefined : Math.max(schedule.next, now) }
 }
 
-export const createSchedules = (book: Book, { handlers }: Registry, plan: () => void): Schedules => {
+export const createSchedules = (book: Book, { handlers }: Registry, { plan, run, running }: ReturnType<typeof createRunner>): Schedules => {
   const known = (id: string) => {
     const found = book.get(id)
     if (!found) throw new Error(`No schedule ${id}`)
@@ -55,6 +55,13 @@ export const createSchedules = (book: Book, { handlers }: Registry, plan: () => 
       const schedule: Schedule = { id: uuid(), owner, subject, when, missed, data, paused: false, next, created: now }
       return changed(book.put({ schedule, state: undefined }))
     },
+    update(id, data, when) {
+      const { schedule, state } = known(id)
+      if (running(id)) throw new Error('Wait for this run to finish before editing')
+      const timing = when && { when, next: checkWhen(when, Date.now()), retry: undefined }
+      return changed(book.put({ schedule: { ...schedule, data, ...timing }, state }))
+    },
+    run,
     pause(id, paused) {
       const { schedule, state } = known(id)
       return changed(book.put({ schedule: paused ? { ...schedule, paused } : resumed(schedule, Date.now()), state }))

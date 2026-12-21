@@ -36,11 +36,11 @@ const answers = (kit: Kit, model: Model, question: Question) => {
 
 const line = (kit: Kit, model: Model, question: Question) => (
   <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-2 text-xs text-neutral-500">
-    <div className="flex min-w-48 flex-1 items-center gap-2">
+    <div className="flex min-w-48 flex-1 items-baseline gap-2">
       <span className="shrink-0">{sentence(asked(question.decision))}</span>
-      {kit.monoMeta(tildeHome(question.decision.summary))}
+      <code className="min-w-0 whitespace-pre-wrap wrap-anywhere text-neutral-300">{tildeHome(question.decision.summary)}</code>
     </div>
-    <div className="flex shrink-0 items-center gap-1">{answers(kit, model, question)}</div>
+    <div className="flex flex-wrap items-center gap-1">{answers(kit, model, question)}</div>
   </div>
 )
 

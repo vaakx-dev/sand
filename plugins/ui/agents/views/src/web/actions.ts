@@ -33,6 +33,7 @@ function profileAction(parts: Parts, agent: AgentSummary): MenuAction {
 function pauseAction(parts: Parts, agent: AgentSummary): MenuAction {
   return {
     id: 'pause',
+    icon: agent.paused ? 'play' : 'pause',
     label: agent.paused ? 'Resume' : 'Pause',
     run: () =>
       parts.toasts.attempt(`Couldn’t ${agent.paused ? 'resume' : 'pause'} ${agentName(agent)}`, () =>

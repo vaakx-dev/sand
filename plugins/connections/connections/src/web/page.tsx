@@ -1,3 +1,4 @@
+import type { kit, Kit } from '@sand/ui-kit/contract'
 import { wire, wireHello } from '@sand/devices-contract'
 import { settingMark } from '@sand/settings/contract'
 import { DeviceSection, DeviceRow } from '@sand/device-screen/web'
@@ -15,7 +16,7 @@ const detailOf = (account: Account, kinds: KindInfo[]) => {
   return account.readOnly ? `${kind} · Read only` : kind
 }
 
-function Connections({ model }: { model: ConnectionsModel }) {
+function Connections({ model, kit }: { model: ConnectionsModel; kit: Kit }) {
   const state = useSignal(model.state)
   const open = useSignal(model.open)
   const error = useSignal(model.error)
@@ -37,9 +38,14 @@ function Connections({ model }: { model: ConnectionsModel }) {
                   Reconnect
                 </Button>
               )}
-              <Button size="sm" disabled={busy} onClick={() => void model.remove(account.id)}>
-                Disconnect
-              </Button>
+              {kit.confirmButton({
+                disabled: () => busy,
+                action: {
+                  id: 'disconnect', label: 'Disconnect', danger: true,
+                  confirm: `Disconnect ${account.name}?`,
+                  run: () => model.remove(account.id),
+                },
+              })}
             </DeviceRow>
           ))}
         </DeviceSection>
@@ -75,7 +81,7 @@ function Connections({ model }: { model: ConnectionsModel }) {
   )
 }
 
-export const openConnectionsPage = (ctx: Context<{ wire: typeof wire }>) => {
+export const openConnectionsPage = (ctx: Context<{ wire: typeof wire; kit: typeof kit }>) => {
   const model = connectionsModel(ctx.wire)
   const load = () => model.load().catch((error: unknown) => ctx.report(error))
   ctx.on(wireHello, () => void load())
@@ -83,5 +89,5 @@ export const openConnectionsPage = (ctx: Context<{ wire: typeof wire }>) => {
   ctx.effect(() => ctx.wire.on(connectionsWire, value => model.state.set(value)))
   ctx.effect(() => ctx.wire.on(connectionFlowWire, model.ended))
   ctx.effect(() => model.cancel)
-  return () => <Connections model={model} />
+  return () => <Connections model={model} kit={ctx.kit} />
 }

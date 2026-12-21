@@ -3,7 +3,7 @@ import type { ImageBlock } from '@sand/chats/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { useCallback } from 'react'
 import { sig, useComputed } from '@sand/reactive'
-import type { ImageOptions, ImageSource, MediaView, VideoOptions, VideoSource } from './contract'
+import type { ImageOptions, ImageSource, MediaView, VideoOptions, MediaSource } from './contract'
 import type { Link, Signer, SignSource } from './sign'
 import { boxStyle, boxWidth, scaledSrc, sizeOf } from './size'
 
@@ -111,6 +111,13 @@ const signedState = (signer: Signer, source: SignSource, thread: string | undefi
 }
 
 export const createImages = (kit: Kit, signer: Signer): MediaView => ({
+  async download(source, thread) {
+    const { src } = await signer.sign({ file: source }, thread)
+    const link = document.createElement('a')
+    link.href = src
+    link.download = source.name ?? 'document'
+    link.click()
+  },
   remember: (hash, blob) => signer.remember(hash, blob),
   image(source, thread, options = {}) {
     const directUrl = 'src' in source && unsigned.test(source.src) ? source.src : undefined
@@ -125,8 +132,8 @@ export const createImages = (kit: Kit, signer: Signer): MediaView => ({
       </Watch>
     )
   },
-  video(source: VideoSource, thread, options = {}) {
-    const { shown, broke, retry } = signedState(signer, { video: source }, thread)
+  video(source: MediaSource, thread, options = {}) {
+    const { shown, broke, retry } = signedState(signer, { file: source }, thread)
     return (
       <Watch source={shown}>
         {state => {

@@ -1,7 +1,7 @@
 import { server } from '@sand/server/contract'
 import { joinDisposers } from '@sand/util'
 import type { Context } from 'drydock'
-import { helloJobs, jobCancel, jobEnd, jobEndWire, jobNote, jobNoteWire, jobStart, jobStartWire, type Job, type WireJob } from './contract'
+import { helloJobs, jobCancel, jobEnd, jobEndWire, jobNote, jobNoteWire, jobStart, jobStartWire, jobTail, type Job, type WireJob } from './contract'
 import type { Store } from './store'
 
 const HELLO_FINISHED_LIMIT = 10
@@ -22,6 +22,7 @@ export const serveJobs = (ctx: Context, store: Store) =>
     if (!found) return
     return joinDisposers(
       found.hello(helloJobs, () => helloList(store.list())),
+      found.handle(jobTail, ({ job, parent }) => Bun.stripANSI(store.own(parent, job).spec.output(8192))),
       found.handle(jobCancel, ({ job }) => {
         store
           .list()

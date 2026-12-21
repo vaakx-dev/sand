@@ -1,7 +1,7 @@
 import type { ImageBlock } from '@sand/chats/contract'
 import { imageViewer } from '@sand/images/contract'
 import type { MarkdownImage } from '@sand/markdown/contract'
-import { mediaView, type ImageSource, type MediaView } from '@sand/media/web/contract'
+import { mediaView, type ImageSource, type MediaSource, type MediaView } from '@sand/media/web/contract'
 import { deferredExtensions } from '@sand/web/contract'
 import { Watch } from '@sand/web-client/web/contract'
 import { sig } from '@sand/reactive'
@@ -43,7 +43,13 @@ export const chatImages = (ctx: TranscriptContext) => {
     (src, alt) =>
       <div className={RESERVED_IMAGE_BOX}>{show({ src }, thread, alt || src, { alt, class: 'block max-w-full rounded-md', maxHeight: replyHeight })}</div>
 
-  return { image, video, replyImage }
+  const download = async (source: MediaSource, thread: string) => {
+    const media = view.get()
+    if (!media) throw new Error('Downloads unavailable')
+    await media.download(source, thread)
+  }
+
+  return { image, video, replyImage, download }
 }
 
 export type Images = ReturnType<typeof chatImages>

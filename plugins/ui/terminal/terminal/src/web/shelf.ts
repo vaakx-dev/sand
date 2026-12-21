@@ -82,6 +82,7 @@ export const createShelf = ({ place, wire, colors, screens }: Parts) => {
     tabs,
     selected,
     failure,
+    retry: load,
     pick,
     add,
     show() {

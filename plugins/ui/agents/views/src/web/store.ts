@@ -12,6 +12,9 @@ import {
   schedulePause,
   scheduleRemove,
   scheduleRetry,
+  scheduleRun,
+  scheduleUpdate,
+  type ScheduleUpdateInput,
   schedulesChangeWire,
   type ScheduleAddInput,
   type ScheduleItem,
@@ -81,7 +84,8 @@ function schedulesSync(ctx: BotsContext) {
     byAgent.update(current => {
       const next = new Map(current)
       const list = next.get(item.agentId) ?? []
-      next.set(item.agentId, [...list.filter(other => other.id !== item.id), item])
+      const index = list.findIndex(other => other.id === item.id)
+      next.set(item.agentId, index < 0 ? [...list, item] : list.with(index, item))
       return next
     })
     return item
@@ -106,6 +110,8 @@ function schedulesSync(ctx: BotsContext) {
       return byAgent.get().get(agentId)
     },
     add: (input: ScheduleAddInput) => ctx.wire.call(scheduleAdd, input).then(upsert),
+    update: (input: ScheduleUpdateInput) => ctx.wire.call(scheduleUpdate, input).then(upsert),
+    run: (id: string) => ctx.wire.call(scheduleRun, { id }),
     pause: (id: string, paused: boolean) => ctx.wire.call(schedulePause, { id, paused }).then(upsert),
     remove: (id: string) =>
       ctx.wire.call(scheduleRemove, { id }).then(removed => {

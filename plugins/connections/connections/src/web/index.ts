@@ -1,3 +1,4 @@
+import { kit } from '@sand/ui-kit/contract'
 import type { ReactElement } from 'react'
 import { wire } from '@sand/devices-contract'
 import { settings } from '@sand/settings/contract'
@@ -8,7 +9,7 @@ const ITEMS = [{ id: 'connect', label: 'Connect an account', keywords: ['calenda
 export default definePlugin({
   name: 'connections-web',
   description: 'Connections page in settings: connect and disconnect accounts at other services, like calendars',
-  inject: { wire },
+  inject: { wire, kit },
   apply(ctx) {
     let loaded: Promise<() => ReactElement> | undefined
     const body = () => (loaded ??= import('./page').then(({ openConnectionsPage }) => openConnectionsPage(ctx)))
