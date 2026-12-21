@@ -12,7 +12,7 @@ function createSearch(browsers: Visit[], now = Date.now) {
   const queue = paced({ lanes: 1, gapMs: 0 })
 
   async function search(query: string, signal: AbortSignal) {
-    return acrossBrowsers(browsers, signal, async visit => {
+    return acrossBrowsers('search', browsers, signal, async visit => {
       let lastError = new Error('Search engines are cooling down. Try again later.')
       for (const route of routes.get(visit) ?? []) {
         if (now() < route.retryAt) continue

@@ -4,7 +4,7 @@ import { cached } from '../cache'
 import { pageOf } from './page'
 
 function createFetch(browsers: Visit[]) {
-  const load = cached((url, signal) => acrossBrowsers(browsers, signal, async visit => {
+  const load = cached((url, signal) => acrossBrowsers('fetch', browsers, signal, async visit => {
     const response = await visit(url, signal)
     checkResponse(response)
     const page = pageOf(response)

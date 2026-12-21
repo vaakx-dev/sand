@@ -50,6 +50,17 @@ test('a challenged engine rests for 1, 5, then 15 minutes and recovers independe
   expect((await search('reset', signal))[0]?.title).toBe('Guide')
 })
 
+test('a malformed Yahoo redirect leaves the remaining results usable', async () => {
+  const broken = yahoo.replace(encodeURIComponent(target), '%zz')
+  const search = createSearch([async url => page(url.includes('yahoo') ? broken + yahoo : '<title>Captcha</title>')])
+  expect(await search('guide', signal)).toEqual([{ title: 'A guide', url: target, snippet: 'Useful' }])
+})
+
+test('exhausted search engines report a search failure with the reason', async () => {
+  const search = createSearch([async () => page('<title>Captcha</title>')])
+  await expect(search('guide', signal)).rejects.toThrow(/search failed: .*human verification/)
+})
+
 test('a full page of unrelated results does not displace matching results', async () => {
   const unrelated = [1, 2, 3].map(n => duck.replace('Guide', 'Balloons').replace('guide', 'balloons' + n)).join('')
   const search = createSearch([async url => page(url.includes('duckduckgo') ? unrelated : yahoo)])

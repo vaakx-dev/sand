@@ -15,6 +15,7 @@
     "@mozilla/readability": "^0.6.0",
     "@sand/cdp": "workspace:*",
     "@sand/paths": "workspace:*",
+    "@sand/process-tree": "workspace:*",
     "@sand/tools": "workspace:*",
     "@sand/transcript": "workspace:*",
     "@sand/util": "workspace:*",

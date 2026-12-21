@@ -49,8 +49,10 @@ async function install(folder: string, asset: Asset, signal: AbortSignal) {
     await mkdir(staging)
   } catch (error) {
     if (errorCode(error) !== 'EEXIST') throw error
-    const lock = await stat(staging)
-    if (Date.now() - lock.mtimeMs > DOWNLOAD_MS * 2) await removeFolder(staging)
+    const lock = await stat(staging).catch(error => {
+      if (errorCode(error) !== 'ENOENT') throw error
+    })
+    if (lock && Date.now() - lock.mtimeMs > DOWNLOAD_MS * 2) await removeFolder(staging)
     return
   }
   try {

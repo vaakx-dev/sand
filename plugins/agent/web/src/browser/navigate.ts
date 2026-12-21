@@ -9,6 +9,7 @@ const documentResponse = z.object({
 })
 
 class PageError extends Error {}
+class UnreadablePage extends PageError {}
 
 interface Download {
   url: string
@@ -53,7 +54,8 @@ async function navigate(browser: Browser, url: string): Promise<Download> {
     if (!document) throw new PageError('No browser response for this page')
     const { status, mimeType, url: finalUrl } = document.response
     const type = mimeType.toLowerCase()
-    if (!/^text\/|html|xml|json|javascript/.test(type)) throw new PageError(`web_fetch cannot read ${type}`)
+    if (status >= 400) return { url: finalUrl, type, status, body: '' }
+    if (type && !/^text\/|html|xml|json|javascript/.test(type)) throw new UnreadablePage(`web_fetch cannot read ${type}`)
     let body: string
     if (type.includes('html')) {
       body = await evaluate<string>(`document.documentElement.outerHTML.slice(0, ${MAX_BYTES + 1})`)
@@ -61,12 +63,12 @@ async function navigate(browser: Browser, url: string): Promise<Download> {
       const raw = await call<{ body: string; base64Encoded: boolean }>('Network.getResponseBody', { requestId: document.requestId })
       body = raw.base64Encoded ? Buffer.from(raw.body, 'base64').toString() : raw.body
     }
-    if (Buffer.byteLength(body) > MAX_BYTES) throw new PageError(`The page is bigger than ${bytes(MAX_BYTES)}`)
+    if (Buffer.byteLength(body) > MAX_BYTES) throw new UnreadablePage(`The page is bigger than ${bytes(MAX_BYTES)}`)
     return { url: finalUrl, type, status, body }
   } finally {
     unsubscribe?.()
-    await browser.call('Target.closeTarget', { targetId })
+    await browser.call('Target.closeTarget', { targetId }).catch(() => {})
   }
 }
 
-export { navigate, PageError, type Visit, type Download }
+export { navigate, PageError, UnreadablePage, type Visit, type Download }

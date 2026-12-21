@@ -21,7 +21,11 @@ function destination(href: string, base: string) {
   } else if (url.hostname === 'r.search.yahoo.com') {
     const encoded = /\/RU=([^/]+)/.exec(url.pathname)?.[1]
     if (!encoded) return
-    url = URL.parse(decodeURIComponent(encoded))
+    try {
+      url = URL.parse(decodeURIComponent(encoded))
+    } catch {
+      return
+    }
   } else if (/(^|\.)bing\.com$/.test(url.hostname) && url.pathname === '/ck/a') {
     const encoded = url.searchParams.get('u') ?? ''
     url = URL.parse(encoded.startsWith('a1') ? Buffer.from(encoded.slice(2), 'base64url').toString() : encoded)
