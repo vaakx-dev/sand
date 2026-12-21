@@ -57,12 +57,14 @@ const addonPage = (parts: PageParts, id: string) => {
       <Watch source={state}>
         {() => {
           const addon = parts.store.addon(id)
-          if (!addon) return parts.kit.loadingState()
           const choice = parts.store.choice.get()
+          if (!choice) return parts.kit.loadingState()
+          if (!addon) return parts.kit.emptyState({ text: 'Add-on not found' })
           return (
             <div className="contents">
               {head(parts, addon)}
-              {choice ? extrasSection(parts.kit, parts.store, choice, addon) : null}
+              {addon.fault && parts.kit.codeBlock({ danger: true, copy: () => addon.fault! }, addon.fault)}
+              {extrasSection(parts.kit, parts.store, choice, addon)}
               {readme(parts, addon)}
             </div>
           )

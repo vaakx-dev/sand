@@ -1,12 +1,12 @@
-import { contextLinks, promptLabel, type ContextLink, type ContextRecord, type FileBlock, type UserPart } from '@sand/chats/contract'
+import { contextLinks, promptLabel, type ContextLink, type ContextRecord, type DocumentBlock, type FileBlock, type UserPart } from '@sand/chats/contract'
 import { contextFormats, copyContext } from '@sand/context/contract'
 import type { UserItem } from '../contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
-import { bytes, isArchiveName, quoteBlocks, quotedText } from '@sand/util'
+import { bytes, errorMessage, isArchiveName, quoteBlocks, quotedText } from '@sand/util'
 import { selectingIn, type IconName, type Kit, type MenuSpec, type ContextMenu } from '@sand/ui-kit/contract'
 import { menuTarget, Watch } from '@sand/web-client/web/contract'
 import type { Sig } from '@sand/reactive'
-import type { ReactNode as Child } from 'react'
+import { useState, type ReactNode as Child } from 'react'
 import { actionRow, pressable, row, tapReveal, type RowContext, type RowMaker } from './row'
 
 const chip = ({ icon }: Kit, name: string, iconName: IconName, size?: number) => (
@@ -21,7 +21,30 @@ const VIDEO_EXTENSION = /\.(?:mp4|m4v|webm|mov|mkv|3gp)$/i
 
 const isVideoBlock = (block: FileBlock) => Boolean(block.mediaId) && (Boolean(block.mediaType?.startsWith('video/')) || VIDEO_EXTENSION.test(block.name))
 
-const fileChip = (kit: Kit, block: FileBlock) => chip(kit, block.name, isArchiveName(block.name) ? 'file-archive' : 'file', block.size)
+function FileChip({ context, block }: { context: RowContext; block: FileBlock | DocumentBlock }) {
+  const [failure, setFailure] = useState('')
+  const name = block.name ?? 'document'
+  const open = async () => {
+    setFailure('')
+    try {
+      const hash = block.type === 'document' ? block.hash : block.mediaId
+      if (hash) return await context.download({ hash, name, mediaType: block.mediaType ?? 'application/octet-stream' }, context.conversation)
+      const viewer = context.fileOpener()
+      if (block.type === 'file' && viewer) return await viewer(block.path)
+      throw new Error('File unavailable')
+    } catch (error) {
+      setFailure(errorMessage(error))
+    }
+  }
+  return (
+    <span className="inline-flex min-w-0 max-w-full flex-col">
+      <button type="button" className="inline-flex min-w-0 max-w-full cursor-pointer" onClick={open}>
+        {chip(context.kit, name, isArchiveName(name) ? 'file-archive' : 'file', block.size)}
+      </button>
+      {failure && context.kit.errorText(failure)}
+    </span>
+  )
+}
 
 const videoCard = (block: FileBlock, context: RowContext) => (
   <div data-part="video-card" className="flex min-w-48 max-w-full flex-col overflow-hidden rounded-lg border border-neutral-800 bg-neutral-900 sm:max-w-sm">
@@ -44,8 +67,8 @@ const attachment = (part: UserPart, context: RowContext) => {
       title: part.block.name ?? '',
       maxHeight: 128,
     })
-  if (part.kind === 'document') return chip(context.kit, part.block.name ?? 'document', 'file', part.block.size)
-  if (part.kind === 'file') return isVideoBlock(part.block) ? videoCard(part.block, context) : fileChip(context.kit, part.block)
+  if (part.kind === 'file' && isVideoBlock(part.block)) return videoCard(part.block, context)
+  if (part.kind === 'document' || part.kind === 'file') return <FileChip context={context} block={part.block} />
   if (part.kind === 'skill') return chip(context.kit, part.name, 'sparkles')
   return null
 }

@@ -51,9 +51,10 @@ const calendarScreen = ({ kit, model, shell: found, report }: ScreenParts, route
   }
 
   const subscribe = () => {
-    const link = sig<string | undefined>(undefined)
+    const link = sig<string | Error | undefined>(undefined)
     const own = model.writable.get().find(calendar => calendar.provider === 'sand' && calendar.primary)
-    if (own) model.feed(own).then(url => link.set(url), report)
+    if (own) model.feed(own).then(url => link.set(url), error => link.set(error instanceof Error ? error : new Error(String(error))))
+    else link.set(new Error('No primary calendar available.'))
     found.sheet(subscribeSheet(kit, link))
   }
 

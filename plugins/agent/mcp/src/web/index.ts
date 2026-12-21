@@ -3,7 +3,7 @@ import { settings } from '@sand/settings/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { sig } from '@sand/reactive'
 import { definePlugin } from 'drydock'
-import { mcpServers, mcpServersWire, type ServerState } from '../contract'
+import { mcpReconnect, mcpServers, mcpServersWire, type ServerState } from '../contract'
 
 export default definePlugin({
   name: 'mcp-web',
@@ -47,7 +47,7 @@ export default definePlugin({
         body: () =>
           import('./page').then(({ serversPage }) => () => {
             ensure()
-            return serversPage(ctx.kit, servers, () => {
+            return serversPage(ctx.kit, servers, name => ctx.wire.call(mcpReconnect, { name }).catch(error => ctx.report(error)), () => {
               mounted++
               ensure()
               return () => {

@@ -29,9 +29,15 @@ const serverDetail = ({ dot }: Kit, account: LoginAccount) => (
   <span className="flex min-w-0 items-center gap-2">
     {dot(account.error ? 'danger' : 'success')}
     <span className="truncate">{account.url ?? ''}</span>
-    {account.error ? <span className="truncate text-danger-400">{account.error}</span> : null}
   </span>
 )
+
+const withError = (account: LoginAccount, content?: React.ReactNode) => account.error ? (
+  <span className="flex min-w-0 flex-col gap-1">
+    {content}
+    <span className="whitespace-pre-wrap wrap-anywhere text-danger-400">{account.error}</span>
+  </span>
+) : content
 
 const detail = (kit: Kit, account: LoginAccount) => {
   if (account.env) return `API key from ${account.env}`
@@ -82,16 +88,23 @@ const rowControls = ({ kit, control, actions }: Rows, account: LoginAccount) => 
 const signedInRow = (rows: Rows, account: LoginAccount, pooled: boolean) => {
   const { kit, control, actions, menu } = rows
   const spec = () => accountSpec(account, control, actions)
-  const look = pooled ? { ...(account.email && { detail: account.email }) } : { lead: accountLogo(kit, account.provider), detail: detail(kit, account) }
-  return kit.settingsRow({ ...menu.target(spec), ...look, title: account.label }, ...rowControls(rows, account), menu.button(spec))
+  const look = {
+    lead: !pooled && accountLogo(kit, account.provider),
+    detail: withError(account, pooled ? account.email : detail(kit, account)),
+    title: account.label,
+  }
+  return kit.settingsRow({ ...menu.target(spec), ...look }, ...rowControls(rows, account), menu.button(spec))
 }
 
-const brokenDetail = (account: LoginAccount) => (account.error ? <span className="text-danger-400">{account.error}</span> : 'Not signed in')
+const brokenDetail = (kit: Kit, account: LoginAccount) => {
+  if (account.kind === 'server') return withError(account, serverDetail(kit, account))
+  return withError(account) ?? 'Not signed in'
+}
 
 const brokenRow = ({ kit, control, actions }: Rows, account: LoginAccount, pooled: boolean) => {
   const { secondaryAction, settingsRow } = kit
   return settingsRow(
-    { ...(!pooled && { lead: accountLogo(kit, account.provider) }), title: account.label, detail: brokenDetail(account) },
+    { ...(!pooled && { lead: accountLogo(kit, account.provider) }), title: account.label, detail: brokenDetail(kit, account) },
     secondaryAction({ size: 'sm', onClick: () => actions.fix(account) }, fixLabel(account)),
     account.added ? removeButton(kit, account, control) : null,
   )

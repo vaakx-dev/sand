@@ -4,7 +4,7 @@ import { plainButton, rowButton } from '../buttons/button'
 import { metaLine, rowName, rowTitle, text } from '../heads/text'
 import { icon } from '../icons/lucide'
 import { withProps, classes, content, live, type Child, type Props, type Value } from '../live'
-import { checkMark } from '../marks/marks'
+import { checkMark, chevron } from '../marks/marks'
 import { choiceCheck } from '../menus/menu-item'
 import { banner } from '../states/states'
 import { placeLook, type Surface } from '../surface'
@@ -39,7 +39,7 @@ export const pageSection = ({ title, note, action, reset, ...props }: PageSectio
     </Section>
   ))
 
-type Setting = Omit<Props<HTMLDivElement>, 'title'> & { title: Child; detail?: Child; lead?: Child; reset?: Reset; onOpen?: () => void }
+type Setting = Omit<Props<HTMLDivElement>, 'title'> & { title: Child; detail?: Child; lead?: Child; reset?: Reset; onOpen?: () => void; expanded?: Value<boolean> }
 
 const opens = () => <span className="inline-flex shrink-0 text-neutral-500">{icon('right', 'sm')}</span>
 
@@ -50,8 +50,9 @@ const toggleInRow = (event: MouseEvent) => {
   if (switches.length === 1) switches[0]!.click()
 }
 
-export const settingsRow = ({ title, detail, lead, reset, onOpen, ...props }: Setting, ...controls: Child[]) => {
+export const settingsRow = ({ title, detail, lead, reset, onOpen, expanded, ...props }: Setting, ...controls: Child[]) => {
   const toggle = !onOpen && !props.onClick && controls.length > 0
+  if (onOpen && reset) controls.unshift(resetButton(reset))
   return withProps({ ...props, onClick: toggle ? toggleInRow : props.onClick }, toggle && 'ui-toggle-row', attrs => (
     <SettingsRow
       wrap
@@ -59,9 +60,10 @@ export const settingsRow = ({ title, detail, lead, reset, onOpen, ...props }: Se
       leading={content(lead)}
       label={content(title)}
       description={content(detail)}
-      reset={resetButton(reset)}
+      reset={!onOpen && resetButton(reset)}
       openLabel={onOpen && (label => rowButton(
-        { class: 'ui-row -mx-2 -my-1.5 flex-1 gap-3 px-2 py-1.5 transition-colors hover:bg-neutral-800/60', onClick: onOpen }, label, opens(),
+        { 'aria-expanded': expanded, class: 'ui-row -mx-2 -my-1.5 flex-1 gap-3 px-2 py-1.5 transition-colors hover:bg-neutral-800/60', onClick: onOpen }, label,
+        expanded === undefined ? opens() : chevron(() => read(expanded)),
       ))}
       control={controls.some(item => item != null) && content(controls)}
     />

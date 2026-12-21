@@ -1,3 +1,4 @@
+import type { Images } from '../image'
 import type { ContextLink, ContextRecord } from '@sand/chats/contract'
 import type { Markdown, NodeOptions } from '@sand/markdown/contract'
 import type { FileOpener, Item, MediaImage, MediaVideo, RendererRegistry, Row, Surface } from '../contract'
@@ -10,6 +11,7 @@ export interface RowContext extends Surface {
   kit: Kit
   registry: RendererRegistry
   markdown: Markdown
+  download: Images['download']
   media: MediaImage
   video: MediaVideo
   prose: NodeOptions
@@ -48,7 +50,8 @@ export const actionRow = ({ shownOnTouch, space, class: extra }: ActionRowProps,
   <Watch
     source={() =>
       [
-        'flex h-6 shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible-within:opacity-100 touch:mt-2 touch:h-10 touch:gap-2',
+        'flex h-6 shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible-within:opacity-100 touch:h-10 touch:gap-2',
+        space === 'kept' && 'touch:mt-2',
         shownOnTouch() ? 'touch:opacity-100' : HIDDEN_ON_TOUCH[space],
         extra,
       ]

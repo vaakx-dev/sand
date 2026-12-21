@@ -2,7 +2,7 @@ import { Rows, Watch } from '@sand/web-client/web/contract'
 import { settingMark } from '@sand/settings/contract'
 import type { Choice, Kit } from '@sand/ui-kit/contract'
 import type { GroupState, ToolLoad } from '../contract'
-import { untrack, type Sig } from '@sand/reactive'
+import { sig, untrack, type Sig } from '@sand/reactive'
 import { groupsItem } from './items'
 
 export type Choose = (group: string, load: ToolLoad) => void
@@ -15,12 +15,15 @@ const loads: Choice<ToolLoad>[] = [
 
 const countText = (group: GroupState) => (group.tools.length === 1 ? '1 tool' : `${group.tools.length} tools`)
 
-const groupRow = ({ segmented, settingsRow }: Kit, group: Sig<GroupState>, choose: Choose) => {
+const groupRow = ({ segmented, settingsRow, expandRow, rowDetail }: Kit, group: Sig<GroupState>, choose: Choose) => {
   const { name, label, load } = untrack(() => group.get())
-  return settingsRow(
+  const open = sig(false)
+  const row = settingsRow(
     {
       title: group.map(value => value.label),
       detail: group.map(countText),
+      expanded: open,
+      onOpen: open.toggle(),
       reset: { changed: () => group.get().chosen !== load, run: () => choose(name, load) },
     },
     segmented(
@@ -30,6 +33,9 @@ const groupRow = ({ segmented, settingsRow }: Kit, group: Sig<GroupState>, choos
       { label: `How ${label} tools load` },
     ),
   )
+  return expandRow({}, row, <Watch source={open}>{shown => shown && rowDetail(
+    <Watch source={group}>{value => value.tools.map(tool => <code key={tool} className="text-xs wrap-anywhere text-neutral-300">{tool}</code>)}</Watch>,
+  )}</Watch>)
 }
 
 const groupRows = (kit: Kit, groups: Sig<GroupState[] | undefined>, choose: Choose) =>

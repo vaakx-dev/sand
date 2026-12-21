@@ -1,3 +1,4 @@
+import type { Kit } from '@sand/ui-kit/contract'
 import { settingMark } from '@sand/settings/contract'
 import { type Sig, useSignal } from '@sand/reactive'
 import { DeviceRow, DeviceSection } from '@sand/device-screen/web'
@@ -22,12 +23,13 @@ const aborted = (error: unknown) => error instanceof DOMException && error.name 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 interface SectionProps {
+  kit: Kit
   ssh: SshMachines
   state: Sig<SshState>
   onMount: () => () => void
 }
 
-function SshSection({ ssh, state, onMount }: SectionProps) {
+function SshSection({ kit, ssh, state, onMount }: SectionProps) {
   useEffect(onMount, [onMount])
   const { machines, hosts } = useSignal(state)
   const [runs, setRuns] = useState<Record<string, Run | undefined>>({})
@@ -80,6 +82,14 @@ function SshSection({ ssh, state, onMount }: SectionProps) {
                 Reconnect
               </Button>
             )}
+            {kit.confirmButton({
+              disabled: () => running(pc),
+              action: {
+                id: 'disconnect', label: broken ? 'Remove' : 'Disconnect', danger: true,
+                confirm: `Disconnect ${name} and forget its saved SSH connection?`,
+                run: () => ssh.disconnect(pc),
+              },
+            })}
           </DeviceRow>
         )
       })}
@@ -124,6 +134,6 @@ function SshSection({ ssh, state, onMount }: SectionProps) {
   )
 }
 
-export const sshSection = (ssh: SshMachines, state: Sig<SshState>, onMount: SectionProps['onMount']) => (
-  <SshSection ssh={ssh} state={state} onMount={onMount} />
+export const sshSection = (kit: Kit, ssh: SshMachines, state: Sig<SshState>, onMount: SectionProps['onMount']) => (
+  <SshSection kit={kit} ssh={ssh} state={state} onMount={onMount} />
 )

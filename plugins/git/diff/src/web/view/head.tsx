@@ -18,7 +18,7 @@ export function DiffFileHead({ file, options }: { file: () => DiffHeadFile; opti
     <div
       style={{
         position: 'sticky',
-        top: 48,
+        top: 0,
         zIndex: 10,
         display: 'flex',
         height: 40,

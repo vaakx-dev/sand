@@ -90,7 +90,7 @@ const ruleRow = ({ kit, removeRule }: PageParts, rule: Sig<Rule>) =>
   )
 
 const decisionFull = ({ summary, reason }: Decision) => (
-  <div className="flex min-w-0 flex-col gap-1 pb-3 text-sm wrap-anywhere text-neutral-400">
+  <div className="flex min-w-0 flex-col gap-1 text-sm wrap-anywhere text-neutral-400">
     <span className="font-mono text-neutral-100">{tildeHome(summary)}</span>
     {reason ? <span>{reason}</span> : null}
   </div>
@@ -98,15 +98,15 @@ const decisionFull = ({ summary, reason }: Decision) => (
 
 const decisionRow = ({ kit }: PageParts, decision: Sig<Decision>) => {
   const open = sig(false)
-  return (
-    <div className="flex min-w-0 flex-col">
-      {kit.settingsRow({
-        title: oneLine(() => `${decision.get().tool}: ${tildeHome(decision.get().summary)}`),
-        detail: oneLine(() => decisionDetail(decision.get())),
-        onOpen: () => open.set(!open.get()),
-      })}
-      <When source={open}>{() => decisionFull(decision.get())}</When>
-    </div>
+  return kit.expandRow(
+    {},
+    kit.settingsRow({
+      title: oneLine(() => `${decision.get().tool}: ${tildeHome(decision.get().summary)}`),
+      detail: oneLine(() => decisionDetail(decision.get())),
+      expanded: open,
+      onOpen: open.toggle(),
+    }),
+    <When source={open}>{() => kit.rowDetail(decisionFull(decision.get()))}</When>,
   )
 }
 

@@ -4,7 +4,7 @@ import { tools, toolsChange } from '@sand/tools/contract'
 import { definePlugin } from 'drydock'
 import { z } from 'zod'
 import { serverConfig, serverName } from './config'
-import { mcpServers, mcpServersWire } from './contract'
+import { mcpReconnect, mcpServers, mcpServersWire } from './contract'
 import { mountServer, type MountedServer, type Needs } from './servers'
 
 export default definePlugin({
@@ -30,5 +30,10 @@ export default definePlugin({
     }
     ctx.on(toolsChange, () => mounted.forEach(each => each.sync()))
     ctx.watch(server, found => found?.handle(mcpServers, states))
+    ctx.watch(server, found => found?.handle(mcpReconnect, ({ name }) => {
+      const target = mounted.find(each => each.state().name === name)
+      if (!target) throw new Error('Unknown MCP server')
+      target.reconnect()
+    }))
   },
 })

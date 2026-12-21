@@ -33,6 +33,7 @@
     "@sand/server": "workspace:*",
     "@sand/settings": "workspace:*",
     "@sand/ui": "workspace:*",
+    "@sand/ui-kit": "workspace:*",
     "@sand/util": "workspace:*",
     "drydock": "github:vaakx-dev/drydock#v0.2.0-alpha.1",
     "react": "^19.3.1",

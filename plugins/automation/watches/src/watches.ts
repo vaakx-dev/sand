@@ -134,6 +134,13 @@ export const createWatches = (ctx: Context, book: Book, timings: Timings): Watch
       }
       return book.get(watch.id)?.watch ?? watch
     },
+    update(id, label, data) {
+      const stored = book.get(id)
+      if (!stored) throw new Error('Watch not found')
+      const watch = { ...stored.watch, label, data }
+      book.put({ ...stored, watch })
+      return watch
+    },
     remove: drop,
     get: id => book.get(id)?.watch,
     list: (owner, subject) =>

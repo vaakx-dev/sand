@@ -47,6 +47,7 @@ export const createParts = (ctx: TranscriptContext, registry: RendererRegistry, 
         chip,
         open,
         media: images.image,
+        download: images.download,
         video: images.video,
         prose: {
           image: images.replyImage(surface.conversation),

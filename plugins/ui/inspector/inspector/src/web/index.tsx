@@ -1,3 +1,4 @@
+import { kit } from '@sand/ui-kit/contract'
 import { pcs, pcsChange, wire, wireHello } from '@sand/devices-contract'
 import { featureState, type FeatureState } from '@sand/features/contract'
 import { unanswered } from '@sand/host-hub/contract'
@@ -29,7 +30,7 @@ const loopback = (host: string) => host === 'localhost' || host === '[::1]' || h
 export default definePlugin({
   name: 'inspector',
   description: "A small card at a chat's top right with rows for model, PC/folder, editor, context meter, thread usage, and plugin-contributed details",
-  inject: { shell },
+  inject: { shell, kit },
   apply(ctx) {
 
     const features = sig<FeatureState | undefined>(undefined)
@@ -78,6 +79,11 @@ export default definePlugin({
       }
     })
 
+    const notices = toastsOf(ctx)
+    const copyFolder = async (path: string) => {
+      const copied = await ctx.kit.copyText(path)
+      notices.show(copied ? { tone: 'success', title: 'Path copied' } : { tone: 'danger', title: 'Couldn’t copy path' })
+    }
     ctx.watch(pcs, foundPcs => {
       if (!foundPcs) return
       const pcChanges = pulse(ctx, [pcsChange])
@@ -90,7 +96,7 @@ export default definePlugin({
         group: 'place',
         order: 10,
         shows: () => true,
-        render: subject => <PcRow nameOf={pcName} subject={subject} />,
+        render: subject => <PcRow copy={copyFolder} nameOf={pcName} subject={subject} />,
       })
     })
 
@@ -100,7 +106,6 @@ export default definePlugin({
     const pickedEditor = stored('sand.editor', '')
     let askedDevice: string | undefined
     const watchUsage = sig<ReturnType<InspectorParts['usageWatcher']>>(undefined)
-    const notices = toastsOf(ctx)
 
     ctx.watch(wire, foundWire => {
       if (!foundWire) return

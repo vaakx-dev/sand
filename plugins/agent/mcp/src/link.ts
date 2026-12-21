@@ -32,8 +32,14 @@ export const openLink = (name: string, config: ServerConfig, events: LinkEvents)
     timer = setTimeout(connect, delay)
   }
 
+  const listed = (tools: Tool[]) => {
+    if (closed || !client) return
+    events.listed(tools)
+    set({ state: 'ready', tools: tools.map(tool => tool.name) })
+  }
+
   const listChanged = {
-    tools: { onChanged: (error: Error | null, tools: Tool[] | null) => (error ? events.report(error) : tools && events.listed(tools)) },
+    tools: { onChanged: (error: Error | null, tools: Tool[] | null) => (error ? events.report(error) : tools && listed(tools)) },
   }
 
   async function connect() {
@@ -48,8 +54,7 @@ export const openLink = (name: string, config: ServerConfig, events: LinkEvents)
       if (closed) return void next.close()
       client = next
       failures = 0
-      events.listed(tools)
-      set({ state: 'ready' })
+      listed(tools)
     } catch (error) {
       void next.close()
       retry(error)
@@ -63,6 +68,11 @@ export const openLink = (name: string, config: ServerConfig, events: LinkEvents)
 
   return {
     status: () => status,
+    reconnect() {
+      if (closed || status.state !== 'failed') return
+      clearTimeout(timer)
+      void connect()
+    },
     call(tool: string, input: Record<string, unknown>, options: RequestOptions): Promise<CallToolResult> {
       if (!client) throw new Error(unavailable())
       return client.callTool({ name: tool, arguments: input }, options)

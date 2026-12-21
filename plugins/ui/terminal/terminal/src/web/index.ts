@@ -32,7 +32,10 @@ export default definePlugin({
       ctx.kit.style(ctx, xterm.then(module => module.xtermCss))
       return xterm.then(module => module.createScreen)
     }
-    const screens = () => (loading ??= styledScreens())
+    const screens = () => (loading ??= styledScreens().catch(error => {
+      loading = undefined
+      throw error
+    }))
 
     const shelfOf = ({ session, device, cwd }: Subject & { cwd: string }) => {
       const key = shelfKey(session, device)

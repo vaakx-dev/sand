@@ -1,7 +1,8 @@
 import type { RoutineScheduleItem, ScheduleItem, WatchScheduleItem } from '@sand/agent-schedule/contract'
 import { errorMessage, oneLine } from '@sand/util'
-import { menuTarget, Watch, When, Rows } from '@sand/web-client/web/contract'
+import { Watch, When, Rows } from '@sand/web-client/web/contract'
 import { derive, sig } from '@sand/reactive'
+import { cronText } from './cron'
 import type { Parts } from './parts'
 
 function routineError(item: RoutineScheduleItem) {
@@ -13,7 +14,7 @@ function scheduleError(item: ScheduleItem) {
 }
 
 function routineWhen(item: RoutineScheduleItem) {
-  if (item.when.kind === 'cron') return item.when.cron
+  if (item.when.kind === 'cron') return cronText(item.when.cron)
   return new Date(item.when.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
@@ -29,82 +30,50 @@ function scheduleMeta(item: ScheduleItem) {
   return [prefix, oneLine(item.instructions)].filter(Boolean).join(' · ')
 }
 
-function scheduleRow(parts: Parts, item: () => ScheduleItem) {
-  const { kit } = parts.ctx
-  const menu = kit.contextMenu()
-  const actions = () => {
-    const current = item()
-    const failed = scheduleError(current)
-    return [
-      failed
-        ? {
-            id: 'retry',
-            label: 'Try again',
-            run: () => parts.toasts.attempt('Couldn’t retry schedule', () => parts.store.schedules.retry(current.id)),
-          }
-        : {
-            id: 'pause',
-            label: current.paused ? 'Resume' : 'Pause',
-            run: () => parts.toasts.attempt(`Couldn’t ${current.paused ? 'resume' : 'pause'} schedule`, () => parts.store.schedules.pause(current.id, !current.paused)),
-          },
-      {
-        id: 'remove',
-        label: 'Delete',
-        icon: 'trash',
-        danger: true,
-        confirm: `Delete “${current.name}”?`,
-        run: () => parts.toasts.attempt('Couldn’t delete schedule', () => parts.store.schedules.remove(current.id)),
-      },
-    ]
-  }
-  const spec = () => ({ title: item().name, actions: actions() })
-  const target = menuTarget(menu.target(spec, event => menu.openBelow(event, spec)))
-  return (
-    <div className="contents">
-      <button
-        ref={target}
-        type="button"
-        aria-haspopup="menu"
-        className="ui-row group flex min-h-8 w-full min-w-0 items-center gap-3 px-2 py-1 text-left text-sm text-neutral-100 ring-inset transition-colors hover:bg-neutral-700 touch:min-h-12"
-      >
-        <span className="inline-flex shrink-0 text-neutral-400">
-          <Watch source={() => item().kind}>{kind => kit.icon(kind === 'routine' ? 'clock' : 'eye', 'sm')}</Watch>
-        </span>
-        <Watch source={item}>
-          {current => (
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className={`min-w-0 truncate text-sm font-medium ${current.paused ? 'text-neutral-400' : 'text-neutral-200'}`}>{current.name}</span>
-              <span className={`ui-metric truncate text-xs ${scheduleError(current) ? kit.toneText.danger : 'text-neutral-500'}`}>{scheduleMeta(current)}</span>
-            </span>
-          )}
-        </Watch>
-      </button>
-      {menu.view()}
-    </div>
-  )
-}
+const presets = [
+  ['Hourly', '0 * * * *'],
+  ['Daily', '0 9 * * *'],
+  ['Weekdays', '0 9 * * 1-5'],
+  ['Weekly', '0 9 * * 1'],
+] as const
 
-function addRoutineForm(parts: Parts, agentId: string, done: () => void) {
+const localTime = (at: number) => new Date(at - new Date(at).getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+
+function scheduleForm(parts: Parts, agentId: string, done: () => void, item?: ScheduleItem) {
   const { kit } = parts.ctx
-  const name = sig('')
-  const repeat = sig('')
-  const instructions = sig('')
+  const name = sig(item?.name ?? '')
+  const when = item?.kind === 'routine' ? item.when : undefined
+  const once = when?.kind === 'once'
+  const timed = item?.kind !== 'watch'
+  const schedule = sig(once ? localTime(when.at) : when?.cron ?? '')
+  const instructions = sig(item?.instructions ?? '')
   const saving = sig(false)
   const failure = sig('')
-  const ready = () => Boolean(name.get().trim() && repeat.get().trim() && instructions.get().trim()) && !saving.get()
-
+  const ready = () => Boolean(name.get().trim() && (!timed || schedule.get().trim()) && instructions.get().trim()) && !saving.get()
+  const preview = () => {
+    const cron = schedule.get().trim()
+    if (!cron) return null
+    try {
+      return kit.secondaryText(cronText(cron))
+    } catch (error) {
+      return kit.errorText(errorMessage(error))
+    }
+  }
   const submit = async () => {
     if (!ready()) return
     saving.set(true)
     failure.set('')
     try {
-      await parts.store.schedules.add({
-        kind: 'routine',
-        agentId,
-        name: name.get().trim(),
-        repeat: repeat.get().trim(),
-        instructions: instructions.get().trim(),
-      })
+      const fields = { name: name.get().trim(), instructions: instructions.get().trim() }
+      const repeat = schedule.get().trim()
+      if (item) {
+        await parts.store.schedules.update({
+          id: item.id,
+          ...fields,
+          ...(when?.kind === 'cron' && { repeat }),
+          ...(once && repeat !== localTime(when.at) && { at: Date.parse(repeat) }),
+        })
+      } else await parts.store.schedules.add({ kind: 'routine', agentId, repeat, ...fields })
       done()
     } catch (error) {
       failure.set(errorMessage(error))
@@ -112,19 +81,115 @@ function addRoutineForm(parts: Parts, agentId: string, done: () => void) {
       saving.set(false)
     }
   }
-
   return (
-    <div className="ui-panel flex flex-col gap-3 p-3">
+    <div className="flex min-w-0 flex-col gap-3">
       {kit.field({ label: 'Name' }, kit.textInput({ bindValue: name, maxLength: 60, placeholder: 'Morning check-in' }))}
-      {kit.field({ label: 'Cron schedule' }, kit.textInput({ bindValue: repeat, placeholder: '0 9 * * 1-5' }))}
-      {kit.field({ label: 'Instructions' }, kit.textArea({ bindValue: instructions, rows: 2, placeholder: 'Summarize what changed overnight.' }))}
+      {timed && (once ? kit.field({ label: 'Run at' }, kit.textInput({ bindValue: schedule, type: 'datetime-local' })) : (
+        <div className="flex min-w-0 flex-col gap-1">
+          {kit.field({ label: when ? 'Cron schedule · ' + when.zone : 'Cron schedule' }, kit.textInput({ bindValue: schedule, placeholder: '0 9 * * 1-5' }))}
+          <div className="flex flex-wrap gap-1">
+            {presets.map(([label, value]) => <span key={value}>{kit.quietButton({ size: 'sm', onClick: () => schedule.set(value) }, label)}</span>)}
+          </div>
+          <Watch source={schedule}>{preview}</Watch>
+        </div>
+      ))}
+      {kit.field({ label: 'Instructions' }, kit.textArea({ bindValue: instructions, rows: 4, placeholder: 'Summarize what changed overnight.' }))}
       <When source={() => Boolean(failure.get())}>{() => kit.errorText(() => failure.get())}</When>
       <div className="flex items-center justify-end gap-2">
         {kit.secondaryAction({ size: 'sm', onClick: done }, 'Cancel')}
-        {kit.primaryAction({ size: 'sm', disabled: () => !ready(), onClick: () => void submit() }, () => (saving.get() ? 'Adding…' : 'Add routine'))}
+        {kit.primaryAction({ size: 'sm', disabled: () => !ready(), onClick: () => void submit() }, () => saving.get() ? 'Saving…' : item ? 'Save' : 'Add routine')}
       </div>
     </div>
   )
+}
+
+function scheduleInfo(item: ScheduleItem) {
+  const time = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  if (item.kind === 'watch') return (
+    <>
+      <span>{watchDetail(item)}</span>
+      {item.changed && <span>Last change · {time(item.changed)}</span>}
+      {item.filter?.include && <code>Include: {item.filter.include}</code>}
+      {item.filter?.exclude && <code>Exclude: {item.filter.exclude}</code>}
+      {item.pace?.cooldownMinutes && <span>Cooldown: {item.pace.cooldownMinutes} min</span>}
+      {item.pace?.wakesPerHour && <span>Up to {item.pace.wakesPerHour} wakes per hour</span>}
+      {Object.entries(item.info ?? {}).map(([key, value]) => <span key={key}>{key}: {value}</span>)}
+      {item.error && <span className="text-danger-400">{item.error}</span>}
+    </>
+  )
+  return (
+    <>
+      <span>{routineWhen(item)}</span>
+      {item.when.kind === 'cron' && <code className="text-xs text-neutral-400">{item.when.cron} · {item.when.zone}</code>}
+      {item.next !== undefined && !item.paused && <span>Next run · {time(item.next)}</span>}
+      {item.last && <span>Last run · {time(item.last.at)} · {item.last.outcome}</span>}
+      {item.last?.reason && <span>{item.last.reason}</span>}
+      {item.last?.error && <span className="text-danger-400">{item.last.error}</span>}
+      {item.check && <code>Check: {item.check}</code>}
+    </>
+  )
+}
+
+function showSchedule(parts: Parts, initial: ScheduleItem) {
+  const { kit, shell } = parts.ctx
+  const { schedules } = parts.store
+  const { id, agentId } = initial
+  const current = () => schedules.list(agentId)?.find(item => item.id === id)
+  const edit = sig<ScheduleItem | undefined>(undefined)
+  const running = sig(false)
+  const run = async () => {
+    if (running.get()) return
+    running.set(true)
+    try {
+      await schedules.run(id)
+      parts.toasts.show({ tone: 'success', title: 'Run started' })
+    } catch (error) {
+      parts.toasts.error('Couldn’t start run', error)
+    } finally {
+      running.set(false)
+    }
+  }
+  shell.sheet({
+    label: initial.name,
+    title: () => edit.get() ? 'Edit schedule' : current()?.name ?? initial.name,
+    size: 'sm',
+    body: close => <Watch source={edit}>{editing => editing ? scheduleForm(parts, agentId, () => edit.set(undefined), editing) : (
+      <Watch source={current}>{item => {
+        if (!item) return kit.emptyState({ text: 'Schedule not found' })
+        const retry = item.kind === 'routine' && routineError(item)
+        const toggle = () => parts.toasts.attempt('Couldn’t change schedule', () => retry ? schedules.retry(id) : schedules.pause(id, !item.paused))
+        return (
+          <div className="flex min-w-0 flex-col gap-4 text-sm whitespace-pre-wrap wrap-anywhere">
+            <div className="flex flex-col gap-1 text-neutral-300">
+              {item.paused && kit.secondaryText('Paused')}
+              {scheduleInfo(item)}
+            </div>
+            <p>{item.instructions}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              {kit.primaryAction({ size: 'sm', disabled: running, onClick: run }, 'Run now')}
+              {kit.secondaryAction({ size: 'sm', onClick: () => edit.set(item) }, 'Edit')}
+              {kit.quietButton({ size: 'sm', onClick: toggle }, kit.icon(retry ? 'refresh' : item.paused ? 'play' : 'pause', 'sm'), retry ? 'Try again' : item.paused ? 'Resume' : 'Pause')}
+              {kit.confirmButton({ action: {
+                id: 'delete', label: 'Delete', danger: true, confirm: 'Delete “' + item.name + '”?',
+                run: async () => { await schedules.remove(id); close() },
+              } })}
+            </div>
+          </div>
+        )
+      }}</Watch>
+    )}</Watch>,
+  })
+}
+
+function scheduleRow(parts: Parts, item: () => ScheduleItem) {
+  const { kit } = parts.ctx
+  return kit.listRow({
+    lead: kit.icon(item().kind === 'routine' ? 'clock' : 'eye', 'sm'),
+    title: () => item().name,
+    meta: <Watch source={item}>{current => <span className={scheduleError(current) ? kit.toneText.danger : undefined}>{scheduleMeta(current)}</span>}</Watch>,
+    opens: true,
+    onClick: () => showSchedule(parts, item()),
+  })
 }
 
 function schedulesBlock(parts: Parts, agentId: string) {
@@ -138,7 +203,7 @@ function schedulesBlock(parts: Parts, agentId: string) {
         <span className="ui-section-head text-neutral-400">{'Schedules & watches'}</span>
         {kit.secondaryAction({ size: 'sm', onClick: () => adding.update(open => !open) }, () => (adding.get() ? 'Close' : 'Add routine'))}
       </div>
-      <When source={adding}>{() => addRoutineForm(parts, agentId, () => adding.set(false))}</When>
+      <When source={adding}>{() => scheduleForm(parts, agentId, () => adding.set(false))}</When>
       <When source={() => items.get().length > 0}>
         {() => (
           <div className="-mx-2 flex flex-col gap-1">

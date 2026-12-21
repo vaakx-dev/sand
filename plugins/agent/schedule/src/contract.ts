@@ -5,6 +5,8 @@ import { checkPattern, type Filter, type Pace } from '@sand/watches/contract'
 import { service } from 'drydock'
 import type { z } from 'zod'
 
+export { parseCron } from '@sand/schedules/contract'
+
 type ScheduleKind = (typeof scheduleKinds)[number]
 
 interface ScheduleBase {
@@ -54,6 +56,8 @@ type ScheduleAddInput = z.output<ReturnType<typeof scheduleAddInput>>
 interface AgentSchedules {
   list(agentId?: string): ScheduleItem[]
   add(input: ScheduleAddInput): Promise<ScheduleItem>
+  update(input: ScheduleUpdateInput): Promise<ScheduleItem>
+  run(id: string): Promise<void>
   pause(id: string, paused: boolean): Promise<ScheduleItem>
   remove(id: string): Promise<boolean>
   retry(id: string): Promise<ScheduleItem>
@@ -114,6 +118,19 @@ const scheduleAdd = request('schedule.add', {
   callers,
 })
 
+const updateInput = schema(z => z.object({
+  id: z.string().min(1),
+  name: scheduleName(z),
+  instructions: z.string().trim().min(1),
+  repeat: z.string().trim().min(1).optional(),
+  at: z.number().int().positive().optional(),
+}))
+
+type ScheduleUpdateInput = z.output<ReturnType<typeof updateInput>>
+
+const scheduleUpdate = request('schedule.update', { input: updateInput, output: type<ScheduleItem>() })
+const scheduleRun = request('schedule.run', { input: z => z.object({ id: z.string().min(1) }), output: type<void>() })
+
 const schedulePause = request('schedule.pause', {
   input: z => z.object({ id: z.string().min(1), paused: z.boolean() }),
   output: type<ScheduleItem>(),
@@ -153,6 +170,9 @@ export {
   schedulePause,
   scheduleRemove,
   scheduleRetry,
+  scheduleRun,
+  scheduleUpdate,
+  type ScheduleUpdateInput,
   scheduleWatchKinds,
   schedulesChangeWire,
   type AgentSchedules,

@@ -8,12 +8,13 @@ type MenuItem = Props<HTMLButtonElement> & {
   size?: Value<'sm' | 'md'>
   tone?: 'danger'
   icon?: IconName
+  reserveIcon?: boolean
   active?: Value<boolean>
 }
 
 export const choiceCheck = (on: Value<boolean>) => live(() => read(on) && <span className="inline-flex shrink-0 text-neutral-100">{icon('check')}</span>)
 const fill = surfaceFill('group')
-export const menuItem = ({ size, tone, active = false, icon: glyph, class: extra, ...props }: MenuItem, ...children: Child[]) =>
+export const menuItem = ({ size, tone, active = false, icon: glyph, reserveIcon, class: extra, ...props }: MenuItem, ...children: Child[]) =>
   rowButton(
     {
       role: 'menuitem',
@@ -29,7 +30,7 @@ export const menuItem = ({ size, tone, active = false, icon: glyph, class: extra
         extra,
       ],
     },
-    glyph && <span className="inline-flex shrink-0 text-neutral-400">{icon(glyph)}</span>,
+    (glyph || reserveIcon) && <span aria-hidden="true" className="inline-flex w-4 shrink-0 justify-center text-neutral-400">{glyph && icon(glyph)}</span>,
     ...children,
   )
 

@@ -134,7 +134,6 @@ function LocalPreview({ file, kit }: { file: File; kit: Kit }) {
 }
 
 const icons = { failed: 'alert', pdf: 'file-text', archive: 'file-archive', file: 'file' } as const
-const coverClass = 'absolute inset-0 flex items-center justify-center bg-neutral-900/60 text-danger-400'
 
 function Attachment({ parts, item, menu }: { parts: ViewParts; item: Held; menu: ContextMenu }) {
   const { kit, tray, media } = parts
@@ -160,13 +159,13 @@ function Attachment({ parts, item, menu }: { parts: ViewParts; item: Held; menu:
       kit.closeButton({
         title: 'Remove',
         size: 'sm',
-        ...(thumb ? { class: 'absolute top-1 right-1 bg-neutral-900/60' } : { surface: 'raised' }),
+        ...(thumb && !failed ? { class: 'absolute top-1 right-1 bg-neutral-900/60' } : { surface: 'raised' }),
         onClick: () => tray.remove(item),
       }),
-    [kit, tray, item, thumb],
+    [kit, tray, item, thumb, failed],
   )
   const progress = <ProgressBar item={item} look={look} />
-  if (thumb)
+  if (thumb && !failed)
     return (
       <span
         ref={target}
@@ -174,24 +173,23 @@ function Attachment({ parts, item, menu }: { parts: ViewParts; item: Held; menu:
         title={nameOf(item) + ' · ' + statusOf(tray, item, look)}
       >
         {picture}
-        {failed &&
-          (look.retry ? (
-            kit.plainButton({ class: coverClass, title: look.error + '. Retry', onClick: retryOf(tray, item) }, kit.icon('retry', 'md'))
-          ) : (
-            <span className={coverClass}>{kit.icon('alert', 'md')}</span>
-          ))}
         {close}
         {progress}
       </span>
     )
   const kind = failed ? 'failed' : isPdf(item) ? 'pdf' : isArchiveName(nameOf(item)) ? 'archive' : 'file'
   return (
-    <div ref={target} className="relative flex min-h-8 items-center gap-2 text-sm text-neutral-100">
-      <span className={failed ? 'inline-flex shrink-0 text-danger-400' : 'inline-flex shrink-0 text-neutral-400'}>{kit.icon(icons[kind], 'md')}</span>
-      <span className="min-w-0 flex-1 truncate">{nameOf(item)}</span>
-      <span className={['max-w-1/2 shrink-0 truncate text-xs tabular-nums', failed ? 'text-danger-400' : 'text-neutral-500'].join(' ')}>
-        {statusOf(tray, item, look)}
+    <div ref={target} className="relative flex min-h-8 min-w-0 w-full items-center gap-2 text-sm text-neutral-100">
+      {thumb ? (
+        <span className="relative block h-12 w-12 shrink-0 overflow-hidden rounded-md">{picture}</span>
+      ) : (
+        <span className={failed ? 'inline-flex shrink-0 text-danger-400' : 'inline-flex shrink-0 text-neutral-400'}>{kit.icon(icons[kind], 'md')}</span>
+      )}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate">{nameOf(item)}</span>
+        {failed && <span className="text-xs whitespace-pre-wrap wrap-anywhere text-danger-400">{look.error}</span>}
       </span>
+      {!failed && <span className="shrink-0 text-xs text-neutral-500 tabular-nums">{statusOf(tray, item, look)}</span>}
       {failed && look.retry && kit.linkButton({ class: 'shrink-0 text-xs', onClick: retryOf(tray, item) }, 'Retry')}
       {close}
       {progress}

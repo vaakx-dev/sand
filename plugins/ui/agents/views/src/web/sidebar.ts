@@ -49,7 +49,7 @@ function moveAction(parts: Parts, agent: AgentSummary): MenuAction {
   }
 }
 
-function agentMenu(parts: Parts, agent: AgentSummary): MenuAction[] {
+export function agentMenu(parts: Parts, agent: AgentSummary): MenuAction[] {
   const pending = parts.store.pendingCreate(agent.id)
   if (pending) {
     return [
@@ -63,6 +63,7 @@ function agentMenu(parts: Parts, agent: AgentSummary): MenuAction[] {
     moveAction(parts, agent),
     pauseAction(parts, agent),
     ...(chat ? [snoozeAction(parts.ctx.threads, chat)] : []),
+    { id: 'copy-link', label: 'Copy link', icon: 'link', run: () => parts.ctx.kit.copyText(parts.ctx.shell.link({ kind: agentRoute, id: agent.id })) },
     deleteAction(parts, agent.id, agentName(agent)),
   ]
 }

@@ -60,6 +60,13 @@ function createFakeStores() {
       scheduleMap.set(item.id, item)
       return item
     },
+    update(id, data, when) {
+      const item = scheduleMap.get(id)!
+      const updated = { ...item, data, when: when ?? item.when }
+      scheduleMap.set(id, updated)
+      return updated
+    },
+    run: () => {},
     get: id => scheduleMap.get(id),
     list: (owner, subject) =>
       [...scheduleMap.values()].filter(item => item.owner === owner && (subject === undefined || item.subject === subject)),
@@ -99,6 +106,11 @@ function createFakeStores() {
       }
       watchMap.set(item.id, item)
       return item
+    },
+    update(id, label, data) {
+      const updated = { ...watchMap.get(id)!, label, data }
+      watchMap.set(id, updated)
+      return updated
     },
     get: id => watchMap.get(id),
     list: (owner, subject) =>
@@ -148,6 +160,7 @@ test('createScheduleService unifies routine and watch add, list, pause, retry, r
   const { schedules, watches } = createFakeStores()
   const changed: string[] = []
   const service = createScheduleService({
+    runWatch: async () => {},
     schedules: () => schedules,
     watches: () => watches,
     onWatchChange: agentId => changed.push(agentId),
@@ -208,6 +221,7 @@ test('createScheduleService unifies routine and watch add, list, pause, retry, r
 test('createScheduleService rejects self-watch and mutual bot-state watch loops', async () => {
   const { schedules, watches } = createFakeStores()
   const service = createScheduleService({
+    runWatch: async () => {},
     schedules: () => schedules,
     watches: () => watches,
     onWatchChange: () => {},
@@ -347,7 +361,7 @@ test('wakeAgent skips paused watches, rejects paused agents, and completes activ
 
 test('split schedule tools support compact/verbose list filtering, on-demand watch kinds, add, and manage', async () => {
   const { schedules, watches } = createFakeStores()
-  const service = createScheduleService({ schedules: () => schedules, watches: () => watches, onWatchChange: () => {} })
+  const service = createScheduleService({ runWatch: async () => {}, schedules: () => schedules, watches: () => watches, onWatchChange: () => {} })
   const call = (async (method: unknown, input: Record<string, unknown>) => {
     if (method === scheduleList) return service.list(input.agentId as string | undefined)
     if (method === scheduleWatchKinds) return service.watchKinds()
@@ -404,4 +418,28 @@ test('split schedule tools support compact/verbose list filtering, on-demand wat
   const oneKind = String(await scheduleWatchKindsTool.run({ kind: 'files' }, ctx))
   expect(oneKind).toContain('- files (Files):')
   expect(oneKind).not.toContain('bot-state')
+})
+
+test('manual runs use the revised instructions without losing checks, filters, zones or pauses', async () => {
+  const { schedules, watches } = createFakeStores()
+  const runs: string[] = []
+  const service = createScheduleService({
+    schedules: () => schedules,
+    watches: () => watches,
+    onWatchChange: () => {},
+    runWatch: async item => { runs.push(item.instructions) },
+  })
+  schedules.run = id => { runs.push(id) }
+  const fields = { agentId: 'bot-1', name: 'Daily', instructions: 'Check', fresh: true }
+  const routine = await service.add({ ...fields, kind: 'routine', repeat: '0 9 * * *', zone: 'UTC', check: 'echo ready' })
+  const watch = await service.add({ ...fields, kind: 'watch', watchKind: 'files', input: { path: 'report.txt' }, include: 'ready' })
+  const patch = { name: 'Morning', instructions: 'Report results' }
+  await service.pause(watch.id, true)
+  expect(await service.update({ ...patch, id: routine.id, repeat: '0 4 * * *' })).toMatchObject({ ...patch, check: 'echo ready', fresh: true, when: { cron: '0 4 * * *', zone: 'UTC' } })
+  expect(await service.update({ ...patch, id: watch.id })).toMatchObject({ ...patch, paused: true, fresh: true, filter: { include: 'ready' } })
+  await service.run(routine.id)
+  await service.run(watch.id)
+  expect(runs).toEqual([routine.id, patch.instructions])
+  await expect(service.run('missing')).rejects.toThrow('No schedule')
+  await expect(service.update({ ...patch, id: watch.id, repeat: '0 4 * * *' })).rejects.toThrow('no timed schedule')
 })

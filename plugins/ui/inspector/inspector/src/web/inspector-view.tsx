@@ -72,7 +72,7 @@ function CardFold({
   )
 }
 
-export function PcRow({ nameOf, subject }: { nameOf(device: string): string; subject: () => Subject }) {
+export function PcRow({ nameOf, subject, copy }: { copy(path: string): void; nameOf(device: string): string; subject: () => Subject }) {
   const { tokens: theme } = useSandTheme()
   const { current, name } = useComputed(() => {
     const current = subject()
@@ -81,8 +81,12 @@ export function PcRow({ nameOf, subject }: { nameOf(device: string): string; sub
   const folder = tildeHome(current.cwd ?? '')
 
   return (
-    <div
-      title={folder}
+    <button
+      type="button"
+      disabled={!current.cwd}
+      onClick={() => current.cwd && copy(current.cwd)}
+      title={current.cwd}
+      aria-label={current.cwd ? `Copy path: ${current.cwd}` : undefined}
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -112,7 +116,7 @@ export function PcRow({ nameOf, subject }: { nameOf(device: string): string; sub
           {folder}
         </span>
       ) : null}
-    </div>
+    </button>
   )
 }
 

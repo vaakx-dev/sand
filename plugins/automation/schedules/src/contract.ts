@@ -1,5 +1,6 @@
 import { event, service, type Dispose } from 'drydock'
 
+export { parseCron } from './time/cron'
 export { localInstant, systemZone } from './time/zone'
 
 export type When = { kind: 'once'; at: number } | { kind: 'cron'; cron: string; zone: string }
@@ -58,6 +59,8 @@ export type Handler = (schedule: Schedule, fire: Fire, signal: AbortSignal) => P
 export interface Schedules {
   handle(owner: string, handler: Handler): Dispose
   create(spec: NewSchedule): Schedule
+  update(id: string, data: unknown, when?: When): Schedule
+  run(id: string): void
   pause(id: string, paused: boolean): Schedule
   retry(id: string): Schedule
   remove(id: string): boolean

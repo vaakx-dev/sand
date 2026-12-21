@@ -20,6 +20,8 @@ import {
   schedulePause,
   scheduleRemove,
   scheduleRetry,
+  scheduleRun,
+  scheduleUpdate,
   schedulesChangeWire,
   scheduleWatchKinds,
 } from './contract'
@@ -55,6 +57,8 @@ function serveSchedules(ctx: Context, found: Server, service: UnifiedSchedules) 
       const agentId = resolveAgentId(ctx, input.agentId, caller)
       return service.add({ ...input, agentId })
     }),
+    found.handle(scheduleUpdate, input => service.update(input)),
+    found.handle(scheduleRun, ({ id }) => service.run(id)),
     found.handle(schedulePause, ({ id, paused }) => service.pause(id, paused)),
     found.handle(scheduleRemove, ({ id }) => service.remove(id)),
     found.handle(scheduleRetry, ({ id }) => service.retry(id)),
@@ -81,6 +85,18 @@ export default definePlugin({
       schedules: () => ctx.schedules,
       watches: () => ctx.get(watches),
       onWatchChange: broadcast,
+      async runWatch(watch) {
+        const session = ctx.sessions.open(watch.agentId)
+        if (!session) throw failure('not_found', 'This watch has no chat')
+        await ctx.turns.send(session, {
+          prompt: `Manual run of “${watch.name}” for ${watch.target}. No change was reported.\n\n${watch.instructions}`,
+          clientRequestId: Bun.randomUUIDv7(),
+          origin: 'wake',
+          priority: 'watch',
+          label: watch.name,
+          fresh: watch.fresh,
+        })
+      },
     })
 
     const tell = (owner: AgentSummary, moment: Moment) => {

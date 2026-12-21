@@ -112,11 +112,7 @@ export const detailSheet = (kit: Kit, parts: DetailParts): SheetSpec => {
         {event.location && line(kit, 'pin', event.location)}
         {!!guests.length && line(kit, 'users', guests)}
         {calendar && parts.showCalendar && line(kit, 'calendar', calendar.name)}
-        {event.notes && (
-          <div className="whitespace-pre-wrap">
-            <p className="text-sm text-neutral-400">{event.notes}</p>
-          </div>
-        )}
+        {event.notes && <p className="text-sm whitespace-pre-wrap wrap-anywhere text-neutral-400">{event.notes}</p>}
         {invited && writable && answering(kit, parts)}
       </>
     ),

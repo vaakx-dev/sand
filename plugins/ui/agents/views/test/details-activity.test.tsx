@@ -116,6 +116,7 @@ test('runningActivityView Stop and Open buttons trigger server and job actions',
     stop: target => stoppedServers.push(target),
   }
   const jobsService: Jobs = {
+    detail: job => <pre>{job.command}</pre>,
     list: () => [job],
     cancel: async id => {
       cancelledJobs.push(id)
@@ -146,6 +147,12 @@ test('runningActivityView Stop and Open buttons trigger server and job actions',
 
   expect(host.textContent).toContain('Owner: Web UI')
   expect(host.textContent).toContain('Owner: Build Watcher')
+  const command = host.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!
+  expect(host.textContent).not.toContain(job.command)
+  flushSync(() => command.click())
+  expect(host.textContent).toContain(job.command)
+  flushSync(() => command.click())
+  expect(host.textContent).not.toContain(job.command)
 
   const openButton = host.querySelector('button[aria-label="Open dev-app"]') as HTMLButtonElement | null
   const stopServerButton = host.querySelector('button[aria-label="Stop dev-app"]') as HTMLButtonElement | null

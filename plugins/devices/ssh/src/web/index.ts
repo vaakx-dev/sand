@@ -1,15 +1,16 @@
+import { kit } from '@sand/ui-kit/contract'
 import { pcs, wire, wireHello } from '@sand/devices-contract'
 import { settings } from '@sand/settings/contract'
 import { sig } from '@sand/reactive'
 import { definePlugin } from 'drydock'
-import { type SshState, sshHostsChange, sshMachines, sshState, sshStateChange } from '../contract'
+import { type SshState, sshDisconnect, sshHostsChange, sshMachines, sshState, sshStateChange } from '../contract'
 import { attempts } from './attempt'
 
 export default definePlugin({
   name: 'devices-ssh',
   description:
     'SSH hosts on the page: keeps the home PC’s SSH hosts and machines fresh, and connects or reconnects one from its section in Devices settings, asking for passwords and host keys when the caller doesn’t',
-  inject: { wire, pcs },
+  inject: { wire, pcs, kit },
   apply(ctx) {
     const state = sig<SshState>({ hosts: [], machines: [] })
     let loaded = false
@@ -65,6 +66,7 @@ export default definePlugin({
         ensure()
         return state.get().machines
       },
+      disconnect: (pc: string) => ctx.wire.call(sshDisconnect, { pc }),
       ...attempts({ ctx, wire: ctx.wire, pcs: ctx.pcs, prompt: async (prompt, signal) => (await import('./prompt')).askSheet(ctx)(prompt, signal) }),
     }
     ctx.provide(sshMachines, machines)
@@ -77,7 +79,7 @@ export default definePlugin({
         body: () =>
           import('./section').then(({ sshSection }) => () => {
             ensure()
-            return sshSection(machines, state, () => {
+            return sshSection(ctx.kit, machines, state, () => {
               mounted++
               ensure()
               return () => {

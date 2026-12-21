@@ -3,7 +3,7 @@ import { service } from 'drydock'
 
 export type ImageSource = { block: ImageBlock } | { src: string }
 
-export interface VideoSource {
+export interface MediaSource {
   hash: string
   mediaType: string
   name?: string
@@ -41,7 +41,8 @@ export interface VideoOptions {
 
 export interface MediaView {
   image(source: ImageSource, thread: string | undefined, options?: ImageOptions): React.ReactNode
-  video(source: VideoSource, thread: string | undefined, options?: VideoOptions): React.ReactNode
+  video(source: MediaSource, thread: string | undefined, options?: VideoOptions): React.ReactNode
+  download(source: MediaSource, thread: string): Promise<void>
   remember(hash: string, blob: Blob): void
 }
 

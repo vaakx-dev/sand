@@ -2,9 +2,9 @@ import type { Wire } from '@sand/devices-contract'
 import { errorMessage } from '@sand/util'
 import type { Threads } from '@sand/web-client/contract'
 import { mediaSign, type SignItem, type Signed, type StoredMedia } from '../contract'
-import type { ImageSource, VideoSource } from './contract'
+import type { ImageSource, MediaSource } from './contract'
 
-export type SignSource = ImageSource | { video: VideoSource }
+export type SignSource = ImageSource | { file: MediaSource }
 
 export interface Link {
   src: string
@@ -24,7 +24,7 @@ const renewEarly = 300_000
 const itemOf = (source: SignSource): SignItem => {
   if ('src' in source) return { src: source.src }
   if ('block' in source) return { hash: source.block.hash, mediaType: source.block.mediaType, name: source.block.name }
-  return { hash: source.video.hash, mediaType: source.video.mediaType, name: source.video.name }
+  return { hash: source.file.hash, mediaType: source.file.mediaType, name: source.file.name }
 }
 
 export const createSigner = (wire: Wire, threads: Threads, connected: (device?: string) => Promise<void>) => {
@@ -79,7 +79,7 @@ export const createSigner = (wire: Wire, threads: Threads, connected: (device?: 
 
   const localLink = (source: SignSource) => {
     if ('src' in source) return undefined
-    return local.get('block' in source ? source.block.hash : source.video.hash)
+    return local.get('block' in source ? source.block.hash : source.file.hash)
   }
 
   return {
