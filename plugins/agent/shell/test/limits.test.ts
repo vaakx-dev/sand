@@ -45,16 +45,19 @@ test('a silent command, or one that only repeats an error about different files,
         id: 'fake',
         models: ['m'],
         replies: [
+          [{ type: 'call', name: 'find_tools', id: 'github', input: { query: 'github' } }],
           [
+            { type: 'call', name: 'shell', id: 'watch', input: { command: 'exit 0; gh run watch 12345' } },
             { type: 'call', name: 'shell', id: 'quiet', input: { command: quiet, silence_ms: QUIET_SILENCE_MS } },
-            { type: 'call', name: 'shell', id: 'repeating', input: { command: repeating, silence_ms: REPEATING_SILENCE_MS } },
+            { type: 'call', name: 'shell', id: 'repeating', input: { command: `sleep 0; ${repeating}`, silence_ms: REPEATING_SILENCE_MS } },
+            { type: 'call', name: 'shell', id: 'ci', input: { command: `${repeating}; exit 0; gh run list`, silence_ms: REPEATING_SILENCE_MS } },
             { type: 'call', name: 'shell', id: 'chatty', input: { command: chatty, silence_ms: CHATTY_SILENCE_MS } },
           ],
           [{ type: 'text', text: 'Done' }],
         ],
       },
     ],
-    { plugins: ['agent/shell'], options: { shell: { limit_ms: LIMIT_MS } } },
+    { plugins: ['agent/shell', 'git/runner', 'git/github'], options: { shell: { limit_ms: LIMIT_MS } } },
   )
   const chat = sand.chat('fake/m')
   await sand.turns.send(chat, { prompt: 'Run them', clientRequestId: 'one' })
@@ -66,6 +69,10 @@ test('a silent command, or one that only repeats an error about different files,
     .filter(block => block.type === 'tool_result')
   const output = (id: string) => textOf(results.find(block => block.callId === id)?.content ?? [])
 
+  expect(output('github')).toContain('Loaded: pr_checks')
+  expect(output('watch')).toContain('pr_checks')
+  expect(output('repeating')).not.toContain('pr_checks')
+  expect(output('ci')).toMatch(/stopped: only repeated output[\s\S]*pr_checks/)
   expect(output('quiet')).toMatch(/stopped: no output for/)
   expect(output('repeating')).toMatch(/stopped: only repeated output for [\d.]+ minutes, like: Cannot resolve the file \/tmp\//)
   expect(output('chatty')).toMatch(/passed [a-z]+[\s\S]*stopped: still running after/)

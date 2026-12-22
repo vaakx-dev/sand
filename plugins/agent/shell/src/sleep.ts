@@ -10,37 +10,27 @@ const UNIT_SECONDS: Record<string, number> = {
   d: 86_400,
 }
 
-const SKIP_KEYWORDS = new Set(['then', 'do', 'else', 'elif', 'time', '!', 'exec'])
+const CI_REMINDER = 'Use pr_checks with target: "run:<id>", a workflow run URL, PR, branch, tag or commit. If not loaded, call find_tools("github").'
 
-const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+const PREFIX = /^(?:then|do|else|elif|if|time|!|exec|command|env)$|^[a-z_][a-z0-9_]*=|^\$[\w:]+\s*=$/i
+const LOOP = /^(?:for|foreach(?:-object)?|while|until|do)$/i
+const CI_ENDPOINT = /\/(?:actions\/runs|actions\/workflows\/[^/]+\/runs|check-runs|statuses|commits\/[^/]+\/status)(?:[/?#]|$)/i
 
-const SEGMENT_SPLIT = /&&|\|\||[;|&()\n\r{}]/
-
-function stripQuoted(command: string) {
-  let out = ''
-  let quote: "'" | '"' | undefined
-  for (let index = 0; index < command.length; index++) {
-    const char = command[index]!
-    if (quote === "'") {
-      if (char === "'") quote = undefined
+function* segments(command: string) {
+  const line = command.replace(/[\\`]\r?\n/g, ' ')
+  const tokens = line.matchAll(/#[^\r\n]*|\$[\w:]+[ \t]*=|'[^']*'|"(?:\\.|[^"\\])*"|(?:\{[\w.,:-]+\}|[^\s;|&(){}'"])+|[;|&(){}\r\n]/g)
+  let words: string[] = []
+  for (const [token] of tokens) {
+    if (token.startsWith('#')) continue
+    if (/^[;|&(){}\r\n]$/.test(token)) {
+      if (words.length) yield words
+      words = []
+      if (token === '}') yield [token]
       continue
     }
-    if (quote === '"') {
-      if (char === '\\' && index + 1 < command.length) {
-        index++
-        continue
-      }
-      if (char === '"') quote = undefined
-      continue
-    }
-    if (char === "'" || char === '"') {
-      quote = char
-      out += ' '
-      continue
-    }
-    out += char
+    words.push(/^['"]/.test(token) ? token.slice(1, -1) : token)
   }
-  return out
+  if (words.length) yield words
 }
 
 function parseDuration(token: string) {
@@ -104,32 +94,61 @@ function parseWindowsTimeout(args: string[]) {
   return 0
 }
 
-function segmentSleepSeconds(segment: string) {
-  const tokens = segment.trim().split(/\s+/).filter(Boolean)
+function githubWait(args: string[]) {
   let start = 0
-  while (start < tokens.length && (SKIP_KEYWORDS.has(tokens[start]!.toLowerCase()) || ENV_ASSIGNMENT.test(tokens[start]!))) {
-    start++
+  if (args[0] === '-R' || args[0] === '--repo') start = 2
+  if (/^(?:-R|--repo)=/.test(args[0] ?? '')) start = 1
+  const group = args[start]
+  const action = args[start + 1]
+  if (group === 'run' && action === 'watch') return 'watch'
+  if (group === 'pr' && action === 'checks' && args.some(arg => arg === '-w' || arg === '--watch' || arg === '--watch=true')) return 'watch'
+  if (group === 'run' || group === 'pr' || (group === 'workflow' && action === 'run')) return 'inspect'
+  if (group === 'api' && args.some(arg => CI_ENDPOINT.test(arg))) return 'inspect'
+  return undefined
+}
+
+function polling(command: string) {
+  let seconds = 0
+  const loops: string[] = []
+  let afterDo = false
+  let push = false
+  let ci = false
+  let waits = false
+  for (const words of segments(command)) {
+    let start = 0
+    while (start < words.length) {
+      const word = words[start]!
+      const keyword = word.toLowerCase()
+      if (LOOP.test(word) && !(keyword === 'do' && loops.length) && !afterDo) loops.push(keyword)
+      else if (!PREFIX.test(word)) break
+      start++
+    }
+    const name = commandName(words[start] ?? '')
+    const args = words.slice(start + 1)
+    afterDo = (name === 'done' || name === '}') && loops.pop() === 'do'
+    if (name === 'git' && args[0] === 'push') push = true
+    if (name === 'sleep' || name === 'start-sleep') seconds += parseStartSleep(args)
+    if (name === 'timeout') seconds += parseWindowsTimeout(args)
+    if (name !== 'gh') continue
+    const mode = githubWait(args)
+    if (!mode) continue
+    ci = true
+    if (loops.length || mode === 'watch') waits = true
   }
-  if (start >= tokens.length) return 0
-  const name = commandName(tokens[start]!)
-  const args = tokens.slice(start + 1)
-  if (name === 'sleep' || name === 'start-sleep') return parseStartSleep(args)
-  if (name === 'timeout') return parseWindowsTimeout(args)
-  return 0
+  return { seconds, referencesCI: ci || push, waits: waits || (ci && seconds >= MIN_POLL_SLEEP_SECONDS) }
 }
 
 function sleepSeconds(command: string) {
-  return stripQuoted(command)
-    .split(SEGMENT_SPLIT)
-    .reduce((total, segment) => total + segmentSleepSeconds(segment), 0)
+  return polling(command).seconds
 }
 
 function sleepPollingError(command: string, jobs: readonly Job[]) {
-  if (!jobs.length) return undefined
-  if (sleepSeconds(command) < MIN_POLL_SLEEP_SECONDS) return undefined
+  const { seconds, waits } = polling(command)
+  if (waits) return `Refused to poll or watch GitHub CI. ${CI_REMINDER}`
+  if (!jobs.length || seconds < MIN_POLL_SLEEP_SECONDS) return undefined
   const first = jobs[0]!
   const list = jobs.map(job => (job.label ? `- ${job.id} (${job.label})` : `- ${job.id}`)).join('\n')
   return `Refused to sleep while background jobs are running. Call job_wait(id: "${first.id}") instead of polling with sleep.\nRunning jobs:\n${list}`
 }
 
-export { sleepPollingError, sleepSeconds }
+export { CI_REMINDER, polling, sleepPollingError, sleepSeconds }
