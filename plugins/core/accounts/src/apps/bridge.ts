@@ -1,4 +1,5 @@
 import {
+  APP_TOOL_TIMEOUT_MS,
   type AppAsk,
   type AppPlan,
   type AppSession,
@@ -50,7 +51,6 @@ interface Opened {
 }
 
 const idleFor = 15 * 60_000
-const toolsRunFor = 90 * 60_000
 const interruptFor = 5_000
 
 const toolsPrint = (tools: ToolSpec[]) => Bun.hash(JSON.stringify(tools.map(({ name, description, inputSchema }) => [name, description, inputSchema]))).toString(36)
@@ -134,7 +134,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
 
   const rest = (key: string, entry: Live, turn?: AbortSignal) => {
     entry.wake?.()
-    const timer = setTimeout(() => drop(key, entry), entry.waiting.length ? toolsRunFor : idleMs)
+    const timer = setTimeout(() => drop(key, entry), entry.waiting.length ? APP_TOOL_TIMEOUT_MS : idleMs)
     timer.unref?.()
     const interrupted = () => {
       entry.calming = calm(key, entry)

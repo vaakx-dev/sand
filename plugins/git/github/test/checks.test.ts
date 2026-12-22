@@ -1,5 +1,5 @@
 import type { ToolContext } from '@sand/tools/contract'
-import { expect, test } from 'bun:test'
+import { expect, setSystemTime, test } from 'bun:test'
 import { restError } from '../src/api/errors'
 import { checksTool } from '../src/checks/tool'
 import type { TargetGit } from '../src/checks/target'
@@ -112,6 +112,22 @@ const waitFor = async (client: Logs, input: { target?: number | string }, { fold
   const result = await tool.run(input, context)
   return { result, progress, settled }
 }
+
+test('pending checks keep reporting progress until the 20 minute deadline', async () => {
+  const { client } = github({ runs: [run('build', 'in_progress')], statuses: [] })
+  const start = Date.now()
+  setSystemTime(start)
+  try {
+    const { result, progress, settled } = await waitFor(client, {}, {
+      onProgress: () => setSystemTime(Date.now() + 10 * 60_000),
+    })
+    expect(progress).toHaveLength(2)
+    expect(result).toContain('timed out after 20m 0s: 0 of 1 done, running: build')
+    expect(settled).toEqual([])
+  } finally {
+    setSystemTime()
+  }
+})
 
 test('returns the failed check with its link as soon as one fails, while others still run', async () => {
   const { client, paths } = github(

@@ -12,8 +12,7 @@ interface ChecksDeps {
   settled(conversation: string, sha: string, outcome: CheckOutcome): void
 }
 
-const defaultTimeout = 1_200_000
-const maxTimeout = 3_600_000
+const timeoutMs = 1_200_000
 const settleGrace = 60_000
 
 const input = z.object({
@@ -23,7 +22,6 @@ const input = z.object({
     .describe(
       "What to wait on: a PR number, URL or owner/name#number; a branch, tag or commit SHA in this folder's repo; or an Actions run URL or run:<id>. URLs work from any folder. Default: the commit this folder's branch last pushed, which is its PR's head.",
     ),
-  timeout_ms: z.number().int().positive().max(maxTimeout).optional().describe(`Give up waiting after this long (default ${defaultTimeout}, max ${maxTimeout})`),
 })
 
 const checksTool = (deps: ChecksDeps): Tool<typeof input> => ({
@@ -33,14 +31,14 @@ const checksTool = (deps: ChecksDeps): Tool<typeof input> => ({
   input,
   effect: 'read',
   needs: ['folder'],
-  timeoutMs: maxTimeout + settleGrace,
-  async run({ target, timeout_ms = defaultTimeout }, { cwd, conversation, signal, messaged, progress }) {
+  timeoutMs: timeoutMs + settleGrace,
+  async run({ target }, { cwd, conversation, signal, messaged, progress }) {
     const watched = await watchedOf(deps, cwd, target)
     const explain = (failed: Check) => whyFailed(deps.client, watched.repo, failed)
     const settled = (outcome: CheckOutcome) => {
       if (watched.kind === 'commit') deps.settled(conversation.id, watched.sha, outcome)
     }
-    return `${watched.title}: ${await waitChecks({ read: watched.read, explain, settled, progress, signal, messaged, timeoutMs: timeout_ms, timing: deps.timing })}`
+    return `${watched.title}: ${await waitChecks({ read: watched.read, explain, settled, progress, signal, messaged, timeoutMs, timing: deps.timing })}`
   },
 })
 
