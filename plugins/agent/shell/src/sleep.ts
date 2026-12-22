@@ -12,13 +12,13 @@ const UNIT_SECONDS: Record<string, number> = {
 
 const CI_REMINDER = 'Use pr_checks with target: "run:<id>", a workflow run URL, PR, branch, tag or commit. If not loaded, call find_tools("github").'
 
-const PREFIX = /^(?:then|do|else|elif|if|time|!|exec|command|env)$|^[a-z_][a-z0-9_]*=/i
-const LOOP = /^(?:for|foreach|while|until)$/i
+const PREFIX = /^(?:then|do|else|elif|if|time|!|exec|command|env)$|^[a-z_][a-z0-9_]*=|^\$[\w:]+\s*=$/i
+const LOOP = /^(?:for|foreach(?:-object)?|while|until|do)$/i
 const CI_ENDPOINT = /\/(?:actions\/runs|actions\/workflows\/[^/]+\/runs|check-runs|statuses|commits\/[^/]+\/status)(?:[/?#]|$)/i
 
 function* segments(command: string) {
   const line = command.replace(/[\\`]\r?\n/g, ' ')
-  const tokens = line.matchAll(/#[^\r\n]*|'[^']*'|"(?:\\.|[^"\\])*"|(?:\{[\w.,:-]+\}|[^\s;|&(){}'"])+|[;|&(){}\r\n]/g)
+  const tokens = line.matchAll(/#[^\r\n]*|\$[\w:]+[ \t]*=|'[^']*'|"(?:\\.|[^"\\])*"|(?:\{[\w.,:-]+\}|[^\s;|&(){}'"])+|[;|&(){}\r\n]/g)
   let words: string[] = []
   for (const [token] of tokens) {
     if (token.startsWith('#')) continue
@@ -95,7 +95,9 @@ function parseWindowsTimeout(args: string[]) {
 }
 
 function githubWait(args: string[]) {
-  const start = args[0] === '-R' || args[0] === '--repo' ? 2 : 0
+  let start = 0
+  if (args[0] === '-R' || args[0] === '--repo') start = 2
+  if (/^(?:-R|--repo)=/.test(args[0] ?? '')) start = 1
   const group = args[start]
   const action = args[start + 1]
   if (group === 'run' && action === 'watch') return 'watch'
@@ -107,29 +109,33 @@ function githubWait(args: string[]) {
 
 function polling(command: string) {
   let seconds = 0
-  let loops = 0
+  const loops: string[] = []
+  let afterDo = false
+  let push = false
   let ci = false
   let waits = false
   for (const words of segments(command)) {
     let start = 0
     while (start < words.length) {
       const word = words[start]!
-      if (LOOP.test(word)) loops++
+      const keyword = word.toLowerCase()
+      if (LOOP.test(word) && !(keyword === 'do' && loops.length) && !afterDo) loops.push(keyword)
       else if (!PREFIX.test(word)) break
       start++
     }
     const name = commandName(words[start] ?? '')
     const args = words.slice(start + 1)
-    if (name === 'done' || name === '}') loops = Math.max(0, loops - 1)
+    afterDo = (name === 'done' || name === '}') && loops.pop() === 'do'
+    if (name === 'git' && args[0] === 'push') push = true
     if (name === 'sleep' || name === 'start-sleep') seconds += parseStartSleep(args)
     if (name === 'timeout') seconds += parseWindowsTimeout(args)
     if (name !== 'gh') continue
     const mode = githubWait(args)
     if (!mode) continue
     ci = true
-    if (loops || mode === 'watch') waits = true
+    if (loops.length || mode === 'watch') waits = true
   }
-  return { seconds, waits: waits || (ci && seconds >= MIN_POLL_SLEEP_SECONDS) }
+  return { seconds, referencesCI: ci || push, waits: waits || (ci && seconds >= MIN_POLL_SLEEP_SECONDS) }
 }
 
 function sleepSeconds(command: string) {
@@ -145,4 +151,4 @@ function sleepPollingError(command: string, jobs: readonly Job[]) {
   return `Refused to sleep while background jobs are running. Call job_wait(id: "${first.id}") instead of polling with sleep.\nRunning jobs:\n${list}`
 }
 
-export { CI_REMINDER, sleepPollingError, sleepSeconds }
+export { CI_REMINDER, polling, sleepPollingError, sleepSeconds }

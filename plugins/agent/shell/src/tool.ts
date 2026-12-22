@@ -10,7 +10,7 @@ import { liveTail } from './live'
 import { loginEnv, loginsAct, loginsField } from './logins'
 import type { Track } from '@sand/process-tree'
 import { run, type Stop, type Timeouts } from './run'
-import { CI_REMINDER, sleepPollingError } from './sleep'
+import { CI_REMINDER, polling, sleepPollingError } from './sleep'
 import type { ShellSlots } from './slots'
 
 export interface Limits {
@@ -55,8 +55,6 @@ const rules = ({ silence_ms, limit_ms }: Limits) =>
 
 const SAMPLE_CHARS = 200
 
-const WAITS_ON_CI = /\bgit\s+push\b|\bgh(?:\.exe)?\s+(pr|run|api)\s|\bsleep\s|\bstart-sleep\b/i
-
 const CI_HINT = { tools: ['pr_checks'], purpose: 'to wait on CI instead of polling' }
 
 interface Stopped {
@@ -93,7 +91,7 @@ export const shellTool = (ctx: Context, { spec, shell, limits, logins, slots, tr
     needs: ['pc'],
     act: ({ command, logins: wanted }) => (logins && wanted ? loginsAct(wanted, command) : commandAct(command)),
     timeoutMs: limits.limit_ms + stopGrace,
-    hint: ({ command }) => (WAITS_ON_CI.test(command) ? CI_HINT : undefined),
+    hint: ({ command }) => (polling(command).referencesCI ? CI_HINT : undefined),
     async run({ command, silence_ms: silence = limits.silence_ms, logins: wanted }, context) {
       const sleepError = sleepPollingError(command, runningJobs(context.conversation.id))
       if (sleepError) throw new Error(sleepError)
@@ -117,7 +115,7 @@ export const shellTool = (ctx: Context, { spec, shell, limits, logins, slots, tr
         const took = tookText(performance.now() - started)
         const output = elide(redact([stdout, stderr].filter(Boolean).join('\n').trimEnd()), limits.max_output, 'filter with grep, head or tail')
         const reason = stopped ? `, stopped: ${stopReasons[stopped]({ timeouts, repeated: repeated && redact(repeated) })}` : ''
-        const reminder = stopped === 'repeats' && WAITS_ON_CI.test(command) ? `\n${CI_REMINDER}` : ''
+        const reminder = stopped === 'repeats' && polling(command).referencesCI ? `\n${CI_REMINDER}` : ''
         return `${output || '(no output)'}\n[exit code ${code}${took}${reason}]${reminder}`
       } finally {
         tail.stop()

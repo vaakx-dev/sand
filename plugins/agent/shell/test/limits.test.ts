@@ -50,6 +50,7 @@ test('a silent command, or one that only repeats an error about different files,
             { type: 'call', name: 'shell', id: 'watch', input: { command: 'exit 0; gh run watch 12345' } },
             { type: 'call', name: 'shell', id: 'quiet', input: { command: quiet, silence_ms: QUIET_SILENCE_MS } },
             { type: 'call', name: 'shell', id: 'repeating', input: { command: `sleep 0; ${repeating}`, silence_ms: REPEATING_SILENCE_MS } },
+            { type: 'call', name: 'shell', id: 'ci', input: { command: `${repeating}; exit 0; gh run list`, silence_ms: REPEATING_SILENCE_MS } },
             { type: 'call', name: 'shell', id: 'chatty', input: { command: chatty, silence_ms: CHATTY_SILENCE_MS } },
           ],
           [{ type: 'text', text: 'Done' }],
@@ -70,7 +71,8 @@ test('a silent command, or one that only repeats an error about different files,
 
   expect(output('github')).toContain('Loaded: pr_checks')
   expect(output('watch')).toContain('pr_checks')
-  expect(output('repeating')).toContain('pr_checks')
+  expect(output('repeating')).not.toContain('pr_checks')
+  expect(output('ci')).toMatch(/stopped: only repeated output[\s\S]*pr_checks/)
   expect(output('quiet')).toMatch(/stopped: no output for/)
   expect(output('repeating')).toMatch(/stopped: only repeated output for [\d.]+ minutes, like: Cannot resolve the file \/tmp\//)
   expect(output('chatty')).toMatch(/passed [a-z]+[\s\S]*stopped: still running after/)

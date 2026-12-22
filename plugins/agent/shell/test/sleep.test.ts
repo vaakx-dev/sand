@@ -1,6 +1,6 @@
 import type { Job } from '@sand/jobs/contract'
 import { expect, test } from 'bun:test'
-import { sleepPollingError, sleepSeconds } from '../src/sleep'
+import { polling, sleepPollingError, sleepSeconds } from '../src/sleep'
 
 const runningJob = (id: string, label: string): Job => ({
   id,
@@ -66,6 +66,14 @@ test.each([
   'gh pr checks 123 --watch',
   'gh pr checks 123 -w',
   'Start-Sleep 30; gh run view 123',
+  '$s = gh run view 123; Start-Sleep 15',
+  'for ($i=0; $i -lt 5; $i++) { $s = gh run view 123; Start-Sleep 2 }',
+  '$out = gh run watch 123',
+  '$script:out=gh pr checks 123 -w',
+  'gh --repo=o/r run watch 123',
+  'gh -R=o/r pr checks 123 --watch',
+  '1..5 | ForEach-Object { gh run view 123; Start-Sleep 2 }',
+  'do { gh run view 123; Start-Sleep 2 } while ($true)',
   'gh run list && timeout /T 10 /nobreak',
   'gh api repos/o/r/actions/runs/123; sleep 10',
   'sleep 10; gh api "repos/{owner}/{repo}/commits/main/check-runs?per_page=50"',
@@ -73,6 +81,13 @@ test.each([
   'gh api repos/o/r/statuses/main; sleep 10',
 ])('redirects CI waits to pr_checks without a background job: %s', command => {
   expect(sleepPollingError(command, [])).toContain('pr_checks')
+})
+
+test('only suggests pr_checks for commands that reference CI', () => {
+  expect(polling('git push origin main').referencesCI).toBe(true)
+  expect(polling('$s = gh api repos/o/r/actions/runs/123').referencesCI).toBe(true)
+  expect(polling('gh api repos/o/r/issues; sleep 1').referencesCI).toBe(false)
+  expect(polling('echo "gh run list"; Start-Sleep 1').referencesCI).toBe(false)
 })
 
 test.each([
@@ -91,6 +106,9 @@ test.each([
   `gh pr checks 123 --json name --jq '.[] | select(.name == "--watch")'`,
   'gh pr checks 123 # --watch',
   'gh pr checks 123 --watch=false',
+  '$s = gh run view 123 --json status',
+  '$s = "gh run watch 123"; Start-Sleep 15',
+  'do { Write-Output ready } while ($false); gh run list',
   'gh run view 123; echo "sleep 30"',
   'while true; do echo ready; sleep 15; done',
 ])('allows inspections, triggers and unrelated commands: %s', command => {
