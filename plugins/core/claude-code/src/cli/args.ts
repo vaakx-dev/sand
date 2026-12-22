@@ -1,4 +1,4 @@
-import type { Effort } from '@sand/accounts/contract'
+import { APP_TOOL_TIMEOUT_MS, type Effort } from '@sand/accounts/contract'
 
 export interface Saved {
   id: string
@@ -46,9 +46,10 @@ const locked = {
   ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
   ENABLE_TOOL_SEARCH: 'true',
   MAX_MCP_OUTPUT_TOKENS: '200000',
+  MCP_TOOL_TIMEOUT: String(APP_TOOL_TIMEOUT_MS),
 }
 
-const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_SIMPLE', 'CLAUDE_CODE_EFFORT_LEVEL', 'MCP_TOOL_TIMEOUT'])
+const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_SIMPLE', 'CLAUDE_CODE_EFFORT_LEVEL'])
 
 const settings = { disableAllHooks: true }
 
