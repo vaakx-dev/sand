@@ -29,7 +29,7 @@ const input = z.object({
 const checksTool = (deps: ChecksDeps): Tool<typeof input> => ({
   name: 'pr_checks',
   description:
-    "Wait for GitHub CI and get the result: every check on a pull request, branch, tag or commit, or the jobs of one Actions workflow run. With no target it waits on the commit this folder's branch last pushed. Returns at the first failure, with each failed job's failing tests or step and their error lines, on timeout or when a message comes in. Use it instead of sleep, gh pr checks and gh run watch.",
+    "Wait for a GitHub Actions workflow or release run (run:<id> or run URL), or all checks on a PR, branch, tag or commit. Defaults to this branch's last pushed commit. Returns early on the first failure with failing tests or steps and error logs, on timeout or when a message arrives. No background process, sleep or gh watch needed.",
   input,
   effect: 'read',
   needs: ['folder'],
