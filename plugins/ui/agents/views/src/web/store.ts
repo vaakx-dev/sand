@@ -1,10 +1,12 @@
 import { wireHello } from '@sand/devices-contract'
 import type { FolderAddInput } from '@sand/folders/contract'
 import { toastsOf } from '@sand/toasts/contract'
-import { savedFoldersChange } from '@sand/web-client/contract'
+import { savedFoldersChange, threadRouteKind } from '@sand/web-client/contract'
 import { derive, sig, untrack } from '@sand/reactive'
 import type { BotsContext } from './context'
 import { pendingCreates } from './pending'
+import { agentRoute } from './work'
+import { shellChange } from '@sand/ui-shell/contract'
 
 import {
   scheduleAdd,
@@ -22,6 +24,8 @@ import {
 import {
   agentCreate,
   agentDelete,
+  agentGet,
+  agentRemoveWire,
   agentSend,
   agentStop,
   agentUpdate,
@@ -122,6 +126,52 @@ function schedulesSync(ctx: BotsContext) {
   }
 }
 
+function agentLookup(ctx: BotsContext, find: (id: string) => AgentSummary | undefined) {
+  const missing = sig<string | undefined>(undefined)
+  const loading = new Map<string, Promise<AgentSummary | undefined>>()
+
+  function load(id: string) {
+    const known = find(id)
+    if (known || !ctx.wire.ready()) return Promise.resolve(known)
+    const existing = loading.get(id)
+    if (existing) return existing
+    const request = ctx.wire.call(agentGet, { agentId: id }).then(agent => {
+      if (loading.get(id) !== request) return
+      return find(id) ?? (agent && ctx.agents.keep(agent))
+    }).finally(() => {
+      if (loading.get(id) === request) loading.delete(id)
+    })
+    loading.set(id, request)
+    return request
+  }
+
+  async function resolve() {
+    const { kind, id } = ctx.shell.current()
+    if (!id || (kind !== agentRoute && kind !== threadRouteKind) || find(id) || !ctx.wire.ready()) return
+    missing.set(undefined)
+    try {
+      const agent = await load(id)
+      const current = ctx.shell.current()
+      if (current.id !== id || loading.has(id)) return
+      if (!agent) return missing.set(id)
+      if (agent.role !== 'thread' && current.kind === threadRouteKind) ctx.shell.open({ kind: agentRoute, id }, { replace: true })
+    } catch (error) {
+      ctx.report(error)
+    }
+  }
+
+  ctx.on(shellChange, () => void resolve())
+  ctx.on(wireHello, () => {
+    loading.clear()
+    void resolve()
+  })
+  ctx.effect(() => ctx.wire.on(agentRemoveWire, id => {
+    loading.delete(id)
+    if (ctx.shell.current().id === id) missing.set(id)
+  }))
+  return { resolve, load, missing: (id: string) => missing.get() === id }
+}
+
 function botStore(ctx: BotsContext) {
   const agents = ctx.agents
   const savedFolders = foldersView(ctx)
@@ -138,12 +188,15 @@ function botStore(ctx: BotsContext) {
     if (!extra.length) return base
     return base ? [...base, ...extra] : extra
   }
+  const find = (id: string) => agents.get(id) ?? pending.get(id)?.summary
+  const selected = agentLookup(ctx, find)
   const bots = () => all()?.filter(agent => agent.role === 'bot')
 
   return {
     agents: all,
     bots,
-    find: (id: string) => agents.get(id) ?? pending.get(id)?.summary,
+    find,
+    selected,
     children: (parentId: string) => (all() ?? []).filter(agent => agent.parent === parentId && agent.role === 'sub'),
     groups: () => distinctGroups(bots() ?? []),
     create: (input: AgentCreateInput) => ctx.wire.call(agentCreate, input).then(agents.keep),

@@ -93,7 +93,7 @@ test('creates, lists, updates, persists and cascade-deletes agents across all th
   expect((await first.ask(agentList, { role: 'bot' })).map(agent => agent.id)).toEqual([bot.id])
   expect((await first.ask(agentList, { parent: bot.id })).map(agent => agent.id)).toEqual([botSub.id])
   expect((await first.ask(agentChildren, { agentId: bot.id, role: 'sub' })).map(child => child.id)).toEqual([botSub.id])
-  expect(first.hello(helloAgents)?.length).toBe(4)
+  expect(first.hello(helloAgents)?.map(agent => agent.id).sort()).toEqual([bot.id, thread.id].sort())
 
   const updated = await first.ask(agentUpdate, { agentId: bot.id, patch: { name: 'Lead Planner', group: null, paused: true } })
   expect(updated).toMatchObject({ name: 'Lead Planner', paused: true, hold: 'paused' })
@@ -324,6 +324,32 @@ test('signs settled agent-to-agent messages with sender context while leaving us
 
   expect(fromUser!.content.some(block => block.type === 'context')).toBe(false)
   expect(fromUser!.content).toEqual([{ type: 'text', text: 'Status?' }])
+})
+
+test('active children stay on the first page and in hello while history is paged separately', async () => {
+  const { ask, app, hello } = await start()
+  const parent = await ask(agentCreate, { role: 'bot', name: 'Studio' })
+  const input = { role: 'sub', parent: parent.id } as const
+  const worker = await ask(agentCreate, { ...input, name: 'Build' })
+  const waiting = await ask(agentCreate, { ...input, name: 'Review' })
+  const past = []
+  for (let index = 0; index < 6; index++) past.push(await ask(agentCreate, { ...input, name: 'Task ' + index }))
+  app.emit(turnChange, fakeTurn(worker.id, { status: 'running', ended: undefined }))
+  app.emit(turnChange, fakeTurn(waiting.id, { status: 'waiting', ended: undefined }))
+  const greeting = hello(helloAgents)
+  expect(greeting?.map(agent => agent.id).sort()).toEqual([parent.id, worker.id, waiting.id].sort())
+  const query = { agentId: parent.id, limit: 3 }
+  const first = await ask(agentChildren, query)
+  expect(first.slice(0, 2).map(agent => agent.id).sort()).toEqual([worker.id, waiting.id].sort())
+  expect(first).toHaveLength(5)
+  const second = await ask(agentChildren, { ...query, cursor: first.at(-1)!.id })
+  expect([...first.slice(2), ...second].map(agent => agent.id).sort()).toEqual(past.map(agent => agent.id).sort())
+  const historical = second.at(-1)!.id
+  app.emit(turnChange, fakeTurn(historical, { status: 'failed', ended: 1 }))
+  expect(await ask(agentGet, { agentId: historical })).toMatchObject({ role: 'sub', status: 'failed' })
+  expect(hello(helloAgents)).toBe(greeting)
+  app.emit(turnChange, fakeTurn(worker.id))
+  expect(hello(helloAgents)?.map(agent => agent.id).sort()).toEqual([parent.id, waiting.id].sort())
 })
 
 test('rolls active and waiting descendants into parent summaries and emits agentChangeWire up the ancestor chain', async () => {

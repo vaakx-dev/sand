@@ -1,5 +1,6 @@
-import type { AgentChildSummary } from '@sand/agents/contract'
+import { agentChangeWire, type AgentChildSummary } from '@sand/agents/contract'
 import { describe, expect, test } from 'bun:test'
+import { agentsStore } from '../src/agents/store'
 import { childBadgeOf, descendantRowsOf, groupChildren, isAgentActive, statusBadgeOf } from '../src/agents/model'
 
 const child = (overrides: Partial<AgentChildSummary> & Pick<AgentChildSummary, 'id' | 'name'>): AgentChildSummary => ({
@@ -14,6 +15,56 @@ const child = (overrides: Partial<AgentChildSummary> & Pick<AgentChildSummary, '
   updated: 100,
   talked: 0,
   ...overrides,
+})
+
+test('open parents share a fetch, coalesce matching changes and release the last subscription', async () => {
+  const replies: ReturnType<typeof Promise.withResolvers<AgentChildSummary[]>>[] = []
+  const handlers = new Set<(agent: AgentChildSummary) => void>()
+  const ctx = {
+    on: () => () => {},
+    agents: { get: () => ({ childCount: 2 }) },
+    wire: {
+      ready: () => true,
+      on(event: unknown, handler: (agent: AgentChildSummary) => void) {
+        if (event === agentChangeWire) handlers.add(handler)
+        return () => handlers.delete(handler)
+      },
+      call() {
+        const reply = Promise.withResolvers<AgentChildSummary[]>()
+        replies.push(reply)
+        return reply.promise
+      },
+    },
+  } as unknown as Parameters<typeof agentsStore>[0]
+  const store = agentsStore(ctx)
+  const worker = child({ id: 'screen', name: 'Design' })
+  const notify = (parent: string) => handlers.forEach(handler => handler({ ...worker, parent }))
+  const stop = store.watch(worker.parent, () => {})
+  const close = store.watch(worker.parent, () => {})
+  stop()
+  notify('another')
+  replies[0]!.resolve([worker])
+  await Bun.sleep(300)
+  expect(store.children(worker.parent)).toEqual({ items: [worker], more: true })
+  expect(replies).toHaveLength(1)
+  for (const handler of handlers) handler({ ...worker, name: 'Updated' })
+  expect(store.children(worker.parent)?.items[0]?.name).toBe('Updated')
+  store.more(worker.parent)
+  notify(worker.parent)
+  notify(worker.parent)
+  expect(replies).toHaveLength(2)
+  replies[1]!.resolve([child({ id: 'docs', name: 'Docs' })])
+  await Bun.sleep(0)
+  expect(store.children(worker.parent)?.more).toBe(false)
+  await Bun.sleep(300)
+  expect(replies).toHaveLength(3)
+  close()
+  replies[2]!.resolve([worker])
+  notify(worker.parent)
+  await Bun.sleep(300)
+  expect(store.children(worker.parent)).toBeUndefined()
+  expect(handlers.size).toBe(0)
+  expect(replies).toHaveLength(3)
 })
 
 describe('agents panel model', () => {

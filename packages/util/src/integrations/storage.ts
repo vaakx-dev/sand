@@ -1,15 +1,17 @@
-export const readStored = (key: string): unknown => {
+export const readStored = (key: string, maxChars = Infinity): unknown => {
   try {
     const raw = localStorage.getItem(key)
-    return raw === null ? undefined : JSON.parse(raw)
+    return raw === null || raw.length > maxChars ? undefined : JSON.parse(raw)
   } catch {
     return undefined
   }
 }
 
-export const writeStored = (key: string, value: unknown) => {
+export const writeStored = (key: string, value: unknown, maxChars = Infinity) => {
   try {
-    localStorage.setItem(key, JSON.stringify(value))
+    const raw = JSON.stringify(value)
+    if (raw.length > maxChars) return false
+    localStorage.setItem(key, raw)
     return true
   } catch {
     return false

@@ -135,7 +135,7 @@ test('manages unified agent roles, promotion, saved folders, persistence, and ca
   const qa = await sand.ask(agentCreate, { role: 'sub', parent: atlas.id, name: 'QA' })
   const lookup = await sand.ask(agentCreate, { role: 'sub', parent: scratch.id, name: 'Lookup' })
 
-  expect(sand.hello(helloAgents)?.length).toBe(6)
+  expect(sand.hello(helloAgents)?.map(agent => agent.id).sort()).toEqual([draft.id, scratch.id, lantern.id, atlas.id].sort())
   expect((await sand.ask(agentList, { role: 'bot' })).map(agent => agent.id).sort()).toEqual([atlas.id, lantern.id].sort())
   expect((await sand.ask(agentChildren, { agentId: atlas.id, role: 'sub' })).map(child => child.id)).toEqual([qa.id])
   expect(await sand.ask(agentGet, { agentId: atlas.id })).toMatchObject({

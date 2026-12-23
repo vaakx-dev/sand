@@ -21,7 +21,7 @@ import { slotHost } from './slot'
 import { slimCount, slimIdsFor } from './slim'
 import { shownWait } from './wait'
 import { waitLines, type ChatLook } from './contract'
-import { emptyState, failed } from './states'
+import { chatState, emptyState, failed } from './states'
 import { StreamTracker } from './live/stream'
 import { TurnFolder, unfolding, type FoldOptions, type Unfold } from './turns/fold'
 import { RowCache, type TurnContext } from './turns/rows'
@@ -40,9 +40,6 @@ const streamIntervalMs = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches
     ? MOBILE_STREAM_INTERVAL_MS
     : DESKTOP_STREAM_INTERVAL_MS
-
-const blank = (ctx: ChatContext, thread: Thread) =>
-  !thread.entries.size && !(thread.loaded && thread.live.length) && !thread.pending.length && !outboxForThread(ctx, thread).length
 
 export const chatController = (ctx: ChatContext, id: string) => {
   const { kit, transcriptParts: parts } = ctx
@@ -405,18 +402,11 @@ export const chatController = (ctx: ChatContext, id: string) => {
     lastPaint = performance.now()
     lastSnapshot = nextSnapshot
     const problem = ctx.threads.failure(id)
-    if (problem && (!thread || blank(ctx, thread))) {
+    const state = thread && chatState(thread, () => outboxForThread(ctx, thread).length > 0)
+    if (!thread || state !== 'content') {
       stream.reset()
-      return showSlot(`failed:${problem}`, () => failed(kit, problem, () => void ctx.threads.load(id)))
-    }
-    const empty = thread?.loaded && !thread.turn && blank(ctx, thread) && look.empty
-    if (empty) {
-      stream.reset()
-      return showSlot('empty', () => emptyState(kit, empty()))
-    }
-    if (!thread || blank(ctx, thread)) {
-      stream.reset()
-      if (thread?.loaded && !thread.turn) return showSlot('empty', () => emptyState(kit, kit.emptyState({ text: 'No messages yet.' })))
+      if (problem) return showSlot(`failed:${problem}`, () => failed(kit, problem, () => void ctx.threads.load(id)))
+      if (state === 'empty') return showSlot('empty', () => emptyState(kit, look.empty?.() ?? kit.emptyState({ text: 'No messages yet.' })))
       return showSlot('loading', () => emptyState(kit, <div role="status" className="flex items-center justify-center gap-2 text-sm">{kit.spinner('sm')}Loading chat…</div>))
     }
     const wasShowing = showing()

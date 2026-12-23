@@ -274,6 +274,7 @@ export const fleetLoader = <T>(wire: Wire, pcs: () => Pc[], view: () => FleetVie
     activeKey = current.key
     const found = pcs().find(pc => pc.id === id && pc.online)
     if (!found) return
+    if (!force && inFlight.has(`${current.key}|${id}`)) return
     seedState(current, found)
     ask(found, current, force)
   }

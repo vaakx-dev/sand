@@ -5,7 +5,7 @@ import type { Context } from 'drydock'
 import { hour, usageChanged, type UsageHistory } from '@sand/usage/contract'
 import { derive, effect, pulse, scoped, sig, untrack } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
-import { fleetLoader, historyView, summaryView } from './data/fleet'
+import { fleetLoader, HISTORY_FRESH_MS, historyView, summaryView } from './data/fleet'
 import { mergeSummaries } from './data/merge'
 import { mergeHistory } from './data/merge/groups'
 import { normaliseHistory } from './data/normalise'
@@ -87,11 +87,27 @@ export const usageModel = (deps: UsageDeps) => {
   const refreshFailed = sig(false)
   const now = sig(getNow())
   const pendingChanged = new Map<string, ReturnType<typeof setTimeout>>()
+  const pendingHistory = new Map<string, ReturnType<typeof setTimeout>>()
   let openCount = 0
+
+  const scheduleHistory = (machine: string) => {
+    if (pendingHistory.has(machine)) return
+    const last = history.states.get().get(machine)?.at ?? 0
+    const wait = Math.max(changedDebounceMs, last + HISTORY_FRESH_MS - getNow())
+    pendingHistory.set(machine, setTimeout(() => {
+      pendingHistory.delete(machine)
+      if (!openCount) return
+      const state = history.states.get().get(machine)
+      if (state?.at && getNow() - state.at < HISTORY_FRESH_MS) return scheduleHistory(machine)
+      history.reload(machine, false)
+    }, wait))
+  }
 
   const clearPendingChanged = () => {
     for (const timer of pendingChanged.values()) clearTimeout(timer)
     pendingChanged.clear()
+    for (const timer of pendingHistory.values()) clearTimeout(timer)
+    pendingHistory.clear()
   }
 
   scoped(() => {
@@ -115,6 +131,7 @@ export const usageModel = (deps: UsageDeps) => {
           history.invalidate(machine)
           return
         }
+        scheduleHistory(machine)
         const existing = pendingChanged.get(machine)
         if (existing) clearTimeout(existing)
         pendingChanged.set(
@@ -123,7 +140,6 @@ export const usageModel = (deps: UsageDeps) => {
             pendingChanged.delete(machine)
             if (!openCount) return
             fleet.reload(machine, false)
-            history.reload(machine, false)
           }, changedDebounceMs),
         )
       },
@@ -282,10 +298,8 @@ export const usageModel = (deps: UsageDeps) => {
         openCount = Math.max(0, openCount - 1)
         clearInterval(timer)
         if (!openCount) {
-          for (const machine of pendingChanged.keys()) {
-            fleet.invalidate(machine)
-            history.invalidate(machine)
-          }
+          for (const machine of pendingChanged.keys()) fleet.invalidate(machine)
+          for (const machine of pendingHistory.keys()) history.invalidate(machine)
           clearPendingChanged()
         }
       },

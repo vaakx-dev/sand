@@ -51,41 +51,71 @@ type Folder = Omit<RowThread, 'id'>
 
 const folderKey = ({ cwd, device }: Folder) => `${device}\0${cwd}`
 
-export const folderFacts = <T>(ctx: Context, threads: Threads, load: (folder: Folder) => Promise<T>) => {
+interface FolderRequest {
+  source: Folder
+  fetching: boolean
+  freshUntil: number
+  timer?: ReturnType<typeof setTimeout>
+}
+
+export const folderFacts = <T>(ctx: Context, threads: Threads, load: (folder: Folder) => Promise<T>, cooldownMs = 0) => {
   const facts = sig<ReadonlyMap<string, T>>(new Map())
-  const asked = new Map<string, Folder>()
+  const asked = new Map<string, FolderRequest>()
   const running = new Map<string, boolean>()
-  const fetch = (source: Folder) => {
-    const at = folderKey(source)
-    asked.set(at, source)
-    const keep = (value: T | undefined) =>
+
+  function fetch(request: FolderRequest) {
+    if (request.fetching || request.timer) return
+    const wait = request.freshUntil - Date.now()
+    if (wait > 0) {
+      request.timer = setTimeout(() => {
+        request.timer = undefined
+        fetch(request)
+      }, wait)
+      return
+    }
+    request.fetching = true
+    const at = folderKey(request.source)
+    const keep = (value: T | undefined) => {
+      request.fetching = false
+      request.freshUntil = Date.now() + cooldownMs
       facts.update(current => {
+        if (current.get(at) === value) return current
         const next = new Map(current)
         if (value === undefined) next.delete(at)
         else next.set(at, value)
         return next
       })
-    void load(source).then(keep, () => keep(undefined))
+    }
+    void load(request.source).then(keep, () => keep(undefined))
   }
-  const askedFor = (thread: Thread) => asked.get(folderKey({ cwd: thread.info.cwd, device: thread.device }))
+
+  function reload(device: string) {
+    for (const request of asked.values()) if (request.source.device === device) fetch(request)
+  }
+
+  ctx.effect(() => () => {
+    for (const request of asked.values()) clearTimeout(request.timer)
+  })
   ctx.on(threadChange, id => {
     const thread = threads.get(id)
     if (!thread) return
     const ended = running.get(id) && !thread.running
     running.set(id, thread.running)
-    const source = askedFor(thread)
-    if (ended && source) fetch(source)
+    if (!ended) return
+    const request = asked.get(folderKey({ cwd: thread.info.cwd, device: thread.device }))
+    if (request) fetch(request)
   })
-  ctx.on(pcHello, pc => {
-    for (const source of asked.values()) if (source.device === pc) fetch(source)
-  })
+  ctx.on(pcHello, reload)
   return {
     get(source: Folder) {
-      if (!asked.has(folderKey(source))) untrack(() => fetch(source))
-      return facts.get().get(folderKey(source))
+      const key = folderKey(source)
+      if (!asked.has(key)) {
+        const request = { source, fetching: false, freshUntil: 0 }
+        asked.set(key, request)
+        untrack(() => fetch(request))
+      }
+      return facts.get().get(key)
     },
-    reload: () => {
-      for (const source of asked.values()) fetch(source)
-    },
+    reload,
   }
 }

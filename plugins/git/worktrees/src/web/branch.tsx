@@ -6,6 +6,8 @@ import type { Threads } from '@sand/web-client/contract'
 import type { Context } from 'drydock'
 import { worktreesChange, worktreesList } from '../contract'
 
+const BRANCH_COOLDOWN_MS = 30_000
+
 const samePath = (a: string, b: string) => a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase()
 
 export const branchPart = (ctx: Context, kit: Kit, wire: Wire, threads: Threads): RowPart => {
@@ -13,8 +15,8 @@ export const branchPart = (ctx: Context, kit: Kit, wire: Wire, threads: Threads)
     const list = await wire.call(worktreesList, { cwd }, device)
     const found = list.find(worktree => samePath(worktree.path, cwd))
     return found && !samePath(found.path, found.main) ? found.branch : undefined
-  })
-  ctx.effect(() => wire.on(worktreesChange, branches.reload, { from: 'all' }))
+  }, BRANCH_COOLDOWN_MS)
+  ctx.effect(() => wire.on(worktreesChange, (_, device) => branches.reload(device), { from: 'all' }))
   return {
     id: 'branch',
     order: 10,

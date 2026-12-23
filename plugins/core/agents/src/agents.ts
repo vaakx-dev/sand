@@ -248,9 +248,14 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     roster.delete(id)
   }
 
+  let overview: AgentSummary[] | undefined
+  const inOverview = (agent: AgentSummary) =>
+    agent.role !== 'sub' || isActiveStatus(agent.status) || !!agent.activeDescendants || !!agent.activeJobs
+
   const setSummary = (summary: AgentSummary) => {
     const prev = summaries.get(summary.id)
     if (prev && prev.parent !== summary.parent) unlinkChild(summaryChildren, prev.parent, summary.id)
+    if (inOverview(summary) || (prev && inOverview(prev))) overview = undefined
     summaries.set(summary.id, summary)
     linkChild(summaryChildren, summary.parent, summary.id)
   }
@@ -258,6 +263,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   const deleteSummary = (id: string) => {
     const prev = summaries.get(id)
     if (prev) unlinkChild(summaryChildren, prev.parent, id)
+    if (prev && inOverview(prev)) overview = undefined
     summaries.delete(id)
   }
 
@@ -384,19 +390,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       ? toChildSummary(summary, finishedTimes.get(summary.id), activeDescendantsOf(summary.id))
       : undefined
     children.replace(summary.id, child)
-  }
-
-  function directChildSummaries(parentId: string, role?: ChildAgentRole): AgentChildSummary[] {
-    const childIds = summaryChildren.get(parentId)
-    if (!childIds || childIds.size === 0) return []
-    const found: AgentChildSummary[] = []
-    for (const childId of childIds) {
-      const summary = summaries.get(childId)
-      if (!summary || !isChildRole(summary.role)) continue
-      if (role && summary.role !== role) continue
-      found.push(toChildSummary(summary, finishedTimes.get(summary.id), activeDescendantsOf(summary.id)))
-    }
-    return found
   }
 
   function busyStartOf(id: string): number | undefined {
@@ -879,7 +872,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     list(filter) {
       ensureLoaded()
       flushAncestors()
-      const all = (cachedList ??= [...summaries.values()])
+      const all = filter?.overview ? (overview ??= [...summaries.values()].filter(inOverview)) : (cachedList ??= [...summaries.values()])
       if (!filter?.role && filter?.parent === undefined) return all
       return all.filter(agent => {
         if (filter.role && agent.role !== filter.role) return false
@@ -1053,10 +1046,11 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       }
     },
 
-    children(agentId: string, role?: ChildAgentRole) {
+    children(agentId, role, page) {
       ensureLoaded()
       flushAncestors()
-      return directChildSummaries(agentId, role)
+      const listed = children.page(agentId, page ?? {})
+      return role ? listed.filter(child => child.role === role) : listed
     },
 
     details(agentId: string): AgentDetails | undefined {
