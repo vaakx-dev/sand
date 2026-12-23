@@ -1,13 +1,16 @@
 import { flushSync } from 'react-dom'
 import { mount } from './mount'
-import { sig } from '@sand/reactive'
-import type { AgentSummary } from '@sand/agents/contract'
+import { registerInScope, sig } from '@sand/reactive'
+import { agentUpdate, type AgentSummary } from '@sand/agents/contract'
+import type { PanelTab, TasksSection } from '@sand/panel/contract'
 import type { ClientDevServer, DevServerTarget, DevServers } from '@sand/dev-servers/contract'
 import type { Inspector } from '@sand/inspector/contract'
 import type { Jobs, WireJob } from '@sand/jobs/contract'
 import type { Aside, Route, Shell, Subject } from '@sand/ui-shell/contract'
 import { beforeAll, expect, test } from 'bun:test'
 import { createApp } from 'drydock'
+import type { PlanTabDeps } from '../../../panel/panel/src/plan/plan-tab'
+import type { BotsContext } from '../src/web/context'
 import type { Parts } from '../src/web/parts'
 
 let collectActivity: typeof import('../src/web/profile/snapshot').collectActivity
@@ -171,54 +174,143 @@ test('runningActivityView Stop and Open buttons trigger server and job actions',
   expect(cancelledJobs).toEqual(['job-99'])
 })
 
-test('agentEditor saves edited fields and invokes done callback', async () => {
-  const agent = makeAgent({ id: 'bot-1', role: 'bot', name: 'Acme App', group: 'Work' })
-  const patches: unknown[] = []
-  let doneCalled = 0
+function enter(input: HTMLInputElement, value: string) {
+  input.type = 'text'
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+  flushSync(() => input.dispatchEvent(new window.Event('input', { bubbles: true })))
+}
 
-  const parts = {
-    ctx: {
-      kit,
-      get: () => undefined,
-    },
-    store: {
-      find: (id: string) => (id === 'bot-1' ? agent : undefined),
-      savedFolders: { list: sig(undefined), add: async () => undefined },
-      update: async (_id: string, patch: unknown) => {
-        patches.push(patch)
-        return { ...agent, ...(patch as Record<string, unknown>) }
+test('Details keeps edits through activity and immediately saves the current bot only', async () => {
+  const { InspectorBody } = await import('../../../inspector/inspector/src/web/inspector-view')
+  const { botStore } = await import('../src/web/store')
+  const agents = sig([makeAgent({ id: 'first', role: 'bot', name: 'Orchard' }), makeAgent({ id: 'second', role: 'bot', name: 'Harbor' })])
+  const calls: unknown[] = []
+  const ctx = {
+    kit,
+    get: () => undefined,
+    on: () => {},
+    effect: () => {},
+    agents: { get: (id: string) => agents.get().find(agent => agent.id === id), keep: (agent: AgentSummary) => agent },
+    savedFolders: { device: () => [] },
+    wire: {
+      call: async (request: unknown, input: { agentId: string; patch: object }) => {
+        calls.push([request, input])
+        return { ...agents.get().find(agent => agent.id === input.agentId), ...input.patch }
       },
     },
-    advanced: sig(false),
+  } as unknown as BotsContext
+  const parts = {
+    ctx,
+    store: botStore(ctx),
+    advanced: sig(true),
     toasts: { attempt: async (_label: string, fn: () => Promise<unknown>) => fn() },
   } as unknown as Parts
-
-  const subject: Subject = { session: 'bot-1', device: 'pc-1' }
-  const host = mount(
-    agentEditor(
-      parts,
-      () => subject,
-      () => {
-        doneCalled += 1
-      },
-    ),
-  )
-
-  const nameInput = host.querySelector('input[aria-label="Name"]') as HTMLInputElement | null
-  expect(nameInput?.value).toBe('Acme App')
-  if (nameInput) {
-    nameInput.type = 'text'
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(nameInput, 'Acme Platform')
-    flushSync(() => nameInput.dispatchEvent(new window.Event('input', { bubbles: true })))
+  const session = sig('first')
+  const editing = sig(true)
+  const saved = Promise.withResolvers<void>()
+  const disposed: string[] = []
+  const editor = {
+    id: 'details',
+    shows: () => true,
+    render(subject: () => Subject, done: () => void) {
+      const id = subject().session
+      registerInScope(() => disposed.push(id))
+      return agentEditor(parts, subject, done)
+    },
+  }
+  const shell = { subjectOf: () => ({ session: parts.store.find(session.get())!.id, device: 'pc' }) } as unknown as Shell
+  const inspector = {
+    shell,
+    editorFor: () => editor,
+    isEditing: () => editing.get(),
+    startEdit: () => editing.set(true),
+    stopEdit: () => {
+      flushSync(() => editing.set(false))
+      saved.resolve()
+    },
+    usageWatcher: () => undefined,
+    shownRows: () => [],
+    runningTotal: () => 0,
+  }
+  const host = mount(<InspectorBody route={() => ({ kind: 'bot', id: session.get() })} parts={inspector} />)
+  const field = (label: string) => host.querySelector<HTMLInputElement>('input[aria-label="' + label + '"]')!
+  function rename(name: string) {
+    enter(field('Name'), name)
+    for (let update = 0; update < 3; update++) {
+      flushSync(() => agents.update(list => list.map(agent => ({ ...agent, spent: agent.spent + 1 }))))
+      expect(field('Name').value).toBe(name)
+    }
   }
 
-  const saveButton = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Save')
-  expect(saveButton).toBeDefined()
-  saveButton?.click()
-  await Bun.sleep(0)
+  expect(field('Name').value).toBe('Orchard')
+  rename('Meadow')
+  flushSync(() => session.set('second'))
+  expect(field('Name').value).toBe('Harbor')
+  expect(disposed).toEqual(['first'])
+  rename('Station')
+  enter(field('Monthly limit in dollars'), '42.5')
+  const save = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Save')!
+  save.click()
+  await saved.promise
+  expect(calls).toEqual([[agentUpdate, { agentId: 'second', patch: { name: 'Station', budget: 42.5 } }]])
+  expect(disposed).toEqual(['first', 'second'])
+})
 
-  expect(patches).toEqual([{ name: 'Acme Platform' }])
-  expect(doneCalled).toBe(1)
+test('Tasks keeps new routines and custom tab fields across updates and releases inactive slots', async () => {
+  const { PanelBody, PanelHead } = await import('../../../panel/panel/src/panel-view')
+  const { PlanTabView } = await import('../../../panel/panel/src/plan/plan-tab')
+  const { schedulesBlock } = await import('../src/web/schedules')
+  const subject = sig<Subject>({ session: 'first', device: 'pc' })
+  const shell = { subjectOf: () => subject.get(), state: () => 'desktop' } as unknown as Shell
+  const parts = { ctx: { kit }, store: { schedules: { list: () => [] } } } as unknown as Parts
+  const disposed: string[] = []
+  const schedules: TasksSection = {
+    id: 'schedules',
+    order: 1,
+    shows: () => true,
+    render: read => {
+      registerInScope(() => disposed.push('schedules'))
+      return schedulesBlock(parts, read().session)
+    },
+  }
+  const deps = { kit, plans: () => undefined, commands: { runningIn: () => [] }, sections: sig([schedules]) } as unknown as PlanTabDeps
+  const field = (label: string) => {
+    registerInScope(() => disposed.push(label))
+    return kit.textInput({ bindValue: sig(''), placeholder: label })
+  }
+  const tab: PanelTab = {
+    id: 'tasks',
+    label: 'Tasks',
+    icon: 'book',
+    order: 1,
+    shows: () => true,
+    head: () => field('Header'),
+    render: read => (
+      <>
+        {field('Body')}
+        <PlanTabView deps={deps} subject={read} />
+      </>
+    ),
+  }
+  const active = sig<PanelTab | undefined>(tab)
+  const panel = { kit, shell, shownTabs: () => [tab], activeOf: () => active.get(), pick: () => {} }
+  const route = () => ({ kind: 'bot', id: 'first' })
+  const host = mount(
+    <>
+      <PanelHead parts={panel} route={route} />
+      <PanelBody parts={panel} route={route} />
+    </>,
+  )
+  flushSync(() => [...host.querySelectorAll('button')].find(button => button.textContent === 'Add routine')!.click())
+  const input = (placeholder: string) => host.querySelector<HTMLInputElement>('input[placeholder="' + placeholder + '"]')!
+  const labels = ['Morning check-in', 'Header', 'Body']
+  for (const label of labels) enter(input(label), 'Draft ' + label)
+  for (let update = 0; update < 3; update++) {
+    flushSync(() => subject.update(current => ({ ...current })))
+    for (const label of labels) expect(input(label).value).toBe('Draft ' + label)
+  }
+  flushSync(() => active.set(undefined))
+  expect(disposed.sort()).toEqual(['Body', 'Header', 'schedules'])
 })
 
 test('inspector toggles between default Details view and Edit view with live running count', async () => {

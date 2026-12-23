@@ -231,7 +231,7 @@ export default definePlugin({
         head: route => <InspectorHead parts={parts} route={route} />,
         shows: route => {
           const subject = ctx.shell.subjectOf(route)
-          return subject !== undefined && (shownRows(subject).length > 0 || editorFor(subject) !== undefined)
+          return subject !== undefined && (editorFor(subject) !== undefined || shownRows(subject).length > 0)
         },
         render: route => <InspectorBody parts={parts} route={route} />,
       }),

@@ -1,10 +1,9 @@
 import { Watch } from '@sand/web-client/web/contract'
-import { agentUpdatePatch, type AgentSummary, type ChosenComputer, type Computer } from '@sand/agents/contract'
+import type { AgentSummary, ChosenComputer, Computer } from '@sand/agents/contract'
 import { pcs } from '@sand/devices-contract'
-import { pageZod } from '@sand/host-hub/contract'
 import { dollars } from '@sand/util'
-import { sig } from '@sand/reactive'
-import { saveAgent, type Parts } from '../parts'
+import type { Sig } from '@sand/reactive'
+import type { Parts } from '../parts'
 
 type AgentRef = () => AgentSummary | undefined
 
@@ -31,8 +30,7 @@ function computerLabel(choices: ComputerChoice[], computer: Computer | undefined
 interface AdvancedDraft {
   computer(): Computer
   setComputer(next: ChosenComputer): void
-  budget(): number | null
-  setBudget(next: number | null): void
+  budget: Sig<string>
 }
 
 function computerRow(parts: Parts, value: () => Computer, onPick: (computer: ChosenComputer) => void) {
@@ -54,51 +52,29 @@ function computerRow(parts: Parts, value: () => Computer, onPick: (computer: Cho
   )
 }
 
-function shownLimit(budget: number | null | undefined) {
-  return budget == null ? '' : String(budget)
-}
-
-function limitOf(text: string) {
-  const value = text.trim().replace(/^\$/, '')
-  return value ? Number(value) : null
-}
-
 function spentLine(agent: AgentSummary | undefined) {
   const month = new Date().toLocaleDateString('en', { month: 'long' })
   return `${dollars(agent?.spent ?? 0)} spent in ${month}. API use only; plan usage doesn't count.`
 }
 
-function limitRow(parts: Parts, agent: AgentRef, current: () => number | null, onLimit: (budget: number | null) => void) {
+function limitRow(parts: Parts, agent: AgentRef, budget: Sig<string>) {
   const { kit } = parts.ctx
-  const draft = sig(shownLimit(current()))
-  const commit = async () => {
-    const budget = limitOf(draft.get())
-    const valid = agentUpdatePatch(await pageZod()).safeParse({ budget }).success
-    if (budget !== current() && valid) onLimit(budget)
-    else draft.set(shownLimit(current()))
-  }
   return kit.settingsRow(
     { title: 'Monthly limit', detail: <span className="ui-metric">{<Watch source={() => spentLine(agent())}>{value => value}</Watch>}</span> },
     <div className="flex items-center gap-1 text-sm text-neutral-400">
       <span>{'$'}</span>
       {kit.textInput({
-        bindValue: draft,
+        bindValue: budget,
         inputMode: 'decimal',
         placeholder: 'No limit',
         'aria-label': 'Monthly limit in dollars',
         class: 'ui-metric w-24',
-        onChange: () => void commit(),
       })}
     </div>,
   )
 }
 
-function advancedBlock(parts: Parts, id: string, agent: AgentRef, draft?: AdvancedDraft) {
-  const save = saveAgent(parts, id)
-  const computer = draft?.computer ?? (() => agent()?.computer ?? 'none')
-  const setComputer = draft?.setComputer ?? (next => save({ computer: next }))
-  const budget = draft?.budget ?? (() => agent()?.budget ?? null)
-  const setBudget = draft?.setBudget ?? (next => save({ budget: next }))
+function advancedBlock(parts: Parts, agent: AgentRef, draft: AdvancedDraft) {
   return (
     <Watch source={parts.advanced}>
       {on =>
@@ -106,8 +82,8 @@ function advancedBlock(parts: Parts, id: string, agent: AgentRef, draft?: Advanc
           <div className="flex min-w-0 flex-col gap-2">
             <div className="ui-section-head text-neutral-400">Advanced</div>
             <div className="flex min-w-0 flex-col">
-              {computerRow(parts, computer, setComputer)}
-              {limitRow(parts, agent, budget, setBudget)}
+              {computerRow(parts, draft.computer, draft.setComputer)}
+              {limitRow(parts, agent, draft.budget)}
             </div>
           </div>
         ) : null

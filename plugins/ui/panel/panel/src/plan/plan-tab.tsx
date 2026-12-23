@@ -1,7 +1,7 @@
 import { planEdit, planLimit } from '@sand/agent-plan/contract'
 import type { Wire } from '@sand/devices-contract'
 import type { Markdown } from '@sand/markdown/contract'
-import { derive, type Sig, useComputed, useSignal } from '@sand/reactive'
+import { collectScope, derive, disposeAll, type Sig, useComputed, useSignal } from '@sand/reactive'
 import { Button, TextArea, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Subject } from '@sand/ui-shell/contract'
@@ -113,6 +113,12 @@ function PlanEditor({ deps, agent }: { deps: PlanTabDeps; agent: string }) {
   )
 }
 
+function PlanSectionSlot({ section, subject }: { section: TasksSection; subject: () => Subject }) {
+  const rendered = useMemo(() => collectScope(() => section.render(subject)), [section, subject])
+  useEffect(() => () => disposeAll(rendered.scope), [rendered])
+  return <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>{rendered.value}</div>
+}
+
 export function PlanTabView({ deps, subject }: { deps: PlanTabDeps; subject: () => Subject }) {
   const subjectRef = useRef(subject)
   subjectRef.current = subject
@@ -129,9 +135,7 @@ export function PlanTabView({ deps, subject }: { deps: PlanTabDeps; subject: () 
       {activeSections.length > 0 ? (
         <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column', gap: 20 }}>
           {activeSections.map(section => (
-            <div key={section.id} style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>
-              {section.render(subject)}
-            </div>
+            <PlanSectionSlot key={section.id} section={section} subject={subject} />
           ))}
         </div>
       ) : null}

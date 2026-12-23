@@ -1,4 +1,5 @@
-import type { AgentSummary, AgentUpdatePatch, Computer } from '@sand/agents/contract'
+import { agentUpdatePatch, type AgentSummary, type AgentUpdatePatch, type Computer } from '@sand/agents/contract'
+import { pageZod } from '@sand/host-hub/contract'
 import type { SavedFolder } from '@sand/folders/contract'
 import type { Subject } from '@sand/ui-shell/contract'
 import { When, Watch } from '@sand/web-client/web/contract'
@@ -40,7 +41,7 @@ function editorForAgent(parts: Parts, id: string, done: () => void) {
   const group = sig(initial?.group ?? '')
   const folders = sig<string[]>([...(initial?.folders ?? [])])
   const computer = sig<Computer>(initial?.computer ?? 'none')
-  const budget = sig<number | null>(initial?.budget ?? null)
+  const budget = sig(String(initial?.budget ?? ''))
   const saving = sig(false)
 
   const toggleFolder = (folderId: string) => {
@@ -64,11 +65,18 @@ function editorForAgent(parts: Parts, id: string, done: () => void) {
       if (nextGroup !== currentGroup) patch.group = nextGroup
       if (!arraysEqual(folders.get(), current.folders)) patch.folders = folders.get()
       if (computer.get() !== 'none' && computer.get() !== current.computer) patch.computer = computer.get()
-      if (budget.get() !== (current.budget ?? null)) patch.budget = budget.get()
+      const limit = budget.get().trim().replace(/^\$/, '')
+      const nextBudget = limit ? Number(limit) : null
+      if (nextBudget !== current.budget) patch.budget = nextBudget
 
       let latest = current
       if (Object.keys(patch).length > 0) {
-        const updated = await parts.toasts.attempt('Couldn’t save changes', () => parts.store.update(id, patch))
+        const updated = await parts.toasts.attempt('Couldn’t save changes', async () => {
+          if (patch.budget !== undefined && !agentUpdatePatch(await pageZod()).safeParse({ budget: patch.budget }).success) {
+            throw new Error('Enter a valid monthly limit or leave it blank.')
+          }
+          return parts.store.update(id, patch)
+        })
         if (!updated) return
         latest = updated
       }
@@ -137,11 +145,10 @@ function editorForAgent(parts: Parts, id: string, done: () => void) {
         }
       </When>
       {field('Saved folders', folderChecklist(parts, { selected: () => folders.get(), toggle: toggleFolder, onAdded: onAddedFolder }))}
-      {advancedBlock(parts, id, agent, {
+      {advancedBlock(parts, agent, {
         computer: () => computer.get(),
         setComputer: next => computer.set(next),
-        budget: () => budget.get(),
-        setBudget: next => budget.set(next),
+        budget,
       })}
       <div className="flex w-full flex-col gap-2 border-t border-neutral-800 pt-3">
         <div className="flex w-full items-center justify-between gap-2">

@@ -1,8 +1,9 @@
-import { useComputed } from '@sand/reactive'
+import { collectScope, disposeAll, useComputed } from '@sand/reactive'
 import { Icon, type LucideIconNode, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Route, Shell, Subject } from '@sand/ui-shell/contract'
 import { BookOpen, Brain, FileDiff, ListChecks, Monitor, Smartphone, Users } from 'lucide'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import type { PanelTab } from './contract'
 
 export interface PanelParts {
@@ -31,10 +32,29 @@ function TabIcon({ kit, name }: { kit: Kit; name: string }) {
   return kit.icon(name)
 }
 
-const subjectKey = (subject: Subject | undefined) => (subject ? [subject.session, subject.device, subject.cwd ?? ''].join('|') : '')
+function tabKey(subject: Subject, tab: PanelTab) {
+  return [subject.session, subject.device, subject.cwd ?? '', tab.id].join('|')
+}
+
+interface PanelSlotProps {
+  tab: PanelTab
+  subject: () => Subject
+  placement: 'head' | 'body'
+  children?: ReactNode
+}
+
+function PanelSlot({ tab, subject, placement, children }: PanelSlotProps) {
+  const subjectRef = useRef(subject)
+  subjectRef.current = subject
+  const stable = useCallback(() => subjectRef.current(), [])
+  const rendered = useMemo(() => collectScope(() => (placement === 'head' ? tab.head?.(stable) : tab.render(stable))), [tab, placement, stable])
+  useEffect(() => () => disposeAll(rendered.scope), [rendered])
+  if (placement === 'body') return rendered.value
+  if (rendered.value == null) return children
+  return <div style={{ display: 'flex', minWidth: 0, flex: 1, alignItems: 'center' }}>{rendered.value}</div>
+}
 
 export function PanelHead({ parts, route }: { parts: PanelParts; route: () => Route }) {
-  const { tokens } = useSandTheme()
   const subject = useComputed(() => parts.shell.subjectOf(route()))
   const phone = useComputed(() => parts.shell.state() === 'phone')
   const shown = useComputed(() => {
@@ -49,11 +69,17 @@ export function PanelHead({ parts, route }: { parts: PanelParts; route: () => Ro
   if (!subject) return null
 
   const stableSubject = () => parts.shell.subjectOf(route()) ?? subject
-  const custom = active?.head?.(stableSubject)
-  if (custom !== undefined && custom !== null) {
-    return <div style={{ display: 'flex', minWidth: 0, flex: 1, alignItems: 'center' }}>{custom}</div>
-  }
+  const tabs = <PanelTabs parts={parts} shown={shown} active={active} phone={phone} />
+  if (!active?.head) return tabs
+  return (
+    <PanelSlot key={tabKey(subject, active)} tab={active} subject={stableSubject} placement="head">
+      {tabs}
+    </PanelSlot>
+  )
+}
 
+function PanelTabs({ parts, shown, active, phone }: { parts: PanelParts; shown: PanelTab[]; active?: PanelTab; phone: boolean }) {
+  const { tokens } = useSandTheme()
   if (shown.length === 1) {
     return (
       <span
@@ -133,12 +159,11 @@ export function PanelBody({ parts, route }: { parts: PanelParts; route: () => Ro
 
   if (!subject || !active) return null
 
-  const key = `${subjectKey(subject)}::${active.id}`
   const stableSubject = () => parts.shell.subjectOf(route()) ?? subject
 
   return (
     <div
-      key={key}
+      key={tabKey(subject, active)}
       style={{
         minHeight: 0,
         minWidth: 0,
@@ -146,7 +171,7 @@ export function PanelBody({ parts, route }: { parts: PanelParts; route: () => Ro
         overflowY: 'auto',
       }}
     >
-      {active.render(stableSubject)}
+      <PanelSlot tab={active} subject={stableSubject} placement="body" />
     </div>
   )
 }

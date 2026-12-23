@@ -353,7 +353,8 @@ export function InspectorHead({ parts, route }: { parts: InspectorParts; route: 
   const { tokens: theme } = useSandTheme()
   const { subject, editing, running, canEdit } = useComputed(() => {
     const subject = parts.shell.subjectOf(route())
-    return { subject, editing: parts.isEditing(subject), running: parts.runningTotal(subject), canEdit: Boolean(parts.editorFor(subject)) }
+    const editing = parts.isEditing(subject)
+    return { subject, editing, running: editing ? 0 : parts.runningTotal(subject), canEdit: Boolean(parts.editorFor(subject)) }
   })
 
   if (editing) {
@@ -408,33 +409,40 @@ function InspectorRowSlot({ row, subject }: { row: InspectorRow; subject: () => 
   return <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>{rendered.value}</div>
 }
 
-export function InspectorBody({ parts, route }: { parts: InspectorParts; route: () => Route }) {
-  const { tokens: theme } = useSandTheme()
-  const { subject, editing } = useComputed(() => {
-    const subject = parts.shell.subjectOf(route())
-    return { subject, editing: parts.isEditing(subject) }
-  })
-  const watch = useComputed(parts.usageWatcher)
-  const session = subject?.session
-  const device = subject?.device
-  useEffect(() => {
-    if (session && device && !editing) return watch?.(session, device)
-  }, [watch, session, device, editing])
-  const shown = useComputed(() => {
-    const current = parts.shell.subjectOf(route())
-    return current ? parts.shownRows(current) : []
-  })
+function InspectorEditorSlot({ editor, subject, done }: { editor: InspectorEditor; subject: () => Subject; done: () => void }) {
+  const subjectRef = useRef(subject)
+  subjectRef.current = subject
+  const stable = useCallback(() => subjectRef.current(), [])
+  const rendered = useMemo(() => collectScope(() => editor.render(stable, done)), [editor, stable, done])
+  useEffect(() => () => disposeAll(rendered.scope), [rendered])
+  return <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>{rendered.value}</div>
+}
 
+export function InspectorBody({ parts, route }: { parts: InspectorParts; route: () => Route }) {
+  const current = () => parts.shell.subjectOf(route())
+  const session = useComputed(() => current()?.session)
+  const editor = useComputed(() => {
+    const subject = current()
+    return parts.isEditing(subject) ? parts.editorFor(subject) : undefined
+  })
+  const subject = current()
   if (!subject) return null
 
-  const stableSubject = () => parts.shell.subjectOf(route()) ?? subject
+  const stableSubject = () => current() ?? subject
+  if (editor) return <InspectorEditorSlot key={session} editor={editor} subject={stableSubject} done={parts.stopEdit} />
+  return <InspectorRows parts={parts} subject={stableSubject} />
+}
 
-  if (editing) {
-    const activeEditor = parts.editorFor(subject)
-    if (activeEditor) {
-      return <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column' }}>{activeEditor.render(stableSubject, parts.stopEdit)}</div>
-    }
-  }
+function InspectorRows({ parts, subject }: { parts: InspectorParts; subject: () => Subject }) {
+  const { tokens: theme } = useSandTheme()
+  const watch = useComputed(parts.usageWatcher)
+  const { session, device, shown } = useComputed(() => {
+    const current = subject()
+    return { session: current.session, device: current.device, shown: parts.shownRows(current) }
+  })
+  useEffect(() => {
+    if (session && device) return watch?.(session, device)
+  }, [watch, session, device])
 
   const groups = [...new Set(shown.map(row => row.group))].map(group => ({
     group,
@@ -453,7 +461,7 @@ export function InspectorBody({ parts, route }: { parts: InspectorParts; route: 
             ) : null}
             <div className="flex min-w-0 flex-col gap-1" style={{ display: 'flex', minWidth: 0, flexDirection: 'column', gap: 4 }}>
               {entry.rows.map(row => (
-                <InspectorRowSlot key={row.id} row={row} subject={stableSubject} />
+                <InspectorRowSlot key={row.id} row={row} subject={subject} />
               ))}
             </div>
           </div>
