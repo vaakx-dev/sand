@@ -136,8 +136,13 @@ interface AgentNotify {
   turn?: string
 }
 
+interface ChildPage {
+  cursor?: string
+  limit?: number
+}
+
 interface Agents {
-  list(filter?: { role?: AgentRole; parent?: string }): AgentSummary[]
+  list(filter?: { role?: AgentRole; parent?: string; overview?: boolean }): AgentSummary[]
   get(agentId: string): AgentSummary | undefined
   create(input: AgentCreateInput): AgentSummary
   update(agentId: string, patch: AgentUpdatePatch): AgentSummary
@@ -145,7 +150,7 @@ interface Agents {
   send(agentId: string, prompt: Prompt, options?: AgentSendOptions): Promise<SendResult>
   stop(agentId: string, turn?: string): boolean
   wait(agentId: string, options?: { turn?: string; until?: WaitUntil; timeoutMs?: number }, signal?: AbortSignal): Promise<AgentWaitResult>
-  children(agentId: string, role?: ChildAgentRole): AgentChildSummary[]
+  children(agentId: string, role?: ChildAgentRole, page?: ChildPage): AgentChildSummary[]
   details(agentId: string): AgentDetails | undefined
   discover(agentId: string): AgentSummary[]
   canMessage(fromId: string, toId: string): boolean
@@ -278,7 +283,12 @@ const agentWait = request('agent.wait', {
 })
 
 const agentChildren = request('agent.children', {
-  input: z => z.object({ agentId: z.string().min(1), role: childRoleSchema(z).optional() }),
+  input: z => z.object({
+    agentId: z.string().min(1),
+    role: childRoleSchema(z).optional(),
+    cursor: z.string().min(1).optional(),
+    limit: z.number().int().min(1).max(100).optional(),
+  }),
   output: type<AgentChildSummary[]>(),
   callers: 'any',
 })
@@ -405,6 +415,7 @@ export {
   type Agents,
   type BotColor,
   type ChildAgentRole,
+  type ChildPage,
   type ChosenComputer,
   type Computer,
   type LastLine,

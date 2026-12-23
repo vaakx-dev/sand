@@ -1,5 +1,5 @@
 import { grouped } from '@sand/util'
-import { type AgentChildSummary, RECENT_CHILDREN_LIMIT } from './contract'
+import { type AgentChildSummary, type ChildPage, RECENT_CHILDREN_LIMIT } from './contract'
 import { activeActivityTime, compareChildrenBy, isActiveChild, recentActivityTime } from './rules'
 
 const activeOrder = compareChildrenBy(activeActivityTime)
@@ -28,6 +28,12 @@ class OrderedChildren {
     else items.splice(low, 0, child)
   }
 
+  page({ cursor, limit = this.size }: ChildPage) {
+    const start = cursor ? this.recent.findIndex(child => child.id === cursor) + 1 : 0
+    const recent = this.recent.slice(start, start + limit)
+    return start ? recent : [...this.active, ...recent]
+  }
+
   snapshot() {
     return {
       activeChildren: this.active.slice(),
@@ -54,6 +60,10 @@ export class ChildIndex {
     }
     this.children.set(id, child)
     grouped(this.parents, child.parent, () => new OrderedChildren()).change(child, false)
+  }
+
+  page(id: string, page: ChildPage) {
+    return this.parents.get(id)?.page(page) ?? []
   }
 
   snapshot(id: string) {

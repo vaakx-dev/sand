@@ -2,6 +2,28 @@ import type { Hello, HelloField, HelloTags, HelloValues, hello, InputOf } from '
 import { isRecord } from '@sand/util'
 import { readStored, writeStored } from '@sand/util/storage'
 
+const MAX_STORED_CHARS = 128 * 1024
+
+function fitsStorage(value: unknown) {
+  let remaining = MAX_STORED_CHARS
+  function visit(item: unknown): boolean {
+    if (typeof item === 'string') remaining -= item.length + 3
+    else if (Array.isArray(item)) {
+      remaining -= 3
+      if (item.length > remaining) return false
+      for (const entry of item) if (!visit(entry)) return false
+    } else if (isRecord(item)) {
+      remaining -= 3
+      for (const key in item) {
+        remaining -= key.length + 3
+        if (remaining < 0 || !visit(item[key])) return false
+      }
+    } else remaining -= 12
+    return remaining >= 0
+  }
+  return visit(value)
+}
+
 interface Kept {
   tag: string
   tags: HelloTags
@@ -26,7 +48,7 @@ const mergeShared = (cached: HelloValues, reply: Hello): HelloValues => {
 
 export const helloMemory = (pc: string) => {
   const key = `sand-hello-${pc}`
-  const kept = readStored(key)
+  const kept = readStored(key, MAX_STORED_CHARS)
   let tag: string | undefined
   let tags: HelloTags = {}
   let cachedShared: HelloValues = {}
@@ -51,7 +73,10 @@ export const helloMemory = (pc: string) => {
       tag = reply.tag
       tags = nextTags
       cachedShared = nextShared
-      if (changed) writeStored(key, { tag, tags, shared: cachedShared })
+      if (changed) {
+        const snapshot = { tag, tags, shared: cachedShared }
+        if (fitsStorage(snapshot)) writeStored(key, snapshot, MAX_STORED_CHARS)
+      }
       const retagged = taken !== undefined && taken !== reply.tag
       taken = reply.tag
       values = { ...cachedShared, ...reply.fresh }

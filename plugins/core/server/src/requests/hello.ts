@@ -48,19 +48,22 @@ export const createHello = (ctx: ServerContext) => {
     }
   }
 
-  const threads = (since: string | null): HelloValues => {
-    const synced = ctx.get(sessions)?.synced(since, [...active.keys()])
+  const threads = (since: string | null, turns: unknown): HelloValues => {
+    const live = new Set(active.keys())
+    if (turns && typeof turns === 'object') for (const id of Object.keys(turns)) live.add(id)
+    const synced = ctx.get(sessions)?.synced(since, [...live])
     if (!synced) return {}
     return {
-      [helloSessions.id]: synced.sessions,
+      [helloSessions.id]: synced.delta ? synced.sessions : synced.sessions.filter(chat =>
+        chat.kind !== 'agent' || !chat.parent || live.has(chat.id),
+      ),
       [helloSync.id]: synced.sync,
       [helloDelta.id]: synced.delta,
       ...(synced.removed.length > 0 && { [helloRemoved.id]: synced.removed }),
     }
   }
 
-  const own = (since: string | null): HelloValues => ({
-    ...threads(since),
+  const own = (): HelloValues => ({
     [helloActive.id]: [...active.keys()],
     [helloStarted.id]: Object.fromEntries(active),
   })
@@ -85,7 +88,7 @@ export const createHello = (ctx: ServerContext) => {
   }
 
   const answer = ({ since, known, tags: knownTags }: InputOf<typeof hello>): Hello => {
-    const fresh = own(since)
+    const fresh = own()
     const tags: HelloTags = {}
     const shared: HelloValues = {}
     for (const [id, field] of fields) {
@@ -101,6 +104,7 @@ export const createHello = (ctx: ServerContext) => {
       tags[id] = fieldTag
       if (!knownTags || knownTags[id] !== fieldTag) shared[id] = value
     }
+    Object.assign(fresh, threads(since, fresh[helloTurns.id]))
     const tag = hashHelloTags(tags)
     if (knownTags) return Object.keys(shared).length > 0 ? { tag, tags, fresh, shared } : { tag, tags, fresh }
     if (known === tag) return { tag, tags, fresh }

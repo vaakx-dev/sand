@@ -1,4 +1,5 @@
 import { sessions, type SessionSummary } from '@sand/chats/contract'
+import { helloTurns } from '@sand/engine/contract'
 import { helloField } from '@sand/host-hub/contract'
 import { expect, test } from 'bun:test'
 import type { ServerContext } from '../src/context'
@@ -46,6 +47,19 @@ test('per-field hello tags only resend fields whose hash changed', () => {
 
   const tagOnlyMatch = hellos.answer({ since: null, known: partial.tag })
   expect(tagOnlyMatch.shared).toBeUndefined()
+})
+
+test('cold hello skips finished agent sessions but keeps roots, live children and changed sessions on resume', () => {
+  const sessions = [
+    { id: 'bot', kind: 'agent', parent: null },
+    { id: 'chat', kind: 'thread', parent: null },
+    { id: 'live', kind: 'agent', parent: 'bot' },
+    { id: 'past', kind: 'agent', parent: 'bot' },
+  ] as SessionSummary[]
+  const hellos = createHello(fakeContext(since => ({ sessions, removed: [], sync: 'e1.2', delta: !!since })))
+  hellos.register(helloField(helloTurns.id), () => ({ live: { status: 'waiting' } }), { fresh: true })
+  expect(hellos.answer({ since: null }).fresh[helloSessions.id]).toEqual(sessions.slice(0, 3))
+  expect(hellos.answer({ since: 'e1.1' }).fresh[helloSessions.id]).toEqual(sessions)
 })
 
 test('deleting a chat and reconnecting with since delivers removed tombstones in hello with delta true', () => {

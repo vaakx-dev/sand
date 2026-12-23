@@ -1,7 +1,7 @@
 import { flushSync } from 'react-dom'
 import { mount } from './mount'
 import { registerInScope, sig } from '@sand/reactive'
-import { agentUpdate, type AgentSummary } from '@sand/agents/contract'
+import { agentGet, agentUpdate, type AgentSummary } from '@sand/agents/contract'
 import type { PanelTab, TasksSection } from '@sand/panel/contract'
 import type { ClientDevServer, DevServerTarget, DevServers } from '@sand/dev-servers/contract'
 import type { Inspector } from '@sand/inspector/contract'
@@ -179,6 +179,39 @@ function enter(input: HTMLInputElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
   flushSync(() => input.dispatchEvent(new window.Event('input', { bubbles: true })))
 }
+
+test('a thread link resolves a historical subagent once and opens its agent screen', async () => {
+  const { botStore } = await import('../src/web/store')
+  const agent = makeAgent({ id: 'review', name: 'Reviewer', role: 'sub', parent: 'studio' })
+  const summaries = new Map<string, AgentSummary>()
+  const route = { kind: 'thread', id: agent.id }
+  const calls: unknown[] = []
+  const ctx = {
+    on: () => {},
+    effect: () => {},
+    savedFolders: { device: () => [] },
+    agents: {
+      get: (id: string) => summaries.get(id),
+      keep(found: AgentSummary) {
+        summaries.set(found.id, found)
+        return found
+      },
+    },
+    shell: { current: () => route, open: (next: Route) => Object.assign(route, next) },
+    wire: {
+      ready: () => true,
+      async call(request: unknown, input: unknown) {
+        calls.push([request, input])
+        return agent
+      },
+    },
+  } as unknown as BotsContext
+  const store = botStore(ctx)
+  await Promise.all([store.selected.resolve(), store.selected.resolve()])
+  expect(store.find(agent.id)).toEqual(agent)
+  expect(route).toEqual({ kind: 'bot', id: agent.id })
+  expect(calls).toEqual([[agentGet, { agentId: agent.id }]])
+})
 
 test('Details keeps edits through activity and immediately saves the current bot only', async () => {
   const { InspectorBody } = await import('../../../inspector/inspector/src/web/inspector-view')

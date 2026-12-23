@@ -356,7 +356,7 @@ describe('usage model', () => {
       expect(requests()).toEqual([['summary', false], ['history', false]])
       emitChanged()
       await Bun.sleep(10)
-      expect(requests()).toEqual([['summary', true], ['history', true]])
+      expect(requests()).toEqual([['summary', true]])
     } finally {
       close()
       dispose()
@@ -458,17 +458,26 @@ describe('usage model', () => {
   })
 
   test('usage.changed bursts while open debounce into a single reload for that PC', async () => {
-    const { model, calls, emitChanged, dispose } = createHarness({ changedDebounceMs: 25 })
+    let clock = fixtureNow
+    const { model, calls, emitChanged, dispose } = createHarness({ changedDebounceMs: 25, now: () => clock })
     const close = model.open()
     try {
-      await Promise.resolve()
-      await Promise.resolve()
+      await Bun.sleep(0)
       const baseline = calls.length
+      clock += HISTORY_FRESH_MS - 15
       emitChanged(home)
       emitChanged(home)
       emitChanged(home)
+      clock += 25
       await Bun.sleep(60)
       expect(calls.slice(baseline).filter(c => c.type === 'summary')).toHaveLength(1)
+      expect(calls.slice(baseline).filter(c => c.type === 'history')).toHaveLength(1)
+      for (let i = 0; i < 3; i++) {
+        clock += 500
+        emitChanged(home)
+        await Bun.sleep(40)
+      }
+      expect(calls.slice(baseline).filter(c => c.type === 'summary')).toHaveLength(4)
       expect(calls.slice(baseline).filter(c => c.type === 'history')).toHaveLength(1)
     } finally {
       close()

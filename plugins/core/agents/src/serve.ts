@@ -24,7 +24,7 @@ function serveAgents(ctx: Context, service: Agents) {
   return ctx.watch(server, found => {
     if (!found) return
     return joinDisposers(
-      found.hello(helloAgents, () => service.list()),
+      found.hello(helloAgents, () => service.list({ overview: true })),
       found.handle(agentList, filter => service.list(filter)),
       found.handle(agentGet, ({ agentId }) => service.get(agentId)),
       found.handle(agentCreate, input => service.create(input)),
@@ -35,7 +35,7 @@ function serveAgents(ctx: Context, service: Agents) {
       ),
       found.handle(agentStop, ({ agentId, turn }) => service.stop(agentId, turn)),
       found.handle(agentWait, ({ agentId, turn, until, timeoutMs }) => service.wait(agentId, { turn, until, timeoutMs })),
-      found.handle(agentChildren, ({ agentId, role }) => service.children(agentId, role)),
+      found.handle(agentChildren, ({ agentId, role, cursor, limit = 50 }) => service.children(agentId, role, { cursor, limit })),
       found.handle(agentDetails, ({ agentId }) => service.details(agentId)),
       ctx.on(agentChange, agent => found.broadcast(agentChangeWire, agent)),
       ctx.on(agentRemove, id => found.broadcast(agentRemoveWire, id)),

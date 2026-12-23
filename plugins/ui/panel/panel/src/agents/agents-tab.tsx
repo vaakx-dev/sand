@@ -1,12 +1,11 @@
 import type { AgentChildSummary } from '@sand/agents/contract'
-import { derive, useSignal } from '@sand/reactive'
 import type { Toasts } from '@sand/toasts/contract'
 import { EmptyState, Icon, Input, useSandTheme } from '@sand/ui'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { Shell } from '@sand/ui-shell/contract'
 import { threadRouteKind } from '@sand/web-client/contract'
 import { Bot, Search } from 'lucide'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { childBadgeOf, descendantRowsOf, groupChildren, isAgentActive, statusBadgeOf, type DescendantRow } from './model'
 import type { AgentsStore } from './store'
 
@@ -105,7 +104,7 @@ function DescendantItem({ parts, entry }: { parts: AgentsPanelParts; entry: Desc
 
 function AgentItem({ parts, child }: { parts: AgentsPanelParts; child: AgentChildSummary }) {
   const { tokens } = useSandTheme()
-  const { kit, shell, store, toasts, parentId } = parts
+  const { kit, shell, store, toasts } = parts
   const badge = childBadgeOf(child)
   const active = isAgentActive(child)
   const descendants = descendantRowsOf(child.id, child.activeDescendantList)
@@ -119,7 +118,7 @@ function AgentItem({ parts, child }: { parts: AgentsPanelParts; child: AgentChil
         label: 'Stop',
         icon: 'stop',
         danger: true,
-        run: () => toasts.attempt(`Couldn’t stop “${child.name}”`, () => store.stop(parentId, child.id)),
+        run: () => toasts.attempt(`Couldn’t stop “${child.name}”`, () => store.stop(child.id)),
       }] : []),
       { id: 'copy-id', label: 'Copy ID', icon: 'copy', run: () => kit.copyText(child.id) },
       {
@@ -128,7 +127,7 @@ function AgentItem({ parts, child }: { parts: AgentsPanelParts; child: AgentChil
         icon: 'trash',
         danger: true,
         confirm: `Delete “${child.name}” and its chat?`,
-        run: () => store.remove(parentId, child.id),
+        run: () => store.remove(child.id),
       },
     ],
   })
@@ -190,11 +189,10 @@ function AgentItem({ parts, child }: { parts: AgentsPanelParts; child: AgentChil
 export function AgentsTabView({ parts }: { parts: AgentsPanelParts }) {
   const { tokens } = useSandTheme()
   const [query, setQuery] = useState('')
-  const listedRef = useRef(() => parts.store.children(parts.parentId))
-  listedRef.current = () => parts.store.children(parts.parentId)
-  const listedDerived = useMemo(() => derive(() => listedRef.current()), [])
-  useEffect(() => () => listedDerived.dispose(), [listedDerived])
-  const listed = useSignal(listedDerived)
+  const { store, parentId } = parts
+  const subscribe = useCallback((notify: () => void) => store.watch(parentId, notify), [store, parentId])
+  const page = useSyncExternalStore(subscribe, () => store.children(parentId))
+  const listed = page?.items
 
   const sub = listed ? groupChildren(listed, query) : []
   const running = sub.filter(isAgentActive)
@@ -261,6 +259,7 @@ export function AgentsTabView({ parts }: { parts: AgentsPanelParts }) {
             ) : null}
           </>
         )}
+        {page?.more && parts.kit.quietButton({ size: 'sm', onClick: () => store.more(parentId) }, 'Load more')}
       </div>
     </div>
   )

@@ -1,12 +1,14 @@
 import {
+  agentChangeWire,
   agentChildren,
   agentDelete,
+  agentRemoveWire,
   agentStop,
   type AgentChildSummary,
 } from '@sand/agents/contract'
 import { wireHello, type Wire } from '@sand/devices-contract'
-import { agentsChange, type ClientAgents } from '@sand/web-client/contract'
-import { sig, type Sig } from '@sand/reactive'
+import type { ClientAgents } from '@sand/web-client/contract'
+import { joinDisposers } from '@sand/util'
 import type { Context } from 'drydock'
 
 interface StoreContext extends Context {
@@ -14,57 +16,126 @@ interface StoreContext extends Context {
   agents: ClientAgents
 }
 
-const agentsStore = (ctx: StoreContext) => {
-  const childrenByParent = new Map<string, Sig<AgentChildSummary[] | undefined>>()
-  const rosterVersion = sig(0)
+interface Children {
+  items: AgentChildSummary[]
+  more: boolean
+}
 
-  const loadChildren = (parentId: string) => {
-    if (!ctx.wire.ready()) return
-    void ctx.wire.call(agentChildren, { agentId: parentId }).then(
-      found => childrenByParent.get(parentId)?.set(found),
-      error => ctx.report(error),
-    )
+const REFRESH_MS = 250
+
+function childrenOf(ctx: StoreContext, parentId: string) {
+  const listeners = new Set<() => void>()
+  let listed = new Map<string, AgentChildSummary>()
+  let value: Children | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let fetching = false
+  let dirty = false
+  let revision = 0
+
+  function publish() {
+    value = { items: [...listed.values()], more: listed.size < (ctx.agents.get(parentId)?.childCount ?? 0) }
+    for (const listener of listeners) listener()
   }
 
-  const childrenSlot = (parentId: string) => {
-    const found = childrenByParent.get(parentId)
-    if (found) return found
-    const fresh = sig<AgentChildSummary[] | undefined>(undefined)
-    childrenByParent.set(parentId, fresh)
-    loadChildren(parentId)
-    return fresh
+  function refresh() {
+    if (fetching) {
+      dirty = true
+      return
+    }
+    timer ??= setTimeout(() => {
+      timer = undefined
+      if (fetching) dirty = true
+      else void load()
+    }, REFRESH_MS)
   }
 
-  const refreshAll = () => {
-    for (const parentId of childrenByParent.keys()) loadChildren(parentId)
+  async function load(cursor?: string) {
+    if (fetching || !ctx.wire.ready()) return
+    fetching = true
+    const started = revision
+    try {
+      const page = await ctx.wire.call(agentChildren, { agentId: parentId, cursor })
+      if (!listeners.size || revision !== started) return
+      if (!cursor) {
+        const previous = listed
+        listed = new Map(page.map(child => [child.id, child]))
+        for (const [id, child] of previous) {
+          if (listed.size >= previous.size) break
+          if (!listed.has(id)) listed.set(id, child)
+        }
+      } else {
+        for (const child of page) listed.set(child.id, child)
+      }
+      publish()
+    } catch (error) {
+      if (listeners.size) ctx.report(error)
+    } finally {
+      fetching = false
+      if (listeners.size && dirty) refresh()
+      dirty = false
+    }
   }
 
-  ctx.on(wireHello, refreshAll)
-  ctx.on(agentsChange, () => {
-    rosterVersion.update(count => count + 1)
-    refreshAll()
-  })
+  function remove(id: string) {
+    if (!listed.delete(id)) return
+    revision++
+    publish()
+    refresh()
+  }
 
+  const stop = joinDisposers(
+    ctx.on(wireHello, () => {
+      revision++
+      listed.clear()
+      refresh()
+    }),
+    ctx.wire.on(agentChangeWire, agent => {
+      if (agent.parent !== parentId || agent.role !== 'sub') return remove(agent.id)
+      const old = listed.get(agent.id)
+      if (fetching || !old || old.status !== agent.status || agent.activeDescendants || old.activeDescendants) return refresh()
+      listed.set(agent.id, { ...agent, role: agent.role, parent: parentId, finishedAt: old.finishedAt })
+      publish()
+    }),
+    ctx.wire.on(agentRemoveWire, remove),
+  )
   return {
-    childCount(parentId: string) {
-      rosterVersion.get()
-      const rosterCount = ctx.agents.get(parentId)?.childCount ?? 0
-      const loadedCount = childrenByParent.get(parentId)?.get()?.length ?? 0
-      return Math.max(rosterCount, loadedCount)
+    listeners,
+    read: () => value,
+    load,
+    dispose() {
+      clearTimeout(timer)
+      stop()
     },
-    children(parentId: string) {
-      return childrenSlot(parentId).get()
+  }
+}
+
+function agentsStore(ctx: StoreContext) {
+  const open = new Map<string, ReturnType<typeof childrenOf>>()
+  return {
+    childCount: (parentId: string) => ctx.agents.get(parentId)?.childCount ?? 0,
+    watch(parentId: string, listener: () => void) {
+      let slot = open.get(parentId)
+      if (!slot) {
+        slot = childrenOf(ctx, parentId)
+        open.set(parentId, slot)
+        void slot.load()
+      }
+      slot.listeners.add(listener)
+      return () => {
+        slot.listeners.delete(listener)
+        if (slot.listeners.size) return
+        open.delete(parentId)
+        slot.dispose()
+      }
     },
-    async remove(parentId: string, agentId: string) {
-      const removed = await ctx.wire.call(agentDelete, { agentId })
-      loadChildren(parentId)
-      return removed
+    children: (parentId: string) => open.get(parentId)?.read(),
+    more(parentId: string) {
+      const slot = open.get(parentId)
+      const page = slot?.read()
+      if (page?.more) void slot?.load(page.items.at(-1)?.id)
     },
-    async stop(parentId: string, agentId: string) {
-      const stopped = await ctx.wire.call(agentStop, { agentId })
-      loadChildren(parentId)
-      return stopped
-    },
+    remove: (agentId: string) => ctx.wire.call(agentDelete, { agentId }),
+    stop: (agentId: string) => ctx.wire.call(agentStop, { agentId }),
   }
 }
 

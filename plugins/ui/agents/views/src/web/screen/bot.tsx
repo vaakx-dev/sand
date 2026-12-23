@@ -95,7 +95,7 @@ function headerOf(parts: Parts, id: string) {
 
 function agentBody(parts: Parts, id: string) {
   const creating = () => Boolean(parts.store.pendingCreate(id))
-  const gone = () => parts.ctx.agents.loaded() && !parts.store.find(id) && !creating()
+  const gone = () => parts.store.selected.missing(id) && !parts.store.find(id) && !creating()
   const known = () => !creating() && !gone()
   const save = saveAgent(parts, id)
 

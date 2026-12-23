@@ -81,6 +81,7 @@ export default definePlugin({
       create: options => sheet.open(({ newBotSheet }) => newBotSheet(parts, options)),
     }
 
+    void parts.store.selected.resolve()
     const groups = botsGroups(parts)
     const woke = sig(0)
     wakeTimer(ctx, ctx.threads, () => woke.update(count => count + 1))
@@ -147,6 +148,14 @@ export default definePlugin({
       )
     })
 
+    ctx.watch(devServers, servers => {
+      if (!servers) return
+      const owners = () => {
+        for (const { session } of servers.list()) void parts.store.selected.load(session).catch(ctx.report)
+      }
+      owners()
+      return ctx.on(devServersUpdated, owners)
+    })
     const activityChanges = pulse(ctx, [devServersUpdated, jobsChange], [devServers, jobs])
     const activityDeps: ActivityDeps = {
       parts,
