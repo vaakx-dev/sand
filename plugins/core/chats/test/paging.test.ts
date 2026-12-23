@@ -40,6 +40,18 @@ test('pages and carried settings follow the selected branch while expansion foll
   expect(repeated[0]).toBe(repeated[2])
 })
 
+test('metadata remains available beyond ten thousand entries without crossing branches', () => {
+  using db = history()
+  db.run(`with recursive rows(n) as (values(1) union all select n + 1 from rows where n < 10010)
+    insert into entries(id, session, parent, at, type, data)
+    select n, 'chat', case when n > 1 then n - 1 end, n, case when n <= 2 then 'agent' else 'message' end, '{}' from rows`)
+  db.run("insert into entries(id, session, parent, at, type, data) values('branch', 'chat', '1', 3, 'agent', '{}')")
+  const paging = createPaging(db)
+  expect(paging.first('chat', '10010', 'agent')?.id).toBe('1')
+  expect(paging.latest('chat', '10010', 'agent')?.id).toBe('2')
+  expect(paging.latest('chat', 'branch', 'agent')?.id).toBe('branch')
+})
+
 test('reconnect merges legacy and numbered entries once, validates the cursor branch and respects the byte ceiling', () => {
   using db = history()
   db.run(`insert into entries(id, session, parent, at, type, data, size, seq) values

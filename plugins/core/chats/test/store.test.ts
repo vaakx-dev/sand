@@ -15,6 +15,40 @@ beforeEach(async () => {
 
 afterEach(() => sand.stop())
 
+test('a cold context reads only the selected suffix and extends it across appends', () => {
+  const { db } = sand.app.get(ledger)!
+  const data = JSON.stringify({ role: 'user', content: [{ type: 'text', text: 'x'.repeat(1800) }] })
+  db.run(
+    `with recursive rows(n) as (values(1) union all select n + 1 from rows where n < 5000)
+     insert into entries(id, session, parent, at, type, data)
+     select 'old-' || n, ?, case when n > 1 then 'old-' || (n - 1) end, n, 'message', ? from rows`,
+    [chat.id, data],
+  )
+  chat.checkout('old-5000')
+  const reset = chat.append('compaction', { summary: 'Earlier work', keep: null })
+  const seen = chat.append('message', { role: 'assistant', content: [] })
+  const prompt = chat.append('message', { role: 'user', content: [] })
+  const types = ['fresh-context', 'compaction']
+  const tail = chat.pathSince('old-1', types)
+  expect(tail).toEqual([reset, seen, prompt])
+  const reply = chat.append('message', { role: 'assistant', content: [] })
+  const delta = chat.pathSince(seen.id, types)
+  expect(delta).toEqual([seen, prompt, reply])
+  expect(delta[0]).toBe(tail[1])
+  expect(tail).toHaveLength(3)
+  const full = chat.path()
+  expect(full).toHaveLength(5004)
+  expect(full.slice(5000)).toEqual([...tail, reply])
+  chat.checkout(reset.id)
+  const branch = chat.append('note', 'different branch')
+  expect(chat.pathSince(reply.id, types)).toEqual([reset, branch])
+  expect(chat.pathSince('missing', types)).toEqual([reset, branch])
+  const fresh = chat.append('fresh-context', {})
+  expect(chat.pathSince(reset.id, types)).toEqual([fresh])
+  chat.checkout('old-2')
+  expect(chat.pathSince(reply.id, types).map(entry => entry.id)).toEqual(['old-1', 'old-2'])
+})
+
 test('a synchronous chat list and a yielding warm-up each read the complete summary index', async () => {
   const { db } = sand.app.get(ledger)!
   db.run(`with recursive rows(n) as (values(1) union all select n + 1 from rows where n < 1200)

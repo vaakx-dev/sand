@@ -7,7 +7,8 @@ interface MetaStore {
 }
 
 function readMeta(conversation: Conversation): AgentMeta | undefined {
-  return conversation.path().findLast(entry => entry.type === 'agent')?.data as AgentMeta | undefined
+  const entry = conversation.latest ? conversation.latest('agent') : conversation.path().findLast(entry => entry.type === 'agent')
+  return entry?.data as AgentMeta | undefined
 }
 
 function createMeta(): MetaStore {

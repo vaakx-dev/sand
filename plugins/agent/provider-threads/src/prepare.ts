@@ -29,6 +29,7 @@ interface Step {
   brief: Brief
   turn: TurnInfo
   path: Path
+  open: ProviderThreadInfo[]
   current: number
 }
 
@@ -66,7 +67,7 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
   }
 
   const adopt = async ({ conversation, brief, path }: Step, target: Selection) => {
-    const { system, ...found } = adoption(path, target)
+    const { system, ...found } = adoption(conversation, path, target)
     return stores.threads.create({ conversation: conversation.id, ...found, system: system ?? (await brief.system(conversation, found.selection.model)) })
   }
 
@@ -98,10 +99,9 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
   }
 
   const choose = async (step: Step): Promise<ProviderThreadInfo> => {
-    const { conversation, turn, path } = step
+    const { conversation, turn, path, open } = step
     const { selection } = turn
     const history = historyBefore(path, turn.prompt)
-    const open = stores.threads.open(conversation.id)
     const threads = open.length || !history || stores.threads.known(conversation.id) ? open : [await adopt(step, selection)]
     const target = threads.find(thread => same(thread, selection))
     const compacted = !!target && compactedSince(target.id, target.seen, path)
@@ -120,13 +120,18 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
       return compacted ? rebrief(step, target) : target
     }
     if (transition.strategy === 'delta' && target) return handOver(step, target, 'delta')
-    if (target) retire(target.id)
+    if (target) {
+      step.path = currentPath(ctx, conversation, undefined, turn.prompt)
+      retire(target.id)
+    }
     return handOver(step, await create(step, selection, target?.window), transition.strategy)
   }
 
   const stepOf = (conversation: Conversation, brief: Brief, turn: TurnInfo): Step => {
-    const path = currentPath(ctx, conversation)
-    return { conversation, brief, turn, path, current: currentOf(promptOf(path, turn.prompt)) }
+    const open = stores.threads.open(conversation.id)
+    const target = open.find(thread => same(thread, turn.selection))
+    const path = currentPath(ctx, conversation, target, turn.prompt)
+    return { conversation, brief, turn, open, path, current: currentOf(promptOf(path, turn.prompt)) }
   }
 
   const rechoose = async (step: Step, before: ProviderThreadInfo) => {

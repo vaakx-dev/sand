@@ -117,7 +117,10 @@ export default definePlugin({
       live: () => stores.turns.live(),
       wait: createWait(owned),
       follow: createFollow(owned),
-      reply: (session, turn) => (stores.turns.get(turn)?.ended === undefined ? undefined : finalReply(session, turn)),
+      reply(session, turn) {
+        const info = stores.turns.get(turn)
+        return info?.ended === undefined ? undefined : finalReply(session, info)
+      },
       pending: session => stores.pending.list(session.id),
       withdraw(session, pending) {
         if (!stores.pending.remove(session.id, pending)) return false

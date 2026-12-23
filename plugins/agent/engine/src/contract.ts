@@ -37,6 +37,9 @@ interface Conversation {
   readonly head?: string | null
   entry?(id: string): Entry | undefined
   path(): Entry[]
+  pathSince?: Session['pathSince']
+  first?: Session['first']
+  latest?: Session['latest']
   entries(): Entry[]
 }
 
@@ -186,6 +189,7 @@ const turns = service<Turns>('turns')
 
 interface ViewReset {
   keep: string | null
+  pinned?: string
   thread?: string
 }
 
@@ -196,6 +200,7 @@ interface EntryView {
 }
 
 interface EntryViews {
+  resetTypes(): string[]
   register(view: EntryView): Dispose
   get(type: string): EntryView | undefined
 }

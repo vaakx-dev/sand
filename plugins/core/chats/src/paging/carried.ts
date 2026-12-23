@@ -13,14 +13,15 @@ select ${entryColumns} from walk join entries e on e.id = walk.id and e.session 
 where e.type in (select value from json_each($types))
 order by walk.depth`
 
-const latestSql = `with recursive walk(id, parent, matched, depth) as (
-  select null, $head, 0, -1 where exists (select 1 from entries where session = $session and type = $type)
-  union all
-  select e.id, e.parent, e.session = $session and e.type = $type, walk.depth + 1
+const matchSql = `with recursive walk(id, parent, found) as (
+  select null, $head, null where exists (select 1 from entries where session = $session and type = $type)
+  union
+  select e.id, e.parent, case when e.type = $type then e.id else walk.found end
   from walk cross join entries e on e.id = walk.parent
-  where not walk.matched and walk.depth < ${maxDepth}
+  where e.session = $session and ($first or walk.found is null)
 )
-select ${entryColumns} from walk cross join entries e on e.id = walk.id where walk.matched`
+select ${entryColumns} from walk cross join entries e on e.id = walk.found
+where walk.parent is null or not $first limit 1`
 
 export const carriedReader = (db: Database) => {
   const query = db.query<Row, { session: string; before: string; types: string }>(carriedSql)
@@ -32,10 +33,10 @@ export const carriedReader = (db: Database) => {
   }
 }
 
-export const latestReader = (db: Database) => {
-  const query = db.query<Row, { session: string; head: string; type: string }>(latestSql)
+export function matchReader(db: Database, order: 'first' | 'latest') {
+  const query = db.query<Row, { session: string; head: string; type: string; first: number }>(matchSql)
   return (session: string, head: string, type: string): Entry | undefined => {
-    const row = query.get({ session, head, type })
+    const row = query.get({ session, head, type, first: Number(order === 'first') })
     return row ? parseRow(row) : undefined
   }
 }

@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { carriedReader, latestReader } from './carried'
+import { carriedReader, matchReader } from './carried'
 import type { PageSize } from '../contract'
 import { pager } from './page'
 import { sessionRowsById } from './rows'
@@ -19,7 +19,8 @@ export const createPaging = (db: Database) => {
     rows: sessionRowsById(db),
     since: sinceReader(db),
     carried: carriedReader(db),
-    latest: latestReader(db),
+    first: matchReader(db, 'first'),
+    latest: matchReader(db, 'latest'),
     parent: (session: string, id: string) => parentOf.get({ id, session })?.parent ?? null,
   }
 }

@@ -14,6 +14,7 @@ const freshView: EntryView = {
 export const createViews = (): EntryViews => {
   const views = new Map<string, EntryView>([messageView, freshView].map(view => [view.type, view]))
   return {
+    resetTypes: () => [...views.values()].filter(view => view.resets).map(view => view.type),
     register(view) {
       views.set(view.type, view)
       return () => {

@@ -36,7 +36,7 @@ export const compactionView: EntryView = {
     return summaryMessage(record, path, keptAfter(path, entry, record))
   },
   resets(entry) {
-    const { keep, thread } = entry.data as CompactionRecord
-    return { keep, ...(thread && { thread }) }
+    const { keep, thread, pinned } = entry.data as CompactionRecord
+    return { keep, ...(thread && { thread }), ...(pinned && { pinned }) }
   },
 }

@@ -111,6 +111,7 @@ const viewMap = new Map<string, EntryView>([
 ])
 
 const views: EntryViews = {
+  resetTypes: () => [...viewMap.values()].filter(view => view.resets).map(view => view.type),
   get: type => viewMap.get(type),
   register: () => () => {},
 }
