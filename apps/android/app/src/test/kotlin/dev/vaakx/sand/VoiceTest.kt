@@ -1,8 +1,13 @@
 package dev.vaakx.sand
 
 import android.app.Application
+import android.content.Intent
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Bundle
+import android.os.Parcel
+import android.os.ResultReceiver
+import androidx.core.content.IntentCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,9 +18,40 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.reflector.Direct
+import org.robolectric.util.reflector.ForType
+import org.robolectric.util.reflector.Reflector.reflector
+
+@ForType(ResultReceiver::class)
+private interface PlatformReceiver {
+    @Direct fun send(code: Int, data: Bundle?)
+}
 
 @RunWith(RobolectricTestRunner::class)
 class VoiceTest {
+    @Test
+    fun serviceIntentDeliversEventsToAPrivateReceiverAfterParceling() {
+        val events = mutableListOf<Int>()
+        val take = object : ResultReceiver(null) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                events.add(resultCode)
+            }
+        }
+        val parcel = Parcel.obtain()
+        try {
+            VoiceCaptureService.request(Intent(), take).writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            val intent = Intent.CREATOR.createFromParcel(parcel)
+            val reply = IntentCompat.getParcelableExtra(intent, VoiceCaptureService.RECEIVER, ResultReceiver::class.java)!!
+            val platform = reflector(PlatformReceiver::class.java, reply)
+            platform.send(VoiceCaptureService.READY, null)
+            platform.send(VoiceCaptureService.ERROR, null)
+            assertEquals(listOf(VoiceCaptureService.READY, VoiceCaptureService.ERROR), events)
+        } finally {
+            parcel.recycle()
+        }
+    }
+
     @Test
     fun preferLeThenScoButNeverRouteWithoutPermission() {
         val sco = AudioDeviceInfo.TYPE_BLUETOOTH_SCO

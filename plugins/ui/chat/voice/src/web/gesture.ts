@@ -1,8 +1,11 @@
 import { listen } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
 
+const HOLD_MS = 300
+
 interface Controls {
   ready(): boolean
+  recordingSince(): number | undefined
   press(): void
   finish(): void
 }
@@ -11,13 +14,13 @@ interface Button extends EventTarget {
   setPointerCapture(pointerId: number): void
 }
 
-function gesture({ ready, press, finish }: Controls) {
+function gesture({ ready, recordingSince, press, finish }: Controls) {
   return (button: Button) => {
-    let held: { id: number; since: number } | undefined
+    let held: number | undefined
     let consumed = false
 
     function release(event: PointerEvent) {
-      if (held?.id === event.pointerId) held = undefined
+      if (held === event.pointerId) held = undefined
     }
 
     return joinDisposers(
@@ -25,20 +28,22 @@ function gesture({ ready, press, finish }: Controls) {
         if (!event.isPrimary || event.button !== 0) return
         consumed = ready()
         if (!consumed) return
-        held = { id: event.pointerId, since: event.timeStamp }
-        button.setPointerCapture(event.pointerId)
+        held = event.pointerId
+        try {
+          button.setPointerCapture(event.pointerId)
+        } catch {}
         press()
       }),
       listen<PointerEvent>(button, 'pointerup', event => {
-        if (held?.id !== event.pointerId) return
-        const elapsed = event.timeStamp - held.since
+        if (held !== event.pointerId) return
         held = undefined
-        if (elapsed >= 300) finish()
+        const since = recordingSince()
+        if (since !== undefined && Date.now() - since >= HOLD_MS) finish()
       }),
       listen(button, 'pointercancel', release),
       listen(button, 'lostpointercapture', release),
       listen(button, 'contextmenu', event => {
-        if (held) event.preventDefault()
+        if (held !== undefined) event.preventDefault()
       }),
       listen<MouseEvent>(button, 'click', event => {
         if (!consumed || !event.detail) press()

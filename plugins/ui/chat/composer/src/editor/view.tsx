@@ -139,8 +139,9 @@ export const createEditor = (parts: EditorParts) => {
     insert: (value: string) => run(editor => editor.insert(value)),
     beginDictation: async (conversation: () => string | undefined) => {
       const origin = conversation()
+      early.commit()
       const before = parts.text.get()
-      const editor = made() ?? await ready()
+      const editor = made() ?? mount(await loadEditor())
       if (conversation() !== origin || parts.text.get() !== before) throw new Error('The draft changed before recording started.')
       return editor.beginDictation(() => conversation() === origin)
     },

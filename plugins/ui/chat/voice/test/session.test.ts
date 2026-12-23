@@ -141,6 +141,41 @@ test.each(['original', undefined])('a disconnect in draft %s warns, retries the 
   voice.dispose()
 })
 
+test('releasing during permission startup leaves the microphone live until the next stop', async () => {
+  const field = draft()
+  const permission = Promise.withResolvers<Recording>()
+  const voice = session({
+    capture: () => permission.promise, warn() {},
+    model: { stream: () => ({ append() {}, async finish() { return ['New words'] } }) },
+  })
+  const start = voice.start(field.here, 'local')
+  await Promise.resolve()
+  await voice.finish()
+  permission.resolve(recording)
+  await start
+  expect(voice.phase.get()).toBe('recording')
+  await voice.finish()
+  expect(field.committed).toEqual(['New words'])
+})
+
+test.each([{ result: [] }, { result: [''] }, { result: ['   '] }])('silent audio warns without changing the draft: %j', async ({ result }) => {
+  const field = draft()
+  const warnings: string[] = []
+  const voice = session({
+    capture: async ({ append }) => {
+      append(new Float32Array(16_000))
+      return recording
+    },
+    warn: title => warnings.push(title),
+    model: { stream: () => ({ append() {}, async finish() { return [...result] } }) },
+  })
+  await voice.start(field.here, 'local')
+  await voice.finish()
+  expect(field.committed).toEqual([])
+  expect(voice.phase.get()).toBe('idle')
+  expect(warnings).toHaveLength(1)
+})
+
 test.each(['send', 'discard'])('%s while permission is pending releases the microphone when it opens', async action => {
   const field = draft()
   const permission = Promise.withResolvers<Recording>()

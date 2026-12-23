@@ -9,10 +9,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ResultReceiver
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.webkit.JavaScriptReplyProxy
 import org.json.JSONObject
+
+private const val START_TIMEOUT_MS = 10_000L
 
 internal class VoiceTimers(private val pause: () -> Unit, private val resume: () -> Unit) {
     private var stopped = false
@@ -33,6 +36,7 @@ internal class VoiceTimers(private val pause: () -> Unit, private val resume: ()
 }
 
 internal class VoiceBridge(private val activity: ComponentActivity, val timers: VoiceTimers) {
+    private val main = Handler(Looper.getMainLooper())
     private var current: Take? = null
     private val service by lazy { Intent(activity, VoiceCaptureService::class.java) }
     private val permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -50,13 +54,14 @@ internal class VoiceBridge(private val activity: ComponentActivity, val timers: 
             val headset = runCatching {
                 val audio = activity.getSystemService(AudioManager::class.java)
                 headset(audio.availableCommunicationDevices.map { it.type }, true)
-            }.getOrNull()
+            }.onFailure { Log.w("VoiceBridge", "Could not check headset availability", it) }.getOrNull()
             if (headset != null) missing.add(Manifest.permission.BLUETOOTH_CONNECT)
         }
         if (missing.isEmpty()) return take.begin()
         try {
             permissions.launch(missing.toTypedArray())
-        } catch (_: RuntimeException) {
+        } catch (error: RuntimeException) {
+            Log.w("VoiceBridge", "Could not request microphone permissions", error)
             take.begin()
         }
     }
@@ -70,6 +75,7 @@ internal class VoiceBridge(private val activity: ComponentActivity, val timers: 
         val take = current ?: return
         if (id != null && take.id != id) return
         current = null
+        main.removeCallbacks(take.timeout)
         if (take.started) activity.stopService(service)
         timers.capture(false)
     }
@@ -81,16 +87,22 @@ internal class VoiceBridge(private val activity: ComponentActivity, val timers: 
 
     private fun granted(permission: String) = activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-    private inner class Take(val id: String, val reply: JavaScriptReplyProxy) : ResultReceiver(Handler(Looper.getMainLooper())) {
+    private inner class Take(val id: String, val reply: JavaScriptReplyProxy) : ResultReceiver(main) {
         var started = false
+        val timeout = Runnable {
+            Log.w("VoiceBridge", "Microphone service did not report startup")
+            fail("Microphone did not start. Try again.")
+        }
 
         fun begin() {
             if (started) return
             if (!granted(Manifest.permission.RECORD_AUDIO)) return fail("Allow microphone access to dictate.")
             try {
-                checkNotNull(activity.startForegroundService(Intent(service).putExtra(VoiceCaptureService.RECEIVER, this)))
+                checkNotNull(activity.startForegroundService(VoiceCaptureService.request(service, this)))
                 started = true
-            } catch (_: RuntimeException) {
+                main.postDelayed(timeout, START_TIMEOUT_MS)
+            } catch (error: RuntimeException) {
+                Log.w("VoiceBridge", "Could not start voice capture", error)
                 fail("Open sand to start dictation.")
             }
         }
@@ -98,7 +110,10 @@ internal class VoiceBridge(private val activity: ComponentActivity, val timers: 
         override fun onReceiveResult(code: Int, data: Bundle?) {
             if (current !== this) return
             when (code) {
-                VoiceCaptureService.READY -> send("voice-ready")
+                VoiceCaptureService.READY -> {
+                    main.removeCallbacks(timeout)
+                    send("voice-ready")
+                }
                 VoiceCaptureService.FRAME -> send("voice-frame", JSONObject().put("pcm", data?.getString("pcm")))
                 VoiceCaptureService.STOPPED -> {
                     send("voice-stopped")
@@ -116,7 +131,8 @@ internal class VoiceBridge(private val activity: ComponentActivity, val timers: 
         private fun send(kind: String, body: JSONObject = JSONObject()) {
             try {
                 reply.postMessage(body.put("kind", kind).put("id", id).toString())
-            } catch (_: IllegalStateException) {
+            } catch (error: IllegalStateException) {
+                Log.w("VoiceBridge", "Could not deliver voice event", error)
                 detach()
             }
         }

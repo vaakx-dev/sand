@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { chromium, type Browser, type Locator, type Page } from 'playwright'
+import type { Composer, ComposerView } from '@sand/composer/contract'
 import { newChat, startSandbox } from './sandbox'
 
 let sand: Awaited<ReturnType<typeof startSandbox>>
@@ -88,6 +89,44 @@ test('sending during composition clears the field before the editor loads and re
     await box.tap()
     await page.keyboard.type('Next draft')
     expect(await draft(box)).toEqual({ visible: 'Next draft', draft: 'Next draft' })
+  } finally {
+    release()
+    await page.close()
+  }
+}, 60_000)
+
+test('dictation commits the phone IME draft even without compositionend', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' })
+  await page.goto(await sand.pairedUrl())
+  await page.waitForURL(/view=draft/)
+  const release = await delayEditor(page)
+  try {
+    const box = page.getByRole('textbox', { name: 'Message' }).first()
+    await box.tap()
+    const ime = await page.context().newCDPSession(page)
+    await ime.send('Input.imeSetComposition', { text: 'かな', selectionStart: 2, selectionEnd: 2 })
+    await box.evaluate(node => node.addEventListener('compositionend', event => event.stopImmediatePropagation(), true))
+    release()
+    await page.waitForLoadState('networkidle')
+    expect(await box.getAttribute('contenteditable')).toBe('plaintext-only')
+    const dictation = await page.evaluateHandle(async () => {
+      const composer = window.sand.get<Composer>({ id: 'composer' })!
+      const view = Promise.withResolvers<ComposerView>()
+      const remove = composer.shared('end', here => {
+        view.resolve(here)
+        return null
+      })
+      const here = await view.promise
+      remove()
+      return { target: here.beginDictation() }
+    })
+    await page.locator('.cm-content').waitFor({ timeout: 5000 })
+    await dictation.evaluate(async ({ target }) => {
+      const take = await target
+      take.commit('続き')
+      take.release()
+    })
+    expect(await draft(box)).toEqual({ visible: 'かな 続き', draft: 'かな 続き' })
   } finally {
     release()
     await page.close()

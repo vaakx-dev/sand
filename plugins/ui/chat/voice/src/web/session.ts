@@ -1,11 +1,13 @@
 import type { ComposerView, Dictation } from '@sand/composer/contract'
 import { onTimeout, sig } from '@sand/reactive'
 import { errorMessage } from '@sand/util'
-import { chunkSamples } from '../audio'
+import { chunkSamples, sampleRate } from '../audio'
 import { correction } from '../words'
 import { type Clip, type clips, CaptureBuffer } from './clips'
 import type { VoiceModel } from './model'
 import { record, type Recording } from './recorder'
+
+const MIN_HINT_SAMPLES = sampleRate / 2
 
 type Phase = 'idle' | 'starting' | 'recording' | 'transcribing' | 'retry'
 
@@ -78,7 +80,7 @@ function session({ model, warn, capture = record, storage }: Options) {
     const controller = new AbortController()
     const { signal } = controller
     let target: Dictation | undefined
-    let released = false
+    let streamFailed = false
     let transport: AbortController | undefined
     let recording: Recording | undefined
     let clip = recovered
@@ -105,10 +107,6 @@ function session({ model, warn, capture = record, storage }: Options) {
       if (clip) forget(id)
       reset()
     }
-    finishTake = async () => {
-      released = true
-      return false
-    }
 
     function interrupt(reason: string) {
       if (signal.aborted || phase.get() !== 'recording') return
@@ -123,7 +121,7 @@ function session({ model, warn, capture = record, storage }: Options) {
         destination, thread, replay: Boolean(clip), signal: transport.signal, interrupt,
         failed() {
           if (signal.aborted) return
-          if (phase.get() === 'starting') released = true
+          if (phase.get() === 'starting') streamFailed = true
           if (phase.get() === 'recording') void finish()
         },
         partial({ index, text }) {
@@ -185,10 +183,13 @@ function session({ model, warn, capture = record, storage }: Options) {
         if (!final || signal.aborted) return false
         results = final
         if (!target || conversation() !== thread) throw new Error('Return to the original draft and retry.')
+        if (!final.some(text => text.trim()) && clip && clip.samples.length >= MIN_HINT_SAMPLES) {
+          warn('No speech heard. Check your microphone.')
+        }
         if (!final.length) target.cancel()
         while (cursor < final.length) {
           const text = final[cursor]!
-          if (!text) {
+          if (!text.trim()) {
             target.cancel()
             cursor++
             continue
@@ -244,7 +245,7 @@ function session({ model, warn, capture = record, storage }: Options) {
       finishTake = () => pending ??= finalize()
       phase.set('recording')
       since.set(Date.now())
-      if (released || recovered) void finish()
+      if (streamFailed || recovered) void finish()
     } catch (error) {
       if (signal.aborted) return
       reset()
