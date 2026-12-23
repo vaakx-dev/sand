@@ -17,6 +17,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.SystemClock
 import android.util.Base64
+import android.util.Log
 
 private const val RATE = 16_000
 private const val FRAME = 2048 * 2
@@ -110,7 +111,12 @@ internal class VoiceAudio(private val context: Context, private val ready: () ->
         val start = SystemClock.elapsedRealtime()
         withVoiceFocus(audio, { stopped = true }) {
             HeadsetRoute(audio).use { route ->
-                val connected = try { route.connect(context) } catch (_: RuntimeException) { false }
+                val connected = try {
+                    route.connect(context)
+                } catch (error: RuntimeException) {
+                    Log.w("VoiceAudio", "Could not route audio to the headset", error)
+                    false
+                }
                 if (connected && !stopped) readHeadset(start)
             }
             if (!stopped) read(start, null)
@@ -120,8 +126,8 @@ internal class VoiceAudio(private val context: Context, private val ready: () ->
     private fun readHeadset(start: Long) {
         try {
             read(start, FirstSound(SystemClock.elapsedRealtime()))
-        } catch (_: RuntimeException) {
-            return
+        } catch (error: RuntimeException) {
+            Log.w("VoiceAudio", "Headset capture failed, trying the device microphone", error)
         }
     }
 

@@ -9,9 +9,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Parcel
 import android.os.PowerManager
 import android.os.Process
 import android.os.ResultReceiver
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
@@ -29,6 +31,17 @@ class VoiceCaptureService : Service() {
         const val FRAME = 2
         const val STOPPED = 3
         const val ERROR = 4
+
+        internal fun request(service: Intent, receiver: ResultReceiver): Intent {
+            val parcel = Parcel.obtain()
+            try {
+                receiver.writeToParcel(parcel, 0)
+                parcel.setDataPosition(0)
+                return Intent(service).putExtra(RECEIVER, ResultReceiver.CREATOR.createFromParcel(parcel))
+            } finally {
+                parcel.recycle()
+            }
+        }
     }
 
     private var current: VoiceAudio? = null
@@ -36,10 +49,15 @@ class VoiceCaptureService : Service() {
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent, flags: Int, startId: Int): Int {
-        val reply = IntentCompat.getParcelableExtra(intent, RECEIVER, ResultReceiver::class.java)
+        val reply = try {
+            checkNotNull(IntentCompat.getParcelableExtra(intent, RECEIVER, ResultReceiver::class.java))
+        } catch (error: RuntimeException) {
+            Log.w("VoiceCaptureService", "Could not read microphone callback", error)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         current?.stopped = true
         try {
-            checkNotNull(reply)
             foreground()
             val audio = VoiceAudio(this, { reply.send(READY, null) }) { pcm ->
                 reply.send(FRAME, Bundle().apply { putString("pcm", pcm) })
@@ -49,7 +67,8 @@ class VoiceCaptureService : Service() {
                 val result = try {
                     synchronized(audioSession) { if (!audio.stopped) record(audio) }
                     STOPPED
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    Log.w("VoiceCaptureService", "Audio capture failed", error)
                     ERROR
                 }
                 Handler(Looper.getMainLooper()).post {
@@ -60,9 +79,10 @@ class VoiceCaptureService : Service() {
                     reply.send(result, null)
                 }
             }
-        } catch (_: RuntimeException) {
+        } catch (error: RuntimeException) {
+            Log.w("VoiceCaptureService", "Could not start microphone service", error)
+            reply.send(ERROR, null)
             stopSelf(startId)
-            reply?.send(ERROR, null)
         }
         return START_NOT_STICKY
     }

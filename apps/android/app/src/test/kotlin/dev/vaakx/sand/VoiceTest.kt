@@ -1,8 +1,13 @@
 package dev.vaakx.sand
 
 import android.app.Application
+import android.content.Intent
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Bundle
+import android.os.Parcel
+import android.os.ResultReceiver
+import androidx.core.content.IntentCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,6 +21,28 @@ import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class VoiceTest {
+    @Test
+    fun serviceIntentDeliversEventsToAPrivateReceiverAfterParceling() {
+        val events = mutableListOf<Int>()
+        val take = object : ResultReceiver(null) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                events.add(resultCode)
+            }
+        }
+        val parcel = Parcel.obtain()
+        try {
+            VoiceCaptureService.request(Intent(), take).writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            val intent = Intent.CREATOR.createFromParcel(parcel)
+            val reply = IntentCompat.getParcelableExtra(intent, VoiceCaptureService.RECEIVER, ResultReceiver::class.java)!!
+            reply.send(VoiceCaptureService.READY, null)
+            reply.send(VoiceCaptureService.ERROR, null)
+            assertEquals(listOf(VoiceCaptureService.READY, VoiceCaptureService.ERROR), events)
+        } finally {
+            parcel.recycle()
+        }
+    }
+
     @Test
     fun preferLeThenScoButNeverRouteWithoutPermission() {
         val sco = AudioDeviceInfo.TYPE_BLUETOOTH_SCO

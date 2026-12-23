@@ -109,7 +109,7 @@ test('an accepted send clears the loading field before delivery and preserves th
   const target = targetIn(() => 'thread', () => delivery.promise)
   const model = createModel(target, [], sig(undefined), unsaved)
   const early = earlyInput(model.text, () => {}, () => {})
-  const field = Object.assign(new EventTarget(), { textContent: '' })
+  const field = Object.assign(new EventTarget(), { textContent: '', blur() {} })
   const detach = early.bind(field)
   field.dispatchEvent(new Event('compositionstart'))
   field.textContent = 'Review the release'
