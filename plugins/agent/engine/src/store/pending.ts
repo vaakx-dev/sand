@@ -82,7 +82,7 @@ export const createPendingStore = (db: Database) => {
 
   function next(conversation: string) {
     const batch: PendingItem[] = []
-    for (const row of ordered.iterate({ conversation, now: Date.now(), agingMs: AGING_MS })) {
+    for (const row of ordered.all({ conversation, now: Date.now(), agingMs: AGING_MS })) {
       if (row.held && !batch.length) continue
       if (row.held) break
       const item = itemOf(row)
