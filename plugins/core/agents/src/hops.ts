@@ -13,10 +13,8 @@ class HopGuard {
       this.chains.delete(targetId)
       return [targetId]
     }
+    if (fromId === targetId) throw new Error(`Agent ${fromId} cannot message itself`)
     const chain = this.chains.get(fromId) ?? [fromId]
-    if (chain.includes(targetId)) {
-      throw new Error(`Agent message cycle detected: ${[...chain, targetId].join(' -> ')}`)
-    }
     if (chain.length >= this.maxHops) {
       throw new Error(`Agent message hop limit (${this.maxHops}) exceeded: ${[...chain, targetId].join(' -> ')}`)
     }

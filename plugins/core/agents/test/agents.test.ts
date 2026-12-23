@@ -14,7 +14,6 @@ import {
   agentWait,
   agents,
   helloAgents,
-  MAX_AGENT_HOPS,
   RECENT_CHILDREN_LIMIT,
   type AgentNotify,
   type AgentSummary,
@@ -244,19 +243,24 @@ test('bots and subagents can list and message allowed targets while blocking dis
   await expect(asSubA(agentSend, { agentId: subB.id, prompt: 'Cross-bot' })).rejects.toThrow('cannot message')
 })
 
-test('HopGuard detects cycles, enforces hop limit and clears after completion', () => {
-  const guard = new HopGuard(MAX_AGENT_HOPS)
-
-  expect(() => guard.enter('a', 'a')).toThrow('cycle')
+test('HopGuard rejects self-sends but allows direct and relayed replies', () => {
+  const guard = new HopGuard()
+  expect(() => guard.enter('a', 'a')).toThrow('cannot message itself')
   expect(guard.enter('b', 'a')).toEqual(['a', 'b'])
-  expect(() => guard.enter('a', 'b')).toThrow('cycle')
-  expect(guard.enter('c', 'b')).toEqual(['a', 'b', 'c'])
-  expect(guard.enter('d', 'c')).toEqual(['a', 'b', 'c', 'd'])
-  expect(guard.enter('e', 'd')).toEqual(['a', 'b', 'c', 'd', 'e'])
-  expect(() => guard.enter('f', 'e')).toThrow('hop limit')
+  expect(guard.enter('a', 'b')).toEqual(['a', 'b', 'a'])
+  guard.enter('c', 'b')
+  guard.enter('b', 'c')
+  expect(guard.enter('a', 'b')).toEqual(['a', 'b', 'c', 'b', 'a'])
+})
 
-  guard.clear('e')
-  expect(guard.enter('f', 'e')).toEqual(['e', 'f'])
+test('HopGuard counts every revisit until the chain is cleared', () => {
+  const guard = new HopGuard(4)
+  guard.enter('b', 'a')
+  guard.enter('a', 'b')
+  expect(guard.enter('b', 'a')).toEqual(['a', 'b', 'a', 'b'])
+  expect(() => guard.enter('a', 'b')).toThrow('hop limit')
+  guard.clear('b')
+  expect(guard.enter('a', 'b')).toEqual(['b', 'a'])
 })
 
 test('rolls child spend into parent while preserving spentOwn and enforces budget limits', async () => {

@@ -301,7 +301,6 @@ test('enforces workplace comms, top-level notification firewall, no auto-parent 
           [{ type: 'hold' }],
           [{ type: 'hold' }],
           [{ type: 'hold' }],
-          [{ type: 'hold' }],
         ],
       },
     ],
@@ -363,19 +362,17 @@ test('enforces workplace comms, top-level notification firewall, no auto-parent 
     role: 'bot',
   })
 
-  const relayNames = ['Quartz', 'Maple', 'Birch', 'Flint', 'Slate', 'Cobalt']
-  const relays = await Promise.all(
-    relayNames.map(name => sand!.ask(agentCreate, { role: 'bot', name, model: 'fake/m' })),
-  )
-  const [b1, b2, b3, b4, b5, b6] = relays
-  await sand.agents.send(b2!.id, 'hop 1', { from: b1!.id })
-  await sand.agents.send(b3!.id, 'hop 2', { from: b2!.id })
-  await sand.agents.send(b4!.id, 'hop 3', { from: b3!.id })
-  await sand.agents.send(b5!.id, 'hop 4', { from: b4!.id })
-  await expect(sand.agents.send(b1!.id, 'cycle', { from: b2!.id })).rejects.toThrow('cycle')
-  await expect(sand.agents.send(b6!.id, 'hop 5', { from: b5!.id })).rejects.toThrow('hop limit')
+  const alpha = await sand.ask(agentCreate, { role: 'bot', name: 'Alpha', group: 'Team', model: 'fake/m' })
+  const beta = await sand.ask(agentCreate, { role: 'bot', name: 'Beta', group: 'Team', model: 'fake/m' })
+  const gamma = await sand.ask(agentCreate, { role: 'bot', name: 'Gamma', group: 'Team', model: 'fake/m' })
+  await expect(sand.agents.send(alpha.id, 'self', { from: alpha.id })).rejects.toThrow('cannot message itself')
+  const route = [alpha, beta, gamma, beta, alpha, beta, alpha, beta, alpha, beta]
+  for (const [index, sender] of route.slice(0, -1).entries()) {
+    await sand.agents.send(route[index + 1]!.id, 'relay', { from: sender.id })
+  }
+  await expect(sand.agents.send(alpha.id, 'one more', { from: beta.id })).rejects.toThrow('hop limit')
 
-  for (const relay of [b2!, b3!, b4!, b5!]) {
+  for (const relay of [alpha, beta, gamma]) {
     sand.turns.interrupt(sand.sessions.require(relay.id))
   }
 

@@ -160,7 +160,7 @@ const botColors = ['gold', 'sky', 'orange', 'green', 'red', 'grey'] as const
 const agentStatuses = ['idle', 'working', 'waiting', 'failed'] as const
 const agentCaps = capKeys
 const RECENT_CHILDREN_LIMIT = 4
-const MAX_AGENT_HOPS = 5
+const MAX_AGENT_HOPS = 10
 
 const agentNameSchema = schema(z => z.string().trim().min(1).max(60, { error: lengthError }))
 const agentRoleSchema = schema(z => z.enum(agentRoles, { error: issue => issue.input === undefined ? 'Required. Choose thread, bot, or sub.' : undefined }))

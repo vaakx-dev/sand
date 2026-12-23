@@ -997,7 +997,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
         throw new Error(reason)
       }
       const from = options?.from
-      if (from && !service.canMessage(from, agentId)) {
+      if (from && from !== agentId && !service.canMessage(from, agentId)) {
         throw new Error(`Agent ${from} cannot message ${agentId}`)
       }
       const sender = from ? summaries.get(from) : undefined
