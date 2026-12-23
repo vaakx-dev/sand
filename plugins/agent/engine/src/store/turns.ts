@@ -42,7 +42,7 @@ interface NewTurn {
   holder: string
   lease: number
   started: number
-  pending?: string
+  pending?: string[]
 }
 
 interface Ending {
@@ -103,9 +103,9 @@ const staleOf = (row: StaleRow): Stale => ({
   ...(row.handed && { handed: { at: row.lease } }),
 })
 
-const insertSql = `insert into turns (id, owner, conversation, ordinal, status, origin, source, model, effort, speed, prompt, holder, lease, usage, started, pending)
+const insertSql = `insert into turns (id, owner, conversation, ordinal, status, origin, source, model, effort, speed, prompt, holder, lease, usage, started, pending, additional_pending)
   values ($id, 'thread', $conversation, (select coalesce(max(ordinal), 0) + 1 from turns where conversation = $conversation), 'running',
-    $origin, $source, $model, $effort, $speed, $prompt, $holder, $lease, $usage, $started, $pending)
+    $origin, $source, $model, $effort, $speed, $prompt, $holder, $lease, $usage, $started, $pending, $additionalPending)
   returning *`
 
 const finishSql = `update turns set status = $status, stop_reason = $stopReason, error = $error, detail = $detail, ended = $ended, waiting = null, partial = null, outputs = null
@@ -130,7 +130,10 @@ function createTurnStore(db: Database) {
   const foreign = db.query<ForeignTurn, { holder: string }>(
     'select id, conversation, status, waiting from turns where ended is null and holder != $holder',
   )
-  const opened = db.query<{ id: string }, { conversation: string; pending: string }>('select id from turns where conversation = $conversation and pending = $pending')
+  const opened = db.query<{ id: string }, { conversation: string; pending: string }>(
+    `select id from turns where conversation = $conversation and
+      (pending = $pending or (additional_pending is not null and $pending in (select value from json_each(additional_pending))))`,
+  )
   const listed = db.query<Row, { conversation: string; before: number; limit: number }>(
     'select * from turns where conversation = $conversation and ordinal < $before order by ordinal desc limit $limit',
   )
@@ -168,7 +171,8 @@ function createTurnStore(db: Database) {
     open({ selection, session, pending, ...turn }: NewTurn) {
       const row = insert.get({
         ...turn,
-        pending: pending ?? null,
+        pending: pending?.[0] ?? null,
+        additionalPending: pending && pending.length > 1 ? JSON.stringify(pending.slice(1)) : null,
         conversation: session,
         source: selection.source,
         model: selection.model,

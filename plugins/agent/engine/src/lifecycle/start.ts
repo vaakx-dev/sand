@@ -45,10 +45,10 @@ function createOpener(ctx: EngineContext, { stores, leases }: Owned) {
       const user: Message = { role: 'user', content: await expand(ctx, promptContent(prompt), session) }
       return { session, user, selection, origin, fresh, clientRequestId, append: session.prepareAppend('message', user) }
     },
-    open({ session, user, selection, origin, fresh, clientRequestId, append }: Opening, queued?: Pick<PendingItem, 'id' | 'at'>): Started {
+    open({ session, user, selection, origin, fresh, clientRequestId, append }: Opening, queued: PendingItem[] = []): Started {
       const id = Bun.randomUUIDv7()
       const started = Date.now()
-      const at = queued?.at ?? started
+      const at = queued[0]?.at ?? started
       if (fresh) session.append(freshEntry, null, { at })
       const entry = append({ turn: id, at, clientRequestId })
       const info = stores.turns.open({
@@ -60,7 +60,7 @@ function createOpener(ctx: EngineContext, { stores, leases }: Owned) {
         holder: leases.holder,
         lease: leases.until(),
         started,
-        ...(queued && { pending: queued.id }),
+        pending: queued.map(item => item.id),
       })
       return { session, info, entry, user }
     },

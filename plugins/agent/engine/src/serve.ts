@@ -8,6 +8,23 @@ const MAX_WIRE_LABEL_CHARS = 240
 const MAX_WIRE_PROMPT_CHARS = 4_000
 const MAX_WIRE_PENDING_BLOCKS = 32
 
+function preview(text: string, limit: number) {
+  if (text.length <= limit) return text
+  const opening = /^\s*<([a-z][\w-]*)>/.exec(text)
+  if (!opening) return head(text, limit)
+  const closing = `</${opening[1]}>`
+  if (!text.trimEnd().endsWith(closing)) return head(text, limit)
+  const result = text.indexOf('<result>')
+  const end = text.lastIndexOf('</result>')
+  const suffix = result >= 0 && end > result ? text.slice(end) : closing
+  const budget = limit - suffix.length - 1
+  if (budget >= opening[0].length && (suffix === closing || budget >= result + '<result>'.length)) {
+    return head(text, budget) + '…' + suffix
+  }
+  if (opening[0].length + closing.length >= limit) return ''
+  return opening[0] + '…' + closing
+}
+
 function slimPromptBlocks(blocks: UserContent[]): UserContent[] {
   let remaining = MAX_WIRE_PROMPT_CHARS
   const kept: UserContent[] = []
@@ -17,16 +34,16 @@ function slimPromptBlocks(blocks: UserContent[]): UserContent[] {
       continue
     }
     if (remaining <= 0) break
-    const text = head(block.text, remaining)
+    const text = preview(block.text, remaining)
     remaining -= text.length
-    const typed = block.typed === undefined ? undefined : head(block.typed, MAX_WIRE_PROMPT_CHARS)
+    const typed = block.typed === undefined ? undefined : preview(block.typed, MAX_WIRE_PROMPT_CHARS)
     kept.push({ ...block, text, ...(typed !== undefined && { typed }) })
   }
   return kept
 }
 
 function slimPrompt(prompt: Prompt): Prompt {
-  if (typeof prompt === 'string') return head(prompt, MAX_WIRE_PROMPT_CHARS)
+  if (typeof prompt === 'string') return preview(prompt, MAX_WIRE_PROMPT_CHARS)
   return slimPromptBlocks(prompt)
 }
 
