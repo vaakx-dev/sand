@@ -4,6 +4,7 @@ import { startSand, type Sand } from '@sand/harness'
 import { modelSettings } from '@sand/model/contract'
 import type { Source } from '@sand/replay/contract'
 import { afterEach, expect, test } from 'bun:test'
+import { join } from 'node:path'
 
 let sand: Sand
 
@@ -35,6 +36,21 @@ const expectPrefix = (before: Body, after: Body) => {
 
 const texts = (body: Body) => body.messages.map(message => message.content.map(block => block.text ?? block.type).join('|'))
 
+test('a subagent sends only the highest priority global and its own project rules to the API', async () => {
+  sand = await startSand([api('a', [[said('done')]])], { plugins: ['core/agents'] })
+  const cwd = join(sand.home, 'repo')
+  await Bun.write(join(cwd, 'AGENTS.md'), 'REPO_SCOPED_ONLY')
+  await Bun.write(join(sand.userHome, '.codex/AGENTS.md'), 'FALLBACK_CODEX_ONLY')
+  await Bun.write(join(sand.userHome, '.claude/CLAUDE.md'), 'FALLBACK_CLAUDE_ONLY')
+  await Bun.write(join(sand.home, 'SUBAGENTS.md'), 'ROLE_SUB_ONLY')
+  const bot = sand.agent({ role: 'bot', name: 'Coordinator', cwd, model: 'a/m' })
+  const sub = sand.agent({ role: 'sub', name: 'Reader', parent: bot.id, cwd, model: 'a/m' })
+  await sand.turns.run(sand.sessions.require(sub.id), 'Read the project')
+  const [body] = sent('a')
+  expect(body!.system[0]!.text.match(/[A-Z_]+_ONLY/g)).toEqual(['FALLBACK_CODEX_ONLY', 'ROLE_SUB_ONLY', 'REPO_SCOPED_ONLY'])
+  expect(JSON.stringify(body).match(/FALLBACK_CODEX_ONLY/g)).toHaveLength(1)
+})
+
 test('a model gets the same growing prefix every step and turn, so its cache stays warm', async () => {
   sand = await startSand([api('a', [[said('one')], [{ type: 'call', name: 'echo', input: { word: 'x' } }], [said('two')], [said('three')]])])
   sand.tool('echo', ({ word }) => String(word))
@@ -52,6 +68,7 @@ test('a chat from before threads keeps its stored system prompt and history on i
   sand = await startSand([api('a', [[said('again')]]), api('b', [])])
   const chat = sand.chat('a/m')
   const usage = { input: 10, output: 2, cacheRead: 0, cacheWrite: 0 }
+  await Bun.write(join(sand.home, 'AGENTS.md'), 'GLOBAL_SAND_ONLY')
   chat.append('system', 'The system prompt sand stored before threads.')
   chat.append('message', { role: 'user', content: [said('hello')] })
   chat.append('message', { role: 'assistant', content: [{ type: 'thinking', thinking: 'theirs', signature: 'sig' }, said('hi')] })
@@ -174,12 +191,17 @@ test('a model whose context overflowed is sent the summary and what compaction k
     api('b', [[said('b1')]]),
   ])
   const chat = sand.chat('a/m')
+  await Bun.write(join(sand.home, 'AGENTS.md'), 'GLOBAL_SAND_ONLY')
+  await Bun.write(join(sand.userHome, '.agents/AGENTS.md'), 'FALLBACK_AGENTS_ONLY')
   for (const prompt of ['one', 'two', 'three', 'four']) await sand.turns.run(chat, prompt)
   const thread = sand.turns.get(chat.path().at(-1)!.turn!)?.providerThread
   use(chat, 'b/m')
   await sand.turns.run(chat, 'five')
 
-  const [, , , , retried, next] = sent('a')
+  const [first, , , , retried, next] = sent('a')
+  for (const body of [first, retried, next, ...sent('b')]) {
+    expect(JSON.stringify(body).match(/[A-Z_]+_ONLY/g)).toEqual(['GLOBAL_SAND_ONLY'])
+  }
   expect(chat.latest('compaction')?.data).toMatchObject({ reason: 'overflow', thread })
   expect(texts(retried!)[0]).toStartWith('Summary of the earlier conversation:\n\nthe summary')
   expectPrefix(retried!, next!)

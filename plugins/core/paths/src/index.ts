@@ -2,6 +2,7 @@ import { cli } from '@sand/config/contract'
 import { type ProjectFiles, projectFiles } from '@sand/project/contract'
 import { nearestRoot } from '@sand/util/fs'
 import { definePlugin } from 'drydock'
+import { homedir } from 'node:os'
 import { type Paths, paths } from './contract'
 
 const copyOf = (files: ProjectFiles | undefined, cwd: string, project?: string | null) => {
@@ -17,6 +18,7 @@ export default definePlugin({
   apply(ctx) {
     const service: Paths = {
       home: ctx.cli.home,
+      user: ctx.cli.user ?? { home: ctx.cli.sandbox ? ctx.cli.home : homedir(), env: process.env },
       projectFolder: (cwd, project) => copyOf(ctx.get(projectFiles), cwd, project) ?? nearestRoot(cwd) ?? cwd,
     }
     ctx.provide(paths, service)

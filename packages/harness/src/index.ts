@@ -123,7 +123,8 @@ const boot = async (app: Context, home: string, models: Models, { plugins: extra
   if (places.length) await Bun.write(join(home, 'apps', 'accounts.json'), JSON.stringify(places))
   const errors: unknown[] = []
   app.on(scopeError, (_, error) => void errors.push(error))
-  app.provide(cli, { place: 'runtime', home, cwd: home, builtins, safe: config === undefined, sandbox: inSandbox(home), args: [], exit() {} })
+  const user = { home: join(home, 'user'), env: {} }
+  app.provide(cli, { place: 'runtime', home, user, cwd: home, builtins, safe: config === undefined, sandbox: inSandbox(home), args: [], exit() {} })
   if (config === undefined) {
     app.provide(projectFiles, copiesStub(projects))
     if (!extra.includes('core/folders')) app.provide(savedFolders, foldersStub(home, folders))
@@ -163,7 +164,7 @@ const boot = async (app: Context, home: string, models: Models, { plugins: extra
   await app.settled()
   if (errors.length && config === undefined) throw errors[0]
   await modelsReady(app, models.ids)
-  return { wire, routes, hear, heard, hello }
+  return { wire, routes, hear, heard, hello, userHome: user.home }
 }
 
 type TestProject = LocalCopy & { name?: string }
@@ -190,7 +191,7 @@ const start = async (models: Models, options: SandOptions) => {
     link?.close()
     if (!shared) await removeFolder(home)
   }
-  const { wire, routes, hear, heard, hello } = await boot(app, home, models, options).catch(async (error: unknown) => {
+  const { wire, routes, hear, heard, hello, userHome } = await boot(app, home, models, options).catch(async (error: unknown) => {
     await stop()
     throw error
   })
@@ -207,6 +208,7 @@ const start = async (models: Models, options: SandOptions) => {
   return {
     app,
     home,
+    userHome,
     get sessions() {
       return need(app, sessions)
     },

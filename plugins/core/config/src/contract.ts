@@ -15,6 +15,7 @@ export type CliValues = Record<string, string | boolean | undefined>
 export interface Cli {
   place: CliPlace
   home: string
+  user?: { home: string; env: Record<string, string | undefined> }
   cwd: string
   builtins: string
   safe: boolean

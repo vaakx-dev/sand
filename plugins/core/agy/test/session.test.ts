@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AcpClient, startAcp } from '../src/acp'
 import { SESSION_AGENT } from '../src/agents'
+import { acpArgs } from '../src/binary'
 import { openSession } from '../src/session'
 
 interface Prompt {
@@ -205,6 +206,35 @@ afterEach(() => rm(workspace, { recursive: true, force: true }))
 
 const open = (agy: ReturnType<typeof fakeAgy>, seen: ReturnType<typeof recorder>, { tools = LOOK, resume }: Opening = {}) =>
   openSession({ model: 'gemini-test', system: '', tools, cwd: '/work', persist: false }, seen.output, { media, workspace, report() {}, connect: agy.connect }, resume)
+
+test('agy opens and resumes with a single prompt in the supported ACP field', async () => {
+  expect(acpArgs({ agent: SESSION_AGENT })).toContain('--include-default-customizations=false')
+  const system = 'GLOBAL_SAND_ONLY\nREPO_SCOPED_ONLY'
+  const setup = { model: 'gemini-test', system, tools: [], cwd: workspace, persist: true }
+  for (const capabilities of [{ sessionCapabilities: { systemPrompt: {} } }, { _meta: { antigravity: { systemPrompt: { append: true } } } }]) {
+    const calls: Array<{ method: string; params: Json }> = []
+    const connect: typeof startAcp = async () => ({
+      pid: 1,
+      init: { agentCapabilities: capabilities },
+      async request(method, params = {}) {
+        if (method === 'session/new' || method === 'session/resume') calls.push({ method, params })
+        return { sessionId: 'saved' }
+      },
+      notify() {},
+      async close() {},
+    })
+    for (const resume of [undefined, 'saved']) {
+      const session = await openSession(setup, recorder().output, { media, workspace, report() {}, connect }, resume)
+      await session.close()
+    }
+    expect(calls.map(call => call.method)).toEqual(['session/new', 'session/resume'])
+    for (const { params } of calls) {
+      if (capabilities.sessionCapabilities) expect(params.systemPrompt).toEqual({ mode: 'append', content: [{ type: 'text', text: system }] })
+      else expect(params._meta).toEqual({ antigravity: { systemPrompt: { append: system } } })
+      expect(JSON.stringify(params).match(/GLOBAL_SAND_ONLY/g)).toHaveLength(1)
+    }
+  }
+})
 
 test('a sand tool call gets its answer and the prompt’s reply ends the step with its usage; agy takes no second prompt mid-turn', async () => {
   const agy = fakeAgy()

@@ -2,7 +2,8 @@ import type { AgentRole } from '@sand/agents/contract'
 import type { Conversation } from '@sand/engine/contract'
 import type { Paths } from '@sand/paths/contract'
 import type { Tools } from '@sand/tools/contract'
-import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { basename, dirname, isAbsolute, relative, resolve } from 'node:path'
 
 interface Instructions {
   environment(conversation: Conversation, model: string): string
@@ -10,12 +11,6 @@ interface Instructions {
   additional: string | undefined
 }
 
-interface InstructionCandidate {
-  path: string
-  heading: string
-}
-
-const GLOBAL_BASE_FILES = ['AGENTS.md']
 const PROJECT_BASE_FILES = ['AGENTS.md', 'CLAUDE.md', '.sand/AGENTS.md']
 const ROLE_FILES: Record<AgentRole, string> = {
   bot: 'BOTS.md',
@@ -33,9 +28,16 @@ function environment(cwd: string, notes: string[], model: string): string {
   ].join('\n')
 }
 
+function pathKey(path: string): string {
+  return process.platform === 'win32' ? path.toLowerCase() : path
+}
+
 function dedupeKey(filePath: string): string {
-  const normalized = resolve(filePath)
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+  try {
+    return pathKey(realpathSync(filePath))
+  } catch {
+    return pathKey(resolve(filePath))
+  }
 }
 
 function ancestorsBetween(root: string, cwd: string): string[] {
@@ -62,45 +64,63 @@ function roleFileNames(role: AgentRole | undefined, scope: 'global' | 'project')
   return scope === 'project' ? [file, `.sand/${file}`] : [file]
 }
 
-function candidatesFor(home: string, root: string, cwd: string, role?: AgentRole): InstructionCandidate[] {
-  const seen = new Set<string>()
-  const list: InstructionCandidate[] = []
+function globalFiles({ home, user }: Paths): string[] {
+  const sand = resolve(home, 'AGENTS.md')
+  if (!user) return [sand]
+  return [
+    sand,
+    resolve(user.home, '.agents/AGENTS.md'),
+    resolve(user.env.CODEX_HOME?.trim() || resolve(user.home, '.codex'), 'AGENTS.md'),
+    resolve(user.env.CLAUDE_CONFIG_DIR?.trim() || resolve(user.home, '.claude'), 'CLAUDE.md'),
+    resolve(user.home, '.gemini/GEMINI.md'),
+  ]
+}
 
-  const add = (dir: string, names: readonly string[]) => {
+function section(title: string, parts: string[]): string {
+  return parts.length ? [`# ${title} instructions`, ...parts].join('\n\n') : ''
+}
+
+async function project(paths: Paths, root: string, cwd: string, role?: AgentRole): Promise<string> {
+  const seen = new Set<string>()
+  const read = async (path: string, heading: string) => {
+    if (seen.has(pathKey(path))) return ''
+    const file = Bun.file(path)
+    if (!(await file.exists())) return ''
+    const key = dedupeKey(path)
+    if (seen.has(key)) return ''
+    seen.add(key)
+    const text = (await file.text()).trim()
+    return text ? `## ${heading}\n\n${text}` : ''
+  }
+
+  const global: string[] = []
+  const bases = globalFiles(paths)
+  for (const path of bases) {
+    const base = await read(path, basename(path))
+    if (!base) continue
+    global.push(base)
+    break
+  }
+  for (const path of bases) seen.add(pathKey(path))
+  for (const name of roleFileNames(role, 'global')) {
+    const rules = await read(resolve(paths.home, name), name)
+    if (rules) global.push(rules)
+  }
+  const local: string[] = []
+  const names = [...PROJECT_BASE_FILES, ...roleFileNames(role, 'project')]
+  for (const dir of ancestorsBetween(root, cwd)) {
     for (const name of names) {
-      const filePath = resolve(dir, name)
-      const key = dedupeKey(filePath)
-      if (seen.has(key)) continue
-      seen.add(key)
-      list.push({ path: filePath, heading: name })
+      const rules = await read(resolve(dir, name), name)
+      if (rules) local.push(rules)
     }
   }
-
-  add(home, [...GLOBAL_BASE_FILES, ...roleFileNames(role, 'global')])
-  const projectNames = [...PROJECT_BASE_FILES, ...roleFileNames(role, 'project')]
-  for (const dir of ancestorsBetween(root, cwd)) {
-    add(dir, projectNames)
-  }
-  return list
-}
-
-async function readSection({ path, heading }: InstructionCandidate): Promise<string | undefined> {
-  const file = Bun.file(path)
-  if (!(await file.exists())) return undefined
-  const text = (await file.text()).trim()
-  return text ? `## ${heading}\n\n${text}` : undefined
-}
-
-async function project(home: string, root: string, cwd: string, role?: AgentRole): Promise<string> {
-  const candidates = candidatesFor(home, root, cwd, role)
-  const found = await Promise.all(candidates.map(readSection))
-  return found.filter(Boolean).join('\n\n')
+  return [section('Global', global), section('Project', local)].filter(Boolean).join('\n\n')
 }
 
 function createInstructions(tools: Tools, paths: Paths, additional?: string): Instructions {
   return {
     environment: (conversation, model) => environment(conversation.cwd, tools.notes(conversation), model),
-    project: (cwd, projectName, role) => project(paths.home, paths.projectFolder(cwd, projectName), cwd, role),
+    project: (cwd, projectName, role) => project(paths, paths.projectFolder(cwd, projectName), cwd, role),
     additional,
   }
 }

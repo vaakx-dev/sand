@@ -21,6 +21,7 @@ const resumable = (saved?: Saved) => (saved?.start === 'fork' ? undefined : save
 export interface SessionNeeds {
   media: Media
   config?: string
+  connect?: typeof connect
   report(limits: PlanLimits): void
 }
 
@@ -55,7 +56,7 @@ export const openSession = async (setup: AppSetup, output: AppOutput, needs: Ses
     void checked.then(limits => reader.finish(message, limits))
   }
 
-  const connection = await connect({
+  const connection = await (needs.connect ?? connect)({
     args: claudeArgs({ ...setup, saved }),
     env: { ...claudeEnv(needs.config), CLAUDE_CODE_PROMPT_CACHE_TTL: '5m' },
     cwd: setup.cwd,
