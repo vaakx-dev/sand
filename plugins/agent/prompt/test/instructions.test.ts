@@ -2,7 +2,7 @@ import { agentCreate, type AgentRole } from '@sand/agents/contract'
 import { startSand } from '@sand/harness'
 import { context } from '@sand/prompt/contract'
 import { afterEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInstructions } from '../src/instructions'
@@ -28,6 +28,57 @@ function writeText(dir: string, rel: string, content: string): void {
 }
 
 const dummyTools = { notes: () => [] } as unknown as Parameters<typeof createInstructions>[0]
+
+test('only the first nonempty global file applies, independently of the role and project', async () => {
+  const home = tempDir('sand-global-')
+  const user = tempDir('sand-user-')
+  const repo = tempDir('sand-project-')
+  const env = { CODEX_HOME: join(user, 'custom-codex'), CLAUDE_CONFIG_DIR: join(user, 'custom-claude') }
+  const instructions = createInstructions(dummyTools, { home, user: { home: user, env }, projectFolder: () => repo })
+  const files = [
+    [home, 'AGENTS.md', 'GLOBAL_SAND_ONLY'],
+    [user, '.agents/AGENTS.md', 'FALLBACK_AGENTS_ONLY'],
+    [env.CODEX_HOME, 'AGENTS.md', 'FALLBACK_CODEX_ONLY'],
+    [env.CLAUDE_CONFIG_DIR, 'CLAUDE.md', 'FALLBACK_CLAUDE_ONLY'],
+    [user, '.gemini/GEMINI.md', 'FALLBACK_GEMINI_ONLY'],
+  ] as const
+  writeText(home, 'SUBAGENTS.md', 'ROLE_ONLY')
+  writeText(repo, 'AGENTS.md', 'REPO_SCOPED_ONLY')
+  const markers = async () => (await instructions.project(repo, null, 'sub')).match(/[A-Z_]+_ONLY/g)
+  expect(await markers()).toEqual(['ROLE_ONLY', 'REPO_SCOPED_ONLY'])
+  for (const [dir, file, marker] of [...files].reverse()) {
+    writeText(dir, file, marker)
+    expect(await markers()).toEqual([marker, 'ROLE_ONLY', 'REPO_SCOPED_ONLY'])
+  }
+  for (const [dir, file, marker] of files) {
+    expect(await markers()).toEqual([marker, 'ROLE_ONLY', 'REPO_SCOPED_ONLY'])
+    writeText(dir, file, '  \n')
+  }
+  expect(await markers()).toEqual(['ROLE_ONLY', 'REPO_SCOPED_ONLY'])
+})
+
+test('a fallback directory used as the workspace cannot supply a second global file', async () => {
+  const home = tempDir('sand-global-')
+  const user = tempDir('sand-user-')
+  const repo = join(user, '.claude')
+  writeText(home, 'AGENTS.md', 'GLOBAL_SAND_ONLY')
+  writeText(repo, 'CLAUDE.md', 'FALLBACK_CLAUDE_ONLY')
+  writeText(repo, 'AGENTS.md', 'REPO_SCOPED_ONLY')
+  const instructions = createInstructions(dummyTools, { home, user: { home: user, env: {} }, projectFolder: () => repo })
+  expect((await instructions.project(repo)).match(/[A-Z_]+_ONLY/g)).toEqual(['GLOBAL_SAND_ONLY', 'REPO_SCOPED_ONLY'])
+})
+
+test('global and project headings each contain only distinct files across symlinks', async () => {
+  const home = tempDir('sand-global-')
+  const repo = tempDir('sand-project-')
+  writeText(home, 'AGENTS.md', 'GLOBAL_SAND_ONLY')
+  writeText(repo, 'AGENTS.md', 'REPO_SCOPED_ONLY')
+  symlinkSync(join(repo, 'AGENTS.md'), join(repo, 'CLAUDE.md'), 'file')
+  mkdirSync(join(repo, '.sand'))
+  symlinkSync(join(home, 'AGENTS.md'), join(repo, '.sand/AGENTS.md'), 'file')
+  const instructions = createInstructions(dummyTools, { home, projectFolder: () => repo })
+  expect(await instructions.project(repo)).toBe('# Global instructions\n\n## AGENTS.md\n\nGLOBAL_SAND_ONLY\n\n# Project instructions\n\n## AGENTS.md\n\nREPO_SCOPED_ONLY')
+})
 
 test('loads AGENTS.md for all roles and only the matching role instruction file', async () => {
   const home = tempDir('sand-prompt-home-')
@@ -110,6 +161,25 @@ test('loads global, repo root, and nested cwd role files in order without duplic
   expect(deduped.split('Global agents.').length - 1).toBe(1)
 })
 
+test('the system prompt keeps a distinct project with or without global instructions', async () => {
+  const sand = await startSand([{ id: 'fake', models: ['m'], replies: [] }])
+  try {
+    const session = sand.chat('fake/m')
+    const system = () => sand.app.get(context)!.system(session, 'fake/m')
+    writeText(sand.home, 'CLAUDE.md', 'REPO_SCOPED_ONLY')
+    const projectOnly = await system()
+    expect(projectOnly).not.toContain('# Global instructions')
+    expect(projectOnly).toContain('# Project instructions\n\n## CLAUDE.md\n\nREPO_SCOPED_ONLY')
+    writeText(sand.userHome, '.claude/CLAUDE.md', 'FALLBACK_CLAUDE_ONLY')
+    writeText(sand.userHome, '.gemini/GEMINI.md', 'FALLBACK_GEMINI_ONLY')
+    expect((await system()).match(/[A-Z_]+_ONLY/g)).toEqual(['FALLBACK_CLAUDE_ONLY', 'REPO_SCOPED_ONLY'])
+    writeText(sand.userHome, '.agents/AGENTS.md', 'FALLBACK_AGENTS_ONLY')
+    expect((await system()).match(/[A-Z_]+_ONLY/g)).toEqual(['FALLBACK_AGENTS_ONLY', 'REPO_SCOPED_ONLY'])
+  } finally {
+    await sand.stop()
+  }
+})
+
 test('system prompt injects role-specific instruction files for each registered agent role', async () => {
   const workspace = tempDir('sand-prompt-e2e-')
   writeText(workspace, 'AGENTS.md', 'Workspace shared rule.')
@@ -121,6 +191,8 @@ test('system prompt injects role-specific instruction files for each registered 
     plugins: ['core/agents'],
   })
   try {
+    writeText(sand.home, 'AGENTS.md', 'GLOBAL_SAND_ONLY')
+    writeText(sand.userHome, '.agents/AGENTS.md', 'FALLBACK_AGENTS_ONLY')
     const promptBuilder = sand.app.get(context)!
     const bot = await sand.ask(agentCreate, { role: 'bot', name: 'Fleet', cwd: workspace })
     const thread = await sand.ask(agentCreate, { role: 'thread', name: 'Scratch', cwd: workspace })
@@ -139,6 +211,10 @@ test('system prompt injects role-specific instruction files for each registered 
     expect(threadSystem).not.toContain('Workspace subagent rule.')
 
     const subSystem = await promptBuilder.system(sand.sessions.require(sub.id), 'fake/m')
+    for (const system of [botSystem, threadSystem, subSystem]) {
+      expect(system.match(/[A-Z_]+_ONLY/g)).toEqual(['GLOBAL_SAND_ONLY'])
+      expect(system).toContain('# Project instructions\n\n## AGENTS.md\n\nWorkspace shared rule.')
+    }
     expect(subSystem).toContain('Workspace shared rule.')
     expect(subSystem).toContain('Workspace subagent rule.')
     expect(subSystem).not.toContain('Workspace bot rule.')

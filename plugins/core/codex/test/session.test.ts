@@ -2,6 +2,7 @@ import { type AppOutput, type ContextReport, ProviderTrouble, type ToolSpec, typ
 import type { Media } from '@sand/media/contract'
 import { expect, test } from 'bun:test'
 import type { Json } from '@sand/app-plan'
+import { sandArgs } from '../src/server/args'
 import { type Pool, serverPool } from '../src/server/pool'
 import type { ServerHandlers } from '../src/server/server'
 import { openSession } from '../src/session/session'
@@ -60,6 +61,26 @@ const opened = async (tools: ToolSpec[] = []) => {
   const session = await openSession({ pool, media, report() {} }, { model: 'gpt-test', system: '', tools, cwd: '/work', persist: false }, output)
   return { session, notify, sent, seen }
 }
+
+test('Codex starts and resumes with one Sand prompt and no native project or developer instructions', async () => {
+  const args = sandArgs({ features: [] })
+  for (const setting of ['project_doc_max_bytes=0', 'developer_instructions=""']) {
+    expect(args[args.indexOf(setting) - 1]).toBe('-c')
+  }
+  const { pool, sent } = fakePool()
+  const system = 'GLOBAL_SAND_ONLY\nREPO_SCOPED_ONLY'
+  const setup = { model: 'gpt-test', system, tools: [], cwd: '/work', persist: true }
+  for (const resume of [undefined, 'codex-thread']) {
+    const session = await openSession({ pool, media, report() {} }, setup, recorder().output, resume)
+    await session.close()
+  }
+  const opened = sent.filter(call => call.method.startsWith('thread/'))
+  expect(opened.map(call => call.method)).toEqual(['thread/start', 'thread/resume'])
+  for (const { params } of opened) {
+    expect(params.baseInstructions).toBe(system)
+    expect(JSON.stringify(params).match(/GLOBAL_SAND_ONLY/g)).toHaveLength(1)
+  }
+})
 
 test('ten Codex sessions can finish setup and run turns together without losing a server', async () => {
   const running = new Set<number>()

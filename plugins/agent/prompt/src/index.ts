@@ -60,7 +60,7 @@ export default definePlugin({
         const extra = await limitNotes(session, limits)
         const base = await ctx.waterfall(promptBase, [intro, ...peers, ...extra, ...(await shared(session))], session)
         const project = await written.project(session.cwd, session.project, role)
-        return compose(written, session, model, base, [project && `# Project instructions\n\n${project}`])
+        return compose(written, session, model, base, [project])
       },
       tools: (session, messages) => ctx.tools.specs(messages, session),
     })
