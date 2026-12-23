@@ -1,7 +1,7 @@
 import { createLedger } from '@sand/ledger/contract'
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
-import { carriedReader, latestReader } from '../src/paging/carried'
+import { carriedReader, matchReader } from '../src/paging/carried'
 import { parseRow, rowsById } from '../src/paging/rows'
 import { migrateChats } from '../src/schema'
 
@@ -25,7 +25,7 @@ test('parseRow and rowsById fall back cleanly on corrupted JSON data', () => {
   db.close()
 })
 
-test('carriedReader and latestReader terminate when entries contain a parent cycle', () => {
+test('carriedReader and matchReader terminate when entries contain a parent cycle', () => {
   const db = new Database(':memory:', { strict: true })
   migrateChats(createLedger(db))
   const insert = db.query('insert into entries (id, session, parent, at, type, data, seq) values (?, ?, ?, ?, ?, ?, ?)')
@@ -33,7 +33,8 @@ test('carriedReader and latestReader terminate when entries contain a parent cyc
   insert.run('b', 's1', 'a', 2, 'settings', '{"model":"m1"}', 2)
 
   const carried = carriedReader(db)('s1', 'a', ['settings'])
-  const latest = latestReader(db)('s1', 'a', 'settings')
+  const latest = matchReader(db, 'latest')('s1', 'a', 'settings')
+  expect(matchReader(db, 'first')('s1', 'a', 'settings')).toBeUndefined()
   expect(carried.length).toBe(1)
   expect(latest?.id).toBe('b')
   db.close()

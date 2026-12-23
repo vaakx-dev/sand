@@ -55,12 +55,13 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
   const headOf = db.query<{ head: string | null }, { id: string }>('select head from chats where id = $id')
   const setHead = db.query('update chats set head = $head where id = $id')
   const load = db.query<Row, { session: string }>(`select ${entryColumns} from entries e where e.session = $session`)
-  const chain = db.query<Row, { session: string; head: string; turn: string | null; through: string | null }>(
+  const chain = db.query<Row, { session: string; head: string; turn: string | null; through: string | null; types: string | null }>(
     `with recursive walk(id) as (
       select $head
       union all
       select e.parent from walk cross join entries e on e.id = walk.id
       where e.session = $session and e.parent is not null and e.id is not $through
+        and ($types is null or e.type not in (select value from json_each($types)))
     ) select ${entryColumns} from walk cross join entries e on e.id = walk.id
       where e.session = $session and ($turn is null or e.turn = $turn)`,
   )
@@ -125,20 +126,33 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
       return paging.rows(info.id, ids)
     },
     path(turn, through) {
+      if (turn === undefined) return session.pathSince(through ?? null)
       const head = current()
       if (!head) return []
-      if (active && !turn && !through) {
-        cache.touch(info.id, unload)
-        return active.slice()
-      }
-      const finish = phase(turn ? 'chats.turn' : 'chats.path')
-      const rows = chain.all({ session: info.id, head, turn: turn ?? null, through: through ?? null })
+      const finish = phase('chats.turn')
+      const rows = chain.all({ session: info.id, head, turn, through: through ?? null, types: null })
       const path = rows.reverse().map(parseRow)
       finish(path.length)
-      if (turn || through) return path
-      active = path
+      return path
+    },
+    pathSince(stopAt, stopTypes = []) {
+      const head = current()
+      if (!head) return []
       cache.touch(info.id, unload)
-      return path.slice()
+      if (active) {
+        if (stopAt || stopTypes.length) {
+          const at = active.findLastIndex(entry => entry.id === stopAt || stopTypes.includes(entry.type))
+          if (at >= 0) return active.slice(at)
+        }
+        if (!active[0]?.parent) return active.slice()
+      }
+      const finish = phase('chats.path')
+      const types = stopTypes.length ? JSON.stringify(stopTypes) : null
+      const rows = chain.all({ session: info.id, head: active?.[0]?.parent ?? head, turn: null, through: stopAt, types })
+      const prefix = rows.reverse().map(parseRow)
+      finish(prefix.length)
+      active = active ? prefix.concat(active) : prefix
+      return active.slice()
     },
     page(before, size) {
       if (before === undefined) {
@@ -160,6 +174,10 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
     },
     since: after => paging.since(info.id, session.head, after),
     carried: (before, types) => paging.carried(info.id, before, types),
+    first(type) {
+      const head = current()
+      return head ? paging.first(info.id, head, type) : undefined
+    },
     latest(type) {
       const head = current()
       return head ? paging.latest(info.id, head, type) : undefined

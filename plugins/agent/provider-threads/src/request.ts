@@ -47,7 +47,7 @@ export const buildRequest = async (
   { source, effort, speed }: Selection,
   prepared?: ReturnType<typeof currentPath>,
 ): Promise<Built> => {
-  const path = prepared && conversation.head === (prepared.entries.at(-1)?.id ?? null) ? prepared : currentPath(ctx, conversation)
+  const path = prepared && conversation.head === (prepared.entries.at(-1)?.id ?? null) ? prepared : currentPath(ctx, conversation, thread)
   const basis = threadBasis(thread.id, thread.seen, path, lookupOf(conversation))
   const { messages, delta } = renderView(basis, path, { source, made: madeBy(ctx, path), handoff: handoffs.text })
   const tools = await brief.tools(conversation, messages)

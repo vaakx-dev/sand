@@ -92,9 +92,11 @@ export interface Session extends SessionInfo {
   entry(id: string): Entry | undefined
   entriesById(ids: string[]): Entry[]
   path(turn?: string, through?: string): Entry[]
+  pathSince(stopAt: string | null, stopTypes?: string[]): Entry[]
   page(before?: string | null, size?: PageSize): EntryPage
   since(after: number | string): Entry[] | undefined
   carried(before: string, types: string[]): Entry[]
+  first(type: string): Entry | undefined
   latest(type: string): Entry | undefined
   forks(): Branch[][]
   entries(): Entry[]

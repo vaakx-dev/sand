@@ -73,6 +73,26 @@ test('a chat from before threads keeps its stored system prompt and history on i
   ])
 })
 
+test('cold replay preserves the original system, pinned prompt and kept messages across a summary', async () => {
+  sand = await startSand([api('a', [[said('answer')], [said('next answer')]])])
+  const chat = sand.chat('a/m')
+  chat.append('system', 'Original instructions')
+  chat.append('message', { role: 'user', content: [said('dropped')] })
+  chat.append('system', 'Later instructions')
+  const pinned = chat.append('message', { role: 'user', content: [said('pinned question')] })
+  chat.append('message', { role: 'assistant', content: [said('also dropped')] })
+  const keep = chat.append('message', { role: 'assistant', content: [said('kept reply')] })
+  chat.append('compaction', { summary: 'Earlier work', keep: keep.id, pinned: pinned.id })
+  await sand.turns.run(chat, 'continue')
+  chat.checkout(chat.head)
+  await sand.turns.run(chat, 'again')
+  const [first, next] = sent('a')
+  expect(first!.system).toEqual([{ type: 'text', text: 'Original instructions' }])
+  expect(texts(first!)).toEqual(["Summary of the earlier conversation:\n\nEarlier work|The user's message you are answering:|pinned question", 'kept reply', 'continue'])
+  expectPrefix(first!, next!)
+  expect(texts(next!).slice(-2)).toEqual(['answer', 'again'])
+})
+
 test('a switch hands the new model its own system prompt and a budgeted handoff; coming back soon resends the warm prefix plus a delta, later a new thread', async () => {
   sand = await startSand([api('a', [[said('a1')], [said('a2')], [said('a3')]]), api('b', [[said('b1')], [said('b2')]])])
   const chat = sand.chat('a/m')

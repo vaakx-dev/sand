@@ -1,4 +1,5 @@
 import type { Usage, UsageRecord } from '@sand/accounts/contract'
+import type { Conversation } from '@sand/engine/contract'
 import { modelSource, type Selection } from '@sand/model/contract'
 import type { NewThread } from './store/threads'
 import { covered, fullBasis } from './view/basis'
@@ -8,11 +9,13 @@ export const contextOf = (usage: Usage) => usage.input + usage.cacheRead + usage
 
 export type Adoption = Omit<NewThread, 'conversation' | 'system'> & { system?: string }
 
-export const adoption = (path: Path, target: Selection): Adoption => {
-  const usage = path.entries.findLast(entry => entry.type === 'usage')
+export const adoption = (conversation: Conversation, path: Path, target: Selection): Adoption => {
+  const partial = !!path.entries[0]?.parent
+  const entries = partial && !(conversation.first && conversation.latest) ? conversation.path() : path.entries
+  const usage = entries.findLast(entry => entry.type === 'usage') ?? (partial ? conversation.latest?.('usage') : undefined)
   const record = usage?.data as UsageRecord | undefined
   const model = record?.model ?? target.model
-  const system = path.entries.find(entry => entry.type === 'system')?.data
+  const system = (partial && conversation.first ? conversation.first('system') : entries.find(entry => entry.type === 'system'))?.data
   return {
     selection: { ...target, source: modelSource(model), model },
     ...(typeof system === 'string' && { system }),
