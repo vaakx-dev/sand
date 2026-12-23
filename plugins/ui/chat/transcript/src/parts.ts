@@ -13,7 +13,6 @@ import { settledItems, userItems, type DescribeSettings } from './items/settled'
 import { openStates } from './open'
 import { itemRows } from './rows'
 import type { RowContext } from './rows/row'
-import { userMessage } from './rows/user'
 import { errorBody, outputText, truncatedNote } from './tools/notes'
 import { toolSteps } from './tools/steps'
 
@@ -57,8 +56,7 @@ export const createParts = (ctx: TranscriptContext, registry: RendererRegistry, 
         fileOpener: fileOpener(ctx, surface.conversation),
       }
       return {
-        item: item => itemRows(item, context),
-        user: (item, actions, note) => userMessage(item, context, actions, note),
+        item: (item, pending) => itemRows(item, context, pending),
       }
     },
     openStates,

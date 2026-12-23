@@ -5,11 +5,9 @@ import type { Sending } from '@sand/composer/contract'
 import { outbox, type Outbox, type OutboxItem, type Thread } from '@sand/web-client/contract'
 import type { MenuAction } from '@sand/ui-shell/contract'
 import { type Entry, promptContent, userParts } from '@sand/chats/contract'
-import type { Item, Row, Rows } from '@sand/transcript/contract'
+import type { Row, Rows } from '@sand/transcript/contract'
 import type { ChatContext } from '../context'
 import { remainingSends } from '../sends'
-
-type Look = 'steer' | 'waiting' | 'held'
 
 interface Shown {
   item: Pick<PendingItem, 'id' | 'prompt' | 'at'> & Partial<Pick<PendingItem, 'origin'>>
@@ -19,15 +17,14 @@ interface Shown {
   inline: MenuAction[]
 }
 
-const captions: Record<Look, string | undefined> = {
-  steer: undefined,
-  waiting: 'Starts as soon as this chat can run',
-  held: 'Held — the turn stopped before this was sent',
+function waiting(item?: PendingItem) {
+  return item?.kind === 'queue' && !item.held
 }
 
-const lookOf = ({ kind, held }: PendingItem): Look => {
-  if (held) return 'held'
-  return kind === 'steer' ? 'steer' : 'waiting'
+function captionOf(thread: Thread, item: PendingItem, next?: PendingItem) {
+  if (item.held) return 'Held — the turn stopped before this was sent'
+  if (!waiting(item) || waiting(next)) return
+  return thread.running ? 'Queued for after this turn' : 'Starts as soon as this chat can run'
 }
 
 const removeAction = (ctx: ChatContext, thread: Thread, pending: PendingItem): MenuAction => ({
@@ -72,10 +69,9 @@ const note = (ctx: ChatContext, caption: string | (() => string), inline: MenuAc
   )
 }
 
-const shownOf = (ctx: ChatContext, thread: Thread, pending: PendingItem): Shown => {
-  const look = lookOf(pending)
-  const resume = look === 'held' ? resumeAction(ctx, thread, pending) : undefined
-  return { item: pending, caption: captions[look], inline: resume ? [resume] : [], actions: [...(resume ? [resume] : []), removeAction(ctx, thread, pending)] }
+const shownOf = (ctx: ChatContext, thread: Thread, item: PendingItem, next?: PendingItem): Shown => {
+  const inline = item.held ? [resumeAction(ctx, thread, item)] : []
+  return { item, caption: captionOf(thread, item, next), inline, actions: [...inline, removeAction(ctx, thread, item)] }
 }
 
 const sendingOf = (sending: Sending): Shown => {
@@ -106,11 +102,14 @@ const outboxOf = (ctx: ChatContext, box: Outbox, item: OutboxItem): Shown => {
 const rowsOf = (ctx: ChatContext, session: string, { item, caption, look, actions, inline }: Shown, rows: Rows): Row[] => {
   const entry: Entry = { id: item.id, session, parent: null, at: item.at, type: 'message', data: null, seq: 0 }
   const key = [item.id, look ?? caption, ...actions.map(action => action.label)].filter(Boolean).join(':')
-  const shown = (part: Item) =>
-    part.kind === 'user'
-      ? [rows.user({ ...part, key, ...(item.origin && { origin: item.origin }) }, () => actions, caption ? note(ctx, caption, inline) : undefined)]
-      : rows.item(part)
-  return ctx.transcriptParts.prompt(entry, userParts({ role: 'user', content: promptContent(item.prompt) })).flatMap(shown)
+  const parts = ctx.transcriptParts.prompt(entry, userParts({ role: 'user', content: promptContent(item.prompt) }))
+  const last = parts.findLastIndex(part => part.kind === 'user' || part.kind === 'custom')
+  return parts.flatMap((part, index) => {
+    const pending = { actions, note: index === last && caption ? note(ctx, caption, inline) : undefined }
+    if (part.kind === 'user') return rows.item({ ...part, key, origin: item.origin }, pending)
+    if (part.kind === 'custom') return rows.item({ ...part, key: `${part.key}:${key}` }, pending)
+    return rows.item(part)
+  })
 }
 
 export const outboxForThread = (ctx: ChatContext, thread: Thread): OutboxItem[] => {
@@ -126,7 +125,7 @@ export const pendingRows = (ctx: ChatContext, thread: Thread, rows: Rows, saved:
   const box = ctx.get(outbox)
   const { pending, local, queued } = remainingSends(thread, saved, sending, box?.list(thread.device) ?? [])
   return [
-    ...pending.flatMap(item => rowsOf(ctx, thread.id, shownOf(ctx, thread, item), rows)),
+    ...pending.flatMap((item, index) => rowsOf(ctx, thread.id, shownOf(ctx, thread, item, pending[index + 1]), rows)),
     ...local.flatMap(item => rowsOf(ctx, thread.id, sendingOf(item), rows)),
     ...queued.flatMap(item => rowsOf(ctx, thread.id, outboxOf(ctx, box!, item), rows)),
   ]

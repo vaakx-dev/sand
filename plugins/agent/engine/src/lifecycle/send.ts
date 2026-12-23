@@ -40,7 +40,7 @@ const steers = ({ priority, fresh }: Waiting, running: TurnInfo | undefined, hel
 
 function createSend(ctx: EngineContext, { stores, holds, announce }: Owned, { opener, drive, dispatch, recover, ready }: SendDeps) {
   const joined = (session: Session, waiting: Waiting) => {
-    const alike = COALESCED.has(waiting.priority) ? stores.pending.alike(session.id, waiting) : undefined
+    const alike = waiting.origin !== 'job' && COALESCED.has(waiting.priority) ? stores.pending.alike(session.id, waiting) : undefined
     if (!alike) return undefined
     stores.pending.revise(session.id, alike.id, { prompt: merged(alike.prompt, waiting.prompt), label: `${alike.label}${LABEL_JOINER}${waiting.label}` })
     return alike.id

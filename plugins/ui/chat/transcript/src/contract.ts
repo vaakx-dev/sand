@@ -149,9 +149,13 @@ export interface Surface {
   branchSwitch?(entry: string): Child
 }
 
+export interface PendingRow {
+  actions: MenuAction[]
+  note?: () => Child
+}
+
 export interface Rows {
-  item(item: Item): Row[]
-  user(item: UserItem, actions: (text: string) => MenuAction[], note?: () => Child): Row
+  item(item: Item, pending?: PendingRow): Row[]
 }
 
 export interface TranscriptParts {

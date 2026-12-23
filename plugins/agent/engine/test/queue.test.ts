@@ -40,6 +40,31 @@ const turnTexts = (chat: Session) => {
   return [...turns.values()]
 }
 
+test('queued jobs stay individually withdrawable and only adjacent non-fresh jobs share a turn', async () => {
+  const { chat, opened, release } = await start([[{ type: 'call', name: 'gate' }], ...Array.from({ length: 8 }, () => [said('Done.')])])
+  await sand.turns.send(chat, { prompt: 'go', clientRequestId: 'go' })
+  await opened
+  const send = (prompt: string, origin: 'job' | 'user' = 'job', fresh = false) =>
+    sand.turns.send(chat, { prompt, origin, priority: 'ask', fresh, clientRequestId: prompt })
+  const first = await send('one')
+  const dropped = await send('drop')
+  const second = await send('two')
+  await send('question', 'user')
+  await send('three')
+  await send('new', 'job', true)
+  await send('four')
+  await send('five')
+  expect(sand.turns.pending(chat)).toHaveLength(8)
+  if (dropped.disposition !== 'queued') throw new Error('Expected queued job')
+  expect(sand.turns.withdraw(chat, dropped.pending)).toBe(true)
+  release()
+  await idle(chat)
+  expect(turnTexts(chat)).toEqual([['go'], ['one', 'two'], ['question'], ['three'], ['new'], ['four', 'five']])
+  const started = await sand.turns.follow(chat, first)
+  expect(started).toBeDefined()
+  expect(await sand.turns.follow(chat, second)).toEqual(started)
+})
+
 const sentTexts = (body: string) =>
   (JSON.parse(body) as { messages: Sent[] }).messages.flatMap(({ content }) =>
     typeof content === 'string' ? [content] : content.flatMap(block => (block.type === 'text' && block.text ? [block.text] : [])),
