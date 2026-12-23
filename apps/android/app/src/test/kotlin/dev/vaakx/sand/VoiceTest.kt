@@ -18,6 +18,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.reflector.Direct
+import org.robolectric.util.reflector.ForType
+import org.robolectric.util.reflector.Reflector.reflector
+
+@ForType(ResultReceiver::class)
+private interface PlatformReceiver {
+    @Direct fun send(code: Int, data: Bundle?)
+}
 
 @RunWith(RobolectricTestRunner::class)
 class VoiceTest {
@@ -35,8 +43,9 @@ class VoiceTest {
             parcel.setDataPosition(0)
             val intent = Intent.CREATOR.createFromParcel(parcel)
             val reply = IntentCompat.getParcelableExtra(intent, VoiceCaptureService.RECEIVER, ResultReceiver::class.java)!!
-            reply.send(VoiceCaptureService.READY, null)
-            reply.send(VoiceCaptureService.ERROR, null)
+            val platform = reflector(PlatformReceiver::class.java, reply)
+            platform.send(VoiceCaptureService.READY, null)
+            platform.send(VoiceCaptureService.ERROR, null)
             assertEquals(listOf(VoiceCaptureService.READY, VoiceCaptureService.ERROR), events)
         } finally {
             parcel.recycle()
