@@ -16,14 +16,19 @@ export const createTokens = (key: Uint8Array) => {
     return { token: `${hash}.${expires}.${mac(hash, expires)}`, expires }
   }
 
-  const check = (token: string): Checked | undefined => {
+  const verify = (token: string): Checked | undefined => {
     const [hash, stamp, given, ...rest] = token.split('.')
     const expires = Number(stamp)
-    if (!hash || !given || rest.length || !Number.isSafeInteger(expires) || expires <= Date.now()) return undefined
+    if (!hash || !given || rest.length || !Number.isSafeInteger(expires)) return undefined
     return sameHash(mac(hash, expires), given) ? { hash, expires } : undefined
   }
 
-  return { issue, check }
+  const check = (token: string): Checked | undefined => {
+    const checked = verify(token)
+    return checked && checked.expires > Date.now() ? checked : undefined
+  }
+
+  return { issue, check, verify }
 }
 
 export type Tokens = ReturnType<typeof createTokens>

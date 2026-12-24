@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ConsoleLevel, ConsoleMessage, HtmlPreview } from '../contract'
 import { pageHeight } from '../page/height'
-import { startPreviewMedia } from './media-server'
+import { startPreviewMedia, type PreviewMedia } from './media-server'
 
 const timeout = 20_000
 const mediaWaitCap = 3_000
@@ -84,20 +84,26 @@ const waitForVideosExpr = (waitMs: number) => `(() => {
   const videos = [...document.querySelectorAll('video')].filter(v => v.preload !== 'none' && (v.currentSrc || v.src || v.querySelector('source[src]')))
   if (!videos.length) return
   const waitOne = video => new Promise(resolve => {
-    if (video.readyState >= 2 || video.error) return resolve()
+    if (video.readyState >= 2 || video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) return resolve()
+    const sources = video.src ? [] : [...video.querySelectorAll('source[src]')]
+    let failedSources = 0
+    const onSourceError = () => {
+      failedSources += 1
+      if (failedSources >= sources.length) done()
+    }
     const done = () => {
       video.removeEventListener('loadeddata', done)
       video.removeEventListener('canplay', done)
       video.removeEventListener('error', done)
-      video.removeEventListener('emptied', done)
+      for (const source of sources) source.removeEventListener('error', onSourceError)
       resolve()
     }
     video.addEventListener('loadeddata', done, { once: true })
     video.addEventListener('canplay', done, { once: true })
     video.addEventListener('error', done, { once: true })
-    video.addEventListener('emptied', done, { once: true })
+    for (const source of sources) source.addEventListener('error', onSourceError, { once: true })
     if (video.preload === 'metadata') video.preload = 'auto'
-    if (video.readyState === 0) video.load()
+    if (video.readyState === 0 && video.networkState === HTMLMediaElement.NETWORK_EMPTY) video.load()
   })
   return Promise.race([Promise.all(videos.map(waitOne)), new Promise(resolve => setTimeout(resolve, ${waitMs}))])
 })()`
@@ -143,8 +149,9 @@ export const capture = async (html: string, width: number, media?: Media) => {
   if (!executable) throw new Error(noBrowser)
   const deadline = Date.now() + timeout
   const profile = await mkdtemp(join(tmpdir(), 'sand-html-preview-'))
-  const previewMedia = startPreviewMedia(html, media)
+  let previewMedia: PreviewMedia | undefined
   try {
+    previewMedia = startPreviewMedia(html, media)
     const browser = await launch({ executable, profile, args: flags, deadline })
     try {
       return await render(browser, previewMedia.html, width, deadline)
@@ -152,7 +159,7 @@ export const capture = async (html: string, width: number, media?: Media) => {
       await browser.close()
     }
   } finally {
-    previewMedia.close()
+    previewMedia?.close()
     await removeFolder(profile)
   }
 }

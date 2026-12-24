@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { hostRoute } from './page/host'
 import { columnWidth, maxHeight, maxHtmlChars } from './page/limits'
 import { load, prepare } from './page/load'
-import { rewriteMediaUrls } from './page/media-url'
+import { refreshVerifiedMediaUrls } from './page/media'
 import { hostPath } from './page/protocol'
 import { tokenTable } from './page/tokens'
 import { capture } from './preview/capture'
@@ -36,12 +36,8 @@ export default definePlugin({
       load: (path, cwd) => load(path, cwd, ctx.media),
       preview: (html, width) => capture(html, width, ctx.media),
     }
-    const readPage = async (render: string) => {
-      const html = await store.read(render)
-      return rewriteMediaUrls(html, ({ path, hash, name }) => ctx.media.sign?.(hash, name) ?? path)
-    }
+    const readPage = async (render: string) => refreshVerifiedMediaUrls(await store.read(render), ctx.media)
     ctx.provide(htmlPages, pages)
-    ctx.effect(() => ctx.media.inUse(() => store.mediaHashes()))
     ctx.effect(() => ctx.tools.group({ name: 'html', label: 'HTML pages', summary: 'check HTML pages (charts, tables, mockups) and show them in the chat', load: 'on-demand' }))
     ctx.effect(() => ctx.tools.register(htmlTool(store, pages, ctx.media, recent, (conversation, artifact) => ctx.emit(artifactSaved, conversation, artifact))))
     ctx.on(promptSections, sections => [...sections, visualReplies])

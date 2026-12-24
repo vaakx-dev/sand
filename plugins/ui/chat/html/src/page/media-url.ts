@@ -1,33 +1,36 @@
-const SIGNED_MEDIA_PATH = /(^|[^A-Za-z0-9._:-])(\/media\/([a-f0-9]{64})\.\d+\.[A-Za-z0-9_-]+\/([A-Za-z0-9%._~-]+))/g
+const SIGNED_MEDIA_ATTR = /^(\/media\/[a-f0-9]{64}\.\d+\.[A-Za-z0-9_-]+\/[A-Za-z0-9%._~-]+)(#.*)?$/
+const HTML_SCAN = /<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>|<style\b[^>]*>[\s\S]*?<\/style\s*>|<((?:video|audio|source)\b(?:"[^"]*"|'[^']*'|[^>"'])*)>/gi
+const SRC_ATTR = /([\s/])(src\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi
 
-interface MediaUrlRef {
+interface SignedMediaAttr {
   path: string
-  hash: string
-  name: string
+  fragment: string
 }
 
-function decodeName(encoded: string): string {
-  try {
-    return decodeURIComponent(encoded)
-  } catch {
-    return encoded
-  }
+function parseSignedMediaAttr(value: string): SignedMediaAttr | undefined {
+  const match = SIGNED_MEDIA_ATTR.exec(value.trim())
+  if (!match) return undefined
+  return { path: match[1]!, fragment: match[2] ?? '' }
 }
 
-function mediaHashesIn(html: string): string[] {
-  const hashes = new Set<string>()
-  for (const match of html.matchAll(SIGNED_MEDIA_PATH)) {
-    const hash = match[3]
-    if (hash) hashes.add(hash)
-  }
-  return [...hashes]
-}
-
-function rewriteMediaUrls(html: string, map: (ref: MediaUrlRef) => string): string {
-  return html.replace(SIGNED_MEDIA_PATH, (_, prefix: string, path: string, hash: string, encoded: string) => {
-    const next = map({ path, hash, name: decodeName(encoded) })
-    return `${prefix}${next}`
+function rewriteTagSrc(tagBody: string, map: (path: string) => string): string {
+  return tagBody.replace(SRC_ATTR, (full, lead: string, prefix: string, doubleQuoted?: string, singleQuoted?: string, unquoted?: string) => {
+    const value = doubleQuoted ?? singleQuoted ?? unquoted ?? ''
+    const parsed = parseSignedMediaAttr(value)
+    if (!parsed) return full
+    const next = `${map(parsed.path)}${parsed.fragment}`
+    if (doubleQuoted !== undefined) return `${lead}${prefix}"${next}"`
+    if (singleQuoted !== undefined) return `${lead}${prefix}'${next}'`
+    return `${lead}${prefix}${next}`
   })
 }
 
-export { mediaHashesIn, rewriteMediaUrls, type MediaUrlRef }
+function rewriteWebMediaUrls(html: string, map: (path: string) => string): string {
+  if (!html.includes('/media/')) return html
+  return html.replace(HTML_SCAN, (match, tagBody?: string) => {
+    if (!tagBody) return match
+    return `<${rewriteTagSrc(tagBody, map)}>`
+  })
+}
+
+export { parseSignedMediaAttr, rewriteWebMediaUrls, type SignedMediaAttr }

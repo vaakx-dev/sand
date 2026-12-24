@@ -26,7 +26,10 @@ const served = (file: Bun.BunFile, range: string | null, headers: Record<string,
   const asked = rangeOf(range, file.size)
   if (!asked) return new Response(head ? null : file, { headers: { ...headers, 'content-length': String(file.size) } })
   if (asked.start > asked.end || asked.start >= file.size)
-    return new Response(head ? null : 'range not satisfiable', { status: 416, headers: { 'content-range': `bytes */${file.size}` } })
+    return new Response(head ? null : 'range not satisfiable', {
+      status: 416,
+      headers: { ...headers, 'content-type': 'text/plain; charset=utf-8', 'content-range': `bytes */${file.size}` },
+    })
   const contentRange = `bytes ${asked.start}-${asked.end}/${file.size}`
   const length = String(asked.end - asked.start + 1)
   return new Response(head ? null : file.slice(asked.start, asked.end + 1), {

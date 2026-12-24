@@ -73,7 +73,12 @@ function htmlTool(
       if (!title) throw new Error('render requires title.')
       const { page, height: resolvedHeight } = await checkedOrPassed(pages, recent, { html, path }, height, conversation.id, cwd)
       const written = await store.write(page.html)
-      conversation.append(ENTRY_TYPE, { id: written.id, title, ...(resolvedHeight && { height: resolvedHeight }) } satisfies HtmlRenderEntry)
+      conversation.append(ENTRY_TYPE, {
+        id: written.id,
+        title,
+        ...(resolvedHeight && { height: resolvedHeight }),
+        ...(page.mediaHashes?.length && { mediaHashes: page.mediaHashes }),
+      } satisfies HtmlRenderEntry)
       saved(conversation, { title, path: written.path })
       return `${SHOWN_NOTE}${missingNote(page.missing)}`
     },

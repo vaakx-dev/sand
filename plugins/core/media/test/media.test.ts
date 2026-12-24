@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { mediaPath } from '../src/contract'
 import { mediaRoute, serveStored } from '../src/route'
 import { createSized } from '../src/route/sized'
-import { signedLink } from '../src/sign'
+import { signedLink, verifySignedPath } from '../src/sign'
 import { createStore } from '../src/store'
 
 const dirs: string[] = []
@@ -117,4 +117,32 @@ test('audio files store with audio extensions, serve HEAD and 206 ranges, and es
 
   expect(serveStored(store, '0'.repeat(64), new Request(fullUrl))).toBeUndefined()
   expect((await route(new Request('http://localhost/media/invalid/a.mp3'))).status).toBe(403)
+
+  const outOfRange = serveStored(store, stored.hash, new Request(fullUrl, { headers: { range: 'bytes=999-1000' } }), {
+    'access-control-allow-origin': '*',
+  })
+  expect(outOfRange?.status).toBe(416)
+  expect(outOfRange?.headers.get('access-control-allow-origin')).toBe('*')
+  expect(outOfRange?.headers.get('x-content-type-options')).toBe('nosniff')
+  expect(outOfRange?.headers.get('content-range')).toBe(`bytes */${payload.length}`)
+})
+
+test('verifySignedPath accepts authentic tokens (including expired) and rejects forged signatures', () => {
+  const key = crypto.getRandomValues(new Uint8Array(32))
+  const tokens = createTokens(key)
+  const hash = 'a'.repeat(64)
+  const valid = signedLink(tokens, hash, 'clip (1).mp4')
+
+  expect(verifySignedPath(tokens, valid.url)).toEqual({ hash, name: 'clip (1).mp4' })
+
+  const expiredStamp = 1_000
+  const expiredMac = new Bun.CryptoHasher('sha256', key).update(`${hash}.${expiredStamp}`).digest('base64url')
+  const expiredUrl = `${mediaPath}${hash}.${expiredStamp}.${expiredMac}/old.mp4`
+  expect(tokens.check(`${hash}.${expiredStamp}.${expiredMac}`)).toBeUndefined()
+  expect(verifySignedPath(tokens, expiredUrl)).toEqual({ hash, name: 'old.mp4' })
+
+  const forgedUrl = `${mediaPath}${hash}.${Date.now() + 60_000}.forged_signature/clip.mp4`
+  expect(verifySignedPath(tokens, forgedUrl)).toBeUndefined()
+  expect(verifySignedPath(tokens, `${mediaPath}${hash}.${expiredStamp}.${expiredMac}/extra/clip.mp4`)).toBeUndefined()
+  expect(verifySignedPath(tokens, `http://[::1]${valid.url}`)).toBeUndefined()
 })

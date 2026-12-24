@@ -3,7 +3,8 @@ import { startSand, type Sand } from '@sand/harness'
 import { media as mediaService } from '@sand/media/contract'
 import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
-import { mkdir, symlink } from 'node:fs/promises'
+import { mkdir, readFile, rm, symlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { htmlPage, type HtmlRenderEntry } from '../src/contract'
@@ -156,6 +157,119 @@ test('html render rewrites local video, source, audio, and poster paths to Range
   expect(audioSlice.status).toBe(206)
   expect(audioSlice.headers.get('content-type')).toBe('audio/mpeg')
   expect(new Uint8Array(await audioSlice.arrayBuffer())).toEqual(fakeMp3.slice(0, 10))
+  expect(entry?.mediaHashes?.length).toBe(2)
+})
+
+test('html render handles # in direct media paths, HTML entities, query strings, percent-encoding, and leaves picture sources untouched', async () => {
+  const { result, shown } = await call(
+    'html',
+    { action: 'render', path: 'c#proj/take#2.webm', title: 'Hash Path' },
+    { 'c#proj/take#2.webm': tinyWebm },
+  )
+  expect(result?.is_error).toBeFalsy()
+  const directUrl = shown?.match(/<video[^>]+src="(\/media\/[^"]+\/take%232\.webm)"/)?.[1]
+  expect(directUrl).toBeDefined()
+  expect((await sand.fetch(directUrl!, { headers: { range: 'bytes=0-7' } })).status).toBe(206)
+  await sand.stop()
+
+  const html = [
+    '<video src="clips/a&amp;b.webm?v=2#t=1" poster="clips/my%20poster.png" controls></video>',
+    '<video src="clips/my%20clip.webm" controls></video>',
+    '<picture><source src="clips/my%20poster.png" srcset="clips/my%20poster.png"><img src="clips/my%20poster.png" alt=""></picture>',
+  ].join('')
+  const second = await call(
+    'html',
+    { action: 'render', html, title: 'Encoded Media' },
+    { 'clips/a&b.webm': tinyWebm, 'clips/my clip.webm': tinyWebm, 'clips/my poster.png': dot },
+  )
+  expect(second.result?.is_error).toBeFalsy()
+  expect(second.shown).toContain(`poster="data:image/png;base64,${dot.toBase64()}"`)
+  expect(second.shown).toMatch(/<video[^>]+src="\/media\/[^"]+\/a%26b\.webm#t=1"/)
+  expect(second.shown).toMatch(/<video[^>]+src="\/media\/[^"]+\/my%20clip\.webm"/)
+})
+
+test('html render resolves MSYS /tmp paths on Windows and keeps neither guidance for non-markup strings', async () => {
+  const { result } = await call('html', { action: 'render', html: '// note', title: 'Note' })
+  expect(result).toMatchObject({ is_error: true })
+  expect(JSON.stringify(result?.content)).toContain('is neither')
+  await sand.stop()
+
+  const blank = await call('html', { action: 'render', html: '   ', title: 'Blank' })
+  expect(blank.result).toMatchObject({ is_error: true })
+  expect(JSON.stringify(blank.result?.content)).toContain('is neither')
+  await sand.stop()
+
+  const tmpName = `sand-msys-${Bun.randomUUIDv7()}.webm`
+  const tmpFile = join(tmpdir(), tmpName)
+  await Bun.write(tmpFile, tinyWebm)
+  try {
+    const src = process.platform === 'win32' ? `/tmp/${tmpName}` : tmpFile
+    const rendered = await call('html', { action: 'render', html: `<video src="${src}" controls></video>`, title: 'Tmp Video' })
+    expect(rendered.result?.is_error).toBeFalsy()
+    expect(rendered.shown).toMatch(/<video[^>]+src="\/media\/[^"]+\/sand-msys-/)
+  } finally {
+    await rm(tmpFile, { force: true })
+  }
+})
+
+test('html rejects forged /media URLs and only re-signs cryptographically verified tokens on htmlPage read', async () => {
+  sand = await startSand(
+    [
+      {
+        id: 'fake',
+        api: 'anthropic',
+        models: ['m'],
+        replies: [
+          [{ type: 'call', name: 'html', input: { action: 'render', html: '<video src="clip.webm" controls></video>', title: 'Valid' } }],
+          [said('Rendered.')],
+        ],
+      },
+    ],
+    { plugins: ['ui/chat/html'] },
+  )
+  await Bun.write(join(sand.home, 'clip.webm'), tinyWebm)
+  const media = sand.app.get(mediaService)!
+  const secretPath = join(sand.home, 'secret.mp3')
+  await Bun.write(secretPath, fakeMp3)
+  const secret = await media.putFile(secretPath, 'audio/mpeg')
+  const forged = `/media/${secret.hash}.9999999999999.forged_sig/secret.mp3`
+
+  await sand.app.get(tools)!.choose('html', 'always')
+  const chat = sand.chat('fake/m')
+  await sand.turns.run(chat, 'Show clip')
+  const entry = chat.path().find(item => item.type === 'html-render')?.data as HtmlRenderEntry
+
+  const renderPath = join(sand.home, 'renders', `${entry.id}.html`)
+  const keyBytes = await readFile(join(sand.home, 'media', '.key'))
+  const clipHash = entry.mediaHashes![0]!
+  const expiredStamp = 1_000
+  const expiredMac = new Bun.CryptoHasher('sha256', keyBytes).update(`${clipHash}.${expiredStamp}`).digest('base64url')
+  const expiredUrl = `/media/${clipHash}.${expiredStamp}.${expiredMac}/clip.webm`
+
+  await Bun.write(
+    renderPath,
+    [
+      `<video src="${expiredUrl}#t=1" controls></video>`,
+      `<video src="${forged}" controls></video>`,
+      `<video src="http://[::1]${expiredUrl}" controls></video>`,
+      `<script>const x = "${expiredUrl}"</script>`,
+    ].join(''),
+  )
+
+  const served = await sand.ask(htmlPage, { session: chat.id, render: entry.id })
+  const refreshedUrl = served.match(/<video src="(\/media\/[^"]+\/clip\.webm)#t=1"/)?.[1]
+  expect(refreshedUrl).toBeDefined()
+  expect(refreshedUrl).not.toBe(expiredUrl)
+  expect((await sand.fetch(refreshedUrl!, { headers: { range: 'bytes=0-7' } })).status).toBe(206)
+  expect(served).toContain(`<video src="${forged}" controls></video>`)
+  expect(served).toContain(`<video src="http://[::1]${expiredUrl}" controls></video>`)
+  expect(served).toContain(`<script>const x = "${expiredUrl}"</script>`)
+
+  await sand.stop()
+
+  const rejected = await call('html', { action: 'render', html: `<video src="${forged}" controls></video>`, title: 'Forged' })
+  expect(rejected.result).toMatchObject({ is_error: true })
+  expect(rejected.shown).toBeUndefined()
 })
 
 test('html render wraps local video and audio files passed directly as path, including videos larger than maxPageBytes', async () => {
@@ -217,6 +331,19 @@ test('html render rejects invalid, missing, empty, non-media, symlink-to-non-med
         }
       },
     },
+    {
+      name: 'poster symlink to non-media file',
+      html: '<video src="clip.webm" poster="trick.png" controls></video>',
+      files: { 'clip.webm': tinyWebm, 'secret.env': 'TOP_SECRET=1' },
+      setup: async home => {
+        try {
+          await symlink(join(home, 'secret.env'), join(home, 'trick.png'))
+          return true
+        } catch {
+          return false
+        }
+      },
+    },
   ]
 
   for (const item of cases) {
@@ -242,7 +369,7 @@ test('html render rejects invalid, missing, empty, non-media, symlink-to-non-med
   }
 })
 
-test('preview media server streams allowlisted hashes with 206 ranges and blocks unreferenced hashes', async () => {
+test('preview media server streams verified allowlisted hashes with 206 ranges and blocks forged or unreferenced hashes', async () => {
   sand = await startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies: [[said('ok')]] }], { plugins: ['ui/chat/html'] })
   const media = sand.app.get(mediaService)!
   const allowedPath = join(sand.home, 'allowed.webm')
@@ -252,11 +379,13 @@ test('preview media server streams allowlisted hashes with 206 ranges and blocks
   const other = await media.putFile(otherPath, 'audio/mpeg')
   const signedAllowed = media.sign!(allowed.hash, 'allowed.webm')
   const signedOther = media.sign!(other.hash, 'other.mp3')
+  const forged = `/media/${other.hash}.9999999999999.forged_sig/other.mp3`
 
-  const preview = startPreviewMedia(`<video src="${signedAllowed}"></video>`, media)
+  const preview = startPreviewMedia(`<video src="${signedAllowed}"></video><video src="${forged}"></video>`, media)
   try {
     const rewrittenUrl = preview.html.match(/src="(http:\/\/127\.0\.0\.1:\d+\/media\/[^"]+)"/)?.[1]
     expect(rewrittenUrl).toBeDefined()
+    expect(preview.html).toContain(`<video src="${forged}"></video>`)
     const origin = new URL(rewrittenUrl!).origin
 
     const slice = await fetch(rewrittenUrl!, { headers: { range: 'bytes=0-11' } })
@@ -266,12 +395,14 @@ test('preview media server streams allowlisted hashes with 206 ranges and blocks
 
     const blocked = await fetch(`${origin}${signedOther}`)
     expect(blocked.status).toBe(404)
+    const blockedForged = await fetch(`${origin}${forged}`)
+    expect(blockedForged.status).toBe(404)
   } finally {
     preview.close()
   }
 })
 
-test('html preview captures a local video without hanging or console errors', async () => {
+test('html preview captures valid and corrupted local videos without hanging', async () => {
   if (!(await findBrowser())) return
   const { result } = await call('html', { action: 'preview', path: 'clip.webm' }, { 'clip.webm': tinyWebm })
   expect(result?.is_error).toBeFalsy()
@@ -279,4 +410,14 @@ test('html preview captures a local video without hanging or console errors', as
   const text = content?.find(block => block.type === 'text')?.text ?? ''
   expect(text).toContain('Console: no output.')
   expect(content?.some(block => block.type === 'image')).toBe(true)
+  await sand.stop()
+
+  const corrupt = await call(
+    'html',
+    { action: 'preview', html: '<video controls><source src="broken.webm" type="video/webm"></video>' },
+    { 'broken.webm': new TextEncoder().encode('not-a-real-webm-stream') },
+  )
+  expect(corrupt.result?.is_error).toBeFalsy()
+  const corruptContent = corrupt.result?.content as { type: string }[] | undefined
+  expect(corruptContent?.some(block => block.type === 'image')).toBe(true)
 }, 30_000)

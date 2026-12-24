@@ -8,7 +8,7 @@ import { type Media, media, mediaPath, mediaSign } from './contract'
 import { type Providers, scheduleCollect } from './gc'
 import { mediaRoute, serveStored } from './route'
 import { createSized } from './route/sized'
-import { createSigner, signedLink } from './sign'
+import { createSigner, signedLink, verifySignedPath } from './sign'
 import { loadKey } from './sign/key'
 import { createTokens } from '@sand/util/host'
 import { createStore } from './store'
@@ -34,6 +34,7 @@ export default definePlugin({
       path: store.path,
       data: store.data,
       sign: (hash, name) => signedLink(tokens, hash, name).url,
+      verify: urlPath => verifySignedPath(tokens, urlPath),
       serve: (hash, request) => serveStored(store, hash, request, { 'access-control-allow-origin': '*' }),
       exclude: store.exclude,
       include: store.include,
