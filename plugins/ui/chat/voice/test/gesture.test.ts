@@ -14,7 +14,6 @@ test('a tap toggles once even if the WebView has already released the pointer', 
   let recording = false
   const unmount = gesture({
     ready: () => !recording,
-    recordingSince: () => undefined,
     press: () => { recording = !recording },
     finish: () => { recording = false },
   })(button)
@@ -28,20 +27,21 @@ test('a tap toggles once even if the WebView has already released the pointer', 
   }
 })
 
-test.each([undefined, 50, 600])('a hold ends only after sustained recording, live for %p ms', duration => {
+test.each([100, 299, 300, 1000])('a hold of %i ms triggers release only at or above 300ms even during startup', heldMs => {
   const button = Object.assign(new EventTarget(), { setPointerCapture() {} })
   let phase = 'idle'
+  let released = 0
   const unmount = gesture({
     ready: () => phase === 'idle',
-    recordingSince: () => duration === undefined ? undefined : Date.now() - duration,
-    press: () => { phase = duration === undefined ? 'starting' : 'recording' },
+    press: () => { phase = 'starting' },
     finish: () => { phase = 'finished' },
+    release: () => { released++ },
   })(button)
   try {
     button.dispatchEvent(pointer('pointerdown', 0))
-    button.dispatchEvent(pointer('pointerup', 1000))
+    button.dispatchEvent(pointer('pointerup', heldMs))
     button.dispatchEvent(Object.assign(new Event('click'), { detail: 1 }))
-    expect(phase === 'finished').toBe(duration === 600)
+    expect(released).toBe(heldMs >= 300 ? 1 : 0)
   } finally {
     unmount()
   }
@@ -53,10 +53,8 @@ test.each(['pointercancel', 'lostpointercapture'])('%s clears the hold without e
   let state = 'idle'
   const controls = {
     ready: () => state === 'idle',
-    recordingSince: () => state === 'recording' ? 0 : undefined,
     press: () => { state = state === 'idle' ? 'starting' : 'finished' },
     finish: () => { state = 'finished' },
-    discard: () => { state = 'discarded' },
   }
   const unmount = gesture(controls)(button)
   try {

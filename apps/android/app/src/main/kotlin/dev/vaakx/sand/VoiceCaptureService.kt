@@ -46,24 +46,26 @@ class VoiceCaptureService : Service() {
     }
 
     private var current: VoiceAudio? = null
+    private var latestStartId = 0
 
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         if (intent == null) {
-            stopSelf(startId)
+            stopSelf(latestStartId)
             return START_NOT_STICKY
         }
         if (intent.action == ACTION_STOP) {
             val active = current
-            if (active != null) active.requestStop() else stopSelf(startId)
+            if (active != null) active.requestStop() else stopSelf(latestStartId)
             return START_NOT_STICKY
         }
         val reply = try {
             checkNotNull(IntentCompat.getParcelableExtra(intent, RECEIVER, ResultReceiver::class.java))
         } catch (error: RuntimeException) {
             Log.w("VoiceCaptureService", "Could not read microphone callback", error)
-            stopSelf(startId)
+            stopSelf(latestStartId)
             return START_NOT_STICKY
         }
         current?.stopped = true
@@ -83,8 +85,9 @@ class VoiceCaptureService : Service() {
                 }
                 Handler(Looper.getMainLooper()).post {
                     if (current === audio) {
+                        current = null
                         stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf(startId)
+                        stopSelf(latestStartId)
                     }
                     reply.send(result, null)
                 }
@@ -92,7 +95,7 @@ class VoiceCaptureService : Service() {
         } catch (error: RuntimeException) {
             Log.w("VoiceCaptureService", "Could not start microphone service", error)
             reply.send(ERROR, null)
-            stopSelf(startId)
+            stopSelf(latestStartId)
         }
         return START_NOT_STICKY
     }

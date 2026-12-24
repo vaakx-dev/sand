@@ -67,7 +67,15 @@ export const dictation = (view: Editor, current: () => boolean) => {
       document = nextDoc
       return
     }
-    if (from <= nextDoc.length && to <= nextDoc.length && nextDoc.sliceString(from, to) === document.sliceString(from, to)) {
+    const before = document.sliceString(Math.max(0, from - 16), from)
+    const after = document.sliceString(to, Math.min(document.length, to + 16))
+    const anchored = (before.length > 0 || after.length > 0)
+      && from <= nextDoc.length
+      && to <= nextDoc.length
+      && nextDoc.sliceString(from, to) === document.sliceString(from, to)
+      && nextDoc.sliceString(Math.max(0, from - before.length), from) === before
+      && nextDoc.sliceString(to, Math.min(nextDoc.length, to + after.length)) === after
+    if (anchored) {
       document = nextDoc
       return
     }
@@ -147,6 +155,7 @@ export const dictation = (view: Editor, current: () => boolean) => {
       return edited ? 'edited' : true
     },
     cancel: () => {
+      endComposition()
       if (preview) change('', true, true)
     },
   }

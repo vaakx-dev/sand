@@ -1,38 +1,77 @@
-import { sampleRate } from '../audio'
+import { maxChunkSamples, sampleRate } from '../audio'
 
 interface Clip {
   id: string
   thread: string
   destination: 'local' | 'cloud'
   at: number
-  samples: Float32Array
+  parts?: Int16Array[]
+  samples?: Float32Array
 }
 
-const MAX_BYTES = 128 * 1024 * 1024
+const MAX_BYTES = 64 * 1024 * 1024
 const MAX_SAMPLES = sampleRate * 60 * 30
 const STORE = 'clips'
 
+function toInt16(value: number) {
+  return Math.max(-32768, Math.min(32767, Math.round(value * 32768)))
+}
+
+function clipBytes(clip: Clip) {
+  if (clip.parts) return clip.parts.reduce((sum, part) => sum + part.byteLength, 0)
+  return clip.samples?.byteLength ?? 0
+}
+
+function clipSampleCount(clip: Clip) {
+  if (clip.parts) return clip.parts.reduce((sum, part) => sum + part.length, 0)
+  return clip.samples?.length ?? 0
+}
+
+function clipParts(clip: Clip): Int16Array[] {
+  if (clip.parts) return clip.parts
+  if (!clip.samples?.length) return []
+  const parts: Int16Array[] = []
+  for (let offset = 0; offset < clip.samples.length; offset += maxChunkSamples) {
+    const slice = clip.samples.subarray(offset, offset + maxChunkSamples)
+    const block = new Int16Array(slice.length)
+    for (let index = 0; index < slice.length; index++) block[index] = toInt16(slice[index]!)
+    parts.push(block)
+  }
+  return parts
+}
+
 class CaptureBuffer {
-  readonly #parts: Float32Array[] = []
+  readonly #parts: Int16Array[] = []
+  #current = new Int16Array(maxChunkSamples)
+  #used = 0
   #size = 0
 
+  hasAudio() {
+    return this.#size > 0
+  }
+
   append(samples: Float32Array) {
-    this.#parts.push(samples.slice())
+    for (const value of samples) {
+      this.#current[this.#used++] = toInt16(value)
+      if (this.#used === this.#current.length) {
+        this.#parts.push(this.#current)
+        this.#current = new Int16Array(maxChunkSamples)
+        this.#used = 0
+      }
+    }
     this.#size += samples.length
     return this.#size >= MAX_SAMPLES
   }
 
   take() {
     if (!this.#size) return
-    const samples = new Float32Array(this.#size)
-    let offset = 0
-    for (const part of this.#parts) {
-      samples.set(part, offset)
-      offset += part.length
+    if (this.#used) {
+      this.#parts.push(this.#current.slice(0, this.#used))
+      this.#used = 0
     }
+    const parts = this.#parts.splice(0, this.#parts.length)
     this.#size = 0
-    this.#parts.length = 0
-    return samples
+    return parts
   }
 }
 
@@ -60,7 +99,7 @@ function clips(factory?: IDBFactory, maxBytes = MAX_BYTES) {
 
   function scan(clip?: Clip) {
     return transaction<Pick<Clip, 'thread' | 'id'>[]>(clip ? 'readwrite' : 'readonly', (store, done) => {
-      if (clip) store.put({ ...clip, bytes: clip.samples.byteLength })
+      if (clip) store.put({ ...clip, bytes: clipBytes(clip) })
       const rows = store.index('age').openKeyCursor(null, 'prev')
       const pending: Pick<Clip, 'thread' | 'id'>[] = []
       let bytes = 0
@@ -90,4 +129,4 @@ function clips(factory?: IDBFactory, maxBytes = MAX_BYTES) {
   }
 }
 
-export { clips, CaptureBuffer, type Clip }
+export { CaptureBuffer, clipBytes, clipParts, clipSampleCount, clips, type Clip }

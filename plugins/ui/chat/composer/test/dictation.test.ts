@@ -115,4 +115,19 @@ test('external setState draft reload does not permanently desync dictation write
   second.view.state = EditorState.create({ doc: 'synced from server', selection: { anchor: 18 } })
   expect(second.target.commit('extra words')).toBe(true)
   expect(second.view.state.doc.toString()).toBe('synced from server extra words')
+
+  let thread = 'one'
+  const collapsed = {
+    state: EditorState.create({ doc: 'hello world', selection: { anchor: 5, head: 5 } }),
+    composing: false,
+    dispatch(spec: TransactionSpec) {
+      const transaction = collapsed.state.update(spec)
+      collapsed.state = transaction.state
+      if (transaction.docChanged) span.track(transaction.changes)
+    },
+  }
+  const span = dictation(collapsed, () => thread === 'one')
+  collapsed.state = EditorState.create({ doc: 'completely different draft', selection: { anchor: 26 } })
+  expect(span.target.commit('appended cleanly')).toBe(true)
+  expect(collapsed.state.doc.toString()).toBe('completely different draft appended cleanly')
 })

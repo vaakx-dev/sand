@@ -1,11 +1,12 @@
 import { sampleRate } from '../audio'
 
 const FRAME = sampleRate / 50
-const SILENCE_RMS = 0.0003
-const SILENCE_PEAK = 0.0015
+const SILENCE_RMS = 0.0005
 const TARGET_RMS = 0.08
 const DEFAULT_TRIGGER_RMS = 0.04
 const MAX_GAIN = 20
+const MAX_BOOSTED_NOISE = 0.012
+const MIN_BOOST_SNR = 2.2
 const LIMITER_KNEE = 0.85
 const LIMITER_HEADROOM = 0.14
 
@@ -20,25 +21,34 @@ function frameStats(samples: Float32Array) {
   return { rms: Math.sqrt(sum / samples.length), peak }
 }
 
-function hasSpeech(pcm: Float32Array) {
-  if (!pcm.length) return false
+function frameLevels(pcm: Float32Array) {
+  const levels: number[] = []
   for (let offset = 0; offset < pcm.length; offset += FRAME) {
-    const { rms, peak } = frameStats(pcm.subarray(offset, Math.min(offset + FRAME, pcm.length)))
-    if (rms >= SILENCE_RMS || peak >= SILENCE_PEAK) return true
+    const { rms } = frameStats(pcm.subarray(offset, Math.min(offset + FRAME, pcm.length)))
+    levels.push(rms)
   }
-  return false
+  return levels
+}
+
+function speechMetrics(pcm: Float32Array) {
+  if (!pcm.length) return { floor: 0, active: 0, snr: 0 }
+  const levels = frameLevels(pcm).sort((a, b) => a - b)
+  const floor = levels[Math.floor(levels.length * 0.15)] ?? 0
+  const active = levels[Math.min(levels.length - 1, Math.floor(levels.length * 0.85))] ?? 0
+  const snr = active / Math.max(SILENCE_RMS, floor)
+  return { floor, active, snr }
 }
 
 function activeSpeechRms(pcm: Float32Array) {
-  const levels: number[] = []
-  for (let offset = 0; offset < pcm.length; offset += FRAME) {
-    const { rms, peak } = frameStats(pcm.subarray(offset, Math.min(offset + FRAME, pcm.length)))
-    if (rms >= SILENCE_RMS || peak >= SILENCE_PEAK) levels.push(rms)
-  }
-  if (!levels.length) return 0
-  levels.sort((a, b) => a - b)
-  const index = Math.min(levels.length - 1, Math.floor(levels.length * 0.85))
-  return levels[index]!
+  return speechMetrics(pcm).active
+}
+
+function hasSpeech(pcm: Float32Array) {
+  const { floor, active, snr } = speechMetrics(pcm)
+  if (active < SILENCE_RMS) return false
+  if (active >= 0.015) return true
+  if (floor >= SILENCE_RMS && snr < MIN_BOOST_SNR) return false
+  return active >= 0.0015
 }
 
 function softLimit(sample: number) {
@@ -50,9 +60,11 @@ function softLimit(sample: number) {
 
 function normalizeSpeech(pcm: Float32Array, triggerRms = DEFAULT_TRIGGER_RMS) {
   if (!pcm.length) return pcm
-  const speechRms = activeSpeechRms(pcm)
-  if (speechRms < SILENCE_RMS || speechRms >= triggerRms) return pcm
-  const gain = Math.min(MAX_GAIN, TARGET_RMS / speechRms)
+  const { floor, active, snr } = speechMetrics(pcm)
+  if (active < SILENCE_RMS || active >= triggerRms) return pcm
+  if (floor >= SILENCE_RMS && snr < MIN_BOOST_SNR) return pcm
+  const noiseSafeGain = floor > 0 ? MAX_BOOSTED_NOISE / floor : MAX_GAIN
+  const gain = Math.min(MAX_GAIN, TARGET_RMS / active, noiseSafeGain)
   if (gain <= 1.05) return pcm
   const output = new Float32Array(pcm.length)
   for (let index = 0; index < pcm.length; index++) {
@@ -61,4 +73,4 @@ function normalizeSpeech(pcm: Float32Array, triggerRms = DEFAULT_TRIGGER_RMS) {
   return output
 }
 
-export { SILENCE_PEAK, SILENCE_RMS, activeSpeechRms, frameStats, hasSpeech, normalizeSpeech }
+export { SILENCE_RMS, activeSpeechRms, frameStats, hasSpeech, normalizeSpeech }

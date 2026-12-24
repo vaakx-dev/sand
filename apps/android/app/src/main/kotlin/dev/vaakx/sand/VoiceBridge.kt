@@ -74,7 +74,9 @@ internal class VoiceBridge(private val activity: ComponentActivity, val timers: 
             activity.startService(Intent(service).setAction(VoiceCaptureService.ACTION_STOP))
         } catch (error: RuntimeException) {
             Log.w("VoiceBridge", "Could not drain voice capture, stopping service", error)
-            activity.stopService(service)
+            if (!activity.stopService(service)) {
+                take.onReceiveResult(VoiceCaptureService.STOPPED, null)
+            }
         }
     }
 

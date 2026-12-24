@@ -36,7 +36,8 @@ internal fun headset(types: List<Int>, allowed: Boolean): Int? = when {
     else -> null
 }
 
-internal fun shouldStopOnFocusChange(change: Int) = change == AudioManager.AUDIOFOCUS_LOSS
+internal fun shouldStopOnFocusChange(change: Int) =
+    change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
 
 internal class FirstSound(private val start: Long) {
     var heard = false

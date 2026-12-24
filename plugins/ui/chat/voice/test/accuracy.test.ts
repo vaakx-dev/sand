@@ -87,6 +87,7 @@ test('local cleanup skips short clips, handles a correction, and falls back on a
   const server = Bun.serve({
     hostname: '127.0.0.1', port: 0,
     async fetch(request) {
+      if (request.method !== 'POST') return new Response(null, { status: 404 })
       requests++
       const body = await request.json()
       if (body.model === 'slow') await Bun.sleep(1800)

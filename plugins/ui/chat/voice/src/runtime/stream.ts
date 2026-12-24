@@ -17,6 +17,17 @@ interface Recognition {
 }
 
 const MAX_PENDING_WINDOWS = 60
+const PROMPT_CHARS = 512
+
+function promptTail(text: string) {
+  const safe = text.replaceAll('\0', '').trim()
+  if (safe.length <= PROMPT_CHARS) return safe
+  let start = safe.length - PROMPT_CHARS
+  const code = safe.charCodeAt(start)
+  if (code >= 0xdc00 && code <= 0xdfff) start++
+  const boundary = safe.indexOf(' ', start)
+  return (boundary > start ? safe.slice(boundary + 1) : safe.slice(start)).trim()
+}
 
 class Stream {
   readonly #input: Recognition
@@ -93,8 +104,10 @@ class Stream {
     this.#previewAbort = undefined
   }
 
-  #publish(text: string, committed: boolean) {
-    if (text) this.#firstPartialMs ??= Math.round(performance.now() - this.#started)
+  #publish(raw: string, committed: boolean) {
+    const text = raw && this.#input.cleanPreview ? this.#input.cleanPreview(raw) : raw
+    if (!text) return
+    this.#firstPartialMs ??= Math.round(performance.now() - this.#started)
     this.#input.partial({ id: this.id, index: 0, text, committed })
   }
 
@@ -107,11 +120,10 @@ class Stream {
     const signal = AbortSignal.any([this.#controller.signal, previewAbort.signal])
     try {
       this.#passes++
-      const raw = await preview(snapshot.pcm, signal, this.#stitched.slice(-512))
+      const raw = await preview(snapshot.pcm, signal, promptTail(this.#stitched))
       if (this.#stopped || signal.aborted || this.#pending.length || windowCount !== this.#windows) return
-      const cleaned = raw && this.#input.cleanPreview ? this.#input.cleanPreview(raw) : raw
-      if (!cleaned) return
-      const combined = stitch(this.#stitched, cleaned, snapshot.overlapped)
+      if (!raw) return
+      const combined = stitch(this.#stitched, raw, snapshot.overlapped)
       if (combined) this.#publish(combined, false)
     } catch (error) {
       if (!signal.aborted && !this.#pending.length && !this.#stopped) {
@@ -141,7 +153,7 @@ class Stream {
       const next = this.#pending[0]!
       const start = performance.now()
       this.#passes++
-      const text = await this.#input.recognize(next.pcm, signal, this.#stitched.slice(-512))
+      const text = await this.#input.recognize(next.pcm, signal, promptTail(this.#stitched))
       this.#inferenceMs += performance.now() - start
       signal.throwIfAborted()
       this.#windows++
@@ -181,4 +193,4 @@ class Stream {
   }
 }
 
-export { Stream }
+export { Stream, promptTail }

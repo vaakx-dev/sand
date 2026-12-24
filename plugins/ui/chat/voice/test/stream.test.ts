@@ -4,7 +4,7 @@ import { voiceChunk, voiceFinish, voiceStart } from '../src/contract'
 import { activeSpeechRms, hasSpeech, normalizeSpeech } from '../src/runtime/normalize'
 import { Segments, WINDOW_MAX, WINDOW_SEEK, type AudioWindow } from '../src/runtime/segments'
 import { stitch } from '../src/runtime/stitch'
-import { Stream } from '../src/runtime/stream'
+import { Stream, promptTail } from '../src/runtime/stream'
 import { stream as webStream } from '../src/web/stream'
 
 test('mid-sentence pauses under 22s stay in one utterance without over-slicing', () => {
@@ -64,7 +64,9 @@ test('long continuous speech commits at natural pauses after 22s or forces overl
 test('quiet speech after a loud desk tap is preserved and normalized without clipping', () => {
   const pcm = new Float32Array(3 * sampleRate)
   for (let i = 0; i < 320; i++) pcm[i] = Math.sin(i * 0.4) * 0.9
-  for (let i = 640; i < pcm.length; i++) pcm[i] = Math.sin(i * 0.1) * 0.004
+  for (let i = 640; i < pcm.length; i++) {
+    pcm[i] = i % 4800 < 2800 ? Math.sin(i * 0.1) * 0.005 : Math.sin(i * 0.3) * 0.0002
+  }
   expect(hasSpeech(pcm)).toBe(true)
   expect(activeSpeechRms(pcm)).toBeLessThan(0.004)
   const normalized = normalizeSpeech(pcm)
@@ -93,6 +95,88 @@ test('word-level boundary stitcher deduplicates overlap, repairs cut words, and 
 
   expect(stitch('Words appear smoothly in the composer.', 'The composer without ever interfering.', true)).toBe('Words appear smoothly in the composer without ever interfering.')
   expect(stitch('Slicing into a separate 2 second fragment,', 'Separate two second fragment, the runtime holds it.', true)).toBe('Slicing into a separate two second fragment, the runtime holds it.')
+  expect(stitch('Send it to @alice and pay $42 for "alpha build', 'alpha build" with non-blocking retries.', true)).toBe('Send it to @alice and pay $42 for "alpha build" with non-blocking retries.')
+})
+
+test('stationary room tone and fan hum are neither amplified nor emitted as speech, and overlap tails stay quiet', () => {
+  const roomTone = Float32Array.from({ length: 4 * sampleRate }, (_, i) => Math.sin(i * 0.0235) * 0.0014 + Math.sin(i * 0.71) * 0.0008)
+  expect(normalizeSpeech(roomTone)).toBe(roomTone)
+  expect(hasSpeech(roomTone)).toBe(false)
+
+  const segments = new Segments()
+  const roomInt16 = Int16Array.from(roomTone, value => Math.round(value * 32768))
+  const windows: AudioWindow[] = []
+  for (let offset = 0; offset < roomInt16.length; offset += chunkSamples) {
+    segments.append(roomInt16.subarray(offset, offset + chunkSamples), window => windows.push(window))
+  }
+  segments.finish(window => windows.push(window))
+  expect(windows).toHaveLength(0)
+
+  const quietCut = new Segments()
+  const quietTail = new Int16Array(WINDOW_MAX)
+  for (let i = 0; i < 21 * sampleRate; i++) quietTail[i] = 5000 + (i % 6000)
+  for (let i = 21 * sampleRate; i < WINDOW_MAX; i++) quietTail[i] = Math.round(Math.sin(i * 0.1) * 100)
+  const quietCutWindows: AudioWindow[] = []
+  quietCut.append(quietTail, window => quietCutWindows.push(window))
+  quietCut.finish(window => quietCutWindows.push(window))
+  expect(quietCutWindows).toHaveLength(1)
+})
+
+test('committed and preview partials both apply cleanPreview while stitching raw transcripts, and promptTail stays safe', async () => {
+  const partials: string[] = []
+  const stream = new Stream({
+    id: 'clean', model: 'test',
+    partial: ({ text }) => partials.push(text),
+    cleanPreview: text => text.replace(/\bum,\s*/gi, '').replace(/\bbuildgraph\b/gi, 'buildGraph'),
+    async recognize(_, __, prompt) {
+      expect(prompt).not.toContain('\0')
+      return 'Um, check buildgraph today.'
+    },
+  })
+  const bytes = new Uint8Array(new Int16Array(1600).fill(5000).buffer).toBase64()
+  for (let i = 0; i < 10; i++) stream.chunk(i, bytes)
+  await stream.finish(10)
+  expect(partials).toEqual(['check buildGraph today.'])
+
+  const withSurrogateAndNul = `${'word '.repeat(120)}😀 tail\0end`
+  const tail = promptTail(withSurrogateAndNul)
+  expect(tail).not.toContain('\0')
+  expect(tail.startsWith('word ')).toBe(true)
+  expect(tail.endsWith('😀 tailend')).toBe(true)
+})
+
+test('replay mode batches int16 chunks by maxChunkSamples with extended chunk timeout', async () => {
+  const calls: { samples: number; timeout?: number }[] = []
+  const make = webStream({
+    async call(def, input, _headers, options) {
+      if (def === voiceStart) return undefined as never
+      if (def === voiceChunk) {
+        const bytes = Buffer.from((input as { pcm: string }).pcm, 'base64')
+        calls.push({ samples: bytes.length / 2, timeout: (options as { timeout?: number } | undefined)?.timeout })
+        return undefined as never
+      }
+      if (def === voiceFinish) return ['Replayed long audio'] as never
+      return undefined as never
+    },
+    on: () => () => {},
+  })
+  const active = make({
+    destination: 'local',
+    replay: true,
+    signal: new AbortController().signal,
+    partial() {},
+    failed() {},
+    interrupt() {},
+  })
+  await active.append(new Int16Array(maxChunkSamples).fill(4000))
+  await active.append(new Int16Array(maxChunkSamples).fill(4000))
+  await active.append(new Int16Array(1234).fill(4000))
+  expect(await active.finish()).toEqual(['Replayed long audio'])
+  expect(calls).toEqual([
+    { samples: maxChunkSamples, timeout: 180_000 },
+    { samples: maxChunkSamples, timeout: 180_000 },
+    { samples: 1234, timeout: 180_000 },
+  ])
 })
 
 test('hybrid preview aborts cleanly on finish, ignores late previews, and retries failed final passes', async () => {

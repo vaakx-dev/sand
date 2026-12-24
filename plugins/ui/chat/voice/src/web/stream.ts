@@ -11,9 +11,12 @@ interface Options {
   partial(result: PartialText): void
   failed(reason: string): void
   interrupt(reason: string): void
+  progress?(): void
 }
 
 const BASE64_BLOCK = 4096
+const LIVE_CHUNK_TIMEOUT_MS = 60_000
+const REPLAY_CHUNK_TIMEOUT_MS = 180_000
 
 function encode(bytes: Uint8Array) {
   if (typeof bytes.toBase64 === 'function') return bytes.toBase64()
@@ -45,7 +48,7 @@ function dequeueBatch(queue: Int16Array[]) {
 }
 
 function stream(wire: Pick<Wire, 'call' | 'on'>) {
-  return ({ thread, replay, destination, signal, partial, failed, interrupt }: Options) => {
+  return ({ thread, replay, destination, signal, partial, failed, interrupt, progress }: Options) => {
     const id = crypto.randomUUID()
     const buffer = new Int16Array(chunkSamples)
     const outgoing: Int16Array[] = []
@@ -55,7 +58,10 @@ function stream(wire: Pick<Wire, 'call' | 'on'>) {
     let failure: Error | undefined
     let draining: Promise<void> | undefined
     const off = wire.on(voicePartial, result => {
-      if (result.id === id && !signal.aborted) partial(result)
+      if (result.id === id && !signal.aborted) {
+        progress?.()
+        partial(result)
+      }
     })
     signal.addEventListener('abort', () => {
       off()
@@ -81,7 +87,13 @@ function stream(wire: Pick<Wire, 'call' | 'on'>) {
           const bytes = new Uint8Array(batch.buffer, batch.byteOffset, batch.byteLength)
           const pcm = encode(bytes)
           const index = chunks++
-          const reason = await wire.call(voiceChunk, { id, index, pcm })
+          const reason = await wire.call(
+            voiceChunk,
+            { id, index, pcm },
+            undefined,
+            { timeout: replay ? REPLAY_CHUNK_TIMEOUT_MS : LIVE_CHUNK_TIMEOUT_MS },
+          )
+          progress?.()
           if (reason) interrupt(reason)
         }
       })().catch(fail).finally(() => {
@@ -91,22 +103,29 @@ function stream(wire: Pick<Wire, 'call' | 'on'>) {
       return draining
     }
 
-    function flush() {
+    function pushBuffered() {
       if (!used || signal.aborted || failure) return
       outgoing.push(buffer.slice(0, used))
       used = 0
-      void pump()
     }
 
-    function append(samples: Float32Array) {
+    function append(samples: Float32Array | Int16Array) {
       if (signal.aborted || failure) {
         if (replay && failure) return Promise.reject(failure)
         return
       }
-      for (const value of samples) {
-        buffer[used++] = Math.max(-32768, Math.min(32767, Math.round(value * 32768)))
-        if (used === buffer.length) flush()
+      if (samples instanceof Int16Array) {
+        pushBuffered()
+        for (let offset = 0; offset < samples.length; offset += maxChunkSamples) {
+          outgoing.push(samples.subarray(offset, offset + maxChunkSamples))
+        }
+      } else {
+        for (const value of samples) {
+          buffer[used++] = Math.max(-32768, Math.min(32767, Math.round(value * 32768)))
+          if (used === buffer.length) pushBuffered()
+        }
       }
+      if (outgoing.length) void pump()
       if (replay) {
         const wait = draining ?? started
         return wait.then(() => { if (failure) throw failure })
@@ -114,12 +133,13 @@ function stream(wire: Pick<Wire, 'call' | 'on'>) {
     }
 
     async function finish() {
-      flush()
+      pushBuffered()
+      if (outgoing.length) void pump()
       await started
       while (draining) await draining
       signal.throwIfAborted()
       if (failure) throw failure
-      const results = await wire.call(voiceFinish, { id, chunks }, undefined, { timeout: 180_000 })
+      const results = await wire.call(voiceFinish, { id, chunks }, undefined, { timeout: REPLAY_CHUNK_TIMEOUT_MS })
       complete = true
       off()
       return results

@@ -109,7 +109,7 @@ test.each(['original', undefined])('a disconnect in draft %s warns, retries the 
   field.here.conversation = () => conversation
   const warnings: (string | undefined)[] = []
   const storage = clips(new IDBFactory())
-  const samples = new Float32Array([0.1, -0.15, 0.25])
+  const samples = new Float32Array([0.125, -0.25, 0.5])
   const attempts: number[][] = []
   const voice = session({
     storage, warn: (_, detail) => warnings.push(detail),
@@ -121,7 +121,9 @@ test.each(['original', undefined])('a disconnect in draft %s warns, retries the 
       const sent: number[] = []
       attempts.push(sent)
       return {
-        append(chunk) { sent.push(...chunk) },
+        append(chunk) {
+          for (const value of chunk) sent.push(chunk instanceof Int16Array ? value / 32768 : value)
+        },
         async finish() {
           if (attempts.length === 1) throw new Error('Disconnected')
           return ['Final words']
@@ -212,7 +214,7 @@ test('a hung final pass blocks Send and cannot insert late words', async () => {
 test('a mid-recording stream failure keeps the microphone live and replays full audio on Stop', async () => {
   jest.useRealTimers()
   const field = draft()
-  const samples = new Float32Array([0.2, -0.2, 0.3])
+  const samples = new Float32Array([0.25, -0.25, 0.5])
   let failLive: ((reason: string) => void) | undefined
   let appendCapture: ((pcm: Float32Array) => void) | undefined
   const replayed: number[][] = []
@@ -230,7 +232,9 @@ test('a mid-recording stream failure keeps the microphone live and replays full 
         replayed.push(received)
         if (attempt === 1) failLive = failed
         return {
-          append(chunk) { received.push(...chunk) },
+          append(chunk) {
+            for (const value of chunk) received.push(chunk instanceof Int16Array ? value / 32768 : value)
+          },
           async finish() { return ['Full replayed utterance.'] },
         }
       },
@@ -244,4 +248,104 @@ test('a mid-recording stream failure keeps the microphone live and replays full 
   expect(await voice.finish()).toBe(true)
   expect(field.committed).toEqual(['Full replayed utterance.'])
   expect(replayed[1]).toEqual([...samples])
+})
+
+test('hold release during Bluetooth warmup discards cleanly when silent or finishes when audio arrived', async () => {
+  const silentField = draft()
+  const warmup = Promise.withResolvers<Recording>()
+  let cancelled = false
+  const silentVoice = session({
+    capture: () => warmup.promise,
+    warn: title => { throw new Error(title) },
+    model: { stream: () => ({ append() {}, async finish() { return [] } }) },
+  })
+  const startingSilent = silentVoice.start(silentField.here, 'local')
+  await Promise.resolve()
+  silentVoice.releaseHold()
+  warmup.resolve({ ...recording, cancel: () => { cancelled = true } })
+  await startingSilent
+  expect(cancelled).toBe(true)
+  expect(silentVoice.phase.get()).toBe('idle')
+
+  const speechField = draft()
+  const warmupSpeech = Promise.withResolvers<Recording>()
+  let pushAudio: ((pcm: Float32Array) => void) | undefined
+  const speechVoice = session({
+    capture: async ({ append }) => {
+      pushAudio = append
+      return warmupSpeech.promise
+    },
+    warn() {},
+    model: { stream: () => ({ append() {}, async finish() { return ['Held speech'] } }) },
+  })
+  const startingSpeech = speechVoice.start(speechField.here, 'local')
+  await Promise.resolve()
+  pushAudio?.(new Float32Array([0.25, -0.25]))
+  speechVoice.releaseHold()
+  warmupSpeech.resolve(recording)
+  await startingSpeech
+  expect(await speechVoice.finish()).toBe(true)
+  expect(speechField.committed).toEqual(['Held speech'])
+  expect(speechVoice.phase.get()).toBe('idle')
+})
+
+test('progress during a long replay extends the finalize inactivity timeout', async () => {
+  const field = draft()
+  const final = Promise.withResolvers<string[]>()
+  let ping: (() => void) | undefined
+  const voice = session({
+    capture: async () => recording,
+    warn: title => { throw new Error(title) },
+    model: {
+      stream({ progress }) {
+        ping = progress
+        return { append() {}, finish: () => final.promise }
+      },
+    },
+  })
+  await voice.start(field.here, 'local')
+  const finishing = voice.finish()
+  await Promise.resolve()
+  jest.advanceTimersByTime(120_000)
+  ping?.()
+  jest.advanceTimersByTime(120_000)
+  expect(voice.phase.get()).toBe('transcribing')
+  final.resolve(['Long replay done'])
+  expect(await finishing).toBe(true)
+  expect(field.committed).toEqual(['Long replay done'])
+})
+
+test('transport drop during the stop hangover automatically replays the captured clip', async () => {
+  jest.useRealTimers()
+  const field = draft()
+  const drain = Promise.withResolvers<void>()
+  let failLive: ((reason: string) => void) | undefined
+  let attempts = 0
+  const voice = session({
+    warn: title => { throw new Error(title) },
+    capture: async ({ append }) => {
+      append(new Float32Array([0.25, -0.25, 0.5]))
+      return { finish: () => drain.promise, cancel() {} }
+    },
+    model: {
+      stream({ failed }) {
+        const attempt = ++attempts
+        if (attempt === 1) failLive = failed
+        return {
+          append() {},
+          async finish() {
+            if (attempt === 1) throw new Error('Should not finish failed live stream')
+            return ['Recovered automatically']
+          },
+        }
+      },
+    },
+  })
+  await voice.start(field.here, 'local')
+  const finishing = voice.finish()
+  failLive?.('Dropped during hangover')
+  drain.resolve()
+  expect(await finishing).toBe(true)
+  expect(attempts).toBe(2)
+  expect(field.committed).toEqual(['Recovered automatically'])
 })

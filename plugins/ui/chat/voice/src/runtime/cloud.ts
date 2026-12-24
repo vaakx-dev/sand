@@ -22,7 +22,7 @@ const wavOf = (samples: Float32Array) => {
   view.setUint16(34, 16, true)
   writeText(view, 36, 'data')
   view.setUint32(40, size, true)
-  samples.forEach((sample, index) => view.setInt16(WAV_HEADER_BYTES + index * 2, Math.round(sample * 32768), true))
+  samples.forEach((sample, index) => view.setInt16(WAV_HEADER_BYTES + index * 2, Math.max(-32768, Math.min(32767, Math.round(sample * 32768))), true))
   return new Blob([view.buffer], { type: 'audio/wav' })
 }
 

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.Looper
 import android.os.Parcel
 import android.os.ResultReceiver
 import androidx.core.content.IntentCompat
@@ -15,6 +16,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -97,11 +99,36 @@ class VoiceTest {
     }
 
     @Test
-    fun focusLossOnlyStopsOnPermanentLossNotTransientOrDuck() {
+    fun focusLossStopsOnPermanentAndCallTransientButIgnoresDuck() {
         assertFalse(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_GAIN))
-        assertFalse(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT))
         assertFalse(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK))
+        assertTrue(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT))
         assertTrue(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_LOSS))
+    }
+
+    @Test
+    fun stopActionStopsIdleServiceAndTearsDownActiveCaptureWithLatestStartId() {
+        val idle = Robolectric.buildService(VoiceCaptureService::class.java).create().get()
+        idle.onStartCommand(Intent().setAction(VoiceCaptureService.ACTION_STOP), 0, 2)
+        assertTrue(shadowOf(idle).isStoppedBySelf)
+
+        val events = mutableListOf<Int>()
+        val receiver = object : ResultReceiver(null) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                events.add(resultCode)
+            }
+        }
+        val active = Robolectric.buildService(VoiceCaptureService::class.java).create().get()
+        active.onStartCommand(VoiceCaptureService.request(Intent(), receiver), 0, 1)
+        active.onStartCommand(Intent().setAction(VoiceCaptureService.ACTION_STOP), 0, 2)
+        val deadline = System.currentTimeMillis() + 3000L
+        while (events.isEmpty() && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(events.isEmpty())
+        assertTrue(shadowOf(active).isStoppedBySelf)
     }
 
     @Test

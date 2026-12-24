@@ -1,13 +1,14 @@
 import type { ComposerView, Dictation } from '@sand/composer/contract'
 import { onTimeout, sig } from '@sand/reactive'
 import { errorMessage } from '@sand/util'
-import { chunkSamples, sampleRate } from '../audio'
+import { sampleRate } from '../audio'
 import { correction } from '../words'
-import { type Clip, type clips, CaptureBuffer } from './clips'
+import { CaptureBuffer, clipParts, clipSampleCount, type Clip, type clips } from './clips'
 import type { VoiceModel } from './model'
 import { record, type Recording } from './recorder'
 
 const MIN_HINT_SAMPLES = sampleRate / 2
+const INACTIVITY_TIMEOUT_MS = 180_000
 
 type Phase = 'idle' | 'starting' | 'recording' | 'transcribing' | 'retry'
 
@@ -27,6 +28,7 @@ function session({ model, warn, capture = record, storage }: Options) {
   let finishTake: (() => Promise<boolean>) | undefined
   let cancelTake: (() => void) | undefined
   let releaseTake: (() => void) | undefined
+  let holdReleaseTake: (() => void) | undefined
 
   const unavailable = (error: unknown) => warn('Could not save voice recovery on this device.', errorMessage(error))
   void storage?.scan().then(rows => saved.set(rows), unavailable)
@@ -70,6 +72,10 @@ function session({ model, warn, capture = record, storage }: Options) {
     return finishTake?.() ?? Promise.resolve(false)
   }
 
+  function releaseHold() {
+    holdReleaseTake?.()
+  }
+
   async function start(here: ComposerView, destination: Clip['destination'], recovered?: Clip) {
     if (phase.get() !== 'idle') return
     const conversation = () => here.conversation() ?? ''
@@ -87,6 +93,9 @@ function session({ model, warn, capture = record, storage }: Options) {
     let cursor = 0
     let results: string[] | undefined
     let pending: Promise<boolean> | undefined
+    let finishingStream = false
+    let pendingHoldRelease = false
+    let onProgress: (() => void) | undefined
     const buffer = new CaptureBuffer()
 
     function reset() {
@@ -94,7 +103,7 @@ function session({ model, warn, capture = record, storage }: Options) {
       controller.abort()
       transport?.abort()
       target?.release()
-      finishTake = cancelTake = releaseTake = undefined
+      finishTake = cancelTake = releaseTake = holdReleaseTake = undefined
       since.set(undefined)
       level.set(0)
       phase.set('idle')
@@ -105,6 +114,14 @@ function session({ model, warn, capture = record, storage }: Options) {
       target?.cancel()
       if (clip) forget(id)
       reset()
+    }
+    holdReleaseTake = () => {
+      if (signal.aborted) return
+      if (phase.get() === 'starting') {
+        pendingHoldRelease = true
+        return
+      }
+      if (phase.get() === 'recording') void finish()
     }
 
     function interrupt(reason: string) {
@@ -119,9 +136,10 @@ function session({ model, warn, capture = record, storage }: Options) {
       const segments: string[] = []
       const live = model.stream({
         destination, thread, replay: Boolean(clip), signal: currentTransport.signal, interrupt,
+        progress: () => onProgress?.(),
         failed() {
           if (signal.aborted || transport !== currentTransport) return
-          if (phase.get() === 'starting' || phase.get() === 'recording') {
+          if (phase.get() === 'starting' || phase.get() === 'recording' || !finishingStream) {
             currentTransport.abort()
             if (stream === live) stream = undefined
           }
@@ -148,9 +166,9 @@ function session({ model, warn, capture = record, storage }: Options) {
       try {
         await current.finish()
       } finally {
-        const samples = buffer.take()
-        if (samples && !signal.aborted) {
-          clip = { id, at: Date.now(), destination, thread, samples }
+        const parts = buffer.take()
+        if (parts && !signal.aborted) {
+          clip = { id, at: Date.now(), destination, thread, parts }
           if (storage) await storage.scan(clip).then(rows => { if (!signal.aborted) saved.set(rows) }, unavailable)
         }
       }
@@ -162,13 +180,18 @@ function session({ model, warn, capture = record, storage }: Options) {
       if (results) return results
       if (!stream && clip) {
         stream = connect()
-        for (let offset = 0; offset < clip.samples.length; offset += chunkSamples) {
+        for (const part of clipParts(clip)) {
           signal.throwIfAborted()
-          await stream.append(clip.samples.subarray(offset, offset + chunkSamples))
+          await stream.append(part)
         }
       }
       if (!stream) throw new Error('No recording available.')
-      return stream.finish()
+      finishingStream = true
+      try {
+        return await stream.finish()
+      } finally {
+        finishingStream = false
+      }
     }
 
     async function finalize() {
@@ -176,17 +199,22 @@ function session({ model, warn, capture = record, storage }: Options) {
       const aborted = Promise.withResolvers<false>()
       const abort = () => aborted.resolve(false)
       signal.addEventListener('abort', abort, { once: true })
-      const clear = onTimeout(() => {
+      const expire = () => {
         if (clip) return aborted.reject(new Error('Transcription timed out.'))
         reset()
         warn('Transcription timed out.')
-      }, 180_000)
+      }
+      let clear = onTimeout(expire, INACTIVITY_TIMEOUT_MS)
+      onProgress = () => {
+        clear()
+        clear = onTimeout(expire, INACTIVITY_TIMEOUT_MS)
+      }
       try {
         const final = await Promise.race([recognize(), aborted.promise])
         if (!final || signal.aborted) return false
         results = final
         if (!target || conversation() !== thread) throw new Error('Return to the original draft and retry.')
-        if (!final.some(text => text.trim()) && clip && clip.samples.length >= MIN_HINT_SAMPLES) {
+        if (!final.some(text => text.trim()) && clip && clipSampleCount(clip) >= MIN_HINT_SAMPLES) {
           warn('No speech heard. Check your microphone.')
         }
         if (!final.length) target.cancel()
@@ -224,6 +252,7 @@ function session({ model, warn, capture = record, storage }: Options) {
         }
         return false
       } finally {
+        onProgress = undefined
         clear()
         signal.removeEventListener('abort', abort)
         pending = undefined
@@ -248,7 +277,12 @@ function session({ model, warn, capture = record, storage }: Options) {
       finishTake = () => pending ??= finalize()
       phase.set('recording')
       since.set(Date.now())
-      if (recovered) void finish()
+      if (pendingHoldRelease) {
+        if (buffer.hasAudio()) void finish()
+        else cancelTake?.()
+      } else if (recovered) {
+        void finish()
+      }
     } catch (error) {
       if (signal.aborted) return
       reset()
@@ -272,7 +306,7 @@ function session({ model, warn, capture = record, storage }: Options) {
     storage?.close()
   }
 
-  return { phase, since, level, start, finish, discard, retry, forget, saved, dispose }
+  return { phase, since, level, start, finish, discard, releaseHold, retry, forget, saved, dispose }
 }
 
 export { session, type Phase }

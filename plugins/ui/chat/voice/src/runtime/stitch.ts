@@ -128,8 +128,8 @@ function stitch(previous: string, next: string, overlapped: boolean) {
       const prefix = left.slice(0, prevCut.start).trimEnd()
       const tail = preserveLeadCase(prefix, prevCut.raw, nextStart.raw, right.slice(nextStart.start))
       if (!prefix) return tail
-      const glue = /^[([{]$/.test(prefix.at(-1) ?? '') ? '' : ' '
-      return `${prefix}${glue}${tail}`
+      const attached = prevCut.start > 0 && !/\s/.test(left[prevCut.start - 1]!)
+      return `${prefix}${attached ? '' : ' '}${tail}`
     }
     if (/[^.]\.$/.test(left) && /^[a-z]/.test(right)) {
       return `${left.slice(0, -1)} ${right}`
