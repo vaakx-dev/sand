@@ -2,7 +2,8 @@ import { errorMessage } from '@sand/util'
 import { sampleRate } from '../audio'
 import type { PartialText } from '../contract'
 import { log } from './log'
-import { Segments } from './segments'
+import { Segments, type AudioWindow } from './segments'
+import { promptTail, stitch } from './stitch'
 
 interface Recognition {
   id: string
@@ -11,25 +12,32 @@ interface Recognition {
   partial(result: PartialText): void
   recognize(pcm: Float32Array, signal: AbortSignal, prompt: string): Promise<string>
   finalize?(text: string, signal: AbortSignal): Promise<string>
-  preview?(pcm: Float32Array, signal: AbortSignal): Promise<string>
+  preview?(pcm: Float32Array, signal: AbortSignal, prompt: string): Promise<string>
+  cleanPreview?(text: string): string
 }
+
+const MAX_PENDING_WINDOWS = 60
 
 class Stream {
   readonly #input: Recognition
   readonly #segments = new Segments()
   readonly #controller = new AbortController()
   readonly #started = performance.now()
-  readonly #pending: Float32Array[] = []
-  readonly #committed: string[] = []
+  readonly #pending: AudioWindow[] = []
+  #stitched = ''
+  #windows = 0
   #chunks = 0
   #samples = 0
+  #tailMs = 0
   #inferenceMs = 0
   #passes = 0
   #firstPartialMs: number | undefined
   #processing: Promise<void> | undefined
   #failure: Error | undefined
+  #previewAbort: AbortController | undefined
   #previewing = false
   #stopped = false
+  #flushed = false
   #finishing: Promise<string[]> | undefined
 
   constructor(input: Recognition) {
@@ -45,22 +53,26 @@ class Stream {
     if (this.#stopped || index !== this.#chunks) throw new Error('Voice audio arrived out of order.')
     const bytes = Buffer.from(pcm, 'base64')
     if (!bytes.length || bytes.length % 2) throw new Error('Invalid voice audio.')
-    if (this.#pending.length >= 5) throw new Error('Transcription fell behind. Stop and retry.')
     this.#chunks++
     this.#samples += bytes.length / 2
-    this.#segments.append(new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2), clip => this.#pending.push(clip))
+    this.#segments.append(new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2), window => {
+      if (this.#pending.length >= MAX_PENDING_WINDOWS) throw new Error('Recording exceeded maximum length.')
+      this.#abortPreview()
+      this.#pending.push(window)
+    })
     if (this.#pending.length) {
       this.#start()
-      if (this.#input.replay) return this.#processing?.then(() => {
-        if (this.#failure) throw this.#failure
-        return undefined
-      })
-      if (this.#failure || this.#pending.length >= 4) return 'Dictation paused because transcription fell behind.'
+      if (this.#input.replay) {
+        return this.#processing?.then(() => {
+          if (this.#failure) throw this.#failure
+          return undefined
+        })
+      }
       return
     }
     if (this.#input.replay || !this.#input.preview || this.#previewing) return
-    const clip = this.#segments.preview()
-    if (clip) void this.#preview(clip, this.#input.preview)
+    const snapshot = this.#segments.preview()
+    if (snapshot) void this.#preview(snapshot, this.#input.preview)
   }
 
   finish(chunks: number) {
@@ -70,29 +82,45 @@ class Stream {
   }
 
   cancel(reason: string) {
+    this.#abortPreview()
     this.#controller.abort()
     this.#pending.length = 0
     log('abort', { id: this.id, reason, chunks: this.#chunks })
   }
 
-  #publish(text: string, committed: boolean) {
-    if (text) this.#firstPartialMs ??= Math.round(performance.now() - this.#started)
-    this.#input.partial({ id: this.id, index: this.#committed.length, text, committed })
+  #abortPreview() {
+    this.#previewAbort?.abort()
+    this.#previewAbort = undefined
   }
 
-  async #preview(clip: Float32Array, preview: NonNullable<Recognition['preview']>) {
-    const index = this.#committed.length
+  #publish(raw: string, committed: boolean) {
+    const text = raw && this.#input.cleanPreview ? this.#input.cleanPreview(raw) : raw
+    if (!text) return
+    this.#firstPartialMs ??= Math.round(performance.now() - this.#started)
+    this.#input.partial({ id: this.id, index: 0, text, committed })
+  }
+
+  async #preview(snapshot: AudioWindow, preview: NonNullable<Recognition['preview']>) {
+    const windowCount = this.#windows
+    const previewAbort = new AbortController()
+    this.#previewAbort = previewAbort
     this.#previewing = true
     const start = performance.now()
+    const signal = AbortSignal.any([this.#controller.signal, previewAbort.signal])
     try {
       this.#passes++
-      const text = await preview(clip, this.#controller.signal)
-      if (this.#stopped || this.#controller.signal.aborted || this.#pending.length || index !== this.#committed.length) return
-      if (text) this.#publish(text, false)
+      const raw = await preview(snapshot.pcm, signal, promptTail(this.#stitched))
+      if (this.#stopped || signal.aborted || this.#pending.length || windowCount !== this.#windows) return
+      if (!raw) return
+      const combined = stitch(this.#stitched, raw, snapshot.overlapped)
+      if (combined) this.#publish(combined, false)
     } catch (error) {
-      if (!this.#controller.signal.aborted && !this.#pending.length && !this.#stopped) log('preview_error', { id: this.id, error: errorMessage(error) })
+      if (!signal.aborted && !this.#pending.length && !this.#stopped) {
+        log('preview_error', { id: this.id, error: errorMessage(error) })
+      }
     } finally {
       this.#inferenceMs += performance.now() - start
+      if (this.#previewAbort === previewAbort) this.#previewAbort = undefined
       this.#previewing = false
     }
   }
@@ -104,21 +132,23 @@ class Stream {
       if (!this.#controller.signal.aborted) log('error', { id: this.id, error: this.#failure.message })
     }).finally(() => {
       this.#processing = undefined
-      if (this.#pending.length) this.#start()
+      if (this.#pending.length && !this.#failure) this.#start()
     })
   }
 
   async #drain() {
     const { signal } = this.#controller
     while (this.#pending.length) {
+      const next = this.#pending[0]!
       const start = performance.now()
       this.#passes++
-      const text = await this.#input.recognize(this.#pending[0]!, signal, this.#committed.at(-1)?.slice(-512) ?? '')
+      const text = await this.#input.recognize(next.pcm, signal, promptTail(this.#stitched))
       this.#inferenceMs += performance.now() - start
       signal.throwIfAborted()
-      this.#publish(text, true)
-      this.#committed.push(text)
+      this.#windows++
+      this.#stitched = stitch(this.#stitched, text, next.overlapped)
       this.#pending.shift()
+      if (this.#stitched) this.#publish(this.#stitched, true)
     }
   }
 
@@ -126,26 +156,30 @@ class Stream {
     const start = performance.now()
     this.#stopped = true
     this.#failure = undefined
-    let tailMs = 0
-    this.#segments.finish(clip => {
-      tailMs = Math.round(clip.length * 1000 / sampleRate)
-      this.#pending.push(clip)
-    })
+    this.#abortPreview()
+    if (!this.#flushed) {
+      this.#flushed = true
+      this.#segments.finish(window => {
+        this.#tailMs = Math.round(window.pcm.length * 1000 / sampleRate)
+        this.#pending.push(window)
+      })
+    }
     this.#start()
     while (this.#processing) await this.#processing
     this.#controller.signal.throwIfAborted()
     if (this.#failure) throw this.#failure
     const audioMs = Math.round(this.#samples * 1000 / sampleRate)
     log('finish', {
-      id: this.id, model: this.#input.model, chunks: this.#chunks, audioMs, tailMs,
-      segments: this.#committed.length, passes: this.#passes, firstPartialMs: this.#firstPartialMs ?? null,
+      id: this.id, model: this.#input.model, chunks: this.#chunks, audioMs, tailMs: this.#tailMs,
+      segments: this.#windows, passes: this.#passes, firstPartialMs: this.#firstPartialMs ?? null,
       stopToFinalMs: Math.round(performance.now() - start), rtf: audioMs ? Number((this.#inferenceMs / audioMs).toFixed(3)) : 0,
     })
-    if (!this.#input.finalize) return this.#committed
-    const text = await this.#input.finalize(this.#committed.join(' '), this.#controller.signal)
+    if (!this.#stitched) return []
+    if (!this.#input.finalize) return [this.#stitched]
+    const text = await this.#input.finalize(this.#stitched, this.#controller.signal)
     this.#controller.signal.throwIfAborted()
-    return [text]
+    return text ? [text] : []
   }
 }
 
-export { Stream }
+export { Stream, promptTail }

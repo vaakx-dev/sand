@@ -7,6 +7,7 @@ import { models, type ModelId } from '../../models'
 import { download, type Source, type Step } from './download'
 import { Engine } from './engine'
 import { engineEntry, installed, installEngine, platformProblem } from './install'
+import { normalizeSpeech } from '../normalize'
 
 const sourceOf = (id: ModelId): Source => {
   const { file, revision, bytes, sha256 } = models[id]
@@ -70,12 +71,13 @@ class LocalSpeech {
     return this.#engine.warm()
   }
 
-  transcribe(pcm: Float32Array, preview: boolean, signal: AbortSignal, vocabulary: string[]) {
+  transcribe(pcm: Float32Array, preview: boolean, signal: AbortSignal, vocabulary: string[], prompt = '') {
     if (this.#status.status !== 'ready') throw new Error('The speech model on this PC isn’t ready yet. See Settings › Voice.')
-    const padding = sampleRate * 0.16
-    const padded = new Float32Array(pcm.length + 2 * padding)
-    padded.set(pcm, padding)
-    return this.#engine.transcribe(padded, preview, signal, vocabulary)
+    const normalized = normalizeSpeech(pcm)
+    const padding = Math.round(sampleRate * 0.25)
+    const padded = new Float32Array(normalized.length + 2 * padding)
+    padded.set(normalized, padding)
+    return this.#engine.transcribe(padded, preview, signal, vocabulary, prompt)
   }
 
   stop() {

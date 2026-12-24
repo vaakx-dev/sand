@@ -54,11 +54,22 @@ function correction(before: string, after: string): Replacement | undefined {
 const TOKEN = /`[^`\n]*`|https?:\/\/\S+|[\w.-]+:[\w./-]+|\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|[\p{L}\p{M}\p{N}_]+(?:[.'’/-][\p{L}\p{M}\p{N}_]+)*|[^\s]/gu
 const FILLER = /^(?:u+h+|u+m+|er+m*|h+m{2,})$/i
 const STUTTER = /^(?:the|an?|we|it|i|you|she|he|they|my|your|and|to|this|that['’]s|let['’]s)$/i
+const INTERNAL_CAPS = /[\p{Ll}\p{N}][\p{Lu}]/u
+const TECHNICAL_MARK = /^@|[\p{L}\p{N}][._:/\\][\p{L}\p{N}]/u
+const CONSONANT_ACRONYM = /^[BCDFGHJKLMNPQRSTVWXZ]{2,6}$/
+
+function isTechnicalToken(term: string) {
+  if (INTERNAL_CAPS.test(term)) return true
+  if (TECHNICAL_MARK.test(term)) return true
+  if (/\p{L}/u.test(term) && /\p{N}/u.test(term)) return true
+  return CONSONANT_ACRONYM.test(term)
+}
 
 function cleaner(dictionary: Replacement[], vocabulary: string[]) {
   const terms = new Map<string, string>()
   let longest = 1
-  for (const { source, term } of [...dictionary, ...vocabulary.map(term => ({ source: term, term }))]) {
+  const automatic = vocabulary.filter(isTechnicalToken).map(term => ({ source: term, term }))
+  for (const { source, term } of [...dictionary, ...automatic]) {
     const key = source.toLowerCase().replace(/\s+/g, ' ')
     if (!terms.has(key)) terms.set(key, term)
     longest = Math.max(longest, key.match(TOKEN)?.length ?? 1)

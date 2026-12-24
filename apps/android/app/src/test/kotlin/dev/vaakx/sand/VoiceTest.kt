@@ -1,13 +1,17 @@
 package dev.vaakx.sand
 
+import android.Manifest
 import android.app.Application
 import android.content.Intent
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.Looper
 import android.os.Parcel
 import android.os.ResultReceiver
 import androidx.core.content.IntentCompat
+import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -15,6 +19,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -70,8 +75,8 @@ class VoiceTest {
         val waiting = FirstSound(100)
         assertFalse(waiting.accept(silent, silent.size, true))
         assertFalse(waiting.accept(speech, speech.size, false))
-        assertFalse(waiting.expired(2599))
-        assertTrue(waiting.expired(2600))
+        assertFalse(waiting.expired(1599))
+        assertTrue(waiting.expired(1600))
         val live = FirstSound(100)
         assertTrue(live.accept(speech, speech.size, true))
         assertTrue(live.accept(silent, silent.size, true))
@@ -94,6 +99,46 @@ class VoiceTest {
         assertThrows(IllegalStateException::class.java) {
             withVoiceFocus(audio, {}) { throw AssertionError("Captured without focus") }
         }
+    }
+
+    @Test
+    fun focusLossStopsOnPermanentAndCallTransientButIgnoresDuck() {
+        assertFalse(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_GAIN))
+        assertFalse(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK))
+        assertTrue(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT))
+        assertTrue(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_LOSS))
+    }
+
+    @Test
+    fun stopActionStopsIdleServiceAndTearsDownActiveCaptureWithLatestStartId() {
+        val idle = Robolectric.buildService(VoiceCaptureService::class.java).create().get()
+        idle.onStartCommand(Intent().setAction(VoiceCaptureService.ACTION_STOP), 0, 2)
+        assertTrue(shadowOf(idle).isStoppedBySelf)
+
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val events = CopyOnWriteArrayList<Int>()
+        val receiver = object : ResultReceiver(null) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                events.add(resultCode)
+            }
+        }
+        val active = Robolectric.buildService(VoiceCaptureService::class.java).create().get()
+        active.onStartCommand(Intent().putExtra(VoiceCaptureService.RECEIVER, receiver), 0, 1)
+        active.onStartCommand(Intent().setAction(VoiceCaptureService.ACTION_STOP), 0, 2)
+        var advanced = 0L
+        val deadline = System.currentTimeMillis() + 5000L
+        while (!events.contains(VoiceCaptureService.STOPPED) && !events.contains(VoiceCaptureService.ERROR) && System.currentTimeMillis() < deadline) {
+            if (advanced < 300L) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+                advanced += 50L
+            } else {
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            Thread.sleep(10)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("Expected STOPPED in $events", events.contains(VoiceCaptureService.STOPPED))
+        assertTrue(shadowOf(active).isStoppedBySelf)
     }
 
     @Test

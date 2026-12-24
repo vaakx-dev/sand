@@ -17,6 +17,7 @@ interface Recording {
 }
 
 const STARTUP_MS = 2000
+const TAIL_HANGOVER_MS = 200
 
 function canRecord() {
   return window.isSecureContext && typeof navigator.mediaDevices?.getUserMedia === 'function' && typeof AudioContext === 'function'
@@ -81,7 +82,7 @@ function connect({ context, source }: ReturnType<typeof microphone>, node: Audio
 async function record(capture: Capture, app?: AndroidApp): Promise<Recording> {
   if (app?.voice) return androidRecording(app, capture)
   const { signal } = capture
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: true } })
   const dispose: (() => void)[] = []
   const interrupted = Promise.withResolvers<void>()
   let starting = true
@@ -104,6 +105,13 @@ async function record(capture: Capture, app?: AndroidApp): Promise<Recording> {
     const graph = microphone(stream)
     const { context } = graph
     dispose.push(() => void context.close())
+    if (typeof context.addEventListener === 'function') {
+      dispose.push(listen(context, 'statechange', () => {
+        if (!stopping && !signal.aborted && context.state === 'suspended') {
+          void context.resume().catch(() => undefined)
+        }
+      }))
+    }
     let meter = 0
     const converter = resampler(context.sampleRate, samples => {
       if (signal.aborted) return
@@ -146,8 +154,20 @@ async function record(capture: Capture, app?: AndroidApp): Promise<Recording> {
     starting = false
     let finished: Promise<void> | undefined
     const finish = async () => {
+      const waitTail = !stopping && !signal.aborted
       stopping = true
       try {
+        if (waitTail) {
+          await new Promise<void>(resolve => {
+            const done = once(() => {
+              clearTimer()
+              clearAbort()
+              resolve()
+            })
+            const clearTimer = onTimeout(done, TAIL_HANGOVER_MS)
+            const clearAbort = listen(signal, 'abort', done)
+          })
+        }
         await flush()
         converter.flush()
       } finally {

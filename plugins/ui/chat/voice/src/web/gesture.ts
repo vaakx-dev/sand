@@ -5,22 +5,27 @@ const HOLD_MS = 300
 
 interface Controls {
   ready(): boolean
-  recordingSince(): number | undefined
   press(): void
   finish(): void
+  release?(): void
 }
 
 interface Button extends EventTarget {
   setPointerCapture(pointerId: number): void
 }
 
-function gesture({ ready, recordingSince, press, finish }: Controls) {
+function gesture({ ready, press, finish, release: releaseHold }: Controls) {
   return (button: Button) => {
     let held: number | undefined
+    let downAt: number | undefined
+    let downStamp: number | undefined
     let consumed = false
 
-    function release(event: PointerEvent) {
-      if (held === event.pointerId) held = undefined
+    function clearHold(event: PointerEvent) {
+      if (held !== event.pointerId) return
+      held = undefined
+      downAt = undefined
+      downStamp = undefined
     }
 
     return joinDisposers(
@@ -29,6 +34,8 @@ function gesture({ ready, recordingSince, press, finish }: Controls) {
         consumed = ready()
         if (!consumed) return
         held = event.pointerId
+        downAt = Date.now()
+        downStamp = event.timeStamp
         try {
           button.setPointerCapture(event.pointerId)
         } catch {}
@@ -36,12 +43,15 @@ function gesture({ ready, recordingSince, press, finish }: Controls) {
       }),
       listen<PointerEvent>(button, 'pointerup', event => {
         if (held !== event.pointerId) return
+        const wall = downAt === undefined ? 0 : Date.now() - downAt
+        const stamp = downStamp === undefined ? 0 : event.timeStamp - downStamp
         held = undefined
-        const since = recordingSince()
-        if (since !== undefined && Date.now() - since >= HOLD_MS) finish()
+        downAt = undefined
+        downStamp = undefined
+        if (Math.max(wall, stamp) >= HOLD_MS) (releaseHold ?? finish)()
       }),
-      listen(button, 'pointercancel', release),
-      listen(button, 'lostpointercapture', release),
+      listen(button, 'pointercancel', clearHold),
+      listen(button, 'lostpointercapture', clearHold),
       listen(button, 'contextmenu', event => {
         if (held !== undefined) event.preventDefault()
       }),
