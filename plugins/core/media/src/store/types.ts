@@ -7,9 +7,17 @@ const extensions: Record<string, string> = {
   'application/pdf': 'pdf',
   'video/mp4': 'mp4',
   'video/webm': 'webm',
+  'video/ogg': 'ogv',
   'video/quicktime': 'mov',
   'video/x-matroska': 'mkv',
   'video/3gpp': '3gp',
+  'audio/mpeg': 'mp3',
+  'audio/mp4': 'm4a',
+  'audio/wav': 'wav',
+  'audio/ogg': 'ogg',
+  'audio/webm': 'weba',
+  'audio/aac': 'aac',
+  'audio/flac': 'flac',
 }
 
 const served: Record<string, string> = {

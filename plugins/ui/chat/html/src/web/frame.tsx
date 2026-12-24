@@ -4,7 +4,9 @@ import { shell, type SheetHandle } from '@sand/ui-shell/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { joinDisposers } from '@sand/util'
 import { htmlPage, type HtmlRenderEntry } from '../contract'
+import { threads } from '@sand/web-client/contract'
 import { Watch, When } from '@sand/web-client/web/contract'
+import { rewriteWebMediaUrls } from '../page/media-url'
 import { hostPath } from '../page/protocol'
 import type { FrameContext } from './context'
 import { expandedPage } from './expand'
@@ -28,7 +30,9 @@ const framedPage = (ctx: FrameContext, thread: string, data: HtmlRenderEntry, re
     if (loading) return
     loading = true
     try {
-      html = await wire.call(htmlPage, { session: thread, render: data.id })
+      const raw = await wire.call(htmlPage, { session: thread, render: data.id })
+      const device = ctx.get(threads)?.get(thread)?.device
+      html = rewriteWebMediaUrls(raw, path => wire.url(path, device))
       connection.show(html)
       status.set('ready')
     } catch {

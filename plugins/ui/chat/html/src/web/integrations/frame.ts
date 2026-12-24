@@ -74,6 +74,7 @@ const post = (frame: HTMLIFrameElement, message: object) => frame.contentWindow?
 export const sandboxedFrame = (title: string, onLoad: () => void) => {
   const frame = document.createElement('iframe')
   frame.setAttribute('sandbox', 'allow-scripts')
+  frame.allowFullscreen = true
   frame.setAttribute('aria-label', title)
   frame.className = 'block h-full w-full border-0'
   listen(frame, 'load', onLoad)

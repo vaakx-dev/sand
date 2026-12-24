@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mediaPath } from '../src/contract'
-import { mediaRoute } from '../src/route'
+import { mediaRoute, serveStored } from '../src/route'
 import { createSized } from '../src/route/sized'
+import { signedLink, verifySignedPath } from '../src/sign'
 import { createStore } from '../src/store'
 
 const dirs: string[] = []
@@ -83,4 +84,65 @@ test('mediaRoute advertises byte ranges and serves 206 slices and 416 rejections
   const inverted = await route(new Request(url, { headers: { range: 'bytes=10-5' } }))
   expect(inverted.status).toBe(416)
   expect(inverted.headers.get('content-range')).toBe('bytes */26')
+})
+
+test('audio files store with audio extensions, serve HEAD and 206 ranges, and escape special chars in signed links', async () => {
+  const { dir, store, route } = setup()
+  const source = join(dir, "demo (1)'s.mp3")
+  const payload = 'ID3audio-payload-bytes-0123456789'
+  await Bun.write(source, payload)
+  const stored = await store.putFile(source, 'audio/mpeg')
+
+  expect(store.path(stored).endsWith('.mp3')).toBe(true)
+
+  const tokens = createTokens(crypto.getRandomValues(new Uint8Array(32)))
+  const link = signedLink(tokens, stored.hash, "demo (1)'s.mp3")
+  expect(link.url).not.toMatch(/[()' ]/)
+
+  const directRoute = mediaRoute(store, tokens, createSized(join(dir, 'sized2')))
+  const fullUrl = `http://localhost${link.url}`
+
+  const head = await directRoute(new Request(fullUrl, { method: 'HEAD' }))
+  expect(head.status).toBe(200)
+  expect(head.headers.get('content-type')).toBe('audio/mpeg')
+  expect(head.headers.get('content-length')).toBe(String(payload.length))
+  expect(await head.text()).toBe('')
+
+  const slice = serveStored(store, stored.hash, new Request(fullUrl, { headers: { range: 'bytes=3-7' } }))
+  expect(slice?.status).toBe(206)
+  expect(slice?.headers.get('content-type')).toBe('audio/mpeg')
+  expect(slice?.headers.get('content-range')).toBe(`bytes 3-7/${payload.length}`)
+  expect(slice?.headers.get('content-length')).toBe('5')
+  expect(await slice?.text()).toBe('audio')
+
+  expect(serveStored(store, '0'.repeat(64), new Request(fullUrl))).toBeUndefined()
+  expect((await route(new Request('http://localhost/media/invalid/a.mp3'))).status).toBe(403)
+
+  const outOfRange = serveStored(store, stored.hash, new Request(fullUrl, { headers: { range: 'bytes=999-1000' } }), {
+    'access-control-allow-origin': '*',
+  })
+  expect(outOfRange?.status).toBe(416)
+  expect(outOfRange?.headers.get('access-control-allow-origin')).toBe('*')
+  expect(outOfRange?.headers.get('x-content-type-options')).toBe('nosniff')
+  expect(outOfRange?.headers.get('content-range')).toBe(`bytes */${payload.length}`)
+})
+
+test('verifySignedPath accepts authentic tokens (including expired) and rejects forged signatures', () => {
+  const key = crypto.getRandomValues(new Uint8Array(32))
+  const tokens = createTokens(key)
+  const hash = 'a'.repeat(64)
+  const valid = signedLink(tokens, hash, 'clip (1).mp4')
+
+  expect(verifySignedPath(tokens, valid.url)).toEqual({ hash, name: 'clip (1).mp4' })
+
+  const expiredStamp = 1_000
+  const expiredMac = new Bun.CryptoHasher('sha256', key).update(`${hash}.${expiredStamp}`).digest('base64url')
+  const expiredUrl = `${mediaPath}${hash}.${expiredStamp}.${expiredMac}/old.mp4`
+  expect(tokens.check(`${hash}.${expiredStamp}.${expiredMac}`)).toBeUndefined()
+  expect(verifySignedPath(tokens, expiredUrl)).toEqual({ hash, name: 'old.mp4' })
+
+  const forgedUrl = `${mediaPath}${hash}.${Date.now() + 60_000}.forged_signature/clip.mp4`
+  expect(verifySignedPath(tokens, forgedUrl)).toBeUndefined()
+  expect(verifySignedPath(tokens, `${mediaPath}${hash}.${expiredStamp}.${expiredMac}/extra/clip.mp4`)).toBeUndefined()
+  expect(verifySignedPath(tokens, `http://[::1]${valid.url}`)).toBeUndefined()
 })

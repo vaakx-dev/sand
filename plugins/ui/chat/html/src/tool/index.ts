@@ -18,7 +18,7 @@ const SHOWN_NOTE = "Shown to the reader above your reply. Don't describe the pag
 const input = z.object({
   action: z.enum(ACTIONS).describe('preview or render'),
   html: z.string().max(maxHtmlChars).optional().describe('Full HTML document'),
-  path: z.string().optional().describe('Path to a .html file or an image'),
+  path: z.string().optional().describe('Path to a .html file, image, video, or audio file'),
   width: z.number().int().min(240).max(1600).optional().describe(`CSS px for preview (default ${columnWidth})`),
   title: z.string().min(1).max(maxTitleChars).optional().describe('Name shown above the page, for render'),
   height: z.number().int().min(minHeight).max(maxHeight).optional().describe('Frame height in CSS px, for render'),
@@ -51,14 +51,15 @@ function htmlTool(
   return {
     name: 'html',
     group: 'html',
-    description: 'Preview an HTML page in a headless browser for a screenshot and height, or render it inline in the chat.',
+    description:
+      'Preview an HTML page in a headless browser for a screenshot and height, or render it inline in the chat. Supports local images, video, and audio paths directly without base64 encoding.',
     input,
     needs: ['folder'],
     act: () => ({ effect: 'read' }),
     async run({ action, html, path, width = columnWidth, title, height }, { conversation, cwd }) {
       if (action === 'preview') {
         const page = await readPage(pages, { html, path }, cwd)
-        if (!page) throw new Error('Pass the document as html, or the path to a .html file or an image as path.')
+        if (!page) throw new Error('Pass the document as html, or the path to a .html file, image, video, or audio file as path.')
         const preview = await pages.preview(page.html, width)
         recent.remember(conversation.id, { page, height: preview.height })
         return [
@@ -72,7 +73,12 @@ function htmlTool(
       if (!title) throw new Error('render requires title.')
       const { page, height: resolvedHeight } = await checkedOrPassed(pages, recent, { html, path }, height, conversation.id, cwd)
       const written = await store.write(page.html)
-      conversation.append(ENTRY_TYPE, { id: written.id, title, ...(resolvedHeight && { height: resolvedHeight }) } satisfies HtmlRenderEntry)
+      conversation.append(ENTRY_TYPE, {
+        id: written.id,
+        title,
+        ...(resolvedHeight && { height: resolvedHeight }),
+        ...(page.mediaHashes?.length && { mediaHashes: page.mediaHashes }),
+      } satisfies HtmlRenderEntry)
       saved(conversation, { title, path: written.path })
       return `${SHOWN_NOTE}${missingNote(page.missing)}`
     },

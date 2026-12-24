@@ -6,6 +6,8 @@ export const baseCss = [
   '[hidden]{display:none!important}',
   ':where(:focus-visible){outline:2px solid var(--ring);outline-offset:-2px}',
   ':where(img:not(a[href] img,button img)){cursor:zoom-in}',
+  ':where(video){max-width:100%;height:auto}',
+  ':where(audio){max-width:100%}',
   ':where(p,ul,ol,blockquote,pre,table){margin:0 0 12px}',
   ':where(h1,h2,h3,h4,h5,h6){margin:20px 0 6px;font-size:16px;line-height:1.375;font-weight:600}',
   ':where(p,ul,ol,blockquote,pre,table,h1,h2,h3,h4,h5,h6):first-child{margin-top:0}',

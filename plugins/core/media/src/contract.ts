@@ -20,6 +20,9 @@ export interface Media {
   putFile(path: string, mediaType: string): Promise<StoredMedia>
   path(media: StoredMedia): string
   data(media: StoredMedia): string | undefined
+  sign?(hash: string, name?: string): string
+  verify?(urlPath: string): { hash: string; name: string } | undefined
+  serve?(hash: string, request: Request): Response | undefined
   exclude(media: MediaRef): void
   include(media: MediaRef): void
   inUse(hashes: () => Iterable<string>): Dispose

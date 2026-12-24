@@ -22,13 +22,32 @@ const rangeOf = (header: string | null, size: number) => {
   return { start, end }
 }
 
-const served = (file: Bun.BunFile, range: string | null, headers: Record<string, string>) => {
+const served = (file: Bun.BunFile, range: string | null, headers: Record<string, string>, head: boolean) => {
   const asked = rangeOf(range, file.size)
-  if (!asked) return new Response(file, { headers })
+  if (!asked) return new Response(head ? null : file, { headers: { ...headers, 'content-length': String(file.size) } })
   if (asked.start > asked.end || asked.start >= file.size)
-    return new Response('range not satisfiable', { status: 416, headers: { 'content-range': `bytes */${file.size}` } })
+    return new Response(head ? null : 'range not satisfiable', {
+      status: 416,
+      headers: { ...headers, 'content-type': 'text/plain; charset=utf-8', 'content-range': `bytes */${file.size}` },
+    })
   const contentRange = `bytes ${asked.start}-${asked.end}/${file.size}`
-  return new Response(file.slice(asked.start, asked.end + 1), { status: 206, headers: { ...headers, 'content-range': contentRange } })
+  const length = String(asked.end - asked.start + 1)
+  return new Response(head ? null : file.slice(asked.start, asked.end + 1), {
+    status: 206,
+    headers: { ...headers, 'content-range': contentRange, 'content-length': length },
+  })
+}
+
+export const serveStored = (store: Store, hash: string, request: Request, extraHeaders: Record<string, string> = {}): Response | undefined => {
+  const original = store.locate(hash)
+  if (!original) return undefined
+  const headers = {
+    'content-type': servedType(original.extension),
+    'accept-ranges': 'bytes',
+    'x-content-type-options': 'nosniff',
+    ...extraHeaders,
+  }
+  return served(Bun.file(original.path), request.headers.get('range'), headers, request.method === 'HEAD')
 }
 
 export const mediaRoute =
@@ -49,5 +68,5 @@ export const mediaRoute =
       'cache-control': `private, max-age=${seconds}`,
       'x-content-type-options': 'nosniff',
     }
-    return served(file, request.headers.get('range'), headers)
+    return served(file, request.headers.get('range'), headers, request.method === 'HEAD')
   }

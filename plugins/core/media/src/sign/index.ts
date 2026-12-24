@@ -2,17 +2,43 @@ import { errorMessage } from '@sand/util'
 import { basename } from 'node:path'
 import { mediaPath, type SignItem, type Signed } from '../contract'
 import { localImage } from '../resolve'
-import type { Store } from '../store'
+import { isHash, type Store } from '../store'
 import { extensionOf } from '../store/types'
 import type { Tokens } from '@sand/util/host'
 
 type CwdOf = (session?: string) => string | undefined
 
-export const createSigner = (store: Store, tokens: Tokens, cwdOf: CwdOf) => {
-  const link = (hash: string, name: string) => {
-    const { token, expires } = tokens.issue(hash)
-    return { url: `${mediaPath}${token}/${encodeURIComponent(name)}`, expires }
+const encodeMediaName = (name: string) =>
+  encodeURIComponent(name || 'media').replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+
+const decodeMediaName = (encoded: string) => {
+  try {
+    return decodeURIComponent(encoded)
+  } catch {
+    return encoded
   }
+}
+
+export const signedLink = (tokens: Tokens, hash: string, name?: string) => {
+  const { token, expires } = tokens.issue(hash)
+  return { url: `${mediaPath}${token}/${encodeMediaName(name ?? 'media')}`, expires }
+}
+
+export const verifySignedPath = (tokens: Tokens, urlPath: string): { hash: string; name: string } | undefined => {
+  if (!urlPath.startsWith(mediaPath)) return undefined
+  const rest = urlPath.slice(mediaPath.length)
+  const slash = rest.indexOf('/')
+  if (slash <= 0 || rest.includes('/', slash + 1) || rest.includes('?') || rest.includes('#')) return undefined
+  const token = rest.slice(0, slash)
+  const encodedName = rest.slice(slash + 1)
+  if (!encodedName) return undefined
+  const checked = tokens.verify(token)
+  if (!checked || !isHash(checked.hash)) return undefined
+  return { hash: checked.hash, name: decodeMediaName(encodedName) }
+}
+
+export const createSigner = (store: Store, tokens: Tokens, cwdOf: CwdOf) => {
+  const link = (hash: string, name: string) => signedLink(tokens, hash, name)
 
   const local = async (src: string, session?: string): Promise<Signed> => {
     const image = await localImage(src, cwdOf(session))

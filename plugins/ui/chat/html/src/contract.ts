@@ -7,6 +7,7 @@ export interface HtmlRenderEntry {
   id: string
   title: string
   height?: number
+  mediaHashes?: string[]
 }
 
 export interface Artifact {
@@ -17,6 +18,7 @@ export interface Artifact {
 export interface LoadedPage {
   html: string
   missing: string[]
+  mediaHashes?: string[]
 }
 
 export type ConsoleLevel = 'log' | 'info' | 'warning' | 'error'

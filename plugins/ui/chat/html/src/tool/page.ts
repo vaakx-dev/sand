@@ -1,5 +1,6 @@
-import type { HtmlPages } from '../contract'
 import { resolve } from 'node:path'
+import type { HtmlPages } from '../contract'
+import { resolveLocalFile } from '../page/media'
 
 export interface PageSource {
   html?: string | undefined
@@ -13,7 +14,12 @@ const neither = (html: string, full: string) =>
 
 const markupOrFile = async (pages: HtmlPages, html: string, cwd: string) => {
   if (markup.test(html)) return pages.prepare(html, cwd)
-  const full = resolve(cwd, html.trim())
+  let full: string
+  try {
+    full = resolveLocalFile(html, cwd)
+  } catch {
+    throw new Error(neither(html, resolve(cwd, html.trim())))
+  }
   if (await Bun.file(full).exists()) return pages.load(full, cwd)
   throw new Error(neither(html, full))
 }
