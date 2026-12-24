@@ -165,6 +165,8 @@ async function voicePage(holdFirst = false, native = false) {
   return { page, mic, box, writes, audio, waiting: waiting.promise, learned: learned.promise }
 }
 
+const pcmBytes = (chunks: string[]) => Buffer.concat(chunks.map(chunk => Buffer.from(chunk, 'base64')))
+
 test('the Android mic streams exact PCM and restores the drained tail from IndexedDB after reload', async () => {
   const { page, mic, box, audio, waiting } = await voicePage(true, true)
   await mic.tap()
@@ -175,7 +177,7 @@ test('the Android mic streams exact PCM and restores the drained tail from Index
   await page.reload()
   await page.getByText('Retry', { exact: true }).tap()
   await mic.waitFor()
-  expect(audio[1]).toEqual(audio[0]!)
+  expect(pcmBytes(audio[1]!)).toEqual(pcmBytes(audio[0]!))
   expect(await box.innerText()).toBe('Final words.')
   await page.close()
 }, 60_000)
@@ -189,7 +191,7 @@ test('reload during finalization retries the original audio once and the whole d
   await page.reload()
   await page.getByText('Retry', { exact: true }).tap()
   await mic.waitFor()
-  expect(audio[1]).toEqual(audio[0]!)
+  expect(pcmBytes(audio[1]!)).toEqual(pcmBytes(audio[0]!))
   expect(await box.innerText()).toBe('Final words.')
   await box.focus()
   await page.keyboard.press('Control+z')
