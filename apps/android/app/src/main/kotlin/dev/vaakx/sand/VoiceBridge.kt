@@ -75,7 +75,7 @@ internal class VoiceBridge(private val activity: ComponentActivity, val timers: 
         } catch (error: RuntimeException) {
             Log.w("VoiceBridge", "Could not drain voice capture, stopping service", error)
             if (!activity.stopService(service)) {
-                take.onReceiveResult(VoiceCaptureService.STOPPED, null)
+                take.stopped()
             }
         }
     }
@@ -115,6 +115,8 @@ internal class VoiceBridge(private val activity: ComponentActivity, val timers: 
                 fail("Open sand to start dictation.")
             }
         }
+
+        fun stopped() = onReceiveResult(VoiceCaptureService.STOPPED, null)
 
         override fun onReceiveResult(code: Int, data: Bundle?) {
             if (current !== this) return
