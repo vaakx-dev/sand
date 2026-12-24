@@ -1,6 +1,7 @@
 import { availableParallelism } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { sampleRate } from '../../audio'
+import { promptTail } from '../stitch'
 import type { Ask, Reply } from './messages'
 
 interface Device {
@@ -129,7 +130,7 @@ const start = async () => {
     if (pcm.length < 4 * sampleRate) throw new Error('The speech engine stopped before the end of the recording. Try again.')
     const middle = quietMiddle(pcm)
     const left = await transcribe(pcm.slice(0, middle), signal, vocabulary, prompt)
-    const right = await transcribe(pcm.slice(middle), signal, vocabulary, left.slice(-512) || prompt)
+    const right = await transcribe(pcm.slice(middle), signal, vocabulary, promptTail(left) || prompt)
     return [left, right].filter(Boolean).join(' ')
   }
 

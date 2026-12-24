@@ -95,6 +95,12 @@ test('active Android IME composition flushes and commits cleanly instead of fail
   expect(span.target.commit('world today')).toBe(true)
   expect(blurred).toBe(2)
   expect(view.state.doc.toString()).toBe('hello world today')
+
+  thread = 'two'
+  view.composing = true
+  span.target.cancel()
+  expect(blurred).toBe(2)
+  expect(view.composing).toBe(true)
 })
 
 test('external setState draft reload does not permanently desync dictation writes or commits', () => {

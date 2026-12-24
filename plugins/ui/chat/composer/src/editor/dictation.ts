@@ -155,6 +155,7 @@ export const dictation = (view: Editor, current: () => boolean) => {
       return edited ? 'edited' : true
     },
     cancel: () => {
+      if (!current()) return
       endComposition()
       if (preview) change('', true, true)
     },

@@ -123,7 +123,7 @@ const createVoice = async ({ folder, dictionary, vocabulary, settings: initial, 
       recognize: (pcm: Float32Array, signal: AbortSignal, prompt: string) => local.transcribe(pcm, false, signal, terms, prompt),
       preview: (pcm: Float32Array, signal: AbortSignal, prompt: string) => local.transcribe(pcm, true, signal, terms, prompt),
     }
-    const cleanText = (text: string) => cleaner(entries, terms)(text)
+    const cleanText = cleaner(entries, terms)
     streams.set(caller, new Stream({
       id, partial, replay, ...recognition,
       cleanPreview: cleanText,

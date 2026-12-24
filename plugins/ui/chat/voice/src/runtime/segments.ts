@@ -1,5 +1,5 @@
 import { sampleRate } from '../audio'
-import { frameStats } from './normalize'
+import { frameStats, hasSpeech } from './normalize'
 
 const FRAME = sampleRate / 50
 const WINDOW_SEEK = 22 * sampleRate
@@ -23,6 +23,7 @@ interface AudioWindow {
 class Segments {
   readonly #samples = new Float32Array(WINDOW_MAX)
   #length = 0
+  #overlapSamples = 0
   #noiseFloor = 0
   #quietFrames = 0
   #voicedFrames = 0
@@ -69,11 +70,13 @@ class Segments {
       const { rms } = frameStats(this.#samples.subarray(this.#length - remainder, this.#length))
       if (rms >= this.#speechThreshold()) this.#voicedFrames++
     }
+    const fresh = this.#samples.subarray(this.#overlapSamples, this.#length)
     const shortClip = this.#length < MIN_VOICED_FRAMES * FRAME && this.#voicedFrames > 0
-    if (this.#voicedFrames >= MIN_VOICED_FRAMES || shortClip) {
+    if (this.#voicedFrames >= MIN_VOICED_FRAMES || shortClip || hasSpeech(fresh)) {
       commit({ pcm: this.#samples.slice(0, this.#length), overlapped: this.#nextOverlapped })
     }
     this.#length = 0
+    this.#overlapSamples = 0
     this.#quietFrames = 0
     this.#voicedFrames = 0
     this.#nextOverlapped = false
@@ -120,13 +123,15 @@ class Segments {
   #cut(end: number, overlap: number, commit: (window: AudioWindow) => void) {
     if (!end) return
     const overlapped = this.#nextOverlapped
-    if (this.#voicedFrames >= MIN_VOICED_FRAMES) {
+    const fresh = this.#samples.subarray(this.#overlapSamples, end)
+    if (this.#voicedFrames >= MIN_VOICED_FRAMES || hasSpeech(fresh)) {
       commit({ pcm: this.#samples.slice(0, end), overlapped })
     }
     const keepFrom = end - overlap
     const tailVoiced = this.#countVoiced(this.#samples.subarray(end, this.#length))
     this.#samples.copyWithin(0, keepFrom, this.#length)
     this.#length -= keepFrom
+    this.#overlapSamples = overlap
     this.#nextOverlapped = overlap > 0
     this.#voicedFrames = tailVoiced
     this.#quietFrames = Math.min(Math.floor(this.#length / FRAME), this.#quietFrames)

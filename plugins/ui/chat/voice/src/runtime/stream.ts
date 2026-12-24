@@ -3,7 +3,7 @@ import { sampleRate } from '../audio'
 import type { PartialText } from '../contract'
 import { log } from './log'
 import { Segments, type AudioWindow } from './segments'
-import { stitch } from './stitch'
+import { promptTail, stitch } from './stitch'
 
 interface Recognition {
   id: string
@@ -17,17 +17,6 @@ interface Recognition {
 }
 
 const MAX_PENDING_WINDOWS = 60
-const PROMPT_CHARS = 512
-
-function promptTail(text: string) {
-  const safe = text.replaceAll('\0', '').trim()
-  if (safe.length <= PROMPT_CHARS) return safe
-  let start = safe.length - PROMPT_CHARS
-  const code = safe.charCodeAt(start)
-  if (code >= 0xdc00 && code <= 0xdfff) start++
-  const boundary = safe.indexOf(' ', start)
-  return (boundary > start ? safe.slice(boundary + 1) : safe.slice(start)).trim()
-}
 
 class Stream {
   readonly #input: Recognition

@@ -9,6 +9,18 @@ const NUMBER_WORDS: Record<string, string> = {
   sixty: '60', seventy: '70', eighty: '80', ninety: '90',
 }
 
+const PROMPT_CHARS = 512
+
+function promptTail(text: string) {
+  const safe = text.replaceAll('\0', '').trim()
+  if (safe.length <= PROMPT_CHARS) return safe
+  let start = safe.length - PROMPT_CHARS
+  const code = safe.charCodeAt(start)
+  if (code >= 0xdc00 && code <= 0xdfff) start++
+  const boundary = safe.indexOf(' ', start)
+  return (boundary > start ? safe.slice(boundary + 1) : safe.slice(start)).trim()
+}
+
 interface WordToken {
   raw: string
   norm: string
@@ -21,11 +33,6 @@ interface OverlapMatch {
   nextIndex: number
   matched: number
   score: number
-}
-
-interface StitchedWindow {
-  text: string
-  overlapped: boolean
 }
 
 function normalizeToken(raw: string) {
@@ -139,12 +146,4 @@ function stitch(previous: string, next: string, overlapped: boolean) {
   return `${left} ${right}`
 }
 
-function joinWindows(windows: readonly StitchedWindow[]) {
-  let output = ''
-  for (const window of windows) {
-    output = stitch(output, window.text, window.overlapped)
-  }
-  return output
-}
-
-export { joinWindows, stitch, type StitchedWindow }
+export { promptTail, stitch }

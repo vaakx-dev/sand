@@ -99,27 +99,62 @@ test('word-level boundary stitcher deduplicates overlap, repairs cut words, and 
 })
 
 test('stationary room tone and fan hum are neither amplified nor emitted as speech, and overlap tails stay quiet', () => {
-  const roomTone = Float32Array.from({ length: 4 * sampleRate }, (_, i) => Math.sin(i * 0.0235) * 0.0014 + Math.sin(i * 0.71) * 0.0008)
-  expect(normalizeSpeech(roomTone)).toBe(roomTone)
-  expect(hasSpeech(roomTone)).toBe(false)
+  for (const dbfs of [-60, -50]) {
+    const raw = Float32Array.from({ length: 4 * sampleRate }, (_, i) => Math.sin(i * 0.0235) * 0.7 + Math.sin(i * 0.71) * 0.3)
+    const rms = Math.sqrt(raw.reduce((sum, value) => sum + value * value, 0) / raw.length)
+    const roomTone = Float32Array.from(raw, value => value * (10 ** (dbfs / 20) / rms))
+    expect(normalizeSpeech(roomTone)).toBe(roomTone)
+    expect(hasSpeech(roomTone)).toBe(false)
 
-  const segments = new Segments()
-  const roomInt16 = Int16Array.from(roomTone, value => Math.round(value * 32768))
-  const windows: AudioWindow[] = []
-  for (let offset = 0; offset < roomInt16.length; offset += chunkSamples) {
-    segments.append(roomInt16.subarray(offset, offset + chunkSamples), window => windows.push(window))
+    const segments = new Segments()
+    const roomInt16 = Int16Array.from(roomTone, value => Math.round(value * 32768))
+    const windows: AudioWindow[] = []
+    for (let offset = 0; offset < roomInt16.length; offset += chunkSamples) {
+      segments.append(roomInt16.subarray(offset, offset + chunkSamples), window => windows.push(window))
+    }
+    segments.finish(window => windows.push(window))
+    expect(windows).toHaveLength(0)
   }
-  segments.finish(window => windows.push(window))
-  expect(windows).toHaveLength(0)
 
-  const quietCut = new Segments()
-  const quietTail = new Int16Array(WINDOW_MAX)
-  for (let i = 0; i < 21 * sampleRate; i++) quietTail[i] = 5000 + (i % 6000)
-  for (let i = 21 * sampleRate; i < WINDOW_MAX; i++) quietTail[i] = Math.round(Math.sin(i * 0.1) * 100)
-  const quietCutWindows: AudioWindow[] = []
-  quietCut.append(quietTail, window => quietCutWindows.push(window))
-  quietCut.finish(window => quietCutWindows.push(window))
-  expect(quietCutWindows).toHaveLength(1)
+  const forcedCut = new Segments()
+  const forcedSpeech = new Int16Array(WINDOW_MAX)
+  const quietStart = WINDOW_MAX - Math.round(0.2 * sampleRate)
+  for (let i = 0; i < quietStart; i++) forcedSpeech[i] = Math.round(Math.sin(i * 0.1) * 12000)
+  for (let i = quietStart; i < WINDOW_MAX; i++) forcedSpeech[i] = Math.round(Math.sin(i * 0.05) * 20)
+  const quietFollow = new Int16Array(sampleRate)
+  for (let i = 0; i < quietFollow.length; i++) quietFollow[i] = Math.round(Math.sin(i * 0.05) * 20)
+  const forcedWindows: AudioWindow[] = []
+  forcedCut.append(forcedSpeech, window => forcedWindows.push(window))
+  forcedCut.append(quietFollow, window => forcedWindows.push(window))
+  forcedCut.finish(window => forcedWindows.push(window))
+  expect(forcedWindows).toHaveLength(1)
+})
+
+test('short quiet speech starting on frame 0 or right after a frame-0 mic pop is preserved', () => {
+  const speechSamples = Math.round(0.3 * sampleRate)
+  const roomSamples = Math.round(0.2 * sampleRate)
+  const speechAmp = 10 ** (-42 / 20) * Math.SQRT2
+  const roomAmp = 0.0004 * Math.SQRT2
+
+  const immediate = new Int16Array(speechSamples + roomSamples)
+  for (let i = 0; i < speechSamples; i++) immediate[i] = Math.round(Math.sin(i * 0.12) * speechAmp * 32768)
+  for (let i = 0; i < roomSamples; i++) immediate[speechSamples + i] = Math.round(Math.sin(i * 0.05) * roomAmp * 32768)
+  const firstWindows: AudioWindow[] = []
+  const first = new Segments()
+  first.append(immediate, window => firstWindows.push(window))
+  first.finish(window => firstWindows.push(window))
+  expect(firstWindows).toHaveLength(1)
+
+  const popSamples = sampleRate / 50
+  const afterPop = new Int16Array(popSamples + speechSamples + roomSamples)
+  for (let i = 0; i < popSamples; i++) afterPop[i] = Math.round(Math.sin(i * 0.4) * 0.9 * 32768)
+  for (let i = 0; i < speechSamples; i++) afterPop[popSamples + i] = Math.round(Math.sin(i * 0.12) * speechAmp * 32768)
+  for (let i = 0; i < roomSamples; i++) afterPop[popSamples + speechSamples + i] = Math.round(Math.sin(i * 0.05) * roomAmp * 32768)
+  const secondWindows: AudioWindow[] = []
+  const second = new Segments()
+  second.append(afterPop, window => secondWindows.push(window))
+  second.finish(window => secondWindows.push(window))
+  expect(secondWindows).toHaveLength(1)
 })
 
 test('committed and preview partials both apply cleanPreview while stitching raw transcripts, and promptTail stays safe', async () => {
