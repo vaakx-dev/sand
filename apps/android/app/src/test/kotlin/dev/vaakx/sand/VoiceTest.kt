@@ -1,5 +1,6 @@
 package dev.vaakx.sand
 
+import android.Manifest
 import android.app.Application
 import android.content.Intent
 import android.media.AudioDeviceInfo
@@ -9,6 +10,8 @@ import android.os.Looper
 import android.os.Parcel
 import android.os.ResultReceiver
 import androidx.core.content.IntentCompat
+import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -112,22 +115,29 @@ class VoiceTest {
         idle.onStartCommand(Intent().setAction(VoiceCaptureService.ACTION_STOP), 0, 2)
         assertTrue(shadowOf(idle).isStoppedBySelf)
 
-        val events = mutableListOf<Int>()
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val events = CopyOnWriteArrayList<Int>()
         val receiver = object : ResultReceiver(null) {
             override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
                 events.add(resultCode)
             }
         }
         val active = Robolectric.buildService(VoiceCaptureService::class.java).create().get()
-        active.onStartCommand(VoiceCaptureService.request(Intent(), receiver), 0, 1)
+        active.onStartCommand(Intent().putExtra(VoiceCaptureService.RECEIVER, receiver), 0, 1)
         active.onStartCommand(Intent().setAction(VoiceCaptureService.ACTION_STOP), 0, 2)
-        val deadline = System.currentTimeMillis() + 3000L
-        while (events.isEmpty() && System.currentTimeMillis() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
+        var advanced = 0L
+        val deadline = System.currentTimeMillis() + 5000L
+        while (!events.contains(VoiceCaptureService.STOPPED) && !events.contains(VoiceCaptureService.ERROR) && System.currentTimeMillis() < deadline) {
+            if (advanced < 300L) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+                advanced += 50L
+            } else {
+                shadowOf(Looper.getMainLooper()).idle()
+            }
             Thread.sleep(10)
         }
         shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(events.isEmpty())
+        assertTrue("Expected STOPPED in $events", events.contains(VoiceCaptureService.STOPPED))
         assertTrue(shadowOf(active).isStoppedBySelf)
     }
 
