@@ -120,13 +120,15 @@ const createVoice = async ({ folder, dictionary, vocabulary, settings: initial, 
       recognize: (pcm: Float32Array, signal: AbortSignal, prompt: string) => transcribeInCloud({ ...account, model }, pcm, signal, prompt),
     } : {
       model: localModel,
-      recognize: (pcm: Float32Array, signal: AbortSignal) => local.transcribe(pcm, false, signal, terms),
-      preview: (pcm: Float32Array, signal: AbortSignal) => local.transcribe(pcm, true, signal, terms),
+      recognize: (pcm: Float32Array, signal: AbortSignal, prompt: string) => local.transcribe(pcm, false, signal, terms, prompt),
+      preview: (pcm: Float32Array, signal: AbortSignal, prompt: string) => local.transcribe(pcm, true, signal, terms, prompt),
     }
+    const cleanText = (text: string) => cleaner(entries, terms)(text)
     streams.set(caller, new Stream({
       id, partial, replay, ...recognition,
+      cleanPreview: cleanText,
       finalize: async (text, signal) => {
-        const clean = cleaner(entries, terms)(text)
+        const clean = cleanText(text)
         return refine(clean, terms, cleanup, signal)
       },
     }))

@@ -1,6 +1,7 @@
 import { trimSlash } from '@sand/util'
 import { z } from 'zod'
 import { sampleRate } from '../audio'
+import { normalizeSpeech } from './normalize'
 
 const WAV_HEADER_BYTES = 44
 
@@ -43,9 +44,11 @@ const refusal = async (response: Response) => {
   return `The speech service answered HTTP ${response.status}${detail ? `: ${detail}` : ''}`
 }
 
+const ULTRA_QUIET_RMS = 0.008
+
 const transcribeInCloud = async ({ url, key, model }: Service, pcm: Float32Array, signal: AbortSignal, prompt: string) => {
   const form = new FormData()
-  form.append('file', wavOf(pcm), 'speech.wav')
+  form.append('file', wavOf(normalizeSpeech(pcm, ULTRA_QUIET_RMS)), 'speech.wav')
   form.append('model', model)
   if (prompt) form.append('prompt', prompt)
   form.append('response_format', 'json')

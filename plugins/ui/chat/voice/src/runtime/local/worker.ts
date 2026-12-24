@@ -31,15 +31,23 @@ interface Loaded {
   loadMs: number
 }
 
-function options(model: Model, vocabulary: string[] = []) {
-  const terms = vocabulary.length && model.supports('vocabulary')
+function contextPrompt(vocabulary: string[], termsSupported: boolean, prompt: string) {
+  const vocab = !termsSupported && vocabulary.length ? vocabulary.join(', ') : ''
+  const trimmed = prompt.trim()
+  if (vocab && trimmed) return `${vocab}\n${trimmed}`
+  return vocab || trimmed
+}
+
+function options(model: Model, vocabulary: string[] = [], prompt = '') {
+  const terms = vocabulary.length > 0 && model.supports('vocabulary')
+  const context = model.supports('context_prompt') ? contextPrompt(vocabulary, terms, prompt) : ''
   return {
     timestamps: 'none',
     ...(model.supports('transcript_style') && { transcriptStyle: 'clean' }),
     ...(model.supports('pnc') && { pnc: 'on' }),
     ...(model.supports('itn') && { itn: 'on' }),
     ...(terms && { vocabulary }),
-    ...(!terms && vocabulary.length && model.supports('context_prompt') && { prompt: vocabulary.join(', ') }),
+    ...(context && { prompt: context }),
   } as const
 }
 
@@ -102,7 +110,7 @@ const start = async () => {
 
   const cpu = devices.find(device => device.deviceType === 'cpu')
 
-  const againOnCpu = async (pcm: Float32Array, signal: AbortSignal, vocabulary: string[], error: unknown) => {
+  const againOnCpu = async (pcm: Float32Array, signal: AbortSignal, vocabulary: string[], prompt: string, error: unknown) => {
     signal.throwIfAborted()
     if (!cpu || loaded.device === cpu) throw error
     console.error(messageOf(error))
@@ -110,27 +118,27 @@ const start = async () => {
     loaded.model.dispose()
     loaded = await loadOn(engine, cpu)
     send({ kind: 'loaded', device: cpu.description, loadMs: loaded.loadMs })
-    return loaded.session.run(pcm, { ...options(loaded.model, vocabulary), signal })
+    return loaded.session.run(pcm, { ...options(loaded.model, vocabulary, prompt), signal })
   }
 
-  async function transcribe(pcm: Float32Array, signal: AbortSignal, vocabulary: string[]): Promise<string> {
+  async function transcribe(pcm: Float32Array, signal: AbortSignal, vocabulary: string[], prompt: string): Promise<string> {
     signal.throwIfAborted()
-    const result = await loaded.session.run(pcm, { ...options(loaded.model, vocabulary), signal }).catch((error: unknown) => againOnCpu(pcm, signal, vocabulary, error))
+    const result = await loaded.session.run(pcm, { ...options(loaded.model, vocabulary, prompt), signal }).catch((error: unknown) => againOnCpu(pcm, signal, vocabulary, prompt, error))
     if (result.aborted) throw new Error('Transcription stopped.')
     if (!result.truncated) return result.text.trim()
     if (pcm.length < 4 * sampleRate) throw new Error('The speech engine stopped before the end of the recording. Try again.')
     const middle = quietMiddle(pcm)
-    const left = await transcribe(pcm.slice(0, middle), signal, vocabulary)
-    const right = await transcribe(pcm.slice(middle), signal, vocabulary)
+    const left = await transcribe(pcm.slice(0, middle), signal, vocabulary, prompt)
+    const right = await transcribe(pcm.slice(middle), signal, vocabulary, left.slice(-512) || prompt)
     return [left, right].filter(Boolean).join(' ')
   }
 
   let running: { id: number; controller: AbortController } | undefined
-  const answer = async ({ id, pcm, vocabulary }: Ask) => {
+  const answer = async ({ id, pcm, vocabulary, prompt = '' }: Ask) => {
     const controller = new AbortController()
     running = { id, controller }
     try {
-      send({ kind: 'text', id, text: await transcribe(pcm, controller.signal, vocabulary) })
+      send({ kind: 'text', id, text: await transcribe(pcm, controller.signal, vocabulary, prompt) })
     } catch (error) {
       send({ kind: 'error', id, error: messageOf(error) })
     } finally {

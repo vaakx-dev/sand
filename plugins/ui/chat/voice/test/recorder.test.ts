@@ -132,6 +132,58 @@ test('mute, device loss and processor failures drain queued PCM once before rele
   }
 })
 
+test('recorder requests speech-safe constraints and auto-resumes a suspended AudioContext', async () => {
+  let constraints: MediaStreamConstraints | undefined
+  let resumes = 0
+  let currentContext: { state: AudioContextState } | undefined
+  const track = Object.assign(new EventTarget(), { muted: false, stop() {} })
+  const stream = { getAudioTracks: () => [track], getTracks: () => [track] }
+  const port = new MessageChannel()
+  port.port2.onmessage = () => port.port2.postMessage(null)
+  const node = Object.assign(new EventTarget(), { port: port.port1, disconnect() {} })
+  const contextEvents = new EventTarget()
+  const resetDevices = replace(navigator, 'mediaDevices', {
+    getUserMedia: async (options: MediaStreamConstraints) => {
+      constraints = options
+      return stream
+    },
+  })
+  const resetNode = replace(globalThis, 'AudioWorkletNode', class { constructor() { return node } })
+  const resetContext = replace(globalThis, 'AudioContext', class {
+    sampleRate = sampleRate
+    state: AudioContextState = 'running'
+    audioWorklet = { addModule() {} }
+    addEventListener = contextEvents.addEventListener.bind(contextEvents)
+    removeEventListener = contextEvents.removeEventListener.bind(contextEvents)
+    constructor() {
+      currentContext = this
+    }
+    createMediaStreamSource() { return { connect: () => ({ connect() {} }) } }
+    resume() {
+      resumes++
+      this.state = 'running'
+      return Promise.resolve()
+    }
+    close() {}
+  })
+  try {
+    const take = await record({ signal: new AbortController().signal, append() {}, level() {}, interrupted() { throw new Error('Unexpected interrupt') } })
+    expect(constraints).toEqual({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: true } })
+    expect(resumes).toBe(1)
+    currentContext!.state = 'suspended'
+    contextEvents.dispatchEvent(new Event('statechange'))
+    expect(resumes).toBe(2)
+    expect<AudioContextState>(currentContext!.state).toBe('running')
+    take.cancel()
+  } finally {
+    port.port1.close()
+    port.port2.close()
+    resetDevices()
+    resetNode()
+    resetContext()
+  }
+})
+
 test.each([44100, 48000])('native %i Hz capture preserves speech across callbacks and filters frequencies above Nyquist', rate => {
   const samples = Float32Array.from({ length: rate }, (_, index) => {
     const frequency = index < rate / 2 ? 1000 : 11000

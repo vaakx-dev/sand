@@ -69,3 +69,50 @@ test('uncertain alignment retains both the correction and unmatched speech', () 
   expect(target.commit('Something completely different.')).toBe('edited')
   expect(view.state.doc.toString()).toBe('first new words Something completely different. last')
 })
+
+test('active Android IME composition flushes and commits cleanly instead of failing', () => {
+  let thread = 'one'
+  let blurred = 0
+  const view = {
+    state: EditorState.create({ doc: 'hello', selection: { anchor: 5, head: 5 } }),
+    composing: true,
+    contentDOM: {
+      blur() {
+        blurred++
+        view.composing = false
+      },
+    },
+    dispatch(spec: TransactionSpec) {
+      const transaction = view.state.update(spec)
+      view.state = transaction.state
+      if (transaction.docChanged) span.track(transaction.changes)
+    },
+  }
+  const span = dictation(view, () => thread === 'one')
+  expect(blurred).toBe(1)
+  expect(span.target.update('world')).toBe(true)
+  view.composing = true
+  expect(span.target.commit('world today')).toBe(true)
+  expect(blurred).toBe(2)
+  expect(view.state.doc.toString()).toBe('hello world today')
+})
+
+test('external setState draft reload does not permanently desync dictation writes or commits', () => {
+  const { view, target, open } = field()
+  expect(target.update('live preview')).toBe(true)
+  const saved = target.savedText(view.state.doc.toString())
+  expect(saved).toBe('first old last')
+  open('two')
+  view.state = EditorState.create({ doc: 'other draft', selection: { anchor: 11 } })
+  expect(target.update('ignored')).toBe(false)
+  open('one')
+  view.state = EditorState.create({ doc: saved, selection: { anchor: saved.length } })
+  expect(target.commit('final transcript')).toBe(true)
+  expect(view.state.doc.toString()).toBe('first final transcript last')
+
+  const second = field()
+  second.target.update('partial')
+  second.view.state = EditorState.create({ doc: 'synced from server', selection: { anchor: 18 } })
+  expect(second.target.commit('extra words')).toBe(true)
+  expect(second.view.state.doc.toString()).toBe('synced from server extra words')
+})

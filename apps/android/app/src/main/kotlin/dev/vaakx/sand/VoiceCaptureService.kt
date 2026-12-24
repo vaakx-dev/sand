@@ -21,11 +21,12 @@ import kotlin.concurrent.thread
 
 private const val CHANNEL = "voice"
 private const val NOTICE = 2
-private const val HOLD_MS = 660_000L
+private const val HOLD_MS = 1_860_000L
 private val audioSession = Any()
 
 class VoiceCaptureService : Service() {
     companion object {
+        const val ACTION_STOP = "dev.vaakx.sand.VOICE_STOP"
         const val RECEIVER = "receiver"
         const val READY = 1
         const val FRAME = 2
@@ -48,7 +49,16 @@ class VoiceCaptureService : Service() {
 
     override fun onBind(intent: Intent?) = null
 
-    override fun onStartCommand(intent: Intent, flags: Int, startId: Int): Int {
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (intent.action == ACTION_STOP) {
+            val active = current
+            if (active != null) active.requestStop() else stopSelf(startId)
+            return START_NOT_STICKY
+        }
         val reply = try {
             checkNotNull(IntentCompat.getParcelableExtra(intent, RECEIVER, ResultReceiver::class.java))
         } catch (error: RuntimeException) {

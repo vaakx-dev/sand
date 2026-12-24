@@ -4,6 +4,7 @@ import type { ChangeDesc, EditorState, TransactionSpec } from '@codemirror/state
 interface Editor {
   state: EditorState
   composing: boolean
+  contentDOM?: { blur(): void }
   dispatch(spec: TransactionSpec): void
 }
 
@@ -34,6 +35,12 @@ function remainder(preview: string, edited: string, text: string) {
 }
 
 export const dictation = (view: Editor, current: () => boolean) => {
+  const endComposition = () => {
+    if (view.composing) view.contentDOM?.blur()
+  }
+
+  endComposition()
+
   let document = view.state.doc
   let { from, to } = view.state.selection.main
   let original = document.sliceString(from, to)
@@ -42,6 +49,35 @@ export const dictation = (view: Editor, current: () => boolean) => {
   let conflict = false
   let continued = false
   let span: { from: number; to: number } | undefined
+
+  const savedText = (draft: string) => {
+    if (!preview || conflict || (!writing && document.toString() !== draft)) return draft
+    const end = writing ? from + draft.length - document.length + (to - from) : to
+    return draft.slice(0, from) + original + draft.slice(end)
+  }
+
+  const sync = () => {
+    if (!current() || view.state.doc.eq(document)) return
+    const nextDoc = view.state.doc
+    const nextText = nextDoc.toString()
+    if (preview && !conflict && savedText(document.toString()) === nextText) {
+      to = from + original.length
+      preview = ''
+      continued = false
+      document = nextDoc
+      return
+    }
+    if (from <= nextDoc.length && to <= nextDoc.length && nextDoc.sliceString(from, to) === document.sliceString(from, to)) {
+      document = nextDoc
+      return
+    }
+    from = to = nextDoc.length
+    original = ''
+    preview = ''
+    conflict = false
+    continued = false
+    document = nextDoc
+  }
 
   const track = (changes: ChangeDesc) => {
     if (writing || !current()) return
@@ -55,10 +91,15 @@ export const dictation = (view: Editor, current: () => boolean) => {
     document = view.state.doc
   }
 
-  const writable = () => current() && !view.composing && view.state.doc.eq(document)
+  const writable = (allowComposing = false) => {
+    if (!current()) return false
+    sync()
+    if (!allowComposing && view.composing) return false
+    return view.state.doc.eq(document)
+  }
 
-  const change = (text: string, restore: boolean) => {
-    if (conflict || !writable()) return false
+  const change = (text: string, restore: boolean, allowComposing = false) => {
+    if (conflict || !writable(allowComposing)) return false
     const prefix = touches(document.sliceString(Math.max(0, from - 1), from)) ? ' ' : ''
     const suffix = touches(document.sliceString(to, to + 1)) ? ' ' : ''
     const insert = restore ? original : `${prefix}${text}${suffix}`
@@ -85,14 +126,12 @@ export const dictation = (view: Editor, current: () => boolean) => {
 
   const target = {
     span: () => span,
-    savedText: (draft: string) => {
-      if (!preview || conflict || (!writing && document.toString() !== draft)) return draft
-      const end = writing ? from + draft.length - document.length + (to - from) : to
-      return draft.slice(0, from) + original + draft.slice(end)
-    },
+    savedText,
     update: (text: string) => change(text, false),
     commit(text: string): boolean | 'edited' {
-      if (!writable()) return false
+      if (!current()) return false
+      endComposition()
+      if (!writable(true)) return false
       let edited = false
       if (conflict) {
         const tail = remainder(preview, document.sliceString(from, to), text)
@@ -101,15 +140,15 @@ export const dictation = (view: Editor, current: () => boolean) => {
         text = tail.text
         edited = tail.uncertain
       }
-      if (text && !change(text, false)) return false
+      if (text && !change(text, false, true)) return false
       from = to
       original = ''
       preview = ''
       return edited ? 'edited' : true
     },
     cancel: () => {
-      if (preview) change('', true)
+      if (preview) change('', true, true)
     },
   }
-  return { target, track }
+  return { target, track, sync }
 }

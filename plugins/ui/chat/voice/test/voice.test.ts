@@ -75,8 +75,8 @@ test('recordings go nowhere until the user picks a place, then only there, with 
   expect(heard[0]).toMatchObject({ prompt: null, key: 'Bearer sk-test', model: 'whisper-test' })
   expect(heard[0]!.audio.slice(44)).toEqual(new Uint8Array(speech.buffer))
   const chat = first.sessions.thread(first.home)
-  chat.append('message', { role: 'user', content: [{ type: 'text', text: 'Check the `Library` module.' }] })
-  expect(await transcribe(first, chat.id)).toEqual(['Meet me at the Library at noon.'])
+  chat.append('message', { role: 'user', content: [{ type: 'text', text: 'Check the `Library` module and `buildGraph`.' }] })
+  expect(await transcribe(first, chat.id)).toEqual(['Meet me at the library at noon.'])
   expect(heard[1]!.prompt).toBeNull()
   const caller = { device: 'b', kind: 'browser' } as const
   const ask = first.askAs(caller)

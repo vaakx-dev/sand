@@ -1,71 +1,109 @@
 import { sampleRate } from '../audio'
+import { SILENCE_PEAK, SILENCE_RMS, frameStats, hasSpeech } from './normalize'
 
 const FRAME = sampleRate / 50
-const PAUSE = 15 * FRAME
-const LIMIT = 14 * sampleRate
-const FIRST_PREVIEW = 0.7 * sampleRate
-const PREVIEW_INTERVAL = 1.6 * sampleRate
+const WINDOW_SEEK = 22 * sampleRate
+const WINDOW_MAX = 30 * sampleRate
+const SEARCH_TAIL = 6 * sampleRate
+const PAUSE_FRAMES = 22
+const PAUSE_LEAD_IN = Math.round(0.25 * sampleRate)
+const FORCED_OVERLAP = Math.round(1.5 * sampleRate)
+const FIRST_PREVIEW = Math.round(0.8 * sampleRate)
+const PREVIEW_INTERVAL = Math.round(1.5 * sampleRate)
+const MIN_NOISE_FLOOR = 0.0003
+const MAX_NOISE_FLOOR = 0.015
 
-function energy(samples: Float32Array) {
-  let sum = 0
-  for (const value of samples) sum += value * value
-  return Math.sqrt(sum / samples.length)
+interface AudioWindow {
+  pcm: Float32Array
+  overlapped: boolean
 }
 
 class Segments {
-  readonly #samples = new Float32Array(LIMIT)
+  readonly #samples = new Float32Array(WINDOW_MAX)
   #length = 0
-  #quiet = 0
-  #speech = 0
+  #noiseFloor = 0.001
+  #quietFrames = 0
+  #voiced = false
+  #nextOverlapped = false
   #lastPreview = 0
-  #lastVoice = 0
 
-  append(input: Int16Array, commit: (clip: Float32Array) => void) {
+  append(input: Int16Array, commit: (window: AudioWindow) => void) {
     for (const value of input) {
       this.#samples[this.#length++] = value / 32768
       if (this.#length % FRAME) continue
-      const level = energy(this.#samples.subarray(this.#length - FRAME, this.#length))
-      this.#speech += (level - this.#speech) * (level > this.#speech ? 0.1 : 0.01)
-      this.#quiet = level < Math.max(0.004, this.#speech * 0.22) ? this.#quiet + FRAME : 0
-      if (!this.#quiet) this.#lastVoice = this.#length
-      if (this.#quiet >= PAUSE && this.#length >= 2 * sampleRate) this.#cut(this.#length - 8 * FRAME, commit)
-      if (this.#length === LIMIT) this.#cut(this.#quietPoint(), commit)
+      const { rms, peak } = frameStats(this.#samples.subarray(this.#length - FRAME, this.#length))
+      if (rms >= SILENCE_RMS || peak >= SILENCE_PEAK) this.#voiced = true
+      this.#updateNoiseFloor(rms)
+      const threshold = Math.max(0.0015, this.#noiseFloor * 2.5)
+      this.#quietFrames = rms < threshold ? this.#quietFrames + 1 : 0
+      if (this.#length >= WINDOW_SEEK && this.#quietFrames >= PAUSE_FRAMES) {
+        const cut = Math.max(FRAME, this.#length - PAUSE_LEAD_IN)
+        this.#cut(cut, 0, commit)
+        continue
+      }
+      if (this.#length === WINDOW_MAX) {
+        const cut = this.#quietPoint()
+        this.#cut(cut, Math.min(FORCED_OVERLAP, cut), commit)
+      }
     }
   }
 
   preview() {
+    if (!this.#voiced) return
     const next = this.#lastPreview ? this.#lastPreview + PREVIEW_INTERVAL : FIRST_PREVIEW
-    if (this.#quiet || this.#length < next) return
+    if (this.#length < next) return
     this.#lastPreview = this.#length
-    return this.#samples.slice(0, this.#length)
+    return { pcm: this.#samples.slice(0, this.#length), overlapped: this.#nextOverlapped }
   }
 
-  finish(commit: (clip: Float32Array) => void) {
-    this.#cut(this.#length, commit)
+  finish(commit: (window: AudioWindow) => void) {
+    if (!this.#length) return
+    const clip = this.#samples.subarray(0, this.#length)
+    if (this.#voiced || hasSpeech(clip)) {
+      commit({ pcm: clip.slice(), overlapped: this.#nextOverlapped })
+    }
+    this.#length = 0
+    this.#quietFrames = 0
+    this.#voiced = false
+    this.#nextOverlapped = false
+    this.#lastPreview = 0
+  }
+
+  #updateNoiseFloor(rms: number) {
+    if (rms < this.#noiseFloor) this.#noiseFloor += (rms - this.#noiseFloor) * 0.2
+    else if (rms < this.#noiseFloor * 4) this.#noiseFloor += (rms - this.#noiseFloor) * 0.002
+    this.#noiseFloor = Math.max(MIN_NOISE_FLOOR, Math.min(MAX_NOISE_FLOOR, this.#noiseFloor))
   }
 
   #quietPoint() {
+    const start = Math.max(4 * FRAME, WINDOW_MAX - SEARCH_TAIL)
     let best = Infinity
-    let point = LIMIT
-    for (let end = LIMIT; end >= LIMIT - 4 * sampleRate; end -= FRAME) {
-      const level = energy(this.#samples.subarray(end - 4 * FRAME, end))
-      if (level >= best) continue
-      best = level
+    let point = WINDOW_MAX - 2 * FRAME
+    for (let end = WINDOW_MAX; end >= start; end -= FRAME) {
+      const { rms } = frameStats(this.#samples.subarray(end - 4 * FRAME, end))
+      if (rms >= best) continue
+      best = rms
       point = end - 2 * FRAME
     }
     return point
   }
 
-  #cut(end: number, commit: (clip: Float32Array) => void) {
+  #cut(end: number, overlap: number, commit: (window: AudioWindow) => void) {
     if (!end) return
     const clip = this.#samples.subarray(0, end)
-    if (this.#lastVoice || energy(clip) >= 0.004) commit(clip.slice())
-    this.#lastVoice = Math.max(0, this.#lastVoice - end)
-    this.#samples.copyWithin(0, end, this.#length)
-    this.#length -= end
-    this.#quiet = Math.min(this.#length, this.#quiet)
+    const overlapped = this.#nextOverlapped
+    if (this.#voiced || hasSpeech(clip)) {
+      commit({ pcm: clip.slice(), overlapped })
+    }
+    const keepFrom = end - overlap
+    const tailSpeech = hasSpeech(this.#samples.subarray(end, this.#length))
+    this.#samples.copyWithin(0, keepFrom, this.#length)
+    this.#length -= keepFrom
+    this.#nextOverlapped = overlap > 0
+    this.#voiced = tailSpeech
+    this.#quietFrames = Math.min(Math.floor(this.#length / FRAME), this.#quietFrames)
     this.#lastPreview = 0
   }
 }
 
-export { Segments }
+export { Segments, WINDOW_MAX, WINDOW_SEEK, type AudioWindow }

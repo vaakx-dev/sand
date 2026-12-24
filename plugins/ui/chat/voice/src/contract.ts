@@ -1,6 +1,6 @@
 import { helloField, request, type, wireEvent, type Zod } from '@sand/host-hub/contract'
 import type { z } from 'zod'
-import { chunkSamples } from './audio'
+import { maxChunkSamples } from './audio'
 import { modelIds, type ModelId } from './models'
 
 export const destinations = ['off', 'local', 'cloud'] as const
@@ -79,7 +79,7 @@ export const voiceState = request('voice.state', { input: z => z.object({}), out
 
 export const voiceUse = request('voice.use', { input: choice, output: type<VoiceState>() })
 
-const encodedLimit = 4 * Math.ceil(chunkSamples * 2 / 3)
+const encodedLimit = 4 * Math.ceil(maxChunkSamples * 2 / 3)
 
 const stream = (z: Zod) => z.object({ id: z.string().uuid() })
 

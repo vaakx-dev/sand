@@ -66,6 +66,7 @@ export const mountEditor = (parts: EditorParts, doc: string) => {
     if (value === view.state.doc.toString()) return
     view.setState(EditorState.create({ doc: value, extensions }))
     view.dispatch({ selection: { anchor: value.length }, annotations: Transaction.addToHistory.of(false) })
+    active?.sync()
   }
 
   const focusEnd = () => {

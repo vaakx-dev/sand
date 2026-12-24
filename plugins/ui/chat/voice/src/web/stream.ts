@@ -1,6 +1,6 @@
 import type { Wire } from '@sand/devices-contract'
 import { errorMessage } from '@sand/util'
-import { chunkSamples } from '../audio'
+import { chunkSamples, maxChunkSamples } from '../audio'
 import { type PartialText, voiceCancel, voiceChunk, voiceFinish, voicePartial, voiceStart } from '../contract'
 
 interface Options {
@@ -24,58 +24,99 @@ function encode(bytes: Uint8Array) {
   return btoa(binary)
 }
 
+function dequeueBatch(queue: Int16Array[]) {
+  const first = queue[0]!
+  if (queue.length === 1 || first.length >= maxChunkSamples) return queue.shift()!
+  let total = 0
+  let count = 0
+  while (count < queue.length && total + queue[count]!.length <= maxChunkSamples) {
+    total += queue[count]!.length
+    count++
+  }
+  if (count === 1) return queue.shift()!
+  const batch = new Int16Array(total)
+  let offset = 0
+  for (let index = 0; index < count; index++) {
+    const part = queue.shift()!
+    batch.set(part, offset)
+    offset += part.length
+  }
+  return batch
+}
+
 function stream(wire: Pick<Wire, 'call' | 'on'>) {
   return ({ thread, replay, destination, signal, partial, failed, interrupt }: Options) => {
     const id = crypto.randomUUID()
     const buffer = new Int16Array(chunkSamples)
+    const outgoing: Int16Array[] = []
     let used = 0
     let chunks = 0
-    let queued = 0
     let complete = false
     let failure: Error | undefined
+    let draining: Promise<void> | undefined
     const off = wire.on(voicePartial, result => {
       if (result.id === id && !signal.aborted) partial(result)
     })
     signal.addEventListener('abort', () => {
       off()
+      outgoing.length = 0
       if (!complete) void wire.call(voiceCancel, { id }).catch(() => undefined)
     }, { once: true })
 
     function fail(error: unknown) {
       if (failure || signal.aborted) return
       failure = new Error(errorMessage(error))
+      outgoing.length = 0
       failed(failure.message)
     }
 
-    let pending = wire.call(voiceStart, { id, destination, thread, replay }).catch(fail)
+    const started = wire.call(voiceStart, { id, destination, thread, replay }).catch(fail)
+
+    function pump() {
+      if (draining || signal.aborted || failure) return draining
+      draining = (async () => {
+        await started
+        while (outgoing.length && !signal.aborted && !failure) {
+          const batch = dequeueBatch(outgoing)
+          const bytes = new Uint8Array(batch.buffer, batch.byteOffset, batch.byteLength)
+          const pcm = encode(bytes)
+          const index = chunks++
+          const reason = await wire.call(voiceChunk, { id, index, pcm })
+          if (reason) interrupt(reason)
+        }
+      })().catch(fail).finally(() => {
+        draining = undefined
+        if (outgoing.length && !signal.aborted && !failure) void pump()
+      })
+      return draining
+    }
 
     function flush() {
-      if (!used) return
-      const bytes = new Uint8Array(buffer.buffer, 0, used * 2)
-      const pcm = encode(bytes)
-      const index = chunks++
+      if (!used || signal.aborted || failure) return
+      outgoing.push(buffer.slice(0, used))
       used = 0
-      queued++
-      if (queued === 12) interrupt('Dictation paused because the connection fell behind.')
-      pending = pending.then(async () => {
-        if (signal.aborted || failure) return
-        const reason = await wire.call(voiceChunk, { id, index, pcm })
-        queued--
-        if (reason) interrupt(reason)
-      }).catch(fail)
+      void pump()
     }
 
     function append(samples: Float32Array) {
+      if (signal.aborted || failure) {
+        if (replay && failure) return Promise.reject(failure)
+        return
+      }
       for (const value of samples) {
         buffer[used++] = Math.max(-32768, Math.min(32767, Math.round(value * 32768)))
         if (used === buffer.length) flush()
       }
-      if (replay) return pending.then(() => { if (failure) throw failure })
+      if (replay) {
+        const wait = draining ?? started
+        return wait.then(() => { if (failure) throw failure })
+      }
     }
 
     async function finish() {
       flush()
-      await pending
+      await started
+      while (draining) await draining
       signal.throwIfAborted()
       if (failure) throw failure
       const results = await wire.call(voiceFinish, { id, chunks }, undefined, { timeout: 180_000 })

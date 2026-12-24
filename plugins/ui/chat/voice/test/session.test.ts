@@ -208,3 +208,40 @@ test('a hung final pass blocks Send and cannot insert late words', async () => {
   expect(field.committed).toEqual([])
   expect(voice.phase.get()).toBe('idle')
 })
+
+test('a mid-recording stream failure keeps the microphone live and replays full audio on Stop', async () => {
+  jest.useRealTimers()
+  const field = draft()
+  const samples = new Float32Array([0.2, -0.2, 0.3])
+  let failLive: ((reason: string) => void) | undefined
+  let appendCapture: ((pcm: Float32Array) => void) | undefined
+  const replayed: number[][] = []
+  let attempts = 0
+  const voice = session({
+    warn() {},
+    capture: async ({ append }) => {
+      appendCapture = append
+      return recording
+    },
+    model: {
+      stream({ failed }) {
+        const attempt = ++attempts
+        const received: number[] = []
+        replayed.push(received)
+        if (attempt === 1) failLive = failed
+        return {
+          append(chunk) { received.push(...chunk) },
+          async finish() { return ['Full replayed utterance.'] },
+        }
+      },
+    },
+  })
+  await voice.start(field.here, 'local')
+  appendCapture?.(samples.subarray(0, 1))
+  failLive?.('Connection dropped')
+  expect(voice.phase.get()).toBe('recording')
+  appendCapture?.(samples.subarray(1))
+  expect(await voice.finish()).toBe(true)
+  expect(field.committed).toEqual(['Full replayed utterance.'])
+  expect(replayed[1]).toEqual([...samples])
+})

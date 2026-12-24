@@ -8,8 +8,8 @@ interface Clip {
   samples: Float32Array
 }
 
-const MAX_BYTES = 64 * 1024 * 1024
-const MAX_SAMPLES = sampleRate * 60 * 10
+const MAX_BYTES = 128 * 1024 * 1024
+const MAX_SAMPLES = sampleRate * 60 * 30
 const STORE = 'clips'
 
 class CaptureBuffer {

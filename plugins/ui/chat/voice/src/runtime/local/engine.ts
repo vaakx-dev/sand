@@ -73,7 +73,7 @@ class Worker {
     if (this.#preview !== undefined) this.#proc.send({ cancel: this.#preview })
   }
 
-  async transcribe(pcm: Float32Array, preview: boolean, signal?: AbortSignal, vocabulary: string[] = []) {
+  async transcribe(pcm: Float32Array, preview: boolean, signal?: AbortSignal, vocabulary: string[] = [], prompt = '') {
     signal?.throwIfAborted()
     const id = ++this.#next
     const waiting = Promise.withResolvers<string>()
@@ -82,7 +82,7 @@ class Worker {
     const abort = () => this.#proc.send({ cancel: id })
     signal?.addEventListener('abort', abort)
     try {
-      this.#proc.send({ id, pcm, vocabulary })
+      this.#proc.send({ id, pcm, vocabulary, prompt })
       return await waiting.promise
     } finally {
       signal?.removeEventListener('abort', abort)
@@ -141,7 +141,7 @@ class Engine {
     return this.#running().ready
   }
 
-  async transcribe(pcm: Float32Array, preview = false, signal?: AbortSignal, vocabulary: string[] = []) {
+  async transcribe(pcm: Float32Array, preview = false, signal?: AbortSignal, vocabulary: string[] = [], prompt = '') {
     if (preview && this.#busy) return ''
     if (!preview) this.#worker?.cancelPreview()
     const generation = this.#generation
@@ -149,11 +149,13 @@ class Engine {
     clearTimeout(this.#idle)
     try {
       return await this.#queue(async () => {
+        signal?.throwIfAborted()
         if (generation !== this.#generation) throw new Error('The speech model changed during transcription.')
         const worker = this.#running()
         await worker.ready
+        signal?.throwIfAborted()
         if (preview && this.#busy > 1) return ''
-        return worker.transcribe(pcm, preview, signal, vocabulary)
+        return worker.transcribe(pcm, preview, signal, vocabulary, prompt)
       })
     } finally {
       this.#busy--

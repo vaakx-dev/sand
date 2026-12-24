@@ -80,7 +80,6 @@ function session({ model, warn, capture = record, storage }: Options) {
     const controller = new AbortController()
     const { signal } = controller
     let target: Dictation | undefined
-    let streamFailed = false
     let transport: AbortController | undefined
     let recording: Recording | undefined
     let clip = recovered
@@ -116,13 +115,16 @@ function session({ model, warn, capture = record, storage }: Options) {
 
     function connect() {
       transport = new AbortController()
+      const currentTransport = transport
       const segments: string[] = []
-      return model.stream({
-        destination, thread, replay: Boolean(clip), signal: transport.signal, interrupt,
+      const live = model.stream({
+        destination, thread, replay: Boolean(clip), signal: currentTransport.signal, interrupt,
         failed() {
-          if (signal.aborted) return
-          if (phase.get() === 'starting') streamFailed = true
-          if (phase.get() === 'recording') void finish()
+          if (signal.aborted || transport !== currentTransport) return
+          if (phase.get() === 'starting' || phase.get() === 'recording') {
+            currentTransport.abort()
+            if (stream === live) stream = undefined
+          }
         },
         partial({ index, text }) {
           if (signal.aborted || index > segments.length) return
@@ -130,12 +132,13 @@ function session({ model, warn, capture = record, storage }: Options) {
           target?.update(segments.join(' '))
         },
       })
+      return live
     }
 
     function append(samples: Float32Array) {
       const full = buffer.append(samples)
       stream?.append(samples)
-      if (full) interrupt('Recording reached ten minutes. Start another to continue.')
+      if (full) interrupt('Recording reached thirty minutes. Start another to continue.')
     }
 
     async function stop() {
@@ -214,7 +217,7 @@ function session({ model, warn, capture = record, storage }: Options) {
           warn('Could not record audio.', errorMessage(error))
           return false
         }
-        if (clip && saved.get().some(row => row.id === id) && (results || conversation() !== thread)) reset()
+        if (clip && saved.get().some(row => row.id === id) && conversation() !== thread) reset()
         else {
           phase.set('retry')
           warn('Could not finish dictation. Retry or discard.', errorMessage(error))
@@ -245,7 +248,7 @@ function session({ model, warn, capture = record, storage }: Options) {
       finishTake = () => pending ??= finalize()
       phase.set('recording')
       since.set(Date.now())
-      if (streamFailed || recovered) void finish()
+      if (recovered) void finish()
     } catch (error) {
       if (signal.aborted) return
       reset()

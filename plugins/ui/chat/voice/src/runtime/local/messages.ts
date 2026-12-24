@@ -2,6 +2,7 @@ interface Ask {
   id: number
   pcm: Float32Array
   vocabulary: string[]
+  prompt?: string
 }
 
 type Reply =

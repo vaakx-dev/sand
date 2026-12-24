@@ -70,8 +70,8 @@ class VoiceTest {
         val waiting = FirstSound(100)
         assertFalse(waiting.accept(silent, silent.size, true))
         assertFalse(waiting.accept(speech, speech.size, false))
-        assertFalse(waiting.expired(2599))
-        assertTrue(waiting.expired(2600))
+        assertFalse(waiting.expired(1599))
+        assertTrue(waiting.expired(1600))
         val live = FirstSound(100)
         assertTrue(live.accept(speech, speech.size, true))
         assertTrue(live.accept(silent, silent.size, true))
@@ -94,6 +94,14 @@ class VoiceTest {
         assertThrows(IllegalStateException::class.java) {
             withVoiceFocus(audio, {}) { throw AssertionError("Captured without focus") }
         }
+    }
+
+    @Test
+    fun focusLossOnlyStopsOnPermanentLossNotTransientOrDuck() {
+        assertFalse(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_GAIN))
+        assertFalse(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT))
+        assertFalse(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK))
+        assertTrue(shouldStopOnFocusChange(AudioManager.AUDIOFOCUS_LOSS))
     }
 
     @Test

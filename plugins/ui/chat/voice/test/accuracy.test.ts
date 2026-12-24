@@ -9,10 +9,11 @@ import { terms, workspace } from '../src/runtime/vocabulary'
 const dictionary = [{ source: 'dry dock', term: 'drydock' }, { source: 'astro', term: 'Astra' }]
 
 test('cleanup keeps intentional repeats, code, and boundaries while correcting speech', () => {
-  const clean = cleaner(dictionary, ['buildGraph', 'TaskRunner'])
+  const clean = cleaner(dictionary, ['buildGraph', 'TaskRunner', 'Library', 'River', 'LICENSE', 'README', 'render', 'HTTP', 'data_set', 'runner.ts'])
   expect(clean('Um, uh, er, erm, hmm.')).toBe('')
   expect(clean('Uh. we we need the the buildgraph ,astro !')).toBe('we need the buildGraph, Astra!')
   expect(clean('it it uses Dry Dock and taskrunner.')).toBe('it uses drydock and TaskRunner.')
+  expect(clean('Render the river library license and read me the http data_set in runner.ts.')).toBe('Render the river library license and read me the HTTP data_set in runner.ts.')
   const unchanged = 'I had had a very very good summer. astronomy, astro_lab, uh-oh, dry docking, `astro um`, node:fs at 3:15, https://example.org/astro.'
   expect(clean(unchanged)).toBe(unchanged)
 })
