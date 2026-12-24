@@ -6,9 +6,9 @@ import { definePlugin } from 'drydock'
 import { join } from 'node:path'
 import { type Media, media, mediaPath, mediaSign } from './contract'
 import { type Providers, scheduleCollect } from './gc'
-import { mediaRoute } from './route'
+import { mediaRoute, serveStored } from './route'
 import { createSized } from './route/sized'
-import { createSigner } from './sign'
+import { createSigner, signedLink } from './sign'
 import { loadKey } from './sign/key'
 import { createTokens } from '@sand/util/host'
 import { createStore } from './store'
@@ -33,6 +33,8 @@ export default definePlugin({
       putFile: store.putFile,
       path: store.path,
       data: store.data,
+      sign: (hash, name) => signedLink(tokens, hash, name).url,
+      serve: (hash, request) => serveStored(store, hash, request, { 'access-control-allow-origin': '*' }),
       exclude: store.exclude,
       include: store.include,
       inUse(hashes) {

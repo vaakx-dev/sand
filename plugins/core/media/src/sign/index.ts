@@ -8,11 +8,16 @@ import type { Tokens } from '@sand/util/host'
 
 type CwdOf = (session?: string) => string | undefined
 
+const encodeMediaName = (name: string) =>
+  encodeURIComponent(name || 'media').replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+
+export const signedLink = (tokens: Tokens, hash: string, name?: string) => {
+  const { token, expires } = tokens.issue(hash)
+  return { url: `${mediaPath}${token}/${encodeMediaName(name ?? 'media')}`, expires }
+}
+
 export const createSigner = (store: Store, tokens: Tokens, cwdOf: CwdOf) => {
-  const link = (hash: string, name: string) => {
-    const { token, expires } = tokens.issue(hash)
-    return { url: `${mediaPath}${token}/${encodeURIComponent(name)}`, expires }
-  }
+  const link = (hash: string, name: string) => signedLink(tokens, hash, name)
 
   const local = async (src: string, session?: string): Promise<Signed> => {
     const image = await localImage(src, cwdOf(session))

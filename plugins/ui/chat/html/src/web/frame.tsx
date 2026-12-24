@@ -4,7 +4,9 @@ import { shell, type SheetHandle } from '@sand/ui-shell/contract'
 import type { Kit } from '@sand/ui-kit/contract'
 import { joinDisposers } from '@sand/util'
 import { htmlPage, type HtmlRenderEntry } from '../contract'
+import { threads } from '@sand/web-client/contract'
 import { Watch, When } from '@sand/web-client/web/contract'
+import { rewriteMediaUrls } from '../page/media-url'
 import { hostPath } from '../page/protocol'
 import type { FrameContext } from './context'
 import { expandedPage } from './expand'
@@ -18,6 +20,14 @@ const expandButton = ({ floatButton, icon }: Kit, open: () => void) => (
   </div>
 )
 
+const resolveFrameUrl = (wire: FrameContext['wire'], path: string, device: string | undefined) => {
+  try {
+    return wire.url(path, device)
+  } catch {
+    return path
+  }
+}
+
 const framedPage = (ctx: FrameContext, thread: string, data: HtmlRenderEntry, resize: (height: number) => void) => {
   const { kit, wire } = ctx
   const status = sig<'loading' | 'failed' | 'ready'>('loading')
@@ -28,7 +38,9 @@ const framedPage = (ctx: FrameContext, thread: string, data: HtmlRenderEntry, re
     if (loading) return
     loading = true
     try {
-      html = await wire.call(htmlPage, { session: thread, render: data.id })
+      const raw = await wire.call(htmlPage, { session: thread, render: data.id })
+      const device = ctx.get(threads)?.get(thread)?.device
+      html = rewriteMediaUrls(raw, ({ path }) => resolveFrameUrl(wire, path, device))
       connection.show(html)
       status.set('ready')
     } catch {

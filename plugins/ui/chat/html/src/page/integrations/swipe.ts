@@ -17,9 +17,11 @@ const pans = (target: EventTarget | null, way: Way) => {
   return true
 }
 
+const onMedia = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('video, audio'))
+
 export const relaySwipes = () =>
   watchSwipes(window, (way, event, { target, clientX, clientY }) => {
-    if (event.defaultPrevented || editing(target) || onSelection(clientX, clientY) || !pans(target, way)) return
+    if (event.defaultPrevented || editing(target) || onMedia(target) || onSelection(clientX, clientY) || !pans(target, way)) return
     post(swipeStart, { way })
     return host
   })
