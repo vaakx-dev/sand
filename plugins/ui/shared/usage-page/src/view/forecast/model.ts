@@ -97,7 +97,7 @@ function historyPoints(points: Point[]): Point[] {
   for (const point of points) {
     const previous = history.at(-1)
     const { refill } = point
-    if (!previous || refill === undefined) {
+    if (!previous || refill === undefined || refill < previous.at || refill - previous.at > 2 * hour || point.at - refill > 2 * hour) {
       history.push(point)
       continue
     }
