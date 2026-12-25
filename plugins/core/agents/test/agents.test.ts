@@ -822,7 +822,7 @@ test('a queued parent includes a later nested turn under a sibling in the same f
   expect(seen[0]?.activeChildren.map(child => child.id)).toEqual([second.id])
   const scope = createApp()
   try {
-    const rebuilt = createAgents(scope, { ledger: app.get(ledger)!, root: join(home, 'agents'), llm: app.get(llm)!, models: app.get(modelSettings)!, sessions, turns })
+    const rebuilt = await createAgents(scope, { ledger: app.get(ledger)!, root: join(home, 'agents'), llm: app.get(llm)!, models: app.get(modelSettings)!, sessions, turns })
     expect(JSON.stringify(actual)).toBe(JSON.stringify(rebuilt.list()))
   } finally {
     await scope.dispose()
@@ -838,7 +838,7 @@ test('live projections match fresh ledger rebuilds across turns, nested usage, j
     const scope = createApp()
     try {
       scope.provide(backgroundJobs, jobs)
-      const rebuilt = createAgents(scope, { ledger: app.get(ledger)!, root: join(home, 'agents'), llm: app.get(llm)!, models: app.get(modelSettings)!, sessions, turns })
+      const rebuilt = await createAgents(scope, { ledger: app.get(ledger)!, root: join(home, 'agents'), llm: app.get(llm)!, models: app.get(modelSettings)!, sessions, turns })
       expect(JSON.stringify(service.list())).toBe(JSON.stringify(rebuilt.list()))
     } finally {
       await scope.dispose()
@@ -870,4 +870,28 @@ test('live projections match fresh ledger rebuilds across turns, nested usage, j
   await compare()
   await service.remove(child.id)
   await compare()
+})
+
+test('first greeting follows the checked-out branch and includes all pages of spend after restart', async () => {
+  sharedHome = mkdtempSync(join(tmpdir(), 'sand-agents-heads-'))
+  const first = await start(sharedHome)
+  const agent = first.agents.create({ role: 'thread', name: 'Notes', model: 'fake/m' })
+  const chat = first.sessions.require(agent.id)
+  const { db } = first.app.get(ledger)!
+  db.transaction(() => {
+    for (let i = 0; i < 520; i++) chat.append('usage', usageRecord(`record-${i}`, 1))
+  })()
+  const selected = chat.append('message', { role: 'assistant', content: [{ type: 'text', text: 'Selected' }] })
+  chat.append('settings', { model: 'fake/other' })
+  chat.append('message', { role: 'assistant', content: [{ type: 'text', text: 'Other branch' }] })
+  chat.checkout(selected.id)
+  await first.stop()
+  const second = await start(sharedHome)
+  expect(second.hello(helloAgents)).toMatchObject([{ model: 'fake/m', spent: 520, last: { text: 'Selected' } }])
+  second.app.get(ledger)!.db.query('update entries set data = ? where id = ?').run(
+    JSON.stringify({ role: 'assistant', content: [{ type: 'text', text: 'Edited' }] }), selected.id,
+  )
+  await second.stop()
+  const third = await start(sharedHome)
+  expect(third.hello(helloAgents)).toMatchObject([{ model: 'fake/m', spent: 520, last: { text: 'Edited' } }])
 })

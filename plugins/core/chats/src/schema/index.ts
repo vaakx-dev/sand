@@ -1,4 +1,5 @@
 import type { Ledger } from '@sand/ledger/contract'
+import { mediaSchema } from '../media/used'
 import { usageIndexes, usageWatermarkSchema } from '../usage'
 
 const touch = (id: string) => `insert or replace into changes (session) values (${id})`
@@ -80,6 +81,7 @@ const schema: string[][] = [
   usageWatermarkSchema,
   ['create index chats_updated on chats(coalesce(updated, created) desc)'],
   ['alter table entries add column client_request_id text'],
+  mediaSchema,
 ]
 
 const migrateChats = (ledger: Ledger) => ledger.migrate('chats', schema)

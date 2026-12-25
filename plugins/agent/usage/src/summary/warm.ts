@@ -77,6 +77,11 @@ export function warmUsage(rollup: UsageRollup, changed: () => void, report: (err
 
   return {
     schedule,
+    async fresh<T>(read: () => T | Promise<T>): Promise<T> {
+      await rollup.primeSand(() => stopped)
+      if (stopped) throw new Error('Usage reader stopped')
+      return read()
+    },
     freshHistory,
     stop() {
       stopped = true

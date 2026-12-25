@@ -32,7 +32,7 @@ import {
   isChildRole,
   stopsWork,
 } from './contract'
-import { readHeads, usageEntries } from './heads'
+import { readHeads } from './heads'
 import { ChildIndex, FamilyIndex } from './projection'
 import { HopGuard } from './hops'
 import { lastLine, lineOf } from './last'
@@ -209,7 +209,7 @@ function mergePatch(existing: AgentRecord, patch: AgentUpdatePatch, nextRole: Ag
   }
 }
 
-function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models, caps }: AgentsOptions): Agents {
+async function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models, caps }: AgentsOptions): Promise<Agents> {
   const { db, tx } = ledger
   const records = createRecords(db)
   const roster = new Map<string, AgentRecord>()
@@ -287,7 +287,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   const pendingDirs = new Map<string, Promise<void>>()
   const hops = new HopGuard()
 
-  let loaded = false
   let cachedList: AgentSummary[] | undefined
   let recheck: Timer | undefined
 
@@ -318,7 +317,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     sessions,
     turns,
     caps,
-    readUsage: (since, ids) => usageEntries(db, since, ids),
     ownerOf: place => (roster.has(place.id) ? place.id : undefined),
     parentSessionOf: place => roster.get(place.id)?.parent ?? place.parent ?? undefined,
     modelOf: id => models.select(chatOf(id))?.model,
@@ -610,7 +608,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
         for (const id of affectedAgents(job.parent)) touched.add(id)
       }
     }
-    if (loaded) refreshAncestors(touched)
+    refreshAncestors(touched)
   }
 
   function migrateLegacySettings(): void {
@@ -623,9 +621,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     }
   }
 
-  function ensureLoaded(): void {
-    if (loaded) return
-    loaded = true
+  async function load() {
     const stored = records.list()
     for (const agent of stored) setRoster(agent)
     migrateLegacySettings()
@@ -635,7 +631,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     }
     const chats = sessions.list()
     const byId = new Map(chats.map(chat => [chat.id, chat]))
-    const heads = readHeads(db, chats, new Set(roster.keys()))
+    const { heads, finished } = await readHeads(db, chats, new Set(roster.keys()))
     const live = new Map(turns.live().map(turn => [turn.session, turn]))
     for (const turn of live.values()) {
       if (roster.has(turn.session)) continue
@@ -643,23 +639,27 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       if (!chat?.parent) continue
       activeSubagents.set({ id: chat.id, parent: chat.parent, name: chat.title || 'Subagent', started: turn.started, ...statusFrom(turn) })
     }
-    spend.load(chats)
-    const initialSpend = spend.ofMany(stored, roster)
+    await spend.load(chats)
+    let deadline = performance.now() + 5
     for (const agent of stored) {
+      if (performance.now() >= deadline) {
+        await Bun.sleep(0)
+        deadline = performance.now() + 5
+      }
       const id = agent.id
       const chat = byId.get(id)
       if (!chat) {
-        setSummary(buildBaseSummary(agent, initialSpend.get(id)))
+        setSummary(buildBaseSummary(agent))
         continue
       }
-      const ended = heads.finished.get(id)
+      const ended = finished.get(id)
       const active = live.get(id)
       if (active) startedTimes.set(id, active.started)
       else if (ended) finishedTimes.set(id, ended.ended)
-      const { model = null, effort = null, speed = null } = active ? settingsOf(chatOf(id)) : heads.settings.get(id) ?? {}
-      const last = heads.lines.get(id)
+      const { model = null, effort = null, speed = null } = active ? settingsOf(chatOf(id)) : heads.get(id)?.settings ?? {}
+      const last = heads.get(id)?.last
       setSummary({
-        ...agent, model, effort, speed, talked: chat.talked, ...statusFrom(active ?? ended), ...initialSpend.get(id)!,
+        ...agent, model, effort, speed, talked: chat.talked, ...statusFrom(active ?? ended), ...spend.of(agent, roster),
         ...(last && { last }), activeChildren: [], recentChildren: [], childCount: 0,
       })
     }
@@ -674,20 +674,23 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       published.set(id, JSON.stringify(summary))
       schedule(summary.limit?.until)
     }
-    for (const id of summaries.keys()) project(id)
+    for (const id of summaries.keys()) {
+      project(id)
+      if (performance.now() < deadline) continue
+      await Bun.sleep(0)
+      deadline = performance.now() + 5
+    }
     cachedList = undefined
     schedule()
   }
 
   function requireRecord(id: string): AgentRecord {
-    ensureLoaded()
     const found = roster.get(id)
     if (!found) throw new Error(`No agent ${id}`)
     return found
   }
 
   function requireSummary(id: string): AgentSummary {
-    ensureLoaded()
     const found = summaries.get(id)
     if (!found) throw new Error(`No agent ${id}`)
     return found
@@ -734,7 +737,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   }
 
   function applySettingsChange(session: Session): void {
-    ensureLoaded()
     const cached = summaries.get(session.id)
     if (!cached) return
     const nextSettings = settingsOf(session)
@@ -744,7 +746,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   }
 
   function applySessionEntry(session: Session, entry: Entry): void {
-    ensureLoaded()
     if (entry.type === 'usage') {
       const payer = spend.add(entry)
       if (payer) {
@@ -796,7 +797,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   }
 
   function applyTurnChange(info: TurnInfo): void {
-    ensureLoaded()
     const cached = summaries.get(info.session)
     if (!cached) {
       applySubagentTurnChange(info)
@@ -828,18 +828,16 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
       touched.add(job.parent)
       for (const ancestorId of ancestors) touched.add(ancestorId)
     }
-    if (loaded && touched.size) refreshAncestors(touched)
+    if (touched.size) refreshAncestors(touched)
   }
 
   function applyJobStart(job: Job): void {
     if (job.status !== 'running') return
-    ensureLoaded()
     runningJobs.set({ id: job.id, parent: job.parent, started: job.started })
     refreshAncestors(affectedAgents(job.parent))
   }
 
   function applyJobEnd(job: Job): void {
-    ensureLoaded()
     const existing = runningJobs.get(job.id)
     runningJobs.delete(job.id)
     const parent = existing?.parent ?? job.parent
@@ -850,6 +848,7 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     clearTimeout(recheck)
     pending.clear()
   })
+  await load()
   ctx.watch(backgroundJobs, found => syncRunningJobs(found))
   ctx.on(sessionEntry, (session, entry) => applySessionEntry(session, entry))
   ctx.on(modelSettingsChange, session => applySettingsChange(session))
@@ -864,14 +863,12 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
   ctx.on(jobStart, job => applyJobStart(job))
   ctx.on(jobEnd, job => applyJobEnd(job))
   ctx.on(turnHold, conversation => {
-    ensureLoaded()
     const agent = summaries.get(conversation.id)
     return agent && stopsWork(agent) ? true : undefined
   })
 
   const service: Agents = {
     list(filter) {
-      ensureLoaded()
       flushAncestors()
       const all = filter?.overview ? (overview ??= [...summaries.values()].filter(inOverview)) : (cachedList ??= [...summaries.values()])
       if (!filter?.role && filter?.parent === undefined) return all
@@ -883,13 +880,11 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     },
 
     get(agentId) {
-      ensureLoaded()
       if (pending.has(agentId)) flushAncestors()
       return summaries.get(agentId)
     },
 
     create(input: AgentCreateInput) {
-      ensureLoaded()
       if (input.id && roster.has(input.id)) throw new Error(`Agent ${input.id} already exists`)
       if (input.parent) adoptThread(input.parent)
       validateCreateRole(input.role, input.parent, roster)
@@ -938,7 +933,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     },
 
     update(agentId: string, patch: AgentUpdatePatch) {
-      ensureLoaded()
       const existing = roster.get(agentId) ?? adoptableThread(agentId)
       if (!existing) throw new Error(`No agent ${agentId}`)
       const before = summaries.get(agentId) ?? buildBaseSummary(existing)
@@ -980,7 +974,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     },
 
     async remove(agentId: string) {
-      ensureLoaded()
       return removeOne(agentId)
     },
 
@@ -1048,14 +1041,12 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     },
 
     children(agentId, role, page) {
-      ensureLoaded()
       flushAncestors()
       const listed = children.page(agentId, page ?? {})
       return role ? listed.filter(child => child.role === role) : listed
     },
 
     details(agentId: string): AgentDetails | undefined {
-      ensureLoaded()
       flushAncestors()
       const agent = summaries.get(agentId)
       if (!agent) return undefined
@@ -1068,7 +1059,6 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     },
 
     discover(agentId: string): AgentSummary[] {
-      ensureLoaded()
       flushAncestors()
       const agent = summaries.get(agentId)
       if (!agent) return []

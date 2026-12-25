@@ -19,14 +19,12 @@ function usageHandlers(sources: ServeSources, changed = () => {}, report: (error
   const warm = warmUsage(rollup, changed, report)
   return {
     warm,
-    summary: (query: UsageQuery) => rollup.summary(withZone(query)),
-    summarySlim: (query: SummarySlimQuery & { cached?: boolean }) => query.cached ? warm.summary(withZone(query), query.ifNoneMatch) : rollup.summarySlim(withZone(query)),
-    history: (query: HistoryQueryInput) => rollup.history(withZone(query)),
-    historySlim: (query: HistorySlimQuery & { cached?: boolean }) => query.cached ? warm.history(!!query.includeAccounts, query.ifNoneMatch) : warm.freshHistory(withZone(query)),
+    summary: (query: UsageQuery) => warm.fresh(() => rollup.summary(withZone(query))),
+    summarySlim: (query: SummarySlimQuery & { cached?: boolean }) => query.cached ? warm.summary(withZone(query), query.ifNoneMatch) : warm.fresh(() => rollup.summarySlim(withZone(query))),
+    history: (query: HistoryQueryInput) => warm.fresh(() => rollup.history(withZone(query))),
+    historySlim: (query: HistorySlimQuery & { cached?: boolean }) => query.cached ? warm.history(!!query.includeAccounts, query.ifNoneMatch) : warm.fresh(() => warm.freshHistory(withZone(query))),
     readerSummary: (query: UsageQuery) => rollup.summary(withZone({ ...query, origin: 'sand' })),
   }
 }
 
-const summaryHandler = (sources: ServeSources) => usageHandlers(sources).summary
-
-export { summaryHandler, usageHandlers }
+export { usageHandlers }

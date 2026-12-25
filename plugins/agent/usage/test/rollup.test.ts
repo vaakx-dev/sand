@@ -448,7 +448,7 @@ test('a warmed page serves all standard ranges directly while the CLI scan is un
     expect(reads).toBe(before)
     ready = Promise.withResolvers<void>()
     chat.append('usage', makeRecord('two'))
-    expect(handlers.summarySlim({ ...usageQuery('30d'), cached: false })).toMatchObject({ total: { turns: 2 } })
+    expect(await handlers.summarySlim({ ...usageQuery('30d'), cached: false })).toMatchObject({ total: { turns: 2 } })
     expect(await handlers.historySlim({ since: 0, zone: 'UTC', includeAccounts: true, cached: false })).toMatchObject({
       profiles: [{ account: 'claude', id: 'five', readings: [{ at, reset, used: 0.2 }] }],
     })
@@ -462,6 +462,28 @@ test('a warmed page serves all standard ranges directly while the CLI scan is un
     expect(handlers.summarySlim({ ...usageQuery('30d'), origin: 'outside', cached: true })).toMatchObject({ total: { turns: 1 } })
   } finally {
     scan.resolve([])
+    handlers.warm.stop()
+    await sand.stop()
+  }
+})
+
+test('concurrent uncached requests share paged startup and do not block the next timer', async () => {
+  const sand = await startSand([])
+  const llm = () => makeLlm({})
+  const outside = new OutsideTurns({ llm, native: () => undefined, changed() {} })
+  const handlers = usageHandlers({ sessions: sand.sessions, outside, llm })
+  try {
+    const chat = sand.sessions.thread(sand.home)
+    for (let i = 0; i < 520; i++) chat.append('usage', makeRecord(`u${i}`))
+    const query = usageQuery('30d')
+    let yielded = false
+    const tick = setTimeout(() => { yielded = true }, 0)
+    const [summary, compact] = await Promise.all([handlers.summary(query), handlers.summarySlim(query)])
+    clearTimeout(tick)
+    expect(yielded).toBe(true)
+    expect(summary.total.turns).toBe(520)
+    expect(compact).toMatchObject({ total: { turns: 520 } })
+  } finally {
     handlers.warm.stop()
     await sand.stop()
   }

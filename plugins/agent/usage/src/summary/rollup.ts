@@ -399,6 +399,7 @@ function resolveStoreSeries(store: OriginStore, llm: LLM | undefined, known: Ret
 class UsageRollup {
   private readonly instance = crypto.randomUUID()
   private watermark: UsageWatermark | undefined
+  private priming?: Promise<void>
   private sandVersion = 0
   private cwdVersion = 0
   private sessionCwds = new Map<string, string>()
@@ -422,8 +423,17 @@ class UsageRollup {
       this.outside = next
       this.outsideRevision = snapshot.revision
     }
+    await this.primeSand(stopped)
+  }
+
+  primeSand(stopped: () => boolean) {
+    if (this.watermark) return
+    return this.priming ??= this.loadSand(stopped).finally(() => { this.priming = undefined })
+  }
+
+  private async loadSand(stopped: () => boolean) {
     const { sessions } = this.sources
-    if (!sessions.usagePage || !sessions.usageWatermark || this.watermark) return
+    if (!sessions.usagePage || !sessions.usageWatermark) return
     const before = sessions.usageWatermark()
     this.refreshSessionCwds()
     let at = Number.MIN_SAFE_INTEGER
