@@ -180,12 +180,16 @@ export default definePlugin({
     ctx.watch(inspector, found => {
       if (!found) return
       return joinDisposers(
-        found.runningCount(subject => (subject.draft ? 0 : activityDeps.read(subject).runningCount)),
+        found.activitySummary(subject => (subject.draft ? '' : activityDeps.read(subject).summary)),
         found.row({
           id: 'running-activity',
           group: 'running',
           order: 1,
-          shows: subject => !subject.draft && activityDeps.read(subject).runningCount > 0,
+          shows: subject => {
+            if (subject.draft) return false
+            const { servers, jobs } = activityDeps.read(subject)
+            return servers.length + jobs.length > 0
+          },
           render: subject => <Watch source={activity.value}>{view => view?.runningActivityView(activityDeps, subject)}</Watch>,
         }),
         found.row({

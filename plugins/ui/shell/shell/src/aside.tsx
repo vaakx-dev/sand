@@ -137,7 +137,7 @@ function AsideHead({ model, spec, surface }: { model: Model; spec: Aside; surfac
             : { height: 40, paddingLeft: 6, paddingRight: 6 }
         }
       >
-        <div className="grid min-w-0 flex-1 grid-cols-1 items-center justify-items-center">
+        <div className={`grid min-w-0 flex-1 grid-cols-1 items-center ${surface === 'panel' ? 'justify-items-center' : ''}`}>
           {spec.head ? (
             headContent
           ) : (
@@ -184,7 +184,7 @@ function AsidePopover({ model, anchorRef }: { model: Model; anchorRef: React.Ref
         zIndex: Z_STICKY,
         display: 'flex',
         flexDirection: 'column',
-        overflow: 'auto',
+        overflow: 'hidden',
         backgroundColor: tokens.backgroundStrong,
         padding: 8,
         width: '19rem',

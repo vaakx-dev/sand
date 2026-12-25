@@ -54,6 +54,7 @@ interface Agent extends Record<AgentCap, number | null>, AgentSettings {
 }
 
 interface ActiveDescendantSummary {
+  busySince?: number
   id: string
   name: string
   role: ChildAgentRole
@@ -63,6 +64,7 @@ interface ActiveDescendantSummary {
 }
 
 interface AgentChildSummary {
+  busySince?: number
   id: string
   role: ChildAgentRole
   parent: string

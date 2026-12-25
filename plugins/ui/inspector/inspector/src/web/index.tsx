@@ -17,7 +17,7 @@ import {
   inspector,
   type InspectorEditor,
   type InspectorRow,
-  type RunningCount,
+  type ActivitySummary,
   usageThread,
   usageThreadChange,
   usageThreadLeave,
@@ -42,7 +42,7 @@ export default definePlugin({
 
     const rows = sig<InspectorRow[]>([])
     const editors = sig<InspectorEditor[]>([])
-    const counters = sig<RunningCount[]>([])
+    const summaries = sig<ActivitySummary[]>([])
     const editingFor = sig<string | undefined>(undefined)
 
     const addRow = (row: InspectorRow) => {
@@ -53,8 +53,8 @@ export default definePlugin({
     const shownRows = (subject: Subject) => rows.get().filter(row => row.shows(subject)).toSorted(byOrder)
     const editorFor = (subject: Subject | undefined) => (subject ? editors.get().find(editor => editor.shows(subject)) : undefined)
     const isEditing = (subject: Subject | undefined) => Boolean(subject && editingFor.get() === subject.session && editorFor(subject))
-    const runningTotal = (subject: Subject | undefined) =>
-      subject ? counters.get().reduce((sum, read) => sum + Math.max(0, read(subject)), 0) : 0
+    const activitySummary = (subject: Subject | undefined) =>
+      subject ? summaries.get().map(read => read(subject)).filter(Boolean).join(' · ') : ''
 
     ctx.watch(modelButton, foundButton => {
       if (!foundButton) return
@@ -215,7 +215,7 @@ export default definePlugin({
       usageWatcher: () => featureOn('usage') ? watchUsage.get() : undefined,
       editorFor,
       isEditing,
-      runningTotal,
+      activitySummary,
       startEdit: session => editingFor.set(session),
       stopEdit: () => editingFor.set(undefined),
     }
@@ -243,9 +243,9 @@ export default definePlugin({
         editors.update(all => [...all, editor])
         return () => editors.update(all => all.filter(other => other !== editor))
       },
-      runningCount(source) {
-        counters.update(all => [...all, source])
-        return () => counters.update(all => all.filter(other => other !== source))
+      activitySummary(source) {
+        summaries.update(all => [...all, source])
+        return () => summaries.update(all => all.filter(other => other !== source))
       },
     })
   },

@@ -14,7 +14,7 @@ export interface InspectorParts {
   usageWatcher(): ((session: string, device: string) => () => void) | undefined
   editorFor(subject: Subject | undefined): InspectorEditor | undefined
   isEditing(subject: Subject | undefined): boolean
-  runningTotal(subject: Subject | undefined): number
+  activitySummary(subject: Subject | undefined): string
   startEdit(session: string): void
   stopEdit(): void
 }
@@ -354,7 +354,7 @@ export function InspectorHead({ parts, route }: { parts: InspectorParts; route: 
   const { subject, editing, running, canEdit } = useComputed(() => {
     const subject = parts.shell.subjectOf(route())
     const editing = parts.isEditing(subject)
-    return { subject, editing, running: editing ? 0 : parts.runningTotal(subject), canEdit: Boolean(parts.editorFor(subject)) }
+    return { subject, editing, running: editing ? '' : parts.activitySummary(subject), canEdit: Boolean(parts.editorFor(subject)) }
   })
 
   if (editing) {
@@ -368,15 +368,13 @@ export function InspectorHead({ parts, route }: { parts: InspectorParts; route: 
 
   return (
     <div style={{ display: 'flex', minWidth: 0, flex: 1, alignItems: 'center', gap: 8 }}>
-      <span style={{ fontSize: 13, fontWeight: 600, color: theme.color }}>Details</span>
-      {running > 0 ? (
+      <span className="shrink-0 text-sm font-semibold text-neutral-100">Details</span>
+      {running ? (
         <span
           style={{
             display: 'inline-flex',
-            flexShrink: 0,
             alignItems: 'center',
-            gap: 6,
-            borderRadius: 4,
+            borderRadius: 6,
             backgroundColor: theme.backgroundHover,
             padding: '4px 8px',
             fontSize: 11,
@@ -386,8 +384,7 @@ export function InspectorHead({ parts, route }: { parts: InspectorParts; route: 
             fontVariantNumeric: 'tabular-nums',
           }}
         >
-          <span style={{ width: 6, height: 6, borderRadius: 9999, backgroundColor: theme.color }} />
-          {running} running
+          {running}
         </span>
       ) : null}
       <span style={{ flex: 1 }} />
@@ -429,8 +426,11 @@ export function InspectorBody({ parts, route }: { parts: InspectorParts; route: 
   if (!subject) return null
 
   const stableSubject = () => current() ?? subject
-  if (editor) return <InspectorEditorSlot key={session} editor={editor} subject={stableSubject} done={parts.stopEdit} />
-  return <InspectorRows parts={parts} subject={stableSubject} />
+  return (
+    <div key={`${session}:${editor?.id ?? ''}`} className="min-h-0 min-w-0 overflow-y-auto">
+      {editor ? <InspectorEditorSlot editor={editor} subject={stableSubject} done={parts.stopEdit} /> : <InspectorRows parts={parts} subject={stableSubject} />}
+    </div>
+  )
 }
 
 function InspectorRows({ parts, subject }: { parts: InspectorParts; subject: () => Subject }) {

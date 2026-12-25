@@ -1,4 +1,4 @@
-import type { AgentRole, AgentStatus, AgentSummary } from '@sand/agents/contract'
+import type { AgentStatus, AgentSummary } from '@sand/agents/contract'
 import type { ClientDevServer, DevServers } from '@sand/dev-servers/contract'
 import type { Jobs, WireJob } from '@sand/jobs/contract'
 import type { Subject } from '@sand/ui-shell/contract'
@@ -22,7 +22,7 @@ interface RunningJob {
 interface ActiveAgentItem {
   id: string
   name: string
-  role: AgentRole
+  busySince?: number
   statusText: string
 }
 
@@ -30,7 +30,7 @@ interface ActivitySnapshot {
   servers: RunningServer[]
   jobs: RunningJob[]
   activeAgents: ActiveAgentItem[]
-  runningCount: number
+  summary: string
 }
 
 interface ActivityInput {
@@ -43,7 +43,7 @@ interface ActivityInput {
 interface AgentNode {
   id: string
   name: string
-  role: AgentRole
+  busySince?: number
   status: AgentStatus
   waiting?: string
   activeDescendants?: number
@@ -58,14 +58,7 @@ function collectNodes(agents: readonly AgentSummary[], rootId: string) {
   for (const agent of agents) {
     byId.set(agent.id, agent)
     if (agent.id === rootId) {
-      nodes.set(agent.id, {
-        id: agent.id,
-        name: agentName(agent),
-        role: agent.role,
-        status: agent.status,
-        waiting: agent.waiting,
-        activeDescendants: agent.activeDescendants,
-      })
+      nodes.set(agent.id, agent)
     }
     if (agent.parent) {
       const group = byParent.get(agent.parent) ?? []
@@ -81,39 +74,19 @@ function collectNodes(agents: readonly AgentSummary[], rootId: string) {
     for (const child of byParent.get(parentId) ?? []) {
       if (ids.has(child.id)) continue
       ids.add(child.id)
-      nodes.set(child.id, {
-        id: child.id,
-        name: agentName(child),
-        role: child.role,
-        status: child.status,
-        waiting: child.waiting,
-        activeDescendants: child.activeDescendants,
-      })
+      nodes.set(child.id, child)
       queue.push(child.id)
     }
     for (const child of parentSummary?.activeChildren ?? []) {
       if (!ids.has(child.id)) {
         ids.add(child.id)
-        nodes.set(child.id, {
-          id: child.id,
-          name: agentName(child),
-          role: child.role,
-          status: child.status,
-          waiting: child.waiting,
-          activeDescendants: child.activeDescendants,
-        })
+        nodes.set(child.id, child)
         queue.push(child.id)
       }
       for (const nested of child.activeDescendantList ?? []) {
         if (ids.has(nested.id)) continue
         ids.add(nested.id)
-        nodes.set(nested.id, {
-          id: nested.id,
-          name: agentName(nested),
-          role: nested.role,
-          status: nested.status,
-          waiting: nested.waiting,
-        })
+        nodes.set(nested.id, nested)
       }
     }
   }
@@ -142,7 +115,10 @@ function agentStatusText(node: AgentNode, serversCount: number, jobsCount: numbe
 
 function collectActivity({ rootId, agents, servers, jobs }: ActivityInput): ActivitySnapshot {
   const { ids, nodes } = collectNodes(agents, rootId)
-  const ownerNameOf = (sessionId: string) => nodes.get(sessionId)?.name ?? 'Session'
+  const ownerNameOf = (sessionId: string) => {
+    const owner = nodes.get(sessionId)
+    return owner ? agentName(owner) : 'Session'
+  }
 
   const serverCounts = new Map<string, number>()
   const jobCounts = new Map<string, number>()
@@ -171,8 +147,8 @@ function collectActivity({ rootId, agents, servers, jobs }: ActivityInput): Acti
     if (!working && ownedServers === 0 && ownedJobs === 0) continue
     activeAgents.push({
       id,
-      name: node.name,
-      role: node.role,
+      name: agentName(node),
+      busySince: node.busySince,
       statusText: agentStatusText(node, ownedServers, ownedJobs),
     })
   }
@@ -181,7 +157,11 @@ function collectActivity({ rootId, agents, servers, jobs }: ActivityInput): Acti
     servers: runningServers,
     jobs: runningJobs,
     activeAgents,
-    runningCount: runningServers.length + runningJobs.length,
+    summary: [
+      activeAgents.length && plural(activeAgents.length, 'agent'),
+      runningServers.length && plural(runningServers.length, 'server'),
+      runningJobs.length && plural(runningJobs.length, 'job'),
+    ].filter(Boolean).join(' · '),
   }
 }
 

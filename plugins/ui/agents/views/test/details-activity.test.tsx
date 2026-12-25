@@ -75,7 +75,7 @@ test('collectActivity rolls up descendant servers and jobs and filters out idle 
     jobs,
   })
 
-  expect(snapshot.runningCount).toBe(2)
+  expect(snapshot.summary).toBe('2 agents · 1 server · 1 job')
   expect(snapshot.servers).toHaveLength(1)
   expect(snapshot.servers[0]?.ownerName).toBe('Web UI')
   expect(snapshot.servers[0]?.detail).toBe('localhost:3000')
@@ -86,6 +86,42 @@ test('collectActivity rolls up descendant servers and jobs and filters out idle 
   expect(snapshot.activeAgents.find(agent => agent.id === 'sub-idle')).toBeUndefined()
   expect(snapshot.activeAgents[0]?.statusText).toBe('Working · 1 server')
   expect(snapshot.activeAgents[1]?.statusText).toBe('1 job')
+})
+
+test('active agents expand, stop independently of navigation and collapse back to the first five', async () => {
+  const { activeAgentsView } = await import('../src/web/profile/activity')
+  const agents = sig(Array.from({ length: 12 }, (_, index) => makeAgent({
+    id: String(index), name: `Worker ${index}`, role: 'sub', parent: 'root', status: 'working', busySince: Date.now() - 120_000,
+  })))
+  const read = () => collectActivity({ rootId: 'root', agents: agents.get(), jobs: [], servers: [] })
+  const opened: Route[] = []
+  const parts = {
+    ctx: { kit, shell: { open: (route: Route) => opened.push(route) } },
+    store: { stop: async (id: string) => agents.update(all => all.filter(agent => agent.id !== id)) },
+    toasts: { attempt: async (_label: string, fn: () => Promise<unknown>) => fn() },
+  } as unknown as Parts
+  const view = activeAgentsView({ parts, read, servers: () => undefined, jobs: () => undefined }, () => ({ session: 'root', device: 'pc' }))
+  let bubbled = 0
+  const host = mount(<div onClick={() => bubbled++}>{view}</div>)
+  const rows = () => [...host.querySelectorAll<HTMLButtonElement>('button[aria-label^="Open "]')]
+  const toggle = () => flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click())
+  expect(read().summary).toBe('12 agents')
+  expect(rows()).toHaveLength(5)
+  expect(rows()[0]?.textContent).toContain('Working · 2m')
+  toggle()
+  expect(rows()).toHaveLength(12)
+  bubbled = 0
+  flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-label="Stop Worker 7"]')!.click())
+  expect(bubbled).toBe(0)
+  expect(opened).toEqual([])
+  expect(rows()).toHaveLength(11)
+  rows()[7]!.click()
+  expect(opened).toEqual([{ kind: 'thread', id: '8' }])
+  toggle()
+  expect(rows()).toHaveLength(5)
+  flushSync(() => agents.set([]))
+  expect(read().summary).toBe('')
+  expect(rows()).toHaveLength(0)
 })
 
 test('runningActivityView Stop and Open buttons trigger server and job actions', () => {
@@ -141,7 +177,7 @@ test('runningActivityView Stop and Open buttons trigger server and job actions',
           servers: [{ server, title: 'dev-app', ownerName: 'Web UI', detail: 'localhost:5173' }],
           jobs: [{ job, title: 'typecheck watch', ownerName: 'Build Watcher' }],
           activeAgents: [],
-          runningCount: 2,
+          summary: '1 server · 1 job',
         }),
       },
       () => subject,
@@ -167,7 +203,8 @@ test('runningActivityView Stop and Open buttons trigger server and job actions',
 
   openButton?.click()
   stopServerButton?.click()
-  stopJobButton?.click()
+  flushSync(() => stopJobButton?.click())
+  expect(host.textContent).not.toContain(job.command)
 
   expect(opened).toEqual([server])
   expect(stoppedServers).toEqual([server])
@@ -263,7 +300,7 @@ test('Details keeps edits through activity and immediately saves the current bot
     },
     usageWatcher: () => undefined,
     shownRows: () => [],
-    runningTotal: () => 0,
+    activitySummary: () => '',
   }
   const host = mount(<InspectorBody route={() => ({ kind: 'bot', id: session.get() })} parts={inspector} />)
   const field = (label: string) => host.querySelector<HTMLInputElement>('input[aria-label="' + label + '"]')!
@@ -369,8 +406,8 @@ test('inspector toggles between default Details view and Edit view with live run
   const api = app.get(inspector) as Inspector
   expect(registeredAside).toBeDefined()
 
-  const running = sig(2)
-  api.runningCount(() => running.get())
+  const running = sig('12 agents · 1 job')
+  api.activitySummary(() => running.get())
   api.row({
     id: 'session-row',
     group: 'place',
@@ -392,7 +429,11 @@ test('inspector toggles between default Details view and Edit view with live run
   )
 
   expect(host.textContent).toContain('Details')
-  expect(host.textContent).toContain('2 running')
+  expect(host.textContent).toContain('12 agents · 1 job')
+  flushSync(() => running.set(''))
+  expect(host.textContent).not.toContain('12 agents · 1 job')
+  flushSync(() => running.set('1 job'))
+  expect(host.textContent).toContain('1 job')
   expect(host.textContent).toContain('Session info row')
   expect(host.textContent).not.toContain('Edit form fields')
 
@@ -402,7 +443,7 @@ test('inspector toggles between default Details view and Edit view with live run
 
   expect(host.textContent).toContain('Edit form fields')
   expect(host.textContent).not.toContain('Session info row')
-  expect(host.textContent).not.toContain('2 running')
+  expect(host.textContent).not.toContain('1 job')
 
   const backButton = host.querySelector('button[title="Back to Details"]') as HTMLButtonElement | null
   expect(backButton).not.toBeNull()

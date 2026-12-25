@@ -1,54 +1,36 @@
 import type { Subject } from '@sand/ui-shell/contract'
 import { threadRouteKind } from '@sand/web-client/contract'
-import { Rows, Watch, When } from '@sand/web-client/web/contract'
+import { Rows, When } from '@sand/web-client/web/contract'
 import { derive, onInterval, sig, type Sig } from '@sand/reactive'
-import type { ReactNode as Child } from 'react'
+import { duration } from '@sand/util'
 import type { Parts } from '../parts'
 import type { ActivityDeps, ActiveAgentItem, RunningJob, RunningServer } from './snapshot'
 
-function formatElapsed(ms: number) {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  if (seconds < 60) return `${seconds}s`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`
-  const hours = Math.floor(minutes / 60)
-  return `${hours}h ${minutes % 60}m`
-}
+const AGENT_LIMIT = 5
 
-interface ActivityRowOptions {
-  lead: Child
-  title: () => string
-  meta: () => string
-  trailing: Child
-}
-
-function activityRow({ lead, title, meta, trailing }: ActivityRowOptions) {
-  return (
-    <div className="flex min-w-0 items-center gap-2 px-2 py-1.5">
-      {lead}
-      <div className="flex min-w-0 flex-1 flex-col gap-px">
-        <span className="truncate text-sm font-medium text-neutral-100"><Watch source={title}>{value => value}</Watch></span>
-        <span className="truncate text-xs text-neutral-400"><Watch source={meta}>{value => value}</Watch></span>
-      </div>
-      {trailing}
-    </div>
-  )
+function stopButton(kit: Parts['ctx']['kit'], title: () => string, stop: () => void) {
+  return kit.plainButton({
+    class: 'ui-touch-target inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-danger-500/30 px-2 text-xs font-medium text-danger-400 transition-colors hover:bg-danger-500/10 touch:h-8',
+    'aria-label': () => `Stop ${title()}`,
+    onClick: event => {
+      event.stopPropagation()
+      stop()
+    },
+  }, kit.icon('stop', 'xs', true), 'Stop')
 }
 
 function serverRow(deps: ActivityDeps, item: Sig<RunningServer>) {
   const { kit } = deps.parts.ctx
   const open = () => deps.servers()?.open(item.get().server)
   const stop = () => deps.servers()?.stop(item.get().server)
-  return activityRow({
-    lead: <span className="inline-flex shrink-0 text-neutral-400">{kit.icon('globe', 'sm')}</span>,
+  return kit.listRow({
+    lead: kit.icon('globe', 'sm'),
     title: () => item.get().title,
     meta: () => `Owner: ${item.get().ownerName}${item.get().detail ? ` · ${item.get().detail}` : ''}`,
-    trailing: (
-      <div className="flex shrink-0 items-center gap-1">
-        {kit.iconButton({ size: 'sm', title: 'Open', 'aria-label': () => `Open ${item.get().title}`, onClick: open }, kit.icon('external', 'sm'))}
-        {kit.iconButton({ size: 'sm', title: 'Stop', 'aria-label': () => `Stop ${item.get().title}`, onClick: stop }, kit.icon('stop', 'sm'))}
-      </div>
-    ),
+    'aria-label': () => `Open ${item.get().title}`,
+    onClick: open,
+    trail: kit.icon('external', 'sm'),
+    actions: stopButton(kit, () => item.get().title, stop),
   })
 }
 
@@ -61,10 +43,10 @@ function jobRow(deps: ActivityDeps, item: Sig<RunningJob>, now: Sig<number>) {
     kit.listRow({
       lead: kit.icon('term', 'sm'),
       title: () => item.get().title,
-      meta: () => `Owner: ${item.get().ownerName} · ${formatElapsed(now.get() - item.get().job.started)}`,
+      meta: () => `Owner: ${item.get().ownerName} · ${duration(now.get() - item.get().job.started)}`,
       expanded: open,
       onClick: open.toggle(),
-      actions: kit.iconButton({ size: 'sm', title: 'Stop', 'aria-label': () => `Stop ${item.get().title}`, onClick: stop }, kit.icon('stop', 'sm')),
+      actions: stopButton(kit, () => item.get().title, stop),
     }),
     <When source={open}>{() => kit.rowDetail(deps.jobs()?.detail(item.get().job))}</When>,
   )
@@ -96,27 +78,42 @@ function runningActivityView(deps: ActivityDeps, subject: () => Subject) {
   )
 }
 
-function activeAgentRow(parts: Parts, item: Sig<ActiveAgentItem>) {
+function activeAgentRow(parts: Parts, item: Sig<ActiveAgentItem>, now: Sig<number>) {
   const { kit, shell } = parts.ctx
-  const open = () => shell.open({ kind: threadRouteKind, id: item.get().id })
-  return activityRow({
-    lead: <span className="inline-flex shrink-0 text-neutral-400">{kit.icon('sparkles', 'sm')}</span>,
+  const stop = () => void parts.toasts.attempt(`Couldn’t stop ${item.get().name}`, () => parts.store.stop(item.get().id))
+  return kit.listRow({
+    lead: kit.icon('sparkles', 'sm'),
     title: () => item.get().name,
-    meta: () => item.get().statusText,
-    trailing: kit.secondaryAction({ size: 'sm', 'aria-label': () => `Open ${item.get().name}`, onClick: open }, 'Open'),
+    meta: () => {
+      const { statusText, busySince } = item.get()
+      return busySince === undefined ? statusText : `${statusText} · ${duration(now.get() - busySince)}`
+    },
+    'aria-label': () => `Open ${item.get().name}`,
+    opens: true,
+    onClick: () => shell.open({ kind: threadRouteKind, id: item.get().id }),
+    actions: stopButton(kit, () => item.get().name, stop),
   })
 }
 
 function activeAgentsView(deps: ActivityDeps, subject: () => Subject) {
+  const { kit } = deps.parts.ctx
   const agents = derive(() => deps.read(subject()).activeAgents)
+  const expanded = sig(false)
+  const visible = derive(() => expanded.get() ? agents.get() : agents.get().slice(0, AGENT_LIMIT))
+  const now = sig(Date.now())
   return (
-    <div className="flex min-w-0 flex-col">
-      {deps.parts.ctx.kit.cardCaption('Active agents')}
+    <div className="flex min-w-0 flex-col" ref={node => (node ? onInterval(() => now.set(Date.now()), 5_000) : undefined)}>
+      {kit.cardCaption(() => `Active agents · ${agents.get().length}`)}
       <div className="ui-divider-list flex min-w-0 flex-col">
-        <Rows items={agents} identify={agent => agent.id}>
-          {agent => activeAgentRow(deps.parts, agent)}
+        <Rows items={visible} identify={agent => agent.id}>
+          {agent => activeAgentRow(deps.parts, agent, now)}
         </Rows>
       </div>
+      <When source={() => agents.get().length > AGENT_LIMIT}>
+        {() => kit.quietButton({ size: 'sm', 'aria-expanded': expanded, onClick: expanded.toggle() },
+          () => expanded.get() ? 'Show fewer' : `Show all ${agents.get().length} agents`,
+        )}
+      </When>
     </div>
   )
 }

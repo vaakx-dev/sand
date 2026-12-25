@@ -38,7 +38,8 @@ test('a thread whose turn ended shows it is waiting on its subagent while that s
 
   await page.getByText('The lead is on it.').waitFor()
   await waiting.waitFor()
-  expect(await page.getByRole('button', { name: 'Stop' }).count()).toBe(0)
+  expect(await page.getByRole('button', { name: 'Stop', exact: true }).count()).toBe(0)
+  await page.locator('[data-part="aside"][aria-label="Details"]').getByRole('button', { name: 'Stop Lead', exact: true }).waitFor()
   expect(await page.locator('[data-part="sidebar"]').getByText('Lead').count()).toBe(0)
 
   await waiting.click()

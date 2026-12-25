@@ -161,6 +161,7 @@ function toChildSummary(
     initial: summary.initial,
     color: summary.color,
     status: summary.status,
+    busySince: summary.busySince,
     ...(summary.waiting && { waiting: summary.waiting }),
     paused: summary.paused,
     spent: summary.spent,
@@ -374,13 +375,13 @@ function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, models
     for (const child of children.snapshot(rootId).activeChildren) {
       if (isActiveStatus(child.status)) {
         const { id, name, role, parent, status, waiting } = child
-        result.push({ id, name, role, parent, status, ...(waiting && { waiting }) })
+        result.push({ id, name, role, parent, status, busySince: child.busySince, ...(waiting && { waiting }) })
       }
       for (const nested of child.activeDescendantList ?? []) if (roster.has(nested.id)) result.push(nested)
     }
     const subs = activeSubagents.under(rootId).sort((a, b) => b.started - a.started || b.id.localeCompare(a.id))
-    for (const { id, name, parent, status, waiting } of subs) {
-      result.push({ id, name, role: 'sub', parent, status, ...(waiting && { waiting }) })
+    for (const { id, name, parent, status, waiting, started } of subs) {
+      result.push({ id, name, role: 'sub', parent, status, busySince: started, ...(waiting && { waiting }) })
     }
     return result
   }
