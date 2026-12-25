@@ -377,6 +377,7 @@ test('rolls active and waiting descendants into parent summaries and emits agent
   expect(botActive?.activeDescendants).toBe(2)
   expect(botActive?.waitingDescendants).toBe(1)
   expect(botActive?.busySince).toBe(10_000)
+  expect(botActive?.activeChildren.find(child => child.id === jsUnicode.id)?.busySince).toBe(12_000)
   expect(botActive?.activeChildren.map(child => child.id).sort()).toEqual([jsVm.id, jsUnicode.id].sort())
 
   const listedChildren = await ask(agentChildren, { agentId: bot.id })

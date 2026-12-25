@@ -18,12 +18,12 @@ export interface InspectorEditor {
   render(subject: () => Subject, done: () => void): ReactNode
 }
 
-export type RunningCount = (subject: Subject) => number
+export type ActivitySummary = (subject: Subject) => string
 
 export interface Inspector {
   row(row: InspectorRow): Dispose
   editor(editor: InspectorEditor): Dispose
-  runningCount(source: RunningCount): Dispose
+  activitySummary(source: ActivitySummary): Dispose
 }
 
 export const inspector = service<Inspector>('inspector')
