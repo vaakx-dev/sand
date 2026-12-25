@@ -11,7 +11,7 @@ check()
 `
 
 function watchFileCommand(path: string) {
-  return `"${process.execPath.replaceAll('\\', '/')}" -e "${source}" "${path}"`
+  return `"${process.execPath.replaceAll('\\', '/')}" -e "${source}" "${path.replaceAll('\\', '/')}"`
 }
 
 export { serverCommand, watchFileCommand }

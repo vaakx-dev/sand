@@ -29,6 +29,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@sand/harness": "workspace:*",
     "@sand/zip": "workspace:*",
     "playwright": "^1.64.1"
   }
