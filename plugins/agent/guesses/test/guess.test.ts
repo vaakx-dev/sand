@@ -2,6 +2,7 @@ import type { Wire } from '@sand/devices-contract'
 import { startSand, type Sand } from '@sand/harness'
 import type { Source } from '@sand/replay/contract'
 import { afterEach, expect, test } from 'bun:test'
+import { guessNext } from '../src/ask'
 import { type Guess, guessChange, guessRead } from '../src/contract'
 import { createGuesses } from '../src/web/guesses'
 
@@ -51,6 +52,17 @@ test("asks an app's own session beside the thread instead of sending into it", a
   const calls = sand!.native('n').map(call => call.type)
   expect(calls.filter(type => type === 'send')).toHaveLength(1)
   expect(calls).toContain('aside')
+})
+
+test('provider diagnostics are not usable guesses, even inside quotes', async () => {
+  const replies = ['"⚠ failed to construct executor: plan model not specified"', 'Error: connection reset', 'Failed to construct executor: missing model', 'Explain the error: what failed?']
+  const chat = await start({ id: 'diagnostics', api: 'anthropic', models: ['m'], replies: replies.map(text => [said(text)]) })
+  const request = { model: 'diagnostics/m', system: '', messages: [], tools: [] }
+  const next = () => guessNext(sand!.llm, chat, request, new AbortController().signal)
+  expect(await next()).toBe('')
+  expect(await next()).toBe('')
+  expect(await next()).toBe('')
+  expect(await next()).toBe('Explain the error: what failed?')
 })
 
 test('trims overlong aside replies instead of dropping them', async () => {

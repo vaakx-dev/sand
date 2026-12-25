@@ -6,6 +6,8 @@ import { oneLine } from '@sand/util'
 
 const MOST_GUESS_CHARS = 300
 
+const DIAGNOSTIC = /^(?:⚠|(?:(?:api|provider|request|internal|server) )?error:|failed to\b|[A-Z_]+ \(code \d{3}\):)/i
+
 const FIRST_SENTENCE = /^.+?[.!?](?=\s|$)/
 
 const PROMPT =
@@ -37,7 +39,8 @@ const capped = (text: string) => {
 
 const cleaned = (text: string) => {
   const full = stripQuotes(text)
-  if (!full || full.length <= MOST_GUESS_CHARS) return full
+  if (DIAGNOSTIC.test(full)) return ''
+  if (full.length <= MOST_GUESS_CHARS) return full
   const line = firstLine(text)
   if (line && line.length <= MOST_GUESS_CHARS) return line
   const sentence = firstSentence(line || full)
