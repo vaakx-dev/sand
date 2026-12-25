@@ -38,7 +38,8 @@ const HTTP_STATUS = /\b(?:HTTP|code) (\d{3})\b/
 const RATE_LIMIT_TEXT = /rate limit|resource_exhausted/i
 const QUOTA_TEXT = /quota reached|quota will reset|exhausted your capacity/i
 const NOT_FOUND_TEXT = /\bNOT_FOUND\b|\b(?:HTTP|code) 404\b|Requested entity was not found/i
-const INLINE_ERROR = /^\n⚠\s+([^\n]+)\n?$/
+const INLINE_BANNER = /^\s*\n⚠(?: (.+))?$/
+const EXECUTOR_FAILURE = /^failed to construct executor\b/i
 const ALLOW = ['allow_always', 'allow_once']
 const REJECT = ['reject_once', 'reject_always']
 const MCP_CALLER = 'call_mcp_tool'
@@ -144,8 +145,7 @@ function promptBlocks(content: ModelContent[], media: Media) {
 async function chooseModel({ client, sessionId, created }: Choosing, model: string) {
   const option = modelOption(configOptions(created.configOptions))
   if (option) return client.request('session/set_config_option', { sessionId, configId: option.id, value: model })
-  if (Array.isArray(fieldsOf(created.models).availableModels)) return client.request('session/set_model', { sessionId, modelId: model })
-  return undefined
+  return client.request('session/set_model', { sessionId, modelId: model })
 }
 
 function statusOf(message: string): number | undefined {
@@ -159,10 +159,9 @@ function isNotFound(message: string): boolean {
 }
 
 function inlineErrorOf(text: string): string | undefined {
-  const match = INLINE_ERROR.exec(text)
-  if (!match) return undefined
-  const message = match[1]!.trim()
-  return statusOf(message) !== undefined || isNotFound(message) ? message : undefined
+  const message = INLINE_BANNER.exec(text.trimEnd())?.[1]
+  if (!message) return undefined
+  return statusOf(message) !== undefined || isNotFound(message) || EXECUTOR_FAILURE.test(message) ? message : undefined
 }
 
 async function rateLimited({ folder, report }: SessionNeeds, message: string) {
@@ -198,17 +197,26 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
   let refused: string | undefined
   let activeBridge: Bridge | undefined
   let lost = false
-  let stepText = ''
+  let pending: string | undefined = ''
+
+  function flushText() {
+    if (pending) output.text(pending)
+    pending = undefined
+  }
+
+  function streamText(text: string) {
+    if (pending === undefined) return output.text(text)
+    pending += text
+    const candidate = pending.trimEnd()
+    if (candidate && !INLINE_BANNER.test(candidate)) flushText()
+  }
 
   function onNotify(method: string, params: Json) {
     if (method !== 'session/update') return
     const update = fieldsOf(params.update)
     const content = fieldsOf(update.content)
     const text = content.type === 'text' && typeof content.text === 'string' ? content.text : undefined
-    if (update.sessionUpdate === 'agent_message_chunk' && text) {
-      stepText += text
-      if (!inlineErrorOf(stepText)) output.text(text)
-    }
+    if (update.sessionUpdate === 'agent_message_chunk' && text) streamText(text)
     if (update.sessionUpdate === 'agent_thought_chunk' && text) output.thinking(text)
     if (update.sessionUpdate === 'usage_update') reportContext(update, output)
   }
@@ -237,7 +245,8 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
           tools: setup.tools,
           media: needs.media,
           call: ({ name, input }) => {
-            stepText = ''
+            flushText()
+            pending = ''
             return turns.call({ id: crypto.randomUUID(), name, input })
           },
         })
@@ -251,7 +260,10 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
     const sessionId = resume ?? String(created.sessionId ?? '')
     if (!sessionId) throw new Error('Antigravity did not return a session ID')
     if (!resume) lease.bind(sessionId, handlers)
-    await chooseModel({ client, sessionId, created }, setup.model)
+    await chooseModel({ client, sessionId, created }, setup.model).catch(async error => {
+      await client.request('session/close', { sessionId }).catch(() => {})
+      throw error
+    })
     return { sessionId, effortId: effortOption(configOptions(created.configOptions))?.id }
   }
 
@@ -310,20 +322,20 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
   const end = async (result: Json) => {
     const tool = refused
     refused = undefined
-    const inline = inlineErrorOf(stepText)
-    stepText = ''
+    const inline = pending && inlineErrorOf(pending)
     if (tool) return turns.fail(refusal(tool))
     if (inline) {
       if (isNotFound(inline)) return dropResumable(inline)
       turns.fail(await failureOf(needs, inline))
       return
     }
+    flushText()
     reportUsage(fieldsOf(result.usage), output)
     turns.finish(stopReasonOf(result.stopReason))
   }
 
   const runPrompt = async (content: ModelContent[], wanted?: Effort) => {
-    stepText = ''
+    pending = ''
     try {
       await chooseEffort(wanted)
       const result = await client.request('session/prompt', { sessionId, prompt: promptBlocks(content, needs.media) })

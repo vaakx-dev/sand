@@ -207,6 +207,25 @@ afterEach(() => rm(workspace, { recursive: true, force: true }))
 const open = (agy: ReturnType<typeof fakeAgy>, seen: ReturnType<typeof recorder>, { tools = LOOK, resume }: Opening = {}) =>
   openSession({ model: 'gemini-test', system: '', tools, cwd: '/work', persist: false }, seen.output, { media, workspace, report() {}, connect: agy.connect }, resume)
 
+test('a session without advertised models must accept the requested model before it can answer', async () => {
+  const setup = { model: 'gemini-test', system: '', tools: [], cwd: workspace, persist: false }
+  const closed: unknown[] = []
+  const connect: typeof startAcp = async () => ({
+    pid: 1,
+    init: {},
+    async request(method, params = {}) {
+      if (method === 'session/new') return { sessionId: 'cold' }
+      if (method === 'session/set_model') throw new Error(`Unavailable: ${params.modelId}`)
+      if (method === 'session/close') closed.push(params.sessionId)
+      return {}
+    },
+    notify() {},
+    async close() {},
+  })
+  await expect(openSession(setup, recorder().output, { media, workspace, report() {}, connect })).rejects.toThrow('Unavailable: gemini-test')
+  expect(closed).toEqual(['cold'])
+})
+
 test('agy opens and resumes with a single prompt in the supported ACP field', async () => {
   expect(acpArgs({ agent: SESSION_AGENT })).toContain('--include-default-customizations=false')
   const system = 'GLOBAL_SAND_ONLY\nREPO_SCOPED_ONLY'
@@ -485,15 +504,32 @@ test('RPC NOT_FOUND (code 404) rejection closes the link as a resumable exit ins
   await session.close()
 })
 
+test('a split executor failure rejects an aside even when ACP reports end_turn', async () => {
+  const agy = fakeAgy({ attachFrom: Infinity })
+  const session = await open(agy, recorder(), { tools: [] })
+  try {
+    const next = agy.nextPrompt()
+    const reply = session.aside!({ messages: [], question: 'What next?' })
+    const prompt = await next
+    agy.emitText('\n')
+    agy.emitText('⚠ failed to construct executor: ')
+    agy.emitText('plan model not specified; you must specify a valid model\n')
+    prompt.reply.resolve({ stopReason: 'end_turn' })
+    await expect(reply).rejects.toThrow('failed to construct executor: plan model not specified')
+  } finally {
+    await session.close()
+  }
+})
+
 test('other inline agy warning banners classify as failures instead of completing the turn as assistant text', async () => {
-  const runInline = async (banner: string) => {
+  const runInline = async (...chunks: string[]) => {
     const agy = fakeAgy()
     const seen = recorder()
     const session = await open(agy, seen)
     const next = agy.nextPrompt()
     session.send([{ type: 'text', text: 'Hi' }])
     const prompt = await next
-    agy.emitText(banner)
+    for (const chunk of chunks) agy.emitText(chunk)
     prompt.reply.resolve({ stopReason: 'end_turn' })
     const error = await seen.failed
     expect(seen.finishes).toEqual([])
@@ -506,13 +542,24 @@ test('other inline agy warning banners classify as failures instead of completin
   const busy = await runInline('\n⚠ UNAVAILABLE (code 503): The model is overloaded.\n')
   const invalid = await runInline('\n⚠ INVALID_ARGUMENT (code 400): Request contains an invalid argument.\n')
 
+  const executor = await runInline('\n', '⚠', ' failed to construct executor: ', 'missing model')
+  expect(executor).toEqual(new Error('failed to construct executor: missing model'))
   expect(quota).toBeInstanceOf(UsageLimited)
   expect(busy).toBeInstanceOf(ProviderTrouble)
   expect(invalid).toBeInstanceOf(Error)
   expect(invalid).not.toBeInstanceOf(ProviderTrouble)
 })
 
-test('normal assistant prose quoting a 404 warning banner still completes normally', async () => {
+test.each([
+  'The log showed:\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n',
+  '⚠ Back up your files first.',
+  '\n⚠ Back up your files first.',
+  '⚠ Failed to save the file.',
+  '⚠️ Error: invalid input.',
+  '⚠️ Beware of HTTP 404 responses on this route.',
+  '⚠ failed to construct executor: missing model',
+  '\n⚠️ Beware of HTTP 404 responses on this route.',
+])('assistant prose stays intact: %s', async reply => {
   const agy = fakeAgy()
   const seen = recorder()
   const session = await open(agy, seen)
@@ -520,13 +567,15 @@ test('normal assistant prose quoting a 404 warning banner still completes normal
   const next = agy.nextPrompt()
   session.send([{ type: 'text', text: 'What happened?' }])
   const prompt = await next
-  const reply = 'The log showed:\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n'
-  agy.emitText(reply)
-  prompt.reply.resolve({ stopReason: 'end_turn' })
-
-  await seen.finished
-  expect(seen.finishes).toEqual(['end_turn'])
-  expect(seen.texts).toEqual([reply])
-  expect(seen.exits).toEqual([])
-  await session.close()
+  try {
+    agy.emitText(reply)
+    if (!reply.startsWith('\n')) expect(seen.texts).toEqual([reply])
+    prompt.reply.resolve({ stopReason: 'end_turn' })
+    await Promise.race([seen.finished, seen.failed, seen.exited])
+    expect(seen.finishes).toEqual(['end_turn'])
+    expect(seen.texts).toEqual([reply])
+    expect(seen.exits).toEqual([])
+  } finally {
+    await session.close()
+  }
 })
