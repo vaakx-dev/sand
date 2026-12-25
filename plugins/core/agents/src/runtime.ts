@@ -31,7 +31,7 @@ export default definePlugin({
     tokens_per_day: optionalCap,
     max_depth: z.number().int().min(0).default(6),
   }),
-  apply(ctx, config) {
+  async apply(ctx, config) {
     const root = join(ctx.paths.home, 'agents')
     migrateAgents(ctx.ledger, root)
     const caps = {
@@ -40,7 +40,7 @@ export default definePlugin({
       tokensPerHour: normalizeCap(config.tokens_per_hour),
       tokensPerDay: normalizeCap(config.tokens_per_day),
     }
-    const service = createAgents(ctx, {
+    const service = await createAgents(ctx, {
       ledger: ctx.ledger,
       root,
       llm: ctx.llm,

@@ -293,7 +293,7 @@ test('createSpend excludes cacheRead tokens from token rate limits while still b
   expect(spend.of(bot)).toMatchObject({ hold: 'limit', limit: { kind: 'tokensPerHour', stops: true } })
 })
 
-test('createSpend rolls up a three-level project tree, propagates parent pauses and limits downward, and works flat without a roster', () => {
+test('createSpend rolls up a three-level project tree, propagates parent pauses and limits downward, and works flat without a roster', async () => {
   const { put, append, sessions } = memorySessions()
   const llm = fakeLlm({ 'fake/m': PRICE_ONE })
 
@@ -363,11 +363,11 @@ test('createSpend rolls up a three-level project tree, propagates parent pauses 
     ownerOf: place => (place.kind === 'project' ? place.id : undefined),
     modelOf: () => 'fake/m',
   })
-  flat.load()
+  await flat.load()
   expect(flat.of({ id: 'lead', paused: false, budget: 2 })).toEqual({ spent: 1, spentOwn: 1 })
 })
 
-test('createBills persists turn reassignments in a named table and createSpend preserves them across reloads', () => {
+test('createBills persists turn reassignments in a named table and createSpend preserves them across reloads', async () => {
   const db = new Database(':memory:', { strict: true })
   db.run('create table project_bills (turn text primary key, payer text not null, session text not null, at integer not null)')
 
@@ -404,7 +404,7 @@ test('createBills persists turn reassignments in a named table and createSpend p
   expect(first.of(scout)).toEqual({ spent: 0, spentOwn: 0 })
 
   const reloaded = createSpend(options)
-  reloaded.load()
+  await reloaded.load()
   expect(reloaded.of(planner)).toEqual({ spent: 1.5, spentOwn: 0 })
   expect(reloaded.of(scout)).toEqual({ spent: 0, spentOwn: 0 })
 

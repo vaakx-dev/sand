@@ -1,5 +1,6 @@
 import { columnsOf, type Ledger } from '@sand/ledger/contract'
 import type { Database } from 'bun:sqlite'
+import { headSchema } from './heads'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -88,6 +89,7 @@ const schema = [
     `${DOOMED_AGENTS_ONLY_CTE} delete from agents where id in (select id from doomed)`,
   ],
   [],
+  headSchema,
 ] as const
 
 const OPTIONAL_CLEANUP: readonly { table: string; sql: string; needs?: string }[] = [

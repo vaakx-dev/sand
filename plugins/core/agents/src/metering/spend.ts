@@ -1,4 +1,5 @@
 import type { LLM, Usage, UsageRecord } from '@sand/accounts/contract'
+import type { Sessions } from '@sand/chats/contract'
 import { billingReader } from '@sand/usage/contract'
 import { DAY_MS, grouped } from '@sand/util'
 import { Totals } from './totals'
@@ -27,7 +28,7 @@ interface ListedSession extends Place {
   updated: number
 }
 
-interface SpendSessions {
+interface SpendSessions extends Pick<Sessions, 'usagePage'> {
   open(id: string): Place | undefined
   list(): ListedSession[]
   entriesIn(session: string, type: string, since?: number): UsageEntry[]
@@ -51,7 +52,6 @@ interface Spend {
 }
 
 interface SpendOptions<T extends MeteredEntity, R = ReadonlyMap<string, T>> {
-  readUsage?(since: number, sessions: ReadonlySet<string>): Iterable<UsageEntry>
   bills?: Bills
   llm: LLM
   sessions: SpendSessions
@@ -67,7 +67,7 @@ interface SpendOptions<T extends MeteredEntity, R = ReadonlyMap<string, T>> {
 }
 
 interface SpendTracker<T extends MeteredEntity, R = ReadonlyMap<string, T>> {
-  load(listed?: ListedSession[]): void
+  load(listed?: ListedSession[]): Promise<void>
   moved(id: string, parent?: string): void
   add(entry: UsageEntry): string | undefined
   bill(turn: string, payer: string): string[]
@@ -96,7 +96,6 @@ const meteredTokens = ({ input, output, cacheWrite }: Usage) => input + output +
 
 const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
   bills,
-  readUsage,
   llm,
   sessions,
   turns,
@@ -197,7 +196,7 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
     return [...found.values()]
   }
 
-  const load = (places = sessions.list()) => {
+  const load = async (places = sessions.list()) => {
     const from = windowStart()
     const recent = bills?.since(from) ?? []
     for (const { turn, payer, at } of recent) billed.set(turn, { payer, at })
@@ -206,10 +205,23 @@ const createSpend = <T extends MeteredEntity, R = ReadonlyMap<string, T>>({
     const paying = [...listed.values()].filter(summary => summary.updated >= from && resolvePayer(summary.id, lookup))
     const scanned = new Set([...paying.map(summary => summary.id), ...recent.map(bill => bill.session)])
     const cost = billingReader(llm)
-    if (readUsage) {
-      for (const entry of readUsage(from, scanned)) add(entry, cost)
-    } else {
+    if (!scanned.size) return
+    if (!sessions.usagePage) {
       for (const session of scanned) for (const entry of sessions.entriesIn(session, 'usage', from)) add(entry, cost)
+      return
+    }
+    let at = from
+    let rowid = 0
+    for (;;) {
+      const rows = sessions.usagePage(at, rowid)
+      const last = rows.at(-1)
+      if (!last) return
+      for (const { session, at, data, turn } of rows) {
+        if (scanned.has(session)) add({ session, at, data: JSON.parse(data), ...(turn && { turn }) }, cost)
+      }
+      at = last.at
+      rowid = last.rowid
+      await Bun.sleep(0)
     }
   }
 

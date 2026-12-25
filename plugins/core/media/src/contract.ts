@@ -13,6 +13,8 @@ export interface StoredMedia extends MediaRef {
   mediaType: string
 }
 
+export type MediaUsage = (signal: AbortSignal) => Promise<(hash: string) => boolean>
+
 export interface Media {
   put(bytes: Uint8Array, mediaType: string): StoredMedia
   putAsync?(bytes: Uint8Array, mediaType: string): Promise<StoredMedia>
@@ -25,7 +27,7 @@ export interface Media {
   serve?(hash: string, request: Request): Response | undefined
   exclude(media: MediaRef): void
   include(media: MediaRef): void
-  inUse(hashes: () => Iterable<string>): Dispose
+  inUse(hashes: MediaUsage): Dispose
 }
 
 export const media = service<Media>('media')

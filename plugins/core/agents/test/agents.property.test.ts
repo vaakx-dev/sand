@@ -29,7 +29,7 @@ interface FakeSessionRecord {
   session: Session
 }
 
-function createHarness() {
+async function createHarness() {
   const app = createApp()
   const db = new Database(':memory:', { strict: true })
   const ledger = createLedger(db)
@@ -102,7 +102,7 @@ function createHarness() {
     price: () => undefined,
   } as unknown as LLM
 
-  const service = createAgents(app, {
+  const service = await createAgents(app, {
     ledger,
     root: join(tmpdir(), 'sand-prop-agents'),
     llm,
@@ -121,7 +121,7 @@ function isActive(status: AgentSummary['status']): boolean {
 function assertHierarchyInvariants(
   all: AgentSummary[],
   startedTimes: Map<string, number>,
-  service: ReturnType<typeof createAgents>,
+  service: Awaited<ReturnType<typeof createAgents>>,
 ) {
   const byId = new Map(all.map(agent => [agent.id, agent]))
 
@@ -211,7 +211,7 @@ function agentActionArb(): fc.Arbitrary<AgentAction> {
 test('agent hierarchy, role transitions, and descendant activity invariants hold across random sequences', async () => {
   await fc.assert(
     fc.asyncProperty(fc.array(agentActionArb(), { minLength: 10, maxLength: 45 }), async actions => {
-      const { app, db, service, sessions, activeTurns, nextSeq } = createHarness()
+      const { app, db, service, sessions, activeTurns, nextSeq } = await createHarness()
       const rawSessionIds: string[] = []
       const startedTimes = new Map<string, number>()
 

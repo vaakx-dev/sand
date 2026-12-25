@@ -3,7 +3,7 @@ import type { Entry } from '@sand/chats/contract'
 import { expect, test } from 'bun:test'
 import type { UsageOrigin } from '../src/contract'
 import { OutsideTurns } from '../src/summary/outside'
-import { summaryHandler } from '../src/summary/serve'
+import { usageHandlers } from '../src/summary/serve'
 
 const usage = (input: number) => ({ input, output: 1, cacheRead: 0, cacheWrite: 0 })
 
@@ -21,16 +21,16 @@ const changed = Promise.withResolvers<void>()
 
 const outside = new OutsideTurns({ llm, native: () => ({ natives: () => new Set(['ran-in-sand']) }), changed: changed.resolve })
 
-const summary = summaryHandler({ sessions: { list: () => [], usageSince: () => [sandEntry] }, llm, outside })
+const { summary } = usageHandlers({ sessions: { list: () => [], usageSince: () => [sandEntry] }, llm, outside })
 
-const inputFor = (origin?: UsageOrigin) => summary({ since: 1_000, bucket: 'day', zone: 'UTC', ...(origin && { origin }) }).total.usage.input
+const inputFor = async (origin?: UsageOrigin) => (await summary({ since: 1_000, bucket: 'day', zone: 'UTC', ...(origin && { origin }) })).total.usage.input
 
 test('usage from apps run outside sand arrives after sand own, without counting the sessions sand ran twice', async () => {
-  expect(inputFor()).toBe(100)
+  expect(await inputFor()).toBe(100)
   await changed.promise
-  expect(inputFor()).toBe(140)
-  expect(inputFor('sand')).toBe(100)
-  expect(inputFor('outside')).toBe(40)
+  expect(await inputFor()).toBe(140)
+  expect(await inputFor('sand')).toBe(100)
+  expect(await inputFor('outside')).toBe(40)
 })
 
 test('reading outside history that holds nothing new tells no one, so pages do not load twice', async () => {

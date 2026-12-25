@@ -1,8 +1,9 @@
 import { createTokens } from '@sand/util/host'
 import { afterEach, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { collect } from '../src/gc'
 import { mediaPath } from '../src/contract'
 import { mediaRoute, serveStored } from '../src/route'
 import { createSized } from '../src/route/sized'
@@ -145,4 +146,39 @@ test('verifySignedPath accepts authentic tokens (including expired) and rejects 
   expect(verifySignedPath(tokens, forgedUrl)).toBeUndefined()
   expect(verifySignedPath(tokens, `${mediaPath}${hash}.${expiredStamp}.${expiredMac}/extra/clip.mp4`)).toBeUndefined()
   expect(verifySignedPath(tokens, `http://[::1]${valid.url}`)).toBeUndefined()
+})
+
+test('collection waits for all reference indexes and yields while sweeping old files', async () => {
+  const { store } = setup()
+  const folder = store.folder
+  const old = new Date(Date.now() - 2 * 86_400_000)
+  const paths: string[] = []
+  for (let i = 0; i < 300; i++) {
+    const path = join(folder, `${i.toString(16).padStart(64, '0')}.jpg`)
+    writeFileSync(path, 'image')
+    utimesSync(path, old, old)
+    paths.push(path)
+  }
+  const marker = Bun.file(join(folder, '.collected'))
+  const ready = Promise.withResolvers<(hash: string) => boolean>()
+  const entered = Promise.withResolvers<void>()
+  const pending = collect(folder, new Set([() => {
+    entered.resolve()
+    return ready.promise
+  }]), new AbortController().signal)
+  await entered.promise
+  expect(await marker.exists()).toBe(false)
+  expect(await Bun.file(paths[0]!).exists()).toBe(true)
+  let ticks = 0
+  const timer = setInterval(() => ticks++, 1)
+  try {
+    ready.resolve(hash => hash === '0'.repeat(64))
+    await pending
+  } finally {
+    clearInterval(timer)
+  }
+  expect(ticks).toBeGreaterThan(0)
+  expect(await marker.exists()).toBe(true)
+  expect(await Bun.file(paths[0]!).exists()).toBe(true)
+  expect(await Bun.file(paths[1]!).exists()).toBe(false)
 })
