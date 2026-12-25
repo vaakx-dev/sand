@@ -123,11 +123,9 @@ export const createLocal = ({ accounts, plans, catalog, claude, openai, compat, 
     view,
     models: view.models,
     levels: () => levels,
-    async *stream(request: LLMRequest, signal?: AbortSignal, caller?: string): AsyncIterable<LLMEvent> {
-      await Promise.all([accounts.ready, catalog.ready])
-      const model = view.resolve(request.model)
-      const meta = model?.source ? view.entry(model.source)?.meta : undefined
-      if (!model || !meta) throw view.missing(request.model)
+    async *stream(model: ModelInfo, request: LLMRequest, signal?: AbortSignal, caller?: string): AsyncIterable<LLMEvent> {
+      const meta = model.source && view.entry(model.source)?.meta
+      if (!meta) throw view.missing(model.id)
       const source = sourceRef(meta)
       try {
         for await (const event of route(meta, model, request, signal, caller)) {

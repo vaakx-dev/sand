@@ -46,7 +46,7 @@ const sharedModel = (local: LocalLLM, accounts: Accounts, wanted: string) => {
     models.find(model => model.id === wanted) ??
     named(models.filter(model => !model.hidden)) ??
     named(models) ??
-    local.view.resolve(wanted)
+    local.view.route(wanted)
   )
 }
 
@@ -71,7 +71,7 @@ export const serveShare = (server: Server, { local, accounts, prices, users, med
     const { media: carried, thread, ...asked } = body
     keepCarried(media, carried)
     const sent = { ...asked, ...(thread && { thread: callerThread(caller, thread) }), model: model.id }
-    return streamLines(signal => local.stream(sent, signal), request.signal)
+    return streamLines(signal => local.stream(model, sent, signal), request.signal)
   }
 
   return joinDisposers(server.route(sharePaths.info, info), server.route(sharePaths.stream, stream))

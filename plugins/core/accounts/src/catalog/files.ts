@@ -33,7 +33,8 @@ const checkedOf = (value: unknown): Checked | undefined => {
   const raw = record(value)
   if (typeof raw.checked !== 'number') return undefined
   const models = Array.isArray(raw.models) ? raw.models.filter(isPlanModel) : undefined
-  return { checked: raw.checked, ...(models && { models }), ...(typeof raw.error === 'string' && { error: raw.error }) }
+  const omitted = names(raw.omitted)
+  return { checked: raw.checked, ...(models && { models }), ...(omitted.length && { omitted }), ...(typeof raw.error === 'string' && { error: raw.error }) }
 }
 
 const cacheOf = (value: unknown): ModelCache =>

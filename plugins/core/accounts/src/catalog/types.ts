@@ -27,6 +27,7 @@ export interface Entry {
 export interface Checked {
   checked: number
   models?: PlanModel[]
+  omitted?: string[]
   error?: string
 }
 

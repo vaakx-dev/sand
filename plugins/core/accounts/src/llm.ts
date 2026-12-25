@@ -1,3 +1,4 @@
+import { untilAborted } from '@sand/util'
 import { type LLM, type LLMEvent, type LLMRequest, type ModelInfo, type ProviderInfo, statelessCaps, unavailable } from './contract'
 import { heldKey } from './contract/pool'
 import type { Accounts } from './auth/accounts'
@@ -54,7 +55,7 @@ export const mergeLLM = (local: LocalLLM, peers: Peers, accounts: Accounts, cata
   const borrowed = () => peers.limits().filter(found => remotes.get().held.has(heldKey(found.source, found.pc)))
 
   const metaOf = (model?: string) => {
-    const found = view.resolve(model)
+    const found = view.route(model)
     return found?.source ? view.entry(found.source)?.meta : undefined
   }
 
@@ -79,6 +80,11 @@ export const mergeLLM = (local: LocalLLM, peers: Peers, accounts: Accounts, cata
     return pooled.get().members(model).some(member => member.source !== chosen.source && !out.has(member.source ?? ''))
   }
 
+  const refresh = async (source: string) => {
+    const remote = remotes.get().sources.some(({ meta }) => meta.id === source || meta.kind === source)
+    await Promise.all([catalog.refresh(source), remote && peers.refresh()])
+  }
+
   const llm: Required<LLM> = {
     models: view.models,
     find: view.find,
@@ -89,11 +95,10 @@ export const mergeLLM = (local: LocalLLM, peers: Peers, accounts: Accounts, cata
     levels: local.levels,
     async *stream(request, signal) {
       await Promise.all([accounts.ready, catalog.ready, peers.ready])
-      const model = view.resolve(request.model)
-      if (!model?.source) throw view.missing(request.model)
+      const model = await view.resolve(request, signal ? source => untilAborted(refresh(source), signal) : refresh)
       const chosen = account(model, request.source)
       const movable = () => spare(model, chosen)
-      const source = (attempt: AbortSignal) => (chosen.via ? remote({ model: chosen, request, movable }, attempt) : local.stream({ ...request, model: chosen.id }, attempt))
+      const source = (attempt: AbortSignal) => (chosen.via ? remote({ model: chosen, request, movable }, attempt) : local.stream(chosen, request, attempt))
       for await (const event of watchIdle(model.id, idleMs, source, signal)) yield event.type === 'start' ? { ...event, model: model.id } : event
     },
     provider,

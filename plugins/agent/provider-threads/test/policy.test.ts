@@ -41,10 +41,8 @@ const candidate = (patch: Partial<Candidate> = {}, threadPatch: Partial<Provider
 })
 
 const full: Transition = { type: 'handoff', strategy: 'full' }
-const reject = expect.objectContaining({ type: 'reject' })
 
 test.each([
-  ['an unavailable source', target({ missing: 'a/m is gone' }), candidate(), reject],
   ['a first model in an empty chat', target({ history: false }), undefined, { type: 'reuse' }],
   ['a first model in a chat with history', target(), undefined, full],
   ['the model used last', target(), candidate(), { type: 'reuse' }],

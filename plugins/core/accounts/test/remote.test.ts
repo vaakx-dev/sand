@@ -95,7 +95,7 @@ const accountPc = async (caps: ProviderCapabilities, replies: Reply[], userPrice
     refreshLimits: async () => undefined,
     pastTurns: async () => [],
     release() {},
-    async *stream(request, signal) {
+    async *stream(_model, request, signal) {
       asked.push(request)
       const next = replies.shift() ?? new Error('no reply left')
       if (next instanceof Error) throw next

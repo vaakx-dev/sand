@@ -1,4 +1,4 @@
-import { canonicalModel, type ModelInfo, namedModel, providerMissing } from '../contract'
+import { canonicalModel, type LLMRequest, type ModelInfo, namedModel, providerMissing } from '../contract'
 import { signInError } from '../auth/kinds'
 import { qualify, split, unknownModel } from './build'
 import { cached } from './cached'
@@ -35,6 +35,7 @@ const indexOf = (entries: Entry[], accounts: Entry[]) => {
 export const viewOf = ({ entries, accounts, label }: ViewOptions) => {
   const index = cached(() => indexOf(entries(), accounts()))
   const models = () => [...index.get().shown]
+  const sourceOf = (source: string) => index.get().kinds.get(source) ?? source
   const entry = (source: string) => index.get().sources.get(source)
 
   const billing = (source: string) => entry(source)?.meta.billing
@@ -48,28 +49,45 @@ export const viewOf = ({ entries, accounts, label }: ViewOptions) => {
 
   const pooled = (id: string) => {
     const parts = split(canonicalModel(id))
-    const kind = parts && index.get().kinds.get(parts.source)
+    const kind = parts && sourceOf(parts.source)
     return kind && kind !== parts.source ? lookup(qualify(kind, parts.name)) : undefined
   }
 
   const find = (id: string) => lookup(id) ?? lookup(canonicalModel(id)) ?? pooled(id)
 
-  const resolve = (wanted?: string): ModelInfo | undefined => {
+  const known = (wanted?: string) => {
     if (!wanted) return undefined
     const id = canonicalModel(wanted)
-    const found = find(wanted) ?? named(index.get().all, wanted) ?? named(index.get().all, id)
-    if (found) return found
-    const parts = split(id)
+    return find(wanted) ?? named(index.get().all, wanted) ?? named(index.get().all, id)
+  }
+
+  const route = (wanted?: string) => {
+    const found = known(wanted)
+    if (!wanted || found) return found
+    const parts = split(canonicalModel(wanted))
     if (!parts) return undefined
-    const owner = entry(parts.source)
+    const owner = entry(sourceOf(parts.source))
     return owner && unknownModel(owner.meta, parts.name)
   }
 
   const missing = (id?: string) => {
     const source = id ? split(id)?.source : undefined
-    if (id && source && !entry(source)) return providerMissing(id, label(source))
+    if (id && source && !entry(sourceOf(source))) return providerMissing(id, label(source))
     if (!index.get().entries.length) return signInError()
     return id ? new Error(`Unknown model "${id}"`) : new Error(noModel)
+  }
+
+  const resolve = async ({ model, thread }: LLMRequest, refresh: (source: string) => Promise<void>) => {
+    const found = known(model)
+    if (found) return found
+    const parts = model && split(canonicalModel(model))
+    if (!parts || !parts.name) throw missing(model)
+    const source = sourceOf(parts.source)
+    if (!entry(source)) throw missing(model)
+    await refresh(source)
+    const recovered = thread?.fresh === false ? route(model) : known(model)
+    if (!recovered) throw missing(model)
+    return recovered
   }
 
   return {
@@ -78,6 +96,7 @@ export const viewOf = ({ entries, accounts, label }: ViewOptions) => {
     models,
     find,
     resolve,
+    route,
     missing,
     reset: index.reset,
     sources: () => index.get().entries.map(sourceInfo),
