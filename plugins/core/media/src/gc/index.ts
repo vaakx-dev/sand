@@ -63,7 +63,7 @@ export async function collect(folder: string, providers: Providers, signal: Abor
     if (stopped()) return
     if (!present.has(hashOf(name))) await rm(join(sized, name), { force: true })
   }
-  if (!stopped()) await Bun.write(marker, '')
+  if (!stopped()) await Bun.write(marker, String(Date.now()))
 }
 
 export const scheduleCollect = (folder: string, providers: Providers, report: (error: unknown) => void) => {

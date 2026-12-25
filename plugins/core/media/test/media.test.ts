@@ -1,6 +1,6 @@
 import { createTokens } from '@sand/util/host'
 import { afterEach, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { collect } from '../src/gc'
@@ -159,7 +159,7 @@ test('collection waits for all reference indexes and yields while sweeping old f
     utimesSync(path, old, old)
     paths.push(path)
   }
-  const marker = Bun.file(join(folder, '.collected'))
+  const marker = join(folder, '.collected')
   const ready = Promise.withResolvers<(hash: string) => boolean>()
   const entered = Promise.withResolvers<void>()
   const pending = collect(folder, new Set([() => {
@@ -167,7 +167,7 @@ test('collection waits for all reference indexes and yields while sweeping old f
     return ready.promise
   }]), new AbortController().signal)
   await entered.promise
-  expect(await marker.exists()).toBe(false)
+  expect(existsSync(marker)).toBe(false)
   expect(await Bun.file(paths[0]!).exists()).toBe(true)
   let ticks = 0
   const timer = setInterval(() => ticks++, 1)
@@ -178,7 +178,13 @@ test('collection waits for all reference indexes and yields while sweeping old f
     clearInterval(timer)
   }
   expect(ticks).toBeGreaterThan(0)
-  expect(await marker.exists()).toBe(true)
+  expect(existsSync(marker)).toBe(true)
   expect(await Bun.file(paths[0]!).exists()).toBe(true)
   expect(await Bun.file(paths[1]!).exists()).toBe(false)
+  const unused = new Set([async () => () => false])
+  await collect(folder, unused, new AbortController().signal)
+  expect(await Bun.file(paths[0]!).exists()).toBe(true)
+  utimesSync(marker, old, old)
+  await collect(folder, unused, new AbortController().signal)
+  expect(await Bun.file(paths[0]!).exists()).toBe(false)
 })
