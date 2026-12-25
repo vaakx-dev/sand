@@ -2,6 +2,8 @@ import type { CommandSpec, KeptCommand } from '@sand/command-keeper/contract'
 import type { Act } from '@sand/tools/contract'
 import { type Dispose, event, service } from 'drydock'
 
+export { sleepPollingError } from './sleep'
+
 export interface ShellCommand {
   cwd: string
   signal: AbortSignal

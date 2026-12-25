@@ -79,10 +79,10 @@ interface ShellToolOptions {
   logins: Logins | undefined
   slots: ShellSlots
   trackFor(conversation: string, command: string): Track
-  runningJobs(conversation: string): readonly Job[]
+  jobs(conversation: string): readonly Job[]
 }
 
-export const shellTool = (ctx: Context, { spec, shell, limits, logins, slots, trackFor, runningJobs }: ShellToolOptions): Tool<z.ZodType<ShellInput>> => {
+export const shellTool = (ctx: Context, { spec, shell, limits, logins, slots, trackFor, jobs }: ShellToolOptions): Tool<z.ZodType<ShellInput>> => {
   const redact = logins ? (text: string) => logins.redact(text) : unchanged
   return {
     ...spec,
@@ -93,7 +93,7 @@ export const shellTool = (ctx: Context, { spec, shell, limits, logins, slots, tr
     timeoutMs: limits.limit_ms + stopGrace,
     hint: ({ command }) => (polling(command).referencesCI ? CI_HINT : undefined),
     async run({ command, silence_ms: silence = limits.silence_ms, logins: wanted }, context) {
-      const sleepError = sleepPollingError(command, runningJobs(context.conversation.id))
+      const sleepError = sleepPollingError(command, jobs(context.conversation.id))
       if (sleepError) throw new Error(sleepError)
       await ctx.waterfall(shellReady, context.cwd, context.signal, context.progress)
       context.signal.throwIfAborted()

@@ -268,6 +268,7 @@ export const startLiveSand = (models: string[], options: SandOptions = {}) => st
 
 export type Sand = Awaited<ReturnType<typeof startSand>>
 
+export { serverCommand, watchFileCommand } from './commands'
 export { type TestFolder } from './folders'
 export { startHost, type TestHost } from './host'
 export { pairPcs } from './pcs'

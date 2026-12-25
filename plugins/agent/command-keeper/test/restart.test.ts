@@ -1,5 +1,5 @@
 import { type Session, textOf } from '@sand/chats/contract'
-import { type Sand, startHost, startSand, type TestHost } from '@sand/harness'
+import { type Sand, startHost, startSand, type TestHost, watchFileCommand } from '@sand/harness'
 import { hostRestart } from '@sand/host-daemon/contract'
 import { runtimeDrain } from '@sand/host-runtimes/contract'
 import { backgroundJobs, jobEnd } from '@sand/jobs/contract'
@@ -109,8 +109,8 @@ test('background commands outlive a host restart: the new host lists, reads and 
   const thread = old.sand.chat('fake/m')
   const [built, finished, shipped] = ['built', 'finished', 'shipped'].map(name => unixPath(join(home, name)))
   const site = await serve(old.sand, thread)
-  const build = await background(old.sand, thread, `echo compiling; while [ ! -f "${built}" ]; do sleep 0.1; done; echo linked`)
-  const ship = await background(old.sand, thread, `while [ ! -f "${finished}" ]; do sleep 0.1; done; echo shipped; touch "${shipped}"`)
+  const build = await background(old.sand, thread, `echo compiling; ${watchFileCommand(built!)}; echo linked`)
+  const ship = await background(old.sand, thread, `${watchFileCommand(finished!)}; echo shipped; touch "${shipped}"`)
   await use(old.sand, thread, 'job_wait', { ids: [build], until: 'compiling' })
 
   await restart(old)

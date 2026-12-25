@@ -1,6 +1,6 @@
 import { type Session, textOf } from '@sand/chats/contract'
 import { devServerList } from '@sand/dev-servers/contract'
-import { type Sand, startHost, startSand, type TestHost } from '@sand/harness'
+import { type Sand, startHost, startSand, type TestHost, watchFileCommand } from '@sand/harness'
 import { runtimeDrain } from '@sand/host-runtimes/contract'
 import { backgroundJobs, jobEnd } from '@sand/jobs/contract'
 import { tools } from '@sand/tools/contract'
@@ -87,7 +87,7 @@ test('background commands outlive a plugin reload: the fresh runtime lists, read
   await Promise.all([Bun.write(serverScript!, server), Bun.write(launcherScript!, launcher)])
   const port = freePort()
   const site = await background(old, thread, `"${unixPath(process.execPath)}" "${launcherScript}" "${serverScript}" ${port}`)
-  const build = await background(old, thread, `echo compiling; while [ ! -f "${built}" ]; do sleep 0.1; done; echo linked`)
+  const build = await background(old, thread, `echo compiling; ${watchFileCommand(built!)}; echo linked`)
   await use(old, thread, 'job_wait', { ids: [build], until: 'compiling' })
   expect(await until(() => answers(port))).toBe(true)
 

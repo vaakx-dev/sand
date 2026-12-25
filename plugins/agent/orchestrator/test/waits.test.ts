@@ -1,5 +1,5 @@
 import { type Message, type Session, textOf } from '@sand/chats/contract'
-import { startSand, type Sand } from '@sand/harness'
+import { serverCommand, startSand, type Sand } from '@sand/harness'
 import { until } from '@sand/harness/until'
 import type { Reply, Source } from '@sand/replay/contract'
 import { type ToolContext, tools } from '@sand/tools/contract'
@@ -62,7 +62,7 @@ const interruptedBy = async (chat: Session, entered: Promise<void>) => {
 test('a message from the user stops job wait at once, and the thread reads it in the same turn', async () => {
   sand = await start([source('parent', [calls('wait_here'), said('Heard you.')])])
   const chat = sand.chat('parent/m')
-  const job = await background(chat, 'sleep 60')
+  const job = await background(chat, serverCommand)
   const entered = waitingTool('job_wait', () => ({ ids: [job] }))
 
   const waited = await interruptedBy(chat, entered)
