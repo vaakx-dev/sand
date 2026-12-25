@@ -207,7 +207,7 @@ export function ForecastChart({ title, series, domain, hovered, hover, focused }
           })
           return (
             <Fragment key={key}>
-              {forecast.past.map((point, index) => index === 0 || point.breakBefore ? (
+              {forecast.past.map((point, index) => index === 0 || point.breakBefore || point.refill !== undefined ? (
                 <div
                   key={index}
                   title={point.refill !== undefined ? 'Quota reset' : undefined}

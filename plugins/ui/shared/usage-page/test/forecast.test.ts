@@ -1,4 +1,4 @@
-import { day, hour } from '@sand/usage/contract'
+import { day, hour, type Point } from '@sand/usage/contract'
 import { describe, expect, test } from 'bun:test'
 import { gaugesOf } from '../src/data/gauges'
 import { plansOf } from '../src/data/pool'
@@ -17,6 +17,12 @@ import {
 import { accounts, history, home, now } from './forecast-fixture'
 
 const makeGauges = () => gaugesOf(plansOf({ accounts, live: [], sources: [], home }), history, now)
+
+function forecastWithHistory(past: Point[]) {
+  const gauge = makeGauges()[0]!
+  const gauges = [{ ...gauge, forecast: { ...gauge.forecast!, start: 0, past } }]
+  return seriesOf(gauges, undefined, windowOptions(gauges)[0], provider => provider)[0]!.forecast!
+}
 
 describe('forecast model', () => {
   test('defaults to All providers and lists all window durations longest-first', () => {
@@ -82,6 +88,59 @@ describe('forecast model', () => {
     expect(domainOf(agyOnly)!.sharedReset).toBe(true)
   })
 
+  test('steps at each refill timestamp without bridging unrelated gaps', () => {
+    const forecast = forecastWithHistory([
+      { at: 0, left: 0.42 },
+      { at: 12, left: 1, breakBefore: true, refill: 10 },
+      { at: 20, left: 0.1 },
+      { at: 30, left: 1, breakBefore: true, refill: 30 },
+      { at: 40, left: 0, breakBefore: true },
+      { at: 50, left: 1, breakBefore: true, refill: 50 },
+    ])
+    expect(forecast.past.map(({ at, left }) => [at, left])).toEqual([
+      [0, 0.42],
+      [10, 0.42],
+      [10, 1],
+      [12, 1],
+      [20, 0.1],
+      [30, 0.1],
+      [30, 1],
+      [40, 0],
+      [50, 0],
+      [50, 1],
+    ])
+    expect(forecast.past.filter(point => point.breakBefore).map(point => point.at)).toEqual([40])
+    expect(forecast.past.filter(point => point.refill !== undefined).map(point => point.at)).toEqual([10, 30, 50])
+    expect(pointIn(forecast, 9)?.left).toBe(0.42)
+    expect(pointIn(forecast, 10)?.left).toBe(1)
+    expect(pointIn(forecast, 35)).toBeUndefined()
+    expect(pointIn(forecast, 49)?.left).toBe(0)
+    expect(pointIn(forecast, 50)?.left).toBe(1)
+  })
+
+  test.each([
+    ['offline before reset', 3 * hour + 1, 5 * hour],
+    ['offline after reset', 3 * hour - 1, 5 * hour],
+    ['reset before the last reading', hour - 1, 2 * hour],
+  ] as const)('keeps the gap and sample order: %s', (_, refill, at) => {
+    const past = [
+      { at: hour, left: 0.42 },
+      { at, left: 1, breakBefore: true, refill },
+    ]
+    const forecast = forecastWithHistory(past)
+    expect(forecast.past).toEqual(past)
+    expect(pointIn(forecast, (hour + at) / 2)).toBeUndefined()
+  })
+
+  test('connects readings exactly two hours either side of a reset', () => {
+    const forecast = forecastWithHistory([
+      { at: hour, left: 0.42 },
+      { at: 5 * hour, left: 1, breakBefore: true, refill: 3 * hour },
+    ])
+    expect(pointIn(forecast, 3 * hour - 1)?.left).toBe(0.42)
+    expect(pointIn(forecast, 3 * hour)?.left).toBe(1)
+  })
+
   test('formats arbitrary window durations cleanly', () => {
     expect(windowTypeLabel(7 * day)).toBe('Weekly')
     expect(windowTypeLabel(5 * hour)).toBe('5-hour')
@@ -99,7 +158,8 @@ describe('forecast model', () => {
     expect(Math.round((readingAt(codex, undefined).left ?? 0) * 100)).toBe(70)
     expect(readingAt(codex, codex.forecast!.start)).toEqual({ left: 0.6 })
     const reset = codex.forecast!.reset - 7 * day
-    expect(readingAt(codex, reset - hour / 2)).toEqual({})
+    expect(readingAt(codex, reset - hour / 2).left).toBeCloseTo(0.43, 2)
+    expect(codex.forecast!.past.filter(point => point.at === reset).map(point => point.left)).toEqual([expect.closeTo(0.43, 2), 1])
     expect(readingAt(codex, reset)).toEqual({ left: 1 })
     expect(readingAt(codex, codex.forecast!.reset + hour)).toEqual({ afterReset: codex.forecast!.reset })
   })

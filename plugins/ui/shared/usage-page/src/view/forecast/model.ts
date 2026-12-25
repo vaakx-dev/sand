@@ -92,6 +92,21 @@ export const resolveWindow = (options: WindowOption[], chosen: string, gauges: G
   return withForecast ?? options[0]
 }
 
+function historyPoints(points: Point[]): Point[] {
+  const history: Point[] = []
+  for (const point of points) {
+    const previous = history.at(-1)
+    const { refill } = point
+    if (!previous || refill === undefined || refill < previous.at || refill - previous.at > 2 * hour || point.at - refill > 2 * hour) {
+      history.push(point)
+      continue
+    }
+    history.push({ at: refill, left: previous.left, estimated: previous.estimated }, { at: refill, left: point.left, estimated: point.estimated, refill })
+    if (point.at > refill) history.push({ at: point.at, left: point.left, estimated: point.estimated })
+  }
+  return history
+}
+
 export const seriesOf = (
   gauges: Gauge[],
   plan: Plan | undefined,
@@ -113,7 +128,7 @@ export const seriesOf = (
       label: seriesLabel(gauge, allProviders),
       color: colorFor(provider, providers.indexOf(provider), rank),
       rank,
-      ...(gauge.forecast && { forecast: gauge.forecast }),
+      ...(gauge.forecast && { forecast: { ...gauge.forecast, past: historyPoints(gauge.forecast.past) } }),
     }
   })
 }
@@ -128,16 +143,16 @@ export const domainOf = (series: ForecastSeries[]): ForecastDomain | undefined =
   return { start, end, now, sharedReset }
 }
 
-const nearest = (points: Point[], at: number) =>
-  points.reduce((best, point) => (Math.abs(point.at - at) < Math.abs(best.at - at) ? point : best), points[0]!)
-
 export const pointIn = (forecast: Forecast, at: number): Point | undefined => {
   if (at < forecast.start || at > forecast.reset) return undefined
   const points = at > forecast.now ? forecast.ahead : forecast.past
   if (!points.length || at < points[0]!.at || at > points.at(-1)!.at) return undefined
-  const next = points.find(point => point.at >= at)
-  if (next?.breakBefore && next.at !== at) return undefined
-  return nearest(points, at)
+  const index = points.findLastIndex(point => point.at <= at)
+  const previous = points[index]!
+  const next = points[index + 1]
+  if (!next || previous.at === at) return previous
+  if (next.breakBefore) return undefined
+  return at - previous.at <= next.at - at ? previous : next
 }
 
 export const readingAt = (item: ForecastSeries, hovered: number | undefined): { left?: number; afterReset?: number; estimated?: boolean } => {

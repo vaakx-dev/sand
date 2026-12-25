@@ -5,7 +5,7 @@ import { chromium } from 'playwright'
 import { day, encodeCompactHistory, encodeCompactSummary, hourKey, type UsageSummary } from '@sand/usage/contract'
 import { accounts as sample, history as steady, now } from '../forecast-fixture'
 
-test('observed paths break at resets and the Now strip clears the chart on desktop and phone', async () => {
+test('observed paths stay connected at resets and the Now strip clears the chart on desktop and phone', async () => {
   const codex = sample[1]!
   const idle = { ...codex, key: 'idle', source: 'idle', kind: 'idle', label: 'Idle', provider: 'idle' }
   const accounts = [...sample, idle]
@@ -58,7 +58,7 @@ test('observed paths break at resets and the Now strip clears the chart on deskt
     expect(await graph.locator('circle').count()).toBe(0)
     const paths = graph.locator(':scope > g > path[stroke-width]:not([stroke-dasharray])')
     expect(await paths.count()).toBe(3)
-    expect((await paths.first().getAttribute('d'))?.match(/M/g)).toHaveLength(2)
+    for (const path of await paths.all()) expect((await path.getAttribute('d'))?.match(/M/g)).toHaveLength(1)
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 844 })
       const label = (await graph.locator('..').getByText('Now', { exact: true }).boundingBox())!
