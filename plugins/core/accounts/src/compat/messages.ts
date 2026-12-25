@@ -1,5 +1,6 @@
 import { type Block, type DocumentBlock, fileText, type ImageBlock, isModelContent, type Message, type ModelContent, textOf, type ToolResultBlock, unavailableText } from '@sand/chats/contract'
 import type { Media } from '@sand/media/contract'
+import { wireArguments, wireText } from '../contract/payload'
 import { withoutReferences } from '../http/deferred'
 import { pair } from '../http/pair'
 
@@ -41,7 +42,9 @@ const part = (block: ModelContent, reading: Reading): Part => {
 }
 
 const contentOf = (parts: Part[]) =>
-  parts.every(part => part.type === 'text') ? parts.map(part => (part.type === 'text' ? part.text : '')).join('\n\n') : parts
+  parts.every(part => part.type === 'text')
+    ? wireText(parts.map(part => part.text).join('\n\n'))
+    : parts.map(part => part.type === 'text' ? { ...part, text: wireText(part.text) } : part)
 
 const toolText = (block: Exclude<ModelContent, ImageBlock>, media: Media) => {
   switch (block.type) {
@@ -66,7 +69,7 @@ const resultImages = (result: ToolResultBlock) => resultContent(result).filter((
 
 const userMessages = (content: Block[], reading: Reading): ChatMessage[] => {
   const results = content.flatMap(block =>
-    block.type === 'tool_result' ? [{ role: 'tool', tool_call_id: block.callId, content: resultText(block, reading.media) }] : [],
+    block.type === 'tool_result' ? [{ role: 'tool', tool_call_id: block.callId, content: wireText(resultText(block, reading.media)) }] : [],
   )
   const fromTools = content.flatMap(block => (block.type === 'tool_result' ? resultImages(block) : []))
   const parts = [...fromTools, ...content.filter(isModelContent)].map(block => part(block, reading))
@@ -74,10 +77,10 @@ const userMessages = (content: Block[], reading: Reading): ChatMessage[] => {
 }
 
 const assistantMessages = (content: Block[], safe: (name: string) => string): ChatMessage[] => {
-  const text = textOf(content, '')
+  const text = wireText(textOf(content, ''))
   const calls = content.flatMap(block =>
     block.type === 'tool_call'
-      ? [{ id: block.id, type: 'function', function: { name: safe(block.name), arguments: JSON.stringify(block.input ?? {}) } }]
+      ? [{ id: block.id, type: 'function', function: { name: safe(block.name), arguments: wireArguments(block.input).json } }]
       : [],
   )
   if (!text && !calls.length) return []
@@ -85,6 +88,6 @@ const assistantMessages = (content: Block[], safe: (name: string) => string): Ch
 }
 
 export const chatMessages = (system: string, messages: Message[], reading: Reading, safe: (name: string) => string): ChatMessage[] => [
-  ...(system ? [{ role: 'system', content: system }] : []),
+  ...(system ? [{ role: 'system', content: wireText(system) }] : []),
   ...pair(messages).flatMap(message => (message.role === 'user' ? userMessages(message.content, reading) : assistantMessages(message.content, safe))),
 ]

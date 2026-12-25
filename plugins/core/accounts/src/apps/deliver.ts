@@ -1,5 +1,6 @@
 import type { AppSession, Effort } from '../contract'
-import { isModelContent, type Block, type Message, type ModelContent, type ToolResultBlock, unrecorded } from '@sand/chats/contract'
+import { isModelContent, type Block, type Message, type ModelContent, type ToolResultBlock, type ToolResultContent, unrecorded } from '@sand/chats/contract'
+import { wireArguments, wireText } from '../contract/payload'
 import { withoutReferences } from '../http/deferred'
 
 export interface Outgoing {
@@ -14,9 +15,15 @@ const unanswered = (callId: string): ToolResultBlock => ({ type: 'tool_result', 
 
 const said = (text: string): ModelContent => ({ type: 'text', text })
 
+function bounded<T extends ToolResultContent>(block: T): T {
+  if (block.type !== 'text') return block
+  const text = wireText(block.text)
+  return text === block.text ? block : { ...block, text }
+}
+
 const ownBlock = (block: Block): ModelContent[] => {
   if (block.type === 'text') return [said(`[You said earlier in this turn]\n${block.text}`)]
-  if (block.type === 'tool_call') return [said(`[You called ${block.name}(${JSON.stringify(block.input ?? {})}) as call ${block.id}]`)]
+  if (block.type === 'tool_call') return [said(`[You called ${block.name}(${wireArguments(block.input).json}) as call ${block.id}]`)]
   return []
 }
 
@@ -41,9 +48,9 @@ export const deliver = (session: AppSession, { messages, waiting, lead, replay, 
       return replay ? message.content.flatMap(ownBlock) : []
     }),
   ]
-  if (!answers.length) return session.send(loose, effort)
+  if (!answers.length) return session.send(loose.map(bounded), effort)
   const last = answers.at(-1)!
-  if (loose.length && session.steer) session.steer(loose)
+  if (loose.length && session.steer) session.steer(loose.map(bounded))
   else if (loose.length) answers[answers.length - 1] = { ...last, content: [...last.content, ...loose] }
-  answers.forEach(result => session.answer(result.callId, result))
+  answers.forEach(result => session.answer(result.callId, { ...result, content: result.content.map(bounded) }))
 }

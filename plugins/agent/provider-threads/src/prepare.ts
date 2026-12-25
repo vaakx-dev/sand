@@ -10,7 +10,7 @@ import type { ThreadsContext } from './context'
 import { type Brief, briefTools, type HandoffStrategy, type ProviderThreadInfo, type ProviderThreads, stepPrepare, stepSettle } from './contract'
 import { budgetOf, currentOf, fits, nativeOf } from './handoff/budget'
 import { prepareHandoff } from './handoff/deliver'
-import { reportedWindow } from './overflow'
+import { oversizedInput, reportedWindow } from './overflow'
 import { decide } from './policy'
 import { currentPath, madeBy } from './current'
 import { type Built, buildRequest, windowOf } from './request'
@@ -168,11 +168,12 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
   const lost = (plan: Plan, error: unknown) => {
     const window = reportedWindow(error)
     if (window) stores.threads.size(plan.thread.id, window)
-    if (!(error instanceof ThreadLost)) {
+    const native = capsOf(plan.thread.model).native
+    if (!(error instanceof ThreadLost) && !(native && oversizedInput(error))) {
       stores.threads.doubt(plan.thread.id)
       return false
     }
-    if (capsOf(plan.thread.model).native) retire(plan.thread.id)
+    if (native) retire(plan.thread.id)
     return true
   }
 

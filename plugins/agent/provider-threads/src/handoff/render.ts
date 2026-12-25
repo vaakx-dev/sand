@@ -1,4 +1,4 @@
-import type { HandoffItem } from '@sand/accounts/contract'
+import { type HandoffItem, wireText } from '@sand/accounts/contract'
 import { head } from '@sand/util'
 import type { Clips, Item, ItemKind } from './items'
 
@@ -20,12 +20,12 @@ const clip = (text: string, limit: number, id: string) =>
 
 export const renderItem =
   ({ output }: Clips) =>
-  (item: Item): Rendered => ({
-    id: item.id,
-    role: item.role,
-    kind: item.kind,
-    text: [header(item), item.text, ...(item.output ? [clip(item.output, output, item.id)] : [])].join('\n'),
-  })
+  (item: Item): Rendered => {
+    const { id, role, kind } = item
+    const body = header(item) + '\n' + item.text
+    const text = item.output ? wireText(clip(item.output, output, id), body + '\n') : wireText(body)
+    return { id, role, kind, text }
+  }
 
 export const coverageText =
   ({ models, first, last }: Coverage) =>

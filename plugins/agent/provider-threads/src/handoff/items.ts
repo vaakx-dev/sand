@@ -1,3 +1,4 @@
+import { wireArguments } from '@sand/accounts/contract'
 import { type Block, type Entry, fileText, jsonPreview, type Message, textOf, type ToolReferenceBlock, type ToolResultBlock } from '@sand/chats/contract'
 import type { TurnEnding } from '@sand/engine/contract'
 import type { HandoffStrategy } from '../contract'
@@ -78,7 +79,7 @@ export const itemsOf = (path: Path, entries: Entry[], made: Producers, { input }
     const tools = message.content.flatMap(block => {
       if (block.type !== 'tool_call') return []
       const result = results.get(block.id)
-      const preview = jsonPreview(block.input ?? {}, Math.min(input, 524_288))
+      const preview = input === Infinity ? { text: wireArguments(block.input).json, truncated: false } : jsonPreview(block.input ?? {}, input)
       const call = `Tool ${block.name}(${preview.text}${preview.truncated ? '…' : ''}) → ${outcome(result)}`
       const output = result ? contentText(result.content) : ''
       return [{ ...item(entry, 'tool', 'assistant', call, `${entry.id}#${block.id}`), ...(output && { output }) }]
