@@ -1,5 +1,5 @@
 import { type Session, textOf } from '@sand/chats/contract'
-import { startSand } from '@sand/harness'
+import { serverCommand, startSand } from '@sand/harness'
 import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
 
@@ -20,6 +20,23 @@ const runTool = (session: Session, name: string, input: Record<string, unknown>)
   })
 }
 
+test('foreground and background waits are refused before the first job starts', async () => {
+  sand = await startSand([{ id: 'parent', models: ['m'], replies: [], api: 'anthropic' }], {
+    plugins: ['core/watch', 'agent/jobs', 'agent/shell', 'agent/shell-jobs'],
+  })
+  const thread = sand.chat('parent/m')
+  const clockWait = 'python3 -c "import time, datetime; now = datetime.datetime.now(); target = now.replace(hour=11, minute=16); wait = (target - now).total_seconds(); print(wait); time.sleep(wait)"'
+  for (const name of ['run_background', 'shell']) {
+    for (const command of [clockWait, 'sleep 300', 'bun -e "await Bun.sleep(600000)"', 'node -e "setTimeout(() => {}, 300000)"']) {
+      const blocked = await runTool(thread, name, { command })
+      expect(blocked.isError).toBe(true)
+      expect(textOf(blocked.content)).toContain('schedule_add_routine')
+    }
+    const ci = await runTool(thread, name, { command: 'while true; do gh pr checks 123; sleep 1; done' })
+    expect(textOf(ci.content)).toContain('pr_checks')
+  }
+})
+
 test('job tools are always loaded alongside run_background, hints reference job_wait, and shell rejects long sleeps while a job runs', async () => {
   sand = await startSand([{ id: 'parent', models: ['m'], replies: [], api: 'anthropic' }], {
     plugins: ['core/watch', 'agent/jobs', 'agent/shell', 'agent/shell-jobs'],
@@ -35,7 +52,7 @@ test('job tools are always loaded alongside run_background, hints reference job_
   expect(loaded).toContain('job_stop')
 
   const started = await runTool(thread, 'run_background', {
-    command: `bun -e "setInterval(() => {}, 1000)"`,
+    command: serverCommand,
     label: 'dev server',
   })
   const startedText = textOf(started.content)

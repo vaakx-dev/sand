@@ -1,4 +1,5 @@
 import { extractBundle } from '@sand/boot/build'
+import { watchFileCommand } from '@sand/harness'
 import { addonAsset, appVersion, bundleAsset, readyRelease, ripgrepBinary } from '@sand/util/release'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
@@ -72,8 +73,6 @@ const useDatabase = async (target: Sand) => {
   const agent = await ask<{ id: string }>(target, 'agent.create', { role: 'bot', name: 'Upgrade bot' })
   return { thread: sent.thread, agent: agent.id }
 }
-
-const gateCommand = (gate: string) => `while [ ! -f '${gate.replaceAll('\\', '/')}' ]; do sleep 0.2; done; echo opened`
 
 const watchSilence = (target: Sand) => {
   let longest = 0
@@ -205,7 +204,7 @@ describe('updating a real install', () => {
     'a thread in the middle of a step when a host-code update applies finishes the step, then carries on as the same turn on the new build',
     withSand(async target => {
       const gate = join(target.home, 'gate-open')
-      await script(target, [[{ type: 'call', name: 'shell', input: { command: gateCommand(gate), silence_ms: 10 * minute } }]])
+      await script(target, [[{ type: 'call', name: 'shell', input: { command: `${watchFileCommand(gate)}; echo opened`, silence_ms: 10 * minute } }]])
       const next = await laterBuild()
       github.point('dev', current.folder)
       await installed(target, 'dev', current)

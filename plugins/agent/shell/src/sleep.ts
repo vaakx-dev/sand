@@ -1,4 +1,5 @@
 import type { Job } from '@sand/jobs/contract'
+import { inlineSleepSeconds } from './timers'
 
 const MIN_POLL_SLEEP_SECONDS = 10
 
@@ -18,7 +19,7 @@ const CI_ENDPOINT = /\/(?:actions\/runs|actions\/workflows\/[^/]+\/runs|check-ru
 
 function* segments(command: string) {
   const line = command.replace(/[\\`]\r?\n/g, ' ')
-  const tokens = line.matchAll(/#[^\r\n]*|\$[\w:]+[ \t]*=|'[^']*'|"(?:\\.|[^"\\])*"|(?:\{[\w.,:-]+\}|[^\s;|&(){}'"])+|[;|&(){}\r\n]/g)
+  const tokens = line.matchAll(/#[^\r\n]*|\$[\w:]+[ \t]*=|'[^']*'|"(?:\\.|[^"\\])*"|\[(?:system\.)?threading\.thread\]::sleep\s*\([^)]*\)|(?:\{[\w.,:-]+\}|[^\s;|&(){}'"])+|[;|&(){}\r\n]/gi)
   let words: string[] = []
   for (const [token] of tokens) {
     if (token.startsWith('#')) continue
@@ -94,6 +95,20 @@ function parseWindowsTimeout(args: string[]) {
   return 0
 }
 
+function segmentSleepSeconds(name: string, args: string[]) {
+  if (name === 'sleep' || name === 'start-sleep') {
+    if (args.some(arg => arg.startsWith('$'))) return Infinity
+    return parseStartSleep(args)
+  }
+  if (name === 'timeout') return parseWindowsTimeout(args)
+  const thread = /^\[(?:system\.)?threading\.thread\]::sleep\s*\((.*)\)$/.exec(name)
+  if (thread) {
+    const ms = Number(thread[1])
+    return Number.isFinite(ms) ? ms / 1000 : Infinity
+  }
+  return inlineSleepSeconds(name, args)
+}
+
 function githubWait(args: string[]) {
   let start = 0
   if (args[0] === '-R' || args[0] === '--repo') start = 2
@@ -114,6 +129,8 @@ function polling(command: string) {
   let push = false
   let ci = false
   let waits = false
+  let work = false
+  let sleepLoop = false
   for (const words of segments(command)) {
     let start = 0
     while (start < words.length) {
@@ -127,15 +144,20 @@ function polling(command: string) {
     const args = words.slice(start + 1)
     afterDo = (name === 'done' || name === '}') && loops.pop() === 'do'
     if (name === 'git' && args[0] === 'push') push = true
-    if (name === 'sleep' || name === 'start-sleep') seconds += parseStartSleep(args)
-    if (name === 'timeout') seconds += parseWindowsTimeout(args)
+    const duration = segmentSleepSeconds(name, args)
+    if (duration > 0) {
+      seconds += duration
+      if (loops.length) sleepLoop = true
+    } else if (name && !/^(?:cd|echo|printf|write-output|write-host|date|done|}|sleep|start-sleep)$/.test(name) && !words[0]?.startsWith('$')) {
+      work = true
+    }
     if (name !== 'gh') continue
     const mode = githubWait(args)
     if (!mode) continue
     ci = true
     if (loops.length || mode === 'watch') waits = true
   }
-  return { seconds, referencesCI: ci || push, waits: waits || (ci && seconds >= MIN_POLL_SLEEP_SECONDS) }
+  return { seconds, sleepLoop, work, referencesCI: ci || push, waits: waits || (ci && seconds >= MIN_POLL_SLEEP_SECONDS) }
 }
 
 function sleepSeconds(command: string) {
@@ -143,11 +165,16 @@ function sleepSeconds(command: string) {
 }
 
 function sleepPollingError(command: string, jobs: readonly Job[]) {
-  const { seconds, waits } = polling(command)
+  const { seconds, waits, sleepLoop, work } = polling(command)
   if (waits) return `Refused to poll or watch GitHub CI. ${CI_REMINDER}`
-  if (!jobs.length || seconds < MIN_POLL_SLEEP_SECONDS) return undefined
-  const first = jobs[0]!
-  const list = jobs.map(job => (job.label ? `- ${job.id} (${job.label})` : `- ${job.id}`)).join('\n')
+  if (!sleepLoop && seconds < MIN_POLL_SLEEP_SECONDS) return undefined
+  const running = jobs.filter(job => job.status === 'running')
+  const first = running[0]
+  if (!first) {
+    if (work && !sleepLoop) return undefined
+    return 'Refused to wait in a shell. Use schedule_add_routine with at or in_minutes for a later task, job_wait for a job, agent_wait for an agent, or pr_checks for CI.'
+  }
+  const list = running.map(job => (job.label ? `- ${job.id} (${job.label})` : `- ${job.id}`)).join('\n')
   return `Refused to sleep while background jobs are running. Call job_wait(id: "${first.id}") instead of polling with sleep.\nRunning jobs:\n${list}`
 }
 

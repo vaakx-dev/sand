@@ -1,5 +1,5 @@
 import { type Session, textOf } from '@sand/chats/contract'
-import { startSand } from '@sand/harness'
+import { serverCommand, startSand } from '@sand/harness'
 import { messagedNote, tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { backgroundJobs, type JobSpec } from '../src/contract'
@@ -67,12 +67,12 @@ const background = async (session: Session, command: string, label: string) => {
 test('until returns as soon as a background command prints a line that matches, while it keeps running', async () => {
   sand = await start()
   const thread = sand.chat('parent/m')
-  const job = await background(thread, 'echo booting; echo "Server ready on :3000"; sleep 60', 'Server')
+  const job = await background(thread, serverCommand, 'Server')
 
   const value = await use(thread, 'job_wait', { ids: [job], until: 'listening on|ready' })
 
   expect(value).toStartWith(`${job} output matched; it keeps running.`)
-  expect(value).toContain('Server ready on :3000')
+  expect(value).toMatch(/Server ready on :\d+/)
   expect(await use(thread, 'job_wait', { ids: [job], until: 'ready' })).toStartWith(`${job} output matched`)
   await use(thread, 'job_stop', { id: job })
 })

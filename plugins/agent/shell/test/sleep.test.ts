@@ -50,7 +50,7 @@ test('rejects long sleeps when background jobs are running and lists job ids and
 
   expect(sleepPollingError('sleep 5', jobs)).toBeUndefined()
   expect(sleepPollingError('timeout 30 bun test', jobs)).toBeUndefined()
-  expect(sleepPollingError('sleep 60', [])).toBeUndefined()
+  expect(sleepPollingError('sleep 60', [])).toContain('schedule_add_routine')
 })
 
 test.each([
@@ -107,10 +107,46 @@ test.each([
   'gh pr checks 123 # --watch',
   'gh pr checks 123 --watch=false',
   '$s = gh run view 123 --json status',
-  '$s = "gh run watch 123"; Start-Sleep 15',
+  'python3 -c "import time; delay = 2; time.sleep(delay)"',
+  'bun -e "const delay = 2_000; await Bun.sleep(delay)"',
   'do { Write-Output ready } while ($false); gh run list',
   'gh run view 123; echo "sleep 30"',
-  'while true; do echo ready; sleep 15; done',
+  'server & sleep 2 && curl localhost:8080',
+  'sleep 2 && curl localhost:8080',
+  'bun test',
+  'python3 server.py -c "time.sleep(300)"',
+  'node app.js -e "setTimeout(done, 300000)"',
+  'bun run server.ts',
+  'python -c "import time; time.sleep(2); print(time.time())"',
+  `python -c "import time; print('time.sleep(300)')"`,
+  'node -e "setTimeout(() => console.log(300000), 500)"',
+  `node -e "const server = require('http').createServer(); server.listen(8080); setTimeout(() => server.close(), 60000)"`,
+  `bun -e "await Bun.sleep(2000); await fetch('http://localhost:8080')"`,
+  'echo "[Threading.Thread]::Sleep(300000)"',
 ])('allows inspections, triggers and unrelated commands: %s', command => {
   expect(sleepPollingError(command, [])).toBeUndefined()
+})
+
+test.each([
+  '$s = "gh run watch 123"; Start-Sleep 15',
+  'sleep 300',
+  'sleep 5; sleep 5',
+  'Start-Sleep -Seconds 300',
+  'timeout /t 600',
+  '[Threading.Thread]::Sleep(300000)',
+  '[System.Threading.Thread]::Sleep(10000)',
+  'while true; do echo ready; sleep 15; done',
+  'until curl localhost:8080; do sleep 1; done',
+  'while ($true) { Start-Sleep -Milliseconds 250 }',
+  'python -c "import time; time.sleep(60)"',
+  'python3 -c "from time import sleep; sleep(10)"',
+  'bun -e "await Bun.sleep(600000)"',
+  'node -e "setTimeout(() => console.log(1), 300000)"',
+  'node --eval="setInterval(() => {}, 300000)"',
+  'node -e "setTimeout(() => process.exit(0), 300000)"',
+  'node --eval "setTimeout(() => {}, target - Date.now())"',
+  'node -e "new Promise(resolve => setTimeout(resolve, 60 * 1000))"',
+  'bun -e "await Bun.sleep(new Date(Date.now() + 60000))"',
+])('redirects standalone timers and polling to scheduled work: %s', command => {
+  expect(sleepPollingError(command, [])).toContain('schedule_add_routine')
 })

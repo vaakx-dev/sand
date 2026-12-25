@@ -1,7 +1,7 @@
 import type { Sessions } from '@sand/chats/contract'
 import type { BackgroundJobs, Job } from '@sand/jobs/contract'
 import { type CommandSpec, outputTail } from '@sand/command-keeper/contract'
-import type { ShellRunner } from '@sand/shell/contract'
+import { type ShellRunner, sleepPollingError } from '@sand/shell/contract'
 import type { Tool } from '@sand/tools/contract'
 import { oneLine } from '@sand/util'
 import type { Context } from 'drydock'
@@ -24,6 +24,8 @@ export const backgroundTool = (ctx: Context, jobs: BackgroundJobs, runner: Shell
   act: ({ command }) => ({ effect: 'run', summary: command }),
   hint: () => ({ tools: ['job'], purpose: 'to wait for, read or stop it' }),
   run({ command, label }, { conversation, cwd, call }) {
+    const sleepError = sleepPollingError(command, jobs.list(conversation.id))
+    if (sleepError) throw new Error(sleepError)
     const output = outputTail()
     const job = jobs.start({
       parent: sessions.require(conversation.id),
