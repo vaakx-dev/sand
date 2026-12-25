@@ -38,7 +38,8 @@ const HTTP_STATUS = /\b(?:HTTP|code) (\d{3})\b/
 const RATE_LIMIT_TEXT = /rate limit|resource_exhausted/i
 const QUOTA_TEXT = /quota reached|quota will reset|exhausted your capacity/i
 const NOT_FOUND_TEXT = /\bNOT_FOUND\b|\b(?:HTTP|code) 404\b|Requested entity was not found/i
-const INLINE_ERROR = /^⚠\uFE0F?\s+(.+)$/
+const INLINE_BANNER = /^\s*\n⚠(?: (.+))?$/
+const EXECUTOR_FAILURE = /^failed to construct executor\b/i
 const ALLOW = ['allow_always', 'allow_once']
 const REJECT = ['reject_once', 'reject_always']
 const MCP_CALLER = 'call_mcp_tool'
@@ -158,10 +159,9 @@ function isNotFound(message: string): boolean {
 }
 
 function inlineErrorOf(text: string): string | undefined {
-  const message = INLINE_ERROR.exec(text.trim())?.[1]
+  const message = INLINE_BANNER.exec(text.trimEnd())?.[1]
   if (!message) return undefined
-  if (/^\s*\n/.test(text) || /^(?:failed to\b|error:)/i.test(message)) return message
-  return statusOf(message) !== undefined || isNotFound(message) ? message : undefined
+  return statusOf(message) !== undefined || isNotFound(message) || EXECUTOR_FAILURE.test(message) ? message : undefined
 }
 
 async function rateLimited({ folder, report }: SessionNeeds, message: string) {
@@ -207,8 +207,8 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
   function streamText(text: string) {
     if (pending === undefined) return output.text(text)
     pending += text
-    const candidate = pending.trim()
-    if (candidate && (!candidate.startsWith('⚠') || candidate.includes('\n'))) flushText()
+    const candidate = pending.trimEnd()
+    if (candidate && !INLINE_BANNER.test(candidate)) flushText()
   }
 
   function onNotify(method: string, params: Json) {

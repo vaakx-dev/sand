@@ -542,7 +542,7 @@ test('other inline agy warning banners classify as failures instead of completin
   const busy = await runInline('\n⚠ UNAVAILABLE (code 503): The model is overloaded.\n')
   const invalid = await runInline('\n⚠ INVALID_ARGUMENT (code 400): Request contains an invalid argument.\n')
 
-  const executor = await runInline('⚠', ' failed to construct executor: ', 'missing model')
+  const executor = await runInline('\n', '⚠', ' failed to construct executor: ', 'missing model')
   expect(executor).toEqual(new Error('failed to construct executor: missing model'))
   expect(quota).toBeInstanceOf(UsageLimited)
   expect(busy).toBeInstanceOf(ProviderTrouble)
@@ -550,7 +550,16 @@ test('other inline agy warning banners classify as failures instead of completin
   expect(invalid).not.toBeInstanceOf(ProviderTrouble)
 })
 
-test.each(['The log showed:\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n', '⚠ Back up your files first.'])('assistant prose stays intact: %s', async reply => {
+test.each([
+  'The log showed:\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n',
+  '⚠ Back up your files first.',
+  '\n⚠ Back up your files first.',
+  '⚠ Failed to save the file.',
+  '⚠️ Error: invalid input.',
+  '⚠️ Beware of HTTP 404 responses on this route.',
+  '⚠ failed to construct executor: missing model',
+  '\n⚠️ Beware of HTTP 404 responses on this route.',
+])('assistant prose stays intact: %s', async reply => {
   const agy = fakeAgy()
   const seen = recorder()
   const session = await open(agy, seen)
@@ -558,12 +567,15 @@ test.each(['The log showed:\n⚠ NOT_FOUND (code 404): Requested entity was not 
   const next = agy.nextPrompt()
   session.send([{ type: 'text', text: 'What happened?' }])
   const prompt = await next
-  agy.emitText(reply)
-  prompt.reply.resolve({ stopReason: 'end_turn' })
-
-  await seen.finished
-  expect(seen.finishes).toEqual(['end_turn'])
-  expect(seen.texts).toEqual([reply])
-  expect(seen.exits).toEqual([])
-  await session.close()
+  try {
+    agy.emitText(reply)
+    if (!reply.startsWith('\n')) expect(seen.texts).toEqual([reply])
+    prompt.reply.resolve({ stopReason: 'end_turn' })
+    await Promise.race([seen.finished, seen.failed, seen.exited])
+    expect(seen.finishes).toEqual(['end_turn'])
+    expect(seen.texts).toEqual([reply])
+    expect(seen.exits).toEqual([])
+  } finally {
+    await session.close()
+  }
 })
