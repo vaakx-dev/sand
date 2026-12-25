@@ -1,7 +1,7 @@
 import { startSand, type Sand } from '@sand/harness'
 import { afterEach, expect, test } from 'bun:test'
 import { scopeError } from 'drydock'
-import { type AppPlan, llmModels, llmPlans, loginLogout, modelsRefresh, statelessCaps } from '../src/contract'
+import { type AppPlan, llmModels, llmPlans, type LLMRequest, loginLogout, modelsRefresh, statelessCaps } from '../src/contract'
 
 let sand: Sand
 
@@ -126,6 +126,49 @@ test('concurrent misses share one refresh and a genuine miss stops before sendin
   expect(source.reads()).toBe(4)
   expect(source.opened).toEqual(['red', 'red'])
   expect(source.logs).toEqual([])
+})
+
+test('an undiscovered model on an added account routes through its plan only for continuing turns', async () => {
+  sand = await startSand([
+    { id: 'paint', api: 'anthropic', models: ['blue'], replies: [[{ type: 'text', text: 'red' }]] },
+    { id: 'paint-2', of: 'paint', api: 'anthropic', models: ['blue'], replies: [] },
+  ])
+  const model = 'paint-2/red'
+  expect(sand.llm.provider?.(model).id).toBe('paint')
+  const request = { model, messages: [], system: '', tools: [] }
+  await expect(sand.llm.stream(request)[Symbol.asyncIterator]().next()).rejects.toThrow(`Unknown model "${model}"`)
+  const thread = { id: 't', generation: 0, fresh: false, seenHead: null, cwd: sand.home }
+  const stream = sand.llm.stream({ ...request, thread })[Symbol.asyncIterator]()
+  expect((await stream.next()).value).toMatchObject({ type: 'start', model: 'paint/red' })
+  await stream.return?.()
+})
+
+test('aborting one miss leaves shared discovery running for the other caller', async () => {
+  const source = await setup()
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  const models = source.plan.models
+  source.offer('blue', 'green', 'red')
+  source.plan.models = async () => {
+    started.resolve()
+    await finish.promise
+    return models()
+  }
+  const controller = new AbortController()
+  const request: LLMRequest = { model: 'paint/red', messages: [{ role: 'user', content: [{ type: 'text', text: 'Go' }] }], system: '', tools: [] }
+  const cancelled = sand.llm.stream(request, controller.signal)[Symbol.asyncIterator]().next()
+  const other = sand.llm.stream(request)[Symbol.asyncIterator]()
+  const waiting = other.next()
+  await started.promise
+  controller.abort()
+  try {
+    await expect(Promise.race([cancelled, Bun.sleep(0)])).rejects.toBe(controller.signal.reason)
+  } finally {
+    finish.resolve()
+  }
+  expect((await waiting).value).toMatchObject({ type: 'start', model: 'paint/red' })
+  await other.return?.()
+  expect(source.reads()).toBe(2)
 })
 
 test('the provider can reject a continuing model after it disappears from discovery', async () => {

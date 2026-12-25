@@ -1,3 +1,4 @@
+import { untilAborted } from '@sand/util'
 import { type LLM, type LLMEvent, type LLMRequest, type ModelInfo, type ProviderInfo, statelessCaps, unavailable } from './contract'
 import { heldKey } from './contract/pool'
 import type { Accounts } from './auth/accounts'
@@ -94,7 +95,7 @@ export const mergeLLM = (local: LocalLLM, peers: Peers, accounts: Accounts, cata
     levels: local.levels,
     async *stream(request, signal) {
       await Promise.all([accounts.ready, catalog.ready, peers.ready])
-      const model = await view.resolve(request, refresh)
+      const model = await view.resolve(request, signal ? source => untilAborted(refresh(source), signal) : refresh)
       const chosen = account(model, request.source)
       const movable = () => spare(model, chosen)
       const source = (attempt: AbortSignal) => (chosen.via ? remote({ model: chosen, request, movable }, attempt) : local.stream(chosen, request, attempt))

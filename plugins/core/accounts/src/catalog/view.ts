@@ -35,6 +35,7 @@ const indexOf = (entries: Entry[], accounts: Entry[]) => {
 export const viewOf = ({ entries, accounts, label }: ViewOptions) => {
   const index = cached(() => indexOf(entries(), accounts()))
   const models = () => [...index.get().shown]
+  const sourceOf = (source: string) => index.get().kinds.get(source) ?? source
   const entry = (source: string) => index.get().sources.get(source)
 
   const billing = (source: string) => entry(source)?.meta.billing
@@ -48,7 +49,7 @@ export const viewOf = ({ entries, accounts, label }: ViewOptions) => {
 
   const pooled = (id: string) => {
     const parts = split(canonicalModel(id))
-    const kind = parts && index.get().kinds.get(parts.source)
+    const kind = parts && sourceOf(parts.source)
     return kind && kind !== parts.source ? lookup(qualify(kind, parts.name)) : undefined
   }
 
@@ -65,13 +66,13 @@ export const viewOf = ({ entries, accounts, label }: ViewOptions) => {
     if (!wanted || found) return found
     const parts = split(canonicalModel(wanted))
     if (!parts) return undefined
-    const owner = entry(parts.source)
+    const owner = entry(sourceOf(parts.source))
     return owner && unknownModel(owner.meta, parts.name)
   }
 
   const missing = (id?: string) => {
     const source = id ? split(id)?.source : undefined
-    if (id && source && !entry(source)) return providerMissing(id, label(source))
+    if (id && source && !entry(sourceOf(source))) return providerMissing(id, label(source))
     if (!index.get().entries.length) return signInError()
     return id ? new Error(`Unknown model "${id}"`) : new Error(noModel)
   }
@@ -81,7 +82,7 @@ export const viewOf = ({ entries, accounts, label }: ViewOptions) => {
     if (found) return found
     const parts = model && split(canonicalModel(model))
     if (!parts || !parts.name) throw missing(model)
-    const source = index.get().kinds.get(parts.source) ?? parts.source
+    const source = sourceOf(parts.source)
     if (!entry(source)) throw missing(model)
     await refresh(source)
     const recovered = thread?.fresh === false ? route(model) : known(model)
