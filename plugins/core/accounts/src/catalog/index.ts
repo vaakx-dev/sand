@@ -62,17 +62,38 @@ export const createCatalog = ({ home, accounts, plans, prices, changed, report }
     void cacheStore.write(cache)
   }
 
-  const run = async (meta: SourceMeta) => {
+  const clear = (id: string) => {
+    prints.delete(id)
+    running.delete(id)
+    const { [id]: _, ...kept } = cache
+    cache = kept
+    void cacheStore.write(cache)
+  }
+
+  const run = async (meta: SourceMeta, current: () => boolean) => {
+    const { id } = meta
+    const previous = cache[id]
+    const before = previous?.models ?? []
     try {
       const models = await discover(accounts, plans, meta)
-      if (!accounts.ids().includes(meta.id)) return
-      store(meta.id, { checked: Date.now(), models })
-      prefs = noticed(prefs, meta.id, models.map(model => model.name), mode(meta), shownByDefault(meta))
+      if (!current()) return
+      if (!models.length) throw new Error('empty model list')
+      const names = new Set(models.map(model => model.name))
+      const prior = new Set(previous?.omitted)
+      const missing = before.filter(model => !names.has(model.name) && !prior.has(model.name))
+      const omitted = missing.map(model => model.name)
+      if (missing.length) {
+        const sample = omitted.slice(0, 10).join(', ')
+        report(new Error(`Model discovery for ${id}: ${before.length} to ${models.length} models, omitted ${missing.length}: ${sample}`))
+      }
+      store(id, { checked: Date.now(), models: [...models, ...missing], ...(omitted.length && { omitted }) })
+      prefs = noticed(prefs, id, [...names], mode(meta), shownByDefault(meta))
       void prefsStore.write(prefs)
     } catch (error) {
-      if (!accounts.ids().includes(meta.id)) return
-      const before = cache[meta.id]?.models
-      store(meta.id, { checked: Date.now(), ...(before && { models: before }), error: rawMessage(error) })
+      if (!current()) return
+      const message = rawMessage(error)
+      if (previous?.error !== message) report(new Error(`Model discovery for ${id} failed: ${message}. Keeping ${before.length} cached models.`))
+      store(id, { ...previous, checked: Date.now(), error: message })
     }
     changed()
   }
@@ -80,7 +101,10 @@ export const createCatalog = ({ home, accounts, plans, prices, changed, report }
   const refreshOne = (meta: SourceMeta) => {
     const busy = running.get(meta.id)
     if (busy) return busy
-    const started = run(meta).finally(() => running.delete(meta.id))
+    const current = () => running.get(meta.id) === started
+    const started: Promise<void> = run(meta, current).finally(() => {
+      if (current()) running.delete(meta.id)
+    })
     running.set(meta.id, started)
     return started
   }
@@ -91,20 +115,18 @@ export const createCatalog = ({ home, accounts, plans, prices, changed, report }
   }
 
   const forget = (id: string) => {
-    const { [id]: _, ...kept } = cache
-    cache = kept
-    prefs = forgotten(prefs, id)
-    void Promise.all([prefsStore.write(prefs), cacheStore.write(cache)])
-    changed()
+    clear(id)
+    setPrefs(forgotten(prefs, id))
   }
 
   const sync = () => {
     const metas = localMetas(accounts)
     const ids = new Set(metas.map(meta => meta.id))
-    for (const id of [...prints.keys()]) if (!ids.has(id)) prints.delete(id)
+    for (const id of prints.keys()) if (!ids.has(id)) clear(id)
     for (const meta of metas) {
       const print = accounts.fingerprint(meta.id)
       if (prints.get(meta.id) === print) continue
+      running.delete(meta.id)
       prints.set(meta.id, print)
       void refreshOne(meta)
     }

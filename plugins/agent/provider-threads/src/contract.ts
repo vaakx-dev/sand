@@ -32,7 +32,6 @@ export type Transition =
   | { type: 'reconfigure' }
   | { type: 'restart_and_resume' }
   | { type: 'handoff'; strategy: HandoffStrategy }
-  | { type: 'reject'; reason: string }
 
 export interface Brief {
   system(conversation: Conversation, model: string): Promise<string>
