@@ -85,8 +85,8 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun, kickoff?: K
     outputDirty = true
   }
 
-  const retries = async (lost: boolean, error: unknown) =>
-    lost || error instanceof StreamStalled || Boolean(await ctx.bail(contextOverflow, session, info, error, signal))
+  const retries = async (error: unknown) =>
+    error instanceof StreamStalled || Boolean(await ctx.bail(contextOverflow, session, info, error, signal))
 
   const pause = async (trouble: ProviderTrouble, tries: number) => {
     const pauseMs = troublePausesMs[tries]
@@ -111,9 +111,12 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun, kickoff?: K
       return { step, done: await streamStep(ctx, step.request, run), sentAt }
     } catch (error) {
       if (signal.aborted) throw error
-      const lost = step.lost(error)
+      if (step.lost(error)) {
+        if (again) return send(false, tries, recover)
+        throw error
+      }
       if (error instanceof ProviderTrouble) return send(again, await pause(error, tries), recover)
-      if (again && (await retries(lost, error))) return send(false, tries, recover)
+      if (again && (await retries(error))) return send(false, tries, recover)
       if (recover && error instanceof RequestRejected) return recoverRejected(ctx.get(media), step.request, error, () => send(false, tries, false))
       throw error
     }

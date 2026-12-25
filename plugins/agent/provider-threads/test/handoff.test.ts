@@ -157,6 +157,35 @@ const fakeConversation = () => {
   return { conversation, appended }
 }
 
+test('transcript handoffs bound complete items while preserving tool JSON and the output tail', () => {
+  const text = 'begin' + '𝄞'.repeat(300_000) + 'end'
+  const inputs = [{ path: 'a', content: text }, { nested: { edits: [{ content: text }] } }, Array(300_000).fill('row'), { action: 'list' }]
+  const calls = inputs.map((input, i) => ({ type: 'tool_call', name: 'edit', id: String(i), input } as const))
+  const results = calls.map(({ id }) => ({ type: 'tool_result', callId: id, content: [{ type: 'text', text }] }))
+  const entries = [
+    msg('prompt', 1, 'user', text),
+    { ...msg('calls', 2, 'assistant', ''), data: { role: 'assistant', content: calls } },
+    { ...msg('results', 3, 'user', ''), data: { role: 'user', content: results } },
+    msg('current', 4, 'user', 'next'),
+  ]
+  const store = handoffStore()
+  const { conversation } = fakeConversation()
+  const thread = threadOf('n/m')
+  prepareHandoff(store, { conversation, turn: turnOf('current', thread.model), path: pathOf(entries, views), thread, strategy: 'transcript', made: new Map(), budget: Infinity })!()
+  const { items } = store.pending(thread.id)!
+  expect(items).toHaveLength(5)
+  for (const item of items) {
+    expect(Buffer.byteLength(item.text)).toBeLessThan(1_048_576)
+    expect(item.text).toContain('history_read')
+    expect(item.text.endsWith('𝄞end')).toBe(true)
+    expect(item.text).not.toContain('�')
+  }
+  const args = items.slice(1).map(item => item.text.split('Tool edit(')[1]!.split(') →')[0]!)
+  for (const json of args.slice(0, 3)) expect(JSON.parse(json)).toMatchObject({ _truncated: true })
+  expect(JSON.parse(args[0]!)).toMatchObject({ path: 'a' })
+  expect(args[3]).toBe(JSON.stringify(inputs[3]))
+})
+
 test('full handoff deduplicates a compaction summary whose keep pointer precedes the compaction entry', () => {
   const entries = [
     msg('u0', 1, 'user', 'kept before compaction'),

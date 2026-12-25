@@ -14,12 +14,13 @@ import {
   type ThreadRef,
   type ToolSpec,
 } from '../contract'
-import { isModelContent, type Message, type ModelContent, textOf } from '@sand/chats/contract'
+import { type Message, type ModelContent, textOf } from '@sand/chats/contract'
 import { errorMessage, untilAborted } from '@sand/util'
 import type { Tracked } from '@sand/processes/contract'
 import type { Dispose } from 'drydock'
 import { stat } from 'node:fs/promises'
 import { secretValues } from './blank'
+import { wireText } from '../contract/payload'
 import { deliver } from './deliver'
 import { createSignals, ResumableExit, type Signals } from './signals'
 import { readStep } from './step'
@@ -67,7 +68,7 @@ const noUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 
 const keyOf = (caller: string, thread: ThreadRef) => `${caller}:${thread.id}:${thread.generation}`
 
-const askOf = ({ messages }: Request): AppAsk => ({ question: textOf(messages.at(-1)?.content ?? []), messages: messages.slice(0, -1) })
+const askOf = ({ messages }: Request): AppAsk => ({ question: wireText(textOf(messages.at(-1)?.content ?? [])), messages: messages.slice(0, -1) })
 
 const callsOf = (message: Message) => message.content.flatMap(block => (block.type === 'tool_call' ? [block.id] : []))
 
@@ -154,7 +155,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
   const setupOf = async (request: Request, thread?: ThreadRef): Promise<AppSetup> => ({
     model: request.model,
     ...(request.effort && { effort: request.effort }),
-    system: request.system,
+    system: wireText(request.system),
     tools: thread ? offered(request.tools) : [],
     cwd: thread && (await isFolder(thread.cwd)) ? thread.cwd : home,
     persist: !!thread,
@@ -296,7 +297,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
     const signals = createSignals()
     const session = await plan.open(await setupOf(request), signals.output)
     try {
-      session.send(message.content.filter(isModelContent), request.effort)
+      deliver(session, { messages: [message], waiting: [], lead: [], replay: false, ...(request.effort && { effort: request.effort }) })
       yield* readStep(() => signals.next(signal), request.model)
     } finally {
       signals.close()

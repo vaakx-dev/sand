@@ -1,5 +1,6 @@
 import { type Block, fileText, isModelContent, type MediaBlock, type Message, type ModelContent, type ToolResultBlock, unavailableText } from '@sand/chats/contract'
 import type { Media } from '@sand/media/contract'
+import { wireArguments, wireText } from '../contract/payload'
 import { withoutReferences } from '../http/deferred'
 import { pair } from '../http/pair'
 import { decodeReasoning } from '../reasoning'
@@ -11,7 +12,7 @@ interface Reading {
   images: boolean
 }
 
-const textItem = (text: string): Item => ({ type: 'input_text', text })
+const textItem = (text: string): Item => ({ type: 'input_text', text: wireText(text) })
 
 const mediaPart = (block: MediaBlock, data: string): Item => {
   if (block.type === 'image') return { type: 'input_image', detail: 'auto', image_url: `data:${block.mediaType};base64,${data}` }
@@ -41,7 +42,7 @@ const output = (result: ToolResultBlock, reading: Reading) => {
   const content = withoutReferences(result.content)
   if (content.every(block => block.type === 'text')) {
     const text = content.map(block => block.text).join('\n')
-    return text || '(no output)'
+    return wireText(text) || '(no output)'
   }
   return content.map(block => part(block, reading))
 }
@@ -57,11 +58,11 @@ const userItems = (content: Block[], reading: Reading): Item[] => {
 const assistantItem = (block: Block): Item | undefined => {
   switch (block.type) {
     case 'text':
-      return block.text ? { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: block.text, annotations: [] }], status: 'completed' } : undefined
+      return block.text ? { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: wireText(block.text), annotations: [] }], status: 'completed' } : undefined
     case 'thinking':
       return decodeReasoning(block.signature)
     case 'tool_call':
-      return { type: 'function_call', call_id: block.id, name: block.name, arguments: JSON.stringify(block.input ?? {}) }
+      return { type: 'function_call', call_id: block.id, name: block.name, arguments: wireArguments(block.input).json }
   }
 }
 

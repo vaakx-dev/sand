@@ -99,6 +99,48 @@ test('a native process that dies mid-step loses only that generation, and the st
   expect(generations()).toEqual(['1:retired', '2:idle'])
 })
 
+const oversized = { type: 'error', message: 'HTTP 400 invalid_request_error: [input[38].arguments] [string_above_max_length]' } as const
+
+test('an oversized native rollout is retired and the interrupted step replays the handoff and current tool result', async () => {
+  const content = '𝄞'.repeat(300_000)
+  const call = { type: 'call', id: 'c1', name: 'write_note', input: { path: 'notes', content } } as const
+  sand = await startSand([app([[said('prior reply')], [call], [oversized], [said('recovered')]])])
+  sand.tool('write_note', input => input.content === content ? 'done' : 'wrong content')
+  const chat = sand.chat('n/m')
+  await sand.turns.run(chat, 'one')
+  const result = await sand.turns.run(chat, 'two')
+
+  expect(result).toMatchObject({ stopReason: 'end_turn', text: 'recovered' })
+  expect(kinds()).toEqual(['open', 'send', 'send', 'answer', 'close', 'open', 'send'])
+  expect(sent()[2]).toContain('prior reply')
+  expect(sent()[2]).toContain('two')
+  const replay = sent()[2]!.split('[You called write_note(')[1]!.split(') as call c1]')[0]!
+  expect(JSON.parse(replay)).toMatchObject({ path: 'notes', _truncated: true })
+  expect(Buffer.byteLength(replay)).toBeLessThan(1_048_576)
+  expect(sent()[2]).toContain('[Result of call c1]\ndone')
+  expect(generations()).toEqual(['1:retired', '2:idle'])
+})
+
+test('an oversized stateless request is not retried as a lost native thread', async () => {
+  sand = await startSand([{ id: 'a', api: 'anthropic', models: ['m'], replies: [[oversized], [said('unexpected')]] }])
+  await expect(sand.turns.run(sand.chat('a/m'), 'one')).rejects.toThrow('string_above_max_length')
+})
+
+test('an unrelated native 400 is not retried', async () => {
+  const message = 'HTTP 400 invalid_request_error: unsupported tool schema'
+  sand = await startSand([app([[{ type: 'error', message }], [said('unexpected')]])])
+  await expect(sand.turns.run(sand.chat('n/m'), 'one')).rejects.toThrow(message)
+  expect(sent()).toEqual(['one'])
+})
+
+test('a second oversized native rollout is retired without a third attempt', async () => {
+  const failure = { type: 'error', message: "Invalid 'input[2].content[0].text': string too long" } as const
+  sand = await startSand([app([[failure], [oversized], [said('unexpected')]])])
+  await expect(sand.turns.run(sand.chat('n/m'), 'one')).rejects.toThrow('string_above_max_length')
+  expect(kinds()).toEqual(['open', 'send', 'close', 'open', 'send', 'close'])
+  expect(generations()).toEqual(['1:retired', '2:retired'])
+})
+
 test.each([
   ['injected before the prompt', ['ok'], ['open', 'inject', 'send'], 'injected'],
   ['sent inline when the app has no inject method', ['missing'], ['open', 'send'], 'inline'],
