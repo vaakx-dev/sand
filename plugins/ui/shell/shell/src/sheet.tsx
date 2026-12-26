@@ -167,7 +167,7 @@ function SheetItem({ model, spec }: { model: Model; spec: SheetSpec }) {
         zIndex: Z_DIALOG,
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: 'rgba(10, 10, 10, 0.95)',
+        backgroundColor: mobile ? 'rgb(10, 10, 10)' : 'rgba(10, 10, 10, 0.95)',
         backdropFilter: mobile ? undefined : 'blur(4px)',
       }
     : isSearch
