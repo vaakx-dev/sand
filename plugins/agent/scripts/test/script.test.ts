@@ -1,10 +1,12 @@
-import { type Session, textOf } from '@sand/chats/contract'
+import { type Session, slimEntry, textOf } from '@sand/chats/contract'
 import { startSand } from '@sand/harness'
 import { loginAdd, loginChange } from '@sand/logins/contract'
 import { type Tool, tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { z } from 'zod'
-import { scriptEntry, type ScriptRun } from '../src/contract'
+import { server, sessionOpened } from '@sand/server/contract'
+import { scriptEntry, type ScriptRun, scriptUpdateWire } from '../src/contract'
+import { createStore } from '../src/web/store'
 
 let sand: Awaited<ReturnType<typeof startSand>>
 
@@ -25,6 +27,57 @@ const words: Tool<z.ZodObject<{ page: z.ZodNumber }>> = {
   input: z.object({ page: z.number() }),
   run: ({ page }) => (page > 2 ? Promise.reject(new Error(`No page ${page}`)) : `page ${page}: ${'word '.repeat(1000 * page)}`),
 }
+
+test('joining a running script replays completed and pending calls, then expansion reads the saved entry', async () => {
+  sand = await start()
+  const chat = sand.chat('parent/m')
+  const other = sand.chat('parent/m')
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<string>()
+  sand.app.get(tools)!.register({ ...words, run: ({ page }) => {
+    if (page === 1) return 'first'
+    started.resolve()
+    return release.promise
+  } })
+  const work = script(chat, 'await tools.words({page:1}); await tools.words({page:2})')
+  await started.promise
+  let entries = chat.entries()
+  const store = createStore({
+    entries: () => entries,
+    load: async (thread, id) => { entries = sand.sessions.require(thread).entriesById([id]) },
+  })
+  const replay = (session: Session) => {
+    const opening = { info: session, entries: [], send: sand.app.get(server)!.broadcast }
+    return sand.app.waterfall(sessionOpened, opening, session)
+  }
+  const ids: string[] = []
+  const stop = sand.hear(scriptUpdateWire, update => {
+    ids.push(update.head.id)
+    store.keep(update, 'pc')
+  })
+  try {
+    await replay(other)
+    expect(ids).toEqual([])
+    await replay(chat)
+    expect(ids).toHaveLength(1)
+    const view = { thread: chat.id, status: 'running', call: { type: 'tool_call', name: 'script', id: ids[0]!, input: {} } } as const
+    const shown = () => store.run(view)?.calls.map(item => item.result && textOf(item.result.content))
+    expect(shown()).toEqual(['first', undefined])
+    await replay(chat)
+    expect(shown()).toEqual(['first', undefined])
+    release.resolve('second')
+    const { saved } = await work
+    expect(shown()).toEqual(['first', 'second'])
+    entries = chat.entries().map(slimEntry)
+    expect(store.run(view)?.callCount).toBe(2)
+    expect(await store.expand(view)).toEqual(saved)
+    expect(shown()).toEqual(['first', 'second'])
+  } finally {
+    release.resolve('second')
+    await work
+    stop()
+  }
+})
 
 test('a script calls tools, keeps their results to itself and returns only what it prints, and the thread keeps every call it made', async () => {
   sand = await start()

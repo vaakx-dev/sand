@@ -1,35 +1,23 @@
-import { pcs, wire } from '@sand/devices-contract'
-import { toolViews, transcript, type ToolView } from '@sand/transcript/contract'
+import { pcHello, wire } from '@sand/devices-contract'
+import { toolViews, transcript } from '@sand/transcript/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { threads } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'
-import { scriptEntry, type ScriptRun } from '../contract'
+import { scriptUpdateWire } from '../contract'
 import { scriptStep } from './step'
 import { createStore } from './store'
 
 export default definePlugin({
   name: 'scripts-web',
   description: 'Shows scripts and their calls in the chat',
-  inject: { wire, pcs, kit },
+  inject: { wire, kit },
   apply(ctx) {
-    const store = createStore(ctx, ctx)
-
-    const saved = ({ thread, call }: ToolView) => {
-      const chat = ctx.get(threads)?.get(thread)
-      if (!chat) return
-      for (const entry of chat.entries.values()) {
-        if (entry.type === scriptEntry && (entry.data as ScriptRun).id === call.id) return entry
-      }
-    }
-
-    const run = (tool: ToolView) => (saved(tool)?.data as ScriptRun | undefined) ?? store.run(tool.call.id)
-    const expand = async (tool: ToolView) => {
-      const entry = saved(tool)
-      if (!entry?.slim) return
-      await ctx.get(threads)?.loadEntries(tool.thread, [entry.id])
-      return run(tool)
-    }
-
+    const { keep, forget, run, expand } = createStore({
+      entries: id => ctx.get(threads)?.get(id)?.entries.values(),
+      load: (thread, id) => ctx.get(threads)?.loadEntries(thread, [id]),
+    })
+    ctx.on(pcHello, forget)
+    ctx.effect(() => ctx.wire.on(scriptUpdateWire, keep, { from: 'all' }))
     ctx.watch(toolViews, views => views && ctx.watch(transcript, found => found?.tool('script', scriptStep({ kit: ctx.kit, views, run, expand }))))
   },
 })

@@ -1,50 +1,49 @@
-import { pcHello, type Pcs, type Wire, type WireListen } from '@sand/devices-contract'
+import type { Entry } from '@sand/chats/contract'
 import { sig } from '@sand/reactive'
-import type { Context } from 'drydock'
-import { helloScripts, scriptUpdateWire, type ScriptCall, type ScriptRun, type ScriptUpdate } from '../contract'
+import type { ToolView } from '@sand/transcript/contract'
+import { scriptEntry, type ScriptCall, type ScriptRun, type ScriptUpdate } from '../contract'
 
 interface Known {
   run: ScriptRun
   device: string
 }
 
-interface StoreParts {
-  wire: Wire
-  pcs: Pcs
+interface History {
+  entries(thread: string): Iterable<Entry> | undefined
+  load(thread: string, id: string): Promise<void> | undefined
 }
-
-const EVERY_PC: WireListen = { from: 'all' }
 
 const withCall = (calls: ScriptCall[], call: ScriptCall) => {
   const index = calls.findIndex(known => known.call.id === call.call.id)
   return index < 0 ? [...calls, call] : calls.with(index, call)
 }
 
-const createStore = (ctx: Context, { wire, pcs }: StoreParts) => {
+const createStore = (history: History) => {
   const known = sig(new Map<string, Known>())
 
-  const keep = ({ head, call }: ScriptUpdate, device: string) =>
+  const keep = ({ head, call, calls: snapshot }: ScriptUpdate, device: string) =>
     known.update(all => {
-      const calls = all.get(head.id)?.run.calls ?? []
+      const calls = snapshot ?? all.get(head.id)?.run.calls ?? []
       return new Map(all).set(head.id, { device, run: { ...head, calls: call ? withCall(calls, call) : calls } })
     })
 
-  const hello = (device: string) =>
-    known.update(all => {
-      const others = [...all].filter(([, found]) => found.device !== device)
-      const listed = (wire.hello(helloScripts, device) ?? []).map(run => [run.id, { run, device }] as const)
-      return new Map([...others, ...listed])
-    })
+  const forget = (device: string) => known.update(all => new Map([...all].filter(([, found]) => found.device !== device)))
 
-  ctx.on(pcHello, hello)
-  for (const pc of pcs.list()) if (wire.ready(pc.id)) hello(pc.id)
-  ctx.effect(() => wire.on(scriptUpdateWire, keep, EVERY_PC))
-
-  return {
-    run: (id: string) => known.get().get(id)?.run,
+  const saved = ({ thread, call }: ToolView) => {
+    for (const entry of history.entries(thread) ?? []) {
+      if (entry.type === scriptEntry && (entry.data as ScriptRun).id === call.id) return entry
+    }
   }
+
+  const run = (tool: ToolView) => (saved(tool)?.data as ScriptRun | undefined) ?? known.get().get(tool.call.id)?.run
+  const expand = async (tool: ToolView) => {
+    const entry = saved(tool)
+    if (!entry?.slim) return
+    await history.load(tool.thread, entry.id)
+    return run(tool)
+  }
+
+  return { keep, forget, run, expand }
 }
 
-type Store = ReturnType<typeof createStore>
-
-export { createStore, type Store }
+export { createStore }

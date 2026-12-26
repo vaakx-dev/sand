@@ -160,3 +160,24 @@ test('entriesById returns full entries in requested order scoped to the session'
     await sand.stop()
   }
 })
+
+test('collapsed scripts keep the call count and a bounded preview without code or nested outputs', () => {
+  const calls = Array.from({ length: 24 }, (_, i) => ({
+    call: { type: 'tool_call', id: String(i), name: 'read', input: { path: 'a.ts' } },
+    result: { type: 'tool_result', callId: String(i), content: [{ type: 'text', text: longText('body') }] },
+  }))
+  const data = { id: 'run', code: longText('run'), calls }
+  const slim = slimEntry({ id: 'record', session: 's', type: 'script', at: 1, seq: 1, parent: null, data })
+  expect(slim).toMatchObject({ slim: true, data: { code: '', callCount: 24 } })
+  expect((slim.data as { calls: unknown[] }).calls).toEqual(calls.slice(0, 16).map(({ call }) => ({ call })))
+  expect(data.calls[23]?.result.content[0]?.text).toBe(longText('body'))
+})
+
+test('many small result items are capped without truncating the source entry', () => {
+  const content = Array.from({ length: 12 }, (_, index) => ({ type: 'text' as const, text: String(index) }))
+  const source = entry('result', null, { role: 'user', content: [{ type: 'tool_result', callId: 'call', content }] }, 1)
+  const preview = slimEntry(source)
+  expect(preview.slim).toBe(true)
+  expect((preview.data as Message).content[0]).toEqual({ type: 'tool_result', callId: 'call', content: content.slice(0, 8) })
+  expect(content).toHaveLength(12)
+})

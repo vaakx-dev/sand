@@ -107,3 +107,24 @@ test('wire counters distinguish native compression from known payload sizes and 
   out.close()
   expect(JSON.stringify(logs.mock.calls)).not.toContain('private-')
 })
+
+test('routing headers coalesce snapshots before a large barrier without parsing the frame body', () => {
+  const { out, drain } = slowPhone()
+  const frame = (name: string, entity: string, payload: unknown) => JSON.stringify({ type: 'event', name, entity, payload })
+  const entry = frame('session.entry', 'a', 'x'.repeat(500_000))
+  {
+    using parse = spyOn(JSON, 'parse')
+    out.send(frame('session.head', 'a', 1), 'session.head')
+    out.send(frame('session.head', 'b', 2), 'session.head')
+    out.send(frame('session.head', 'a', 3), 'session.head')
+    out.send(entry, 'session.entry')
+    expect(parse).not.toHaveBeenCalled()
+  }
+  expect(out.snapshot()).toMatchObject({ depth: 3, coalesced: 1 })
+  expect(drain().payload).toBe(3)
+  expect(drain().name).toBe('session.entry')
+  expect(drain().payload).toBe(2)
+  out.send(frame('session.update', 'b', 'x'.repeat(300_000)), 'session.update')
+  expect(out.snapshot().dropped).toBe(1)
+  expect(drain().name).toBe('hub.resync')
+})

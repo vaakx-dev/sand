@@ -32,7 +32,8 @@ const createRuns = (updated: (update: ScriptUpdate) => void) => {
     return { record, end }
   }
 
-  return { start, list: () => [...active.values()].map(wireRunOf) }
+  const list = (thread: string) => [...active.values()].filter(run => run.thread === thread).map(wireRunOf)
+  return { start, list }
 }
 
 type Runs = ReturnType<typeof createRuns>
