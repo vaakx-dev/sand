@@ -18,11 +18,10 @@ interface Frame {
   entity?: string
 }
 
-function entityOf(name: string, raw: string) {
-  const { payload } = JSON.parse(raw)
-  const value = Array.isArray(payload) ? payload[0] : payload
-  const id = typeof value === 'string' ? value : value?.$session?.id ?? (name === 'usage.thread.change' ? value?.session : value?.id)
-  return typeof id === 'string' ? id : undefined
+const localEntity = /^\{"type":"event","name":"[^"\\]+","payload":\[?(?:\{(?:"\$session":\{)?"(?:id|session)":)?"([^"\\]+)"/
+
+function envelopeEntity(raw: string) {
+  return /^\{"type":"event","name":"[^"\\]+","entity":"([^"\\]+)"/.exec(raw)?.[1] ?? localEntity.exec(raw)?.[1]
 }
 
 export function createOutbound(socket: HubSocket, traffic: Traffic, encoding: Encoding = 'plain') {
@@ -134,7 +133,7 @@ export function createOutbound(socket: HubSocket, traffic: Traffic, encoding: En
     const replaceable = id === undefined && snapshots.has(name)
     if (replaceable || (id === undefined && name.startsWith('job.'))) {
       const queued = blocked || timer || normal.size || high.length || socket.getBufferedAmount?.()
-      if (replaceable && queued) frame.entity = entityOf(name, raw)
+      if (replaceable && queued) frame.entity = session ?? envelopeEntity(raw)
       const key = frame.entity ? name + ':' + frame.entity : ++sequence
       const old = normal.get(key)
       if (old) {
@@ -147,7 +146,7 @@ export function createOutbound(socket: HubSocket, traffic: Traffic, encoding: En
       if ((queued && backgroundBytes > backgroundLimit) || normal.size > 512) overflow()
     } else {
       if (normal.size && (session || (id === undefined && barriers.has(name)))) {
-        const entity = session ?? entityOf(name, raw)
+        const entity = session ?? envelopeEntity(raw)
         for (const [key, queued] of normal) {
           if (!entity || queued.entity !== entity) continue
           normal.delete(key)
@@ -172,5 +171,8 @@ export function createOutbound(socket: HubSocket, traffic: Traffic, encoding: En
 
   return { send, snapshot, close, drain }
 }
+
+createOutbound.entity = envelopeEntity
+createOutbound.routes = (name: string) => snapshots.has(name) || barriers.has(name)
 
 export type Outbound = ReturnType<typeof createOutbound>

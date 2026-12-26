@@ -20,6 +20,7 @@ export interface ScriptHead {
 }
 
 export interface ScriptRun extends ScriptHead {
+  callCount?: number
   calls: ScriptCall[]
 }
 

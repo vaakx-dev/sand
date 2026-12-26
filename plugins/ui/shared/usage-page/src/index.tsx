@@ -30,12 +30,11 @@ export default definePlugin({
       order: 0,
       body: async () => {
         const [{ usageModel, usageParts }, { UsagePage, Refresh }] = await Promise.all([import('./model'), import('./view/page')])
-        const model = owned(ctx, () => {
-          const data = usageModel(usageParts(ctx))
-          scoped(data.open())
-          return data
-        })
-        return () => ({ main: <UsagePage kit={ctx.kit} model={model} />, action: <Refresh kit={ctx.kit} model={model} /> })
+        let model: ReturnType<typeof usageModel> | undefined
+        return () => {
+          model ??= owned(ctx, () => usageModel(usageParts(ctx)))
+          return { main: <UsagePage kit={ctx.kit} model={model} />, action: <Refresh kit={ctx.kit} model={model} /> }
+        }
       },
     }
     const mounted = globalThis.performance.now()

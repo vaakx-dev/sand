@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { Kit } from '@sand/ui-kit/contract'
 import type { UsageModel } from '../model'
 import { ForecastSection } from './forecast'
@@ -12,6 +13,7 @@ export interface Props {
 }
 
 export function UsagePage({ kit, model }: Props) {
+  useEffect(() => model.open(), [model])
   return (
     <div className="min-h-0 flex-1 overflow-auto overscroll-contain" style={{ scrollbarGutter: 'stable both-edges' }}>
       <div className="ui-page-column mx-auto w-full px-4 pt-4 pb-8 sm:px-6 sm:pt-5 sm:pb-12">

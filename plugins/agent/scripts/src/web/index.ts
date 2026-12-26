@@ -14,11 +14,22 @@ export default definePlugin({
   apply(ctx) {
     const store = createStore(ctx, ctx)
 
-    const saved = ({ thread, call }: ToolView) =>
-      [...(ctx.get(threads)?.get(thread)?.entries.values() ?? [])].find(entry => entry.type === scriptEntry && (entry.data as ScriptRun).id === call.id)?.data as ScriptRun | undefined
+    const saved = ({ thread, call }: ToolView) => {
+      const chat = ctx.get(threads)?.get(thread)
+      if (!chat) return
+      for (const entry of chat.entries.values()) {
+        if (entry.type === scriptEntry && (entry.data as ScriptRun).id === call.id) return entry
+      }
+    }
 
-    const run = (tool: ToolView) => store.run(tool.call.id) ?? saved(tool)
+    const run = (tool: ToolView) => (saved(tool)?.data as ScriptRun | undefined) ?? store.run(tool.call.id)
+    const expand = async (tool: ToolView) => {
+      const entry = saved(tool)
+      if (!entry?.slim) return
+      await ctx.get(threads)?.loadEntries(tool.thread, [entry.id])
+      return run(tool)
+    }
 
-    ctx.watch(toolViews, views => views && ctx.watch(transcript, found => found?.tool('script', scriptStep({ kit: ctx.kit, views, run }))))
+    ctx.watch(toolViews, views => views && ctx.watch(transcript, found => found?.tool('script', scriptStep({ kit: ctx.kit, views, run, expand }))))
   },
 })

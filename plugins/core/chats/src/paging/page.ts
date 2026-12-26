@@ -14,7 +14,7 @@ const taken = (steps: Step[], { entries, bytes }: Required<PageSize>) => {
   if (count >= steps.length || steps[count - 1]!.turn) return count
   for (let index = count; index < Math.min(steps.length, count + reach); index++) {
     size += steps[index]!.size
-    if (size > 1.5 * bytes) return count
+    if (size > bytes) return count
     if (steps[index]!.turn) return index + 1
   }
   return count

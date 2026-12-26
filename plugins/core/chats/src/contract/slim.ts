@@ -6,6 +6,7 @@ import { isPrompt } from './prompt/tools'
 
 const SLIM_THINKING_LIMIT = 120
 const SLIM_RESULT_LIMIT = 120
+const SLIM_RESULT_ITEMS = 8
 const SLIM_INPUT_LIMIT = 240
 const SLIM_FIELD_LIMIT = 160
 
@@ -16,7 +17,7 @@ function isMessage(entry: Entry): entry is Entry & { data: Message } {
 }
 
 function slimEditPaths(edits: unknown[]): Record<string, unknown>[] {
-  return edits.slice(0, 32).flatMap(item => (isRecord(item) && typeof item.path === 'string' ? [{ path: head(item.path, SLIM_FIELD_LIMIT) }] : []))
+  return edits.slice(0, 8).flatMap(item => (isRecord(item) && typeof item.path === 'string' ? [{ path: head(item.path, SLIM_FIELD_LIMIT) }] : []))
 }
 
 function slimInput(input: unknown): { value: unknown; changed: boolean } {
@@ -28,10 +29,10 @@ function slimInput(input: unknown): { value: unknown; changed: boolean } {
   if (!jsonPreview(input, SLIM_INPUT_LIMIT).truncated) return { value: input, changed: false }
   if (!isRecord(input)) return { value: [], changed: true }
   const kept: Record<string, unknown> = {}
-  let remaining = 32
+  let remaining = 8
   for (const key in input) {
     if (!remaining--) break
-    if (!Object.hasOwn(input, key)) continue
+    if (key.length > SLIM_FIELD_LIMIT || !Object.hasOwn(input, key)) continue
     const value = input[key]
     if (key === 'edits' && Array.isArray(value)) {
       const paths = slimEditPaths(value)
@@ -84,8 +85,9 @@ function slimResultItem(item: ToolResultContent): { item: ToolResultContent; cha
 
 function slimToolResult(block: ToolResultBlock): { block: ToolResultBlock; changed: boolean } {
   if (!Array.isArray(block.content)) return { block, changed: false }
-  let changed = false
-  const content = block.content.map(item => {
+  let changed = block.content.length > SLIM_RESULT_ITEMS
+  const items = changed ? block.content.slice(0, SLIM_RESULT_ITEMS) : block.content
+  const content = items.map(item => {
     const next = slimResultItem(item)
     if (next.changed) changed = true
     return next.item
@@ -110,6 +112,17 @@ function slimBlock(block: Block): { block: Block; changed: boolean } {
 }
 
 function slimEntry(entry: Entry): Entry {
+  if (entry.type === 'script' && isRecord(entry.data) && Array.isArray(entry.data.calls)) {
+    const { id, thread, title, status, started, ended, calls } = entry.data
+    const label = typeof title === 'string' ? head(title, SLIM_FIELD_LIMIT) : ''
+    const preview = calls.slice(0, 16).flatMap(item => {
+      if (!isRecord(item) || !isRecord(item.call)) return []
+      const { id, name, input } = item.call
+      return [{ call: { type: 'tool_call', id, name, input: slimInput(input).value } }]
+    })
+    const data = { id, thread, title: label, status, started, ended, code: '', calls: preview, callCount: calls.length }
+    return { ...entry, data, slim: true }
+  }
   if (!isMessage(entry) || isPrompt(entry)) return entry
   let changed = false
   const content = entry.data.content.map(block => {

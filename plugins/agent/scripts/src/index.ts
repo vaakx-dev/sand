@@ -25,7 +25,10 @@ export default definePlugin({
       found
         ? joinDisposers(
             found.hello(helloScripts, runs.list),
-            ctx.on(scriptUpdate, update => found.broadcast(scriptUpdateWire, update)),
+            ctx.on(scriptUpdate, update => {
+              const change = { ...scriptUpdateWire, watching: update.head.thread }
+              found.broadcast(change, update)
+            }),
           )
         : undefined,
     )

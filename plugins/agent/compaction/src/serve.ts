@@ -39,5 +39,8 @@ export const serveContext = (ctx: Context, server: Server, { read, compact, idle
       server.broadcast(idleSharesChange, saved)
       return saved
     }),
-    ctx.on(contextUsage, (conversation, usage) => server.broadcast(contextChange, [conversation.id, usage])),
+    ctx.on(contextUsage, (conversation, usage) => {
+      const change = { ...contextChange, watching: conversation.id }
+      server.broadcast(change, [conversation.id, usage])
+    }),
   )
