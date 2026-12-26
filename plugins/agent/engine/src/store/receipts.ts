@@ -4,6 +4,8 @@ import type { SendResult } from '../contract'
 const keepFor = 7 * 24 * 60 * 60 * 1000
 
 export const createReceipts = (db: Database) => {
+  db.run('create index if not exists receipts_request on receipts (conversation, request)')
+  db.run('create index if not exists receipts_at on receipts (at)')
   const found = db.query<{ result: string }, { conversation: string; request: string }>(
     'select result from receipts where conversation = $conversation and request = $request',
   )

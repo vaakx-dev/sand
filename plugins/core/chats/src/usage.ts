@@ -77,7 +77,7 @@ where w.id = 1`
 
 const allUsageSql = `select rowid, session, at, turn, data from entries where type = 'usage' order by at, rowid`
 
-const afterUsageSql = `select rowid, session, at, turn, data from entries where type = 'usage' and rowid > $afterRowid order by rowid`
+const afterUsageSql = `select rowid, session, at, turn, data from entries not indexed where type = 'usage' and rowid > $afterRowid order by rowid`
 
 export const usageReader = (db: Database) => {
   const query = db.query<Row, { since: number }>(usageSql)

@@ -121,6 +121,8 @@ const unlessBusy = <T>(write: () => T) => {
 }
 
 function createTurnStore(db: Database) {
+  db.run('create index if not exists turns_history on turns (conversation, ordinal desc)')
+  db.run('create index if not exists turns_active on turns (conversation, ordinal desc) where ended is null')
   const insert = db.query<Row, Record<string, string | number | null>>(insertSql)
   const byId = db.query<Row, { id: string }>('select * from turns where id = $id')
   const open = db.query<Row, { conversation: string; now: number }>(

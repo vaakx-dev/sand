@@ -108,6 +108,58 @@ const turn = (n: number) => [
   chat.append('message', said('assistant', `answer ${n}`)),
 ]
 
+test('each append advances sync once and direct inserts still update summaries', () => {
+  const { db } = sand.app.get(ledger)!
+  sand.sessions.rename(chat.id, 'Transcript')
+  const sequence = db.query<{ seq: number }, []>('select max(seq) as seq from changes')
+  const start = sequence.get()!.seq
+  const before = sand.sessions.synced(null, [])
+  const message = chat.append('message', said('user', 'First'), { at: 100 })
+  const system = chat.append('system', {}, { at: 300 })
+  expect([message.seq, system.seq, sequence.get()!.seq]).toEqual([start + 1, start + 2, start + 2])
+  const appended = sand.sessions.synced(before.sync, [])
+  expect(appended.sessions).toMatchObject([{ id: chat.id, head: system.id, updated: 100, messages: 1 }])
+
+  db.query("insert into entries (id, session, parent, at, type, data) values ('import', ?, ?, 200, 'message', ?)")
+    .run(chat.id, system.id, JSON.stringify(said('assistant', 'Imported')))
+  expect(sand.sessions.synced(appended.sync, []).sessions).toMatchObject([{ id: chat.id, head: system.id, updated: 200, messages: 2 }])
+  expect(sequence.get()!.seq).toBe(start + 3)
+})
+
+test('retained histories share 64 MiB and evict the least recently used chat on overflow', () => {
+  const other = sand.sessions.thread(sand.home)
+  const { tx } = sand.app.get(ledger)!
+  const payload = 'x'.repeat(1024 * 1024 - 2)
+  const fill = (session: Session) => {
+    session.entries()
+    const append = session.prepareAppend('note', payload)
+    const first = append()
+    for (let i = 1; i < 32; i++) append()
+    return first
+  }
+  const first = tx(() => fill(chat))
+  const second = tx(() => fill(other))
+  expect(chat.entry(first.id)).toBe(first)
+  expect(other.entry(second.id)).toBe(second)
+  other.append('note', 'overflow')
+  expect(chat.entry(first.id)).not.toBe(first)
+  expect(other.entry(second.id)).toBe(second)
+})
+
+test('carried entries are the nearest of each type before the cursor on its own branch', () => {
+  const root = chat.append('settings', { model: 'base' })
+  const shared = chat.append('agent', {})
+  const changed = chat.append('settings', { model: 'new' })
+  const first = chat.append('settings', { model: 'cursor' })
+  chat.checkout(shared.id)
+  const sibling = chat.append('agent', {})
+  const second = chat.append('note', 'end')
+  const types = ['settings', 'agent', 'settings', 'absent']
+  expect(chat.carried(first.id, types)).toEqual([shared, changed])
+  expect(chat.carried(second.id, types)).toEqual([root, sibling])
+  expect(chat.carried(first.id, ['settings'])).toEqual([changed])
+})
+
 test('checking out an earlier entry starts a branch and keeps the old one', () => {
   const ask = chat.append('message', said('user', 'hi'))
   chat.append('settings', { model: 'a/one' })
@@ -132,6 +184,7 @@ test('a message branches into the other messages sent from the same point, each 
   const first = chat.append('message', said('user', 'first try'))
   const firstReply = chat.append('message', said('assistant', 'reply to first'))
   const followUp = chat.append('message', said('user', 'follow-up'))
+  expect(chat.forks()).toEqual([])
 
   chat.checkout(answer.id)
   chat.append('settings', { model: 'a/two' })

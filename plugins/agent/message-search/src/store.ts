@@ -32,7 +32,7 @@ const SLOTS_PER_MS = 1024
 const CHUNK = 2000
 
 const SOURCE_ROWS = `select e.rowid as source, e.id as entry, e.session as chat, e.at as at, e.data as data
-  from entries e join chats c on c.id = e.session
+  from entries e not indexed cross join chats c on c.id = e.session
   where e.rowid > $after and e.rowid <= $upto and e.type = 'message' and (c.kind != 'agent' or c.parent is null) order by e.rowid`
 
 const SCHEMA = [
@@ -105,7 +105,7 @@ class Store {
     return this.top() - this.mark()
   }
 
-  private addUntil(rows: SourceRow[], deadline: number) {
+  private addUntil(rows: Iterable<SourceRow>, deadline: number) {
     for (const row of rows) {
       this.add(row)
       if (performance.now() > deadline) return row.source
@@ -117,8 +117,8 @@ class Store {
     return this.ledger.tx(() => {
       const after = this.mark()
       const upto = Math.min(this.top(), after + CHUNK)
-      const rows = this.db.query<SourceRow, Bindings>(SOURCE_ROWS).all({ after, upto })
-      const mark = this.addUntil(rows, deadline) ?? upto
+      using source = this.db.prepare<SourceRow, Bindings>(SOURCE_ROWS)
+      const mark = this.addUntil(source.iterate({ after, upto }), deadline) ?? upto
       this.setMark(mark)
       return mark - after
     })

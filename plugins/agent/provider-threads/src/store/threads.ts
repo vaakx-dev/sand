@@ -64,6 +64,8 @@ const insertSql = `insert into provider_threads (id, owner, conversation, source
   returning *`
 
 export const createThreadStore = (db: Database) => {
+  db.run('create index if not exists provider_threads_generation on provider_threads (conversation, model, generation desc)')
+  db.run("create index if not exists provider_threads_recent on provider_threads (conversation, used desc) where status != 'retired'")
   const insert = db.query<Row, Record<string, string | number | null>>(insertSql)
   const any = db.query<{ id: string }, { conversation: string }>('select id from provider_threads where conversation = $conversation limit 1')
   const open = db.query<Row, { conversation: string }>(
