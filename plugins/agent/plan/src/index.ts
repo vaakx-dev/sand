@@ -11,7 +11,7 @@ import { tools } from '@sand/tools/contract'
 import { joinDisposers, keyedSerial } from '@sand/util'
 import { writeAtomic } from '@sand/util/fs'
 import { definePlugin } from 'drydock'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type PlanChange, planChangeWire, planEdit, planLimit, planRead } from './contract'
 import { planSection, planSectionLength } from './prompt'
@@ -29,6 +29,7 @@ export default definePlugin({
   inject: { agents, paths },
   apply(ctx) {
     const seen = new Map<string, string>()
+    const plans = new Map<string, { modified: bigint; size: bigint; text: string }>()
     const oneAtATime = keyedSerial()
     let hub: Server | undefined
 
@@ -42,14 +43,26 @@ export default definePlugin({
     }
 
     const read = async (agent: string) => {
-      const file = Bun.file(join(folderOf(agent), 'plan.md'))
-      return (await file.exists()) ? file.text() : ''
+      const path = join(folderOf(agent), 'plan.md')
+      try {
+        const { mtimeNs: modified, size } = await stat(path, { bigint: true })
+        const cached = plans.get(agent)
+        if (cached?.modified === modified && cached.size === size) return cached.text
+        const text = await Bun.file(path).text()
+        plans.set(agent, { modified, size, text })
+        return text
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error
+        plans.delete(agent)
+        return ''
+      }
     }
 
     const write = async (agent: string, text: string) => {
       const folder = folderOf(agent)
       await mkdir(folder, { recursive: true })
       await writeAtomic(join(folder, 'plan.md'), text)
+      plans.delete(agent)
     }
 
     const brief = async (agent: string) => {
@@ -58,7 +71,11 @@ export default definePlugin({
       return planSection(text)
     }
 
-    const changedElsewhere = async (agent: string) => seen.get(agent) !== (await read(agent))
+    const changedElsewhere = async (agent: string, system: string) => {
+      const text = await read(agent)
+      if (!seen.has(agent) && system.includes(planSection(text))) seen.set(agent, text)
+      return seen.get(agent) !== text
+    }
 
     const nextPlan = (before: string, change: PlanChange) => {
       const next = 'text' in change ? change.text : replaced(before, change.edits)
@@ -87,10 +104,13 @@ export default definePlugin({
     ctx.on(promptSections, async (sections, conversation) =>
       ctx.agents.get(conversation.id) ? [...sections, await brief(conversation.id)] : sections,
     )
-    ctx.on(stepPrepare, async (_request, conversation) =>
-      (ctx.agents.get(conversation.id) && (await changedElsewhere(conversation.id))) || undefined,
+    ctx.on(stepPrepare, async (request, conversation) =>
+      (ctx.agents.get(conversation.id) && (await changedElsewhere(conversation.id, request.system))) || undefined,
     )
-    ctx.on(agentRemove, id => void seen.delete(id))
+    ctx.on(agentRemove, id => {
+      seen.delete(id)
+      plans.delete(id)
+    })
     ctx.watch(systemParts, found => found?.add({ name: 'Plan', tone: 'danger', chars: planSectionLength }))
     ctx.watch(tools, found =>
       found?.register(

@@ -1,5 +1,4 @@
 import type { LLMRequest } from '@sand/accounts/contract'
-import type { Block } from '@sand/chats/contract'
 import type { ContextPart, SystemPart } from '../contract'
 import { charsOf, toolsChars } from './estimate'
 
@@ -9,8 +8,6 @@ interface Share extends Omit<ContextPart, 'size'> {
 
 const CONVERSATION = 'Conversation'
 
-const charsOfAll = (blocks: Block[]) => blocks.reduce((sum, block) => sum + charsOf(block), 0)
-
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
 
 const systemSharesOf = (system: string, carved: SystemPart[]): Share[] => {
@@ -19,12 +16,18 @@ const systemSharesOf = (system: string, carved: SystemPart[]): Share[] => {
 }
 
 const sharesOf = ({ system, tools, messages }: LLMRequest, carved: SystemPart[]): Share[] => {
-  const blocks = messages.flatMap(message => message.content)
-  const results = charsOfAll(blocks.filter(block => block.type === 'tool_result'))
+  let results = 0
+  let conversation = 0
+  for (const message of messages) {
+    for (const block of message.content) {
+      if (block.type === 'tool_result') results += charsOf(block)
+      else conversation += charsOf(block)
+    }
+  }
   return [
     ...systemSharesOf(system, carved),
     { name: 'Tools', tone: 'info', chars: toolsChars(tools) },
-    { name: CONVERSATION, tone: 'accent', chars: charsOfAll(blocks) - results },
+    { name: CONVERSATION, tone: 'accent', chars: conversation },
     { name: 'Tool results', tone: 'success', chars: results },
   ]
 }

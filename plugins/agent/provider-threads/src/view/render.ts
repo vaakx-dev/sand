@@ -1,6 +1,5 @@
 import type { Block, Entry, Message } from '@sand/chats/contract'
 import { modelSource } from '@sand/model/contract'
-import type { Segment } from '../contract'
 import type { Basis } from './basis'
 import type { Path } from './path'
 import type { Producers } from './producers'
@@ -18,18 +17,11 @@ export interface Viewer {
 
 const reasoning = new Set<Block['type']>(['thinking', 'redacted_thinking'])
 
-const joined = (messages: Message[]) =>
-  messages.reduce<Message[]>((all, message) => {
-    const last = all.at(-1)
-    if (last?.role === 'user' && message.role === 'user') all[all.length - 1] = { role: 'user', content: [...last.content, ...message.content] }
-    else all.push(message)
-    return all
-  }, [])
-
 export const renderView = ({ segments, from }: Basis, path: Path, { source, made, handoff }: Viewer): View => {
   const own = (entry: Entry, message: Message): Message | undefined => {
+    if (message.role !== 'assistant' || !message.content.some(block => reasoning.has(block.type))) return message
     const producer = made.get(entry.id)
-    if (message.role !== 'assistant' || !producer || modelSource(producer) === source) return message
+    if (!producer || modelSource(producer) === source) return message
     const content = message.content.filter(block => !reasoning.has(block.type))
     return content.length ? { ...message, content } : undefined
   }
@@ -39,23 +31,48 @@ export const renderView = ({ segments, from }: Basis, path: Path, { source, made
     return message && own(entry, message)
   }
 
-  const range = (start: number, end: number) =>
-    path.entries.slice(start, end).flatMap(entry => {
-      const view = path.views.get(entry.type)
-      const message = view && !view.resets ? messageOf(entry) : undefined
-      return message ? [message] : []
-    })
-
-  const segment = (part: Segment): Message[] => {
-    if ('entries' in part) return range(path.index.get(part.entries[0])!, path.index.get(part.entries[1])! + 1)
-    if ('handoff' in part) {
-      const text = handoff(part.handoff)
-      return text ? [{ role: 'user', content: [{ type: 'text', text }] }] : []
+  const messages: Message[] = []
+  const delta: Message[] = []
+  let merged: Message | undefined
+  function append(message: Message) {
+    const last = messages.at(-1)
+    if (message.role !== 'user' || last?.role !== 'user') {
+      messages.push(message)
+      return
     }
-    const message = messageOf(path.entries[path.index.get(part.summary)!]!)
-    return message ? [message] : []
+    if (last !== merged) {
+      merged = { role: 'user', content: [...last.content] }
+      messages[messages.length - 1] = merged
+    }
+    for (const block of message.content) merged.content.push(block)
   }
 
-  const delta = range(from, path.entries.length)
-  return { messages: joined([...segments.flatMap(segment), ...delta]), delta }
+  function range(start: number, end: number, fresh: boolean) {
+    for (let at = start; at < end; at++) {
+      const entry = path.entries[at]!
+      const view = path.views.get(entry.type)
+      if (!view || view.resets) continue
+      const raw = view.message(entry, path.entries)
+      const message = raw && own(entry, raw)
+      if (!message) continue
+      if (fresh) delta.push(message)
+      append(message)
+    }
+  }
+
+  for (const part of segments) {
+    if ('entries' in part) {
+      range(path.index.get(part.entries[0])!, path.index.get(part.entries[1])! + 1, false)
+      continue
+    }
+    if ('handoff' in part) {
+      const text = handoff(part.handoff)
+      if (text) append({ role: 'user', content: [{ type: 'text', text }] })
+      continue
+    }
+    const message = messageOf(path.entries[path.index.get(part.summary)!]!)
+    if (message) append(message)
+  }
+  range(from, path.entries.length, true)
+  return { messages, delta }
 }

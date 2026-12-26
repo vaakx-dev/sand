@@ -275,3 +275,15 @@ test('invalid tool input groups consecutive field errors and shows the required 
   expect(text).toContain('Required: { edits }')
   expect(text.length).toBeLessThan(400)
 })
+
+test('the same tool keeps its compiled schema across catalog changes but a replacement gets its own', () => {
+  const catalog = createCatalog(memoryChoices(), () => {})
+  const tool = { name: 'read', description: 'Read', input: z.object({ path: z.string() }), run: () => '' }
+  const remove = catalog.register(tool)
+  const first = catalog.specs([], conversation)[0]!
+  catalog.register({ ...tool, name: 'write' })
+  expect(catalog.specs([], conversation)[0]).toBe(first)
+  remove()
+  catalog.register({ ...tool, input: z.object({ id: z.number() }) })
+  expect(catalog.specs([], conversation)[0]!.inputSchema).toMatchObject({ required: ['id'] })
+})

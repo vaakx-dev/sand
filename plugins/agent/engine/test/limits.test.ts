@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { createPartial } from '../src/loop/partial'
+import { toolResult } from '../src/contract'
 import { startSand } from '@sand/harness'
 import { spawnJsonLines } from '@sand/util/host'
 
@@ -42,6 +43,25 @@ test('oversized provider tool inputs never execute as truncated arguments', asyn
     await expect(sand.turns.run(chat, 'go')).rejects.toThrow('storage limit')
     expect(executed).toBe(false)
     expect(chat.messages()).toHaveLength(1)
+  } finally {
+    await sand.stop()
+  }
+})
+
+test('the stored result limit counts JSON escapes and keeps the exact boundary intact', async () => {
+  const call = { type: 'call' as const, name: 'read', input: {} }
+  const sand = await startSand([{ id: 'fake', models: ['m'], replies: [[call, call], [{ type: 'text', text: 'done' }]] }])
+  try {
+    const sample = '\n"\\\u0000\ud800🙂'
+    const exact = sample + 'x'.repeat(600_000 - JSON.stringify([{ type: 'text', text: sample }]).length)
+    const outputs = [exact, exact + 'x']
+    sand.tool('read', () => 'ok')
+    sand.app.on(toolResult, result => ({ ...result, content: [{ type: 'text', text: outputs.shift()! }] }))
+    const chat = sand.chat('fake/m')
+    await sand.turns.run(chat, 'go')
+    const results = chat.messages().flatMap(message => message.content.filter(block => block.type === 'tool_result'))
+    expect(results[0]!.content).toEqual([{ type: 'text', text: exact }])
+    expect(results[1]!.content).toEqual([{ type: 'text', text: expect.stringMatching(/… tool output truncated …$/) }])
   } finally {
     await sand.stop()
   }

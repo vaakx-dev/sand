@@ -206,6 +206,10 @@ async function openSession(setup: AppSetup, output: AppOutput, needs: SessionNee
 
   function streamText(text: string) {
     if (pending === undefined) return output.text(text)
+    if (!pending && /^\S/.test(text)) {
+      pending = undefined
+      return output.text(text)
+    }
     pending += text
     const candidate = pending.trimEnd()
     if (candidate && !INLINE_BANNER.test(candidate)) flushText()

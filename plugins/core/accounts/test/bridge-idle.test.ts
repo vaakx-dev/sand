@@ -102,3 +102,24 @@ test('plan.aside runs even when the live session entry was evicted', async () =>
   expect(reply).toBe('Run the tests')
   bridge.close()
 })
+
+test('a live idle session releases the completed step delta', async () => {
+  const app = fakePlan()
+  const bridge = createBridge(app.plan, tmpdir(), () => undefined)
+  async function send() {
+    const delta = [asked('x'.repeat(500_000))]
+    const ref = new WeakRef(delta)
+    const thread = { id: 'idle', generation: 1, fresh: true, seenHead: null, cwd: tmpdir() }
+    await drain(bridge.stream({ model: 'm', system: '', messages: [], delta, tools: [], thread }))
+    return ref
+  }
+  try {
+    const sent = await send()
+    await new Promise<void>(resolve => setImmediate(resolve))
+    Bun.gc(true)
+    expect(sent.deref() === undefined).toBe(true)
+    expect(app.closed()).toBe(0)
+  } finally {
+    bridge.close()
+  }
+})

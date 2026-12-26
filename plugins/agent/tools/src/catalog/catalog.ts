@@ -44,6 +44,8 @@ export const createCatalog = (
   const loadedIn = new Map<string, ReadonlySet<string>>()
   const hintedIn = new Map<string, ReadonlySet<string>>()
   let gated: Gate | undefined
+  let version = 0
+  let finder: { version: number; deferred: Tool[]; spec: ToolSpec } | undefined
 
   const chosen = (group: ToolGroup) => choices.get(group.name) ?? group.load
 
@@ -95,9 +97,14 @@ export const createCatalog = (
       blocked: blockedIn(scoped),
     })
 
+  const invalidate = () => {
+    version++
+    changed()
+  }
+
   const changes = (apply: () => void) => {
     apply()
-    changed()
+    invalidate()
   }
 
   const register = (tool: Tool) => {
@@ -141,9 +148,15 @@ export const createCatalog = (
     const deferred = listed(scoped, 'on-demand', conversation)
     const found = foundIn(messages)
     loadedIn.set(conversation.id, found)
+    const always = listed(scoped, 'always', conversation).map(spec)
+    if (!deferred.length) return always
+    const previous = finder
+    if (previous?.version !== version || previous.deferred.length !== deferred.length || deferred.some((tool, i) => tool !== previous.deferred[i])) {
+      finder = { version, deferred, spec: spec(find(scoped, conversation)) }
+    }
     return [
-      ...listed(scoped, 'always', conversation).map(spec),
-      ...(deferred.length ? [spec(find(scoped, conversation))] : []),
+      ...always,
+      finder!.spec,
       ...deferred.map(tool => ({ ...spec(tool), deferred: { found: found.has(tool.name) } })),
     ]
   }
@@ -211,7 +224,7 @@ export const createCatalog = (
     async choose(name, load) {
       if (!groups.has(name)) throw new Error(`No tool group named "${name}"`)
       await choices.set(name, load)
-      changed()
+      invalidate()
     },
     specs,
     notes,

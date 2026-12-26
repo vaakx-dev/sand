@@ -83,7 +83,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
 
   const offered = (tools: ToolSpec[]) => (plan.toolLoading === 'reopen' ? loadedTools(tools) : tools)
 
-  const setupPrint = ({ model, effort, system, tools }: AppSetup) => JSON.stringify([model, system, toolsPrint(tools), effortFixed ? effort : undefined])
+  const setupPrint = ({ model, effort, system }: AppSetup, tools: string) => JSON.stringify([model, system, tools, effortFixed ? effort : undefined])
 
   const forget = (key: string, entry: Live) => {
     if (live.get(key) === entry) live.delete(key)
@@ -152,24 +152,26 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
     else drop(key, entry)
   }
 
-  const setupOf = async (request: Request, thread?: ThreadRef): Promise<AppSetup> => ({
+  const setupOf = (request: Request, thread?: ThreadRef): AppSetup => ({
     model: request.model,
     ...(request.effort && { effort: request.effort }),
     system: wireText(request.system),
     tools: thread ? offered(request.tools) : [],
-    cwd: thread && (await isFolder(thread.cwd)) ? thread.cwd : home,
+    cwd: thread?.cwd ?? home,
     persist: !!thread,
   })
+
+  const checked = async (setup: AppSetup) => (await isFolder(setup.cwd)) ? setup : { ...setup, cwd: home }
 
   const open = async (key: string, thread: string, setup: AppSetup, tools: string, resume?: string): Promise<Live> => {
     let entry: Live | undefined
     if (resume) await closing.get(resume)
     const signals = createSignals(() => entry && forget(key, entry))
-    const session = await plan.open(setup, signals.output, resume).catch((error: unknown) => {
+    const session = await plan.open(await checked(setup), signals.output, resume).catch((error: unknown) => {
       signals.close()
       throw resume ? new ThreadLost(`${plan.app} couldn't reopen this thread: ${errorMessage(error)}`) : error
     })
-    entry = { thread, session, signals, setup: setupPrint(setup), tools, base: null, sent: [], done: true, waiting: [] }
+    entry = { thread, session, signals, setup: setupPrint(setup, tools), tools, base: null, sent: [], done: true, waiting: [] }
     live.set(key, entry)
     return entry
   }
@@ -188,10 +190,10 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
     const tools = toolsPrint(setup.tools)
     const started = found?.tools ?? thread.native?.tools ?? tools
     if (toolsFixed && started !== tools) throw new ThreadLost(`${plan.app} can't change the tools of a running thread`)
-    if (found?.setup === setupPrint(setup)) return { entry: found, fresh: false }
+    if (found?.setup === setupPrint(setup, tools)) return { entry: found, fresh: false }
     if (found) drop(key, found)
     const resume = found?.session.id ?? thread.native?.id
-    if (resume && plan.caps.resume) return { entry: await open(key, thread.id, setup, started, resume), fresh: false }
+    if (resume && plan.caps.resume) return { entry: await open(key, thread.id, setup, tools, resume), fresh: false }
     if (!resume && thread.fresh) return { entry: await open(key, thread.id, setup, tools), fresh: true }
     throw new ThreadLost(`${plan.app} can't continue this thread`)
   }
@@ -229,7 +231,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
     await live.get(key)?.calming
     const delta = request.delta ?? []
     const { found, messages } = held(key, thread, delta) ?? { messages: delta }
-    const setup = await setupOf(request, thread)
+    const setup = setupOf(request, thread)
     let { entry, fresh } = await ready(key, found, setup, thread)
     watch(entry, request.session)
     const { lead, delivered } = await handOver(entry, request)
@@ -250,6 +252,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
             continue
           }
           entry.done = true
+          entry.sent = []
           entry.waiting = event.stopReason === 'tool_use' ? callsOf(event.message) : []
           const secrets = secretValues(event.message, request.tools)
           if (secrets.length) await blankCopy(key, entry, secrets)
@@ -276,7 +279,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
     const sessionAside = entry?.session.aside
     if (sessionAside) return (ask: AppAsk) => sessionAside(ask, signal)
     const planAside = plan.aside
-    if (planAside) return async (ask: AppAsk) => planAside(await setupOf(request, thread), ask, signal)
+    if (planAside) return async (ask: AppAsk) => planAside(await checked(setupOf(request, thread)), ask, signal)
     return undefined
   }
 
@@ -295,7 +298,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
     const [message, ...more] = request.messages
     if (!message || message.role !== 'user' || more.length) throw new Error(`${plan.app} takes one message outside a chat`)
     const signals = createSignals()
-    const session = await plan.open(await setupOf(request), signals.output)
+    const session = await plan.open(setupOf(request), signals.output)
     try {
       deliver(session, { messages: [message], waiting: [], lead: [], replay: false, ...(request.effort && { effort: request.effort }) })
       yield* readStep(() => signals.next(signal), request.model)

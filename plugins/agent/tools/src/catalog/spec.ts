@@ -13,9 +13,15 @@ const secretNote = (fields: string[]) =>
 
 const describe = ({ description, secret }: Tool) => (secret?.length ? description + secretNote(secret) : description)
 
+const specs = new WeakMap<Tool, ToolSpec>()
+
 const spec = (tool: Tool): ToolSpec => {
+  const cached = specs.get(tool)
+  if (cached) return cached
   const { $schema, ...inputSchema } = z.toJSONSchema(tool.input, { io: 'input', override: withoutSafeIntegerBounds })
-  return { name: tool.name, description: describe(tool), inputSchema, ...(tool.secret?.length && { secret: tool.secret }) }
+  const value = { name: tool.name, description: describe(tool), inputSchema, ...(tool.secret?.length && { secret: tool.secret }) }
+  specs.set(tool, value)
+  return value
 }
 
 export { spec }

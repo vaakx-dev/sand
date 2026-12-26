@@ -51,3 +51,19 @@ test('stopping when no turn runs settles at once without asking the app', async 
   await turns.session(wire(stops)).interrupt()
   expect(stops).toEqual([])
 })
+
+test('a paired tool answer cannot satisfy a later call with the same id', async () => {
+  const { turns } = recorder()
+  const session = turns.session(wire([]))
+  session.send([{ type: 'text', text: 'start' }])
+  const call = { id: 'lookup', name: 'read', input: {} }
+  const answer = (text: string) => ({ type: 'tool_result' as const, callId: call.id, content: [{ type: 'text' as const, text }] })
+  const first = turns.call(call)
+  session.answer(call.id, answer('first'))
+  session.answer(call.id, answer('second'))
+  const second = turns.call(call)
+  const third = turns.call(call)
+  session.answer(call.id, answer('third'))
+  expect(await Promise.all([first, second, third])).toEqual([answer('first'), answer('second'), answer('third')])
+  turns.finish()
+})

@@ -2,17 +2,26 @@ import { startSand, type Sand } from '@sand/harness'
 import type { Reply, Source } from '@sand/replay/contract'
 import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
+import { promptSections } from '@sand/prompt/contract'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { planEdit, planLimit, planRead } from '../src/contract'
 
 let sand: Sand
 
-afterEach(() => sand.stop())
+let home: string | undefined
+
+afterEach(async () => {
+  await sand.stop()
+  if (home) await rm(home, { recursive: true, force: true })
+  home = undefined
+})
 
 const said = (text: string): Reply => [{ type: 'text', text }]
 
 const api = (replies: Reply[]): Source => ({ id: 'fake', api: 'anthropic', models: ['m'], replies })
 
-const start = (replies: Reply[] = []) => startSand([api(replies)], { plugins: ['core/agents', 'agent/plan'] })
+const start = (replies: Reply[] = []) => startSand([api(replies)], { home, plugins: ['core/agents', 'agent/plan'] })
 
 test('every agent role reads and writes its own plan with no agent argument and persists to agents/<id>/plan.md', async () => {
   sand = await start([
@@ -99,6 +108,25 @@ test('external edits rebrief the agent on its next turn', async () => {
   expect(requests).toHaveLength(2)
   expect(requests[0]!.system[0]!.text).toContain('Your plan is empty so far.')
   expect(requests[1]!.system[0]!.text).toContain('<plan>\nUser updated roadmap\n</plan>')
+})
+
+test('restarting with an empty plan keeps the existing brief until an external edit', async () => {
+  home = await mkdtemp(join(tmpdir(), 'sand-plan-'))
+  sand = await start([said('Ready.')])
+  const agent = sand.agent({ role: 'bot', name: 'Lead', model: 'fake/m' })
+  await sand.turns.run(sand.sessions.require(agent.id), 'Start')
+  await sand.stop()
+
+  sand = await start([said('Continued.'), said('Updated.')])
+  sand.app.on(promptSections, sections => [...sections, 'New brief'])
+  const chat = sand.sessions.require(agent.id)
+  await sand.turns.run(chat, 'Continue')
+  await Bun.write(join(home, 'agents', agent.id, 'plan.md'), 'External update')
+  await sand.turns.run(chat, 'Check again')
+  const [continued, updated] = sand.requests('fake').map(body => JSON.parse(body).system[0].text)
+  expect(continued).not.toContain('New brief')
+  expect(updated).toContain('External update')
+  expect(updated).toContain('New brief')
 })
 
 test('plan writes reject text exceeding planLimit', async () => {
