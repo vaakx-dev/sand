@@ -1,5 +1,5 @@
 import type { Composer } from '@sand/composer/contract'
-import { collectScope, disposeAll, resizeObserver, sig, type Sig } from '@sand/reactive'
+import { collectScope, disposeAll, resizeObserver, type Sig } from '@sand/reactive'
 import { place, type Route, shell } from '@sand/ui-shell/contract'
 import { threadChange, threadRouteKind, type Thread } from '@sand/web-client/contract'
 import { Rows, Watch } from '@sand/web-client/web/contract'
@@ -66,12 +66,13 @@ export const threadScreens = (ctx: ChatContext, composer: Sig<Composer | undefin
 
   const screen = (route: Route, overlay: boolean, content: React.ReactElement) => {
     const dock = <Watch source={composer}>{found => found?.view()}</Watch>
-    const height = sig(0)
     const measure = (target: HTMLDivElement | null) => {
       if (!target) return
       const observer = resizeObserver(target, ([entry]) => {
         if (!entry) return
-        height.set(Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height))
+        const height = Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
+        const controls = target.parentElement?.querySelectorAll<HTMLElement>('[data-fade="bottom"], [data-fade="jump"]')
+        for (const control of controls ?? []) control.style.setProperty('--dock-h', `${height}px`)
       })
       return () => observer.disconnect()
     }
@@ -90,17 +91,10 @@ export const threadScreens = (ctx: ChatContext, composer: Sig<Composer | undefin
       dock
     )
     return (
-      <Watch key={route.id} source={height}>
-        {pixels => {
-          const style: React.CSSProperties & { '--dock-h': string } = { '--dock-h': `${pixels}px` }
-          return (
-            <div ref={activate} style={overlay ? style : undefined} className={`flex min-h-0 flex-1 flex-col ${overlay ? 'relative' : 'justify-center'}`}>
-              {content}
-              {composerView}
-            </div>
-          )
-        }}
-      </Watch>
+      <div key={route.id} ref={activate} className={`flex min-h-0 flex-1 flex-col ${overlay ? 'relative' : 'justify-center'}`}>
+        {content}
+        {composerView}
+      </div>
     )
   }
 

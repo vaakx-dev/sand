@@ -27,6 +27,7 @@ export const jumpButton = (shown: Sig<boolean>, jump: () => void) =>
   live(() => (
     <div
       className={`${layer.sticky} pointer-events-none absolute inset-0 flex flex-col items-center justify-end pb-3`}
+      data-fade="jump"
       style={{ bottom: 'var(--dock-h, 0px)' }}
       hidden={!shown.get()}
     >

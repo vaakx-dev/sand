@@ -48,11 +48,13 @@ test('rowSizes records baseline heights while pinned without calling getBounding
   watch(row)
 
   callback!([resizeEntry(row, 100)])
+  expect(watch.height(row)).toBe(100)
   expect(shifts).toEqual([0])
   expect(rectReads).toBe(0)
 
   pinned = false
   callback!([resizeEntry(row, 140)])
+  expect(watch.height(row)).toBe(140)
   expect(shifts).toEqual([0, 40])
   expect(rectReads).toBeGreaterThan(0)
 })

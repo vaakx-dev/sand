@@ -14,8 +14,8 @@ const resized: (() => void)[] = []
 const realNow = performance.now
 
 class Resizes {
-  constructor(callback: () => void) {
-    resized.push(callback)
+  constructor(callback: (entries: ResizeObserverEntry[]) => void) {
+    resized.push(() => callback([]))
   }
   observe() {}
   unobserve() {}

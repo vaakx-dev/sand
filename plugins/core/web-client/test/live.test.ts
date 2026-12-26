@@ -2,11 +2,12 @@ import type { SessionInfo } from '@sand/chats/contract'
 import type { Wire, WireListener } from '@sand/devices-contract'
 import type { Request, WireEvent } from '@sand/host-hub/contract'
 import { type LiveSnapshot, liveSnapshot, llmEventWire, type Mark } from '@sand/server/contract'
-import { type TurnInfo, turnChangeWire } from '@sand/engine/contract'
+import { type TurnInfo, toolProgressWire, turnChangeWire } from '@sand/engine/contract'
 import { jobEndWire, jobStartWire, type WireJob } from '@sand/jobs/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { createApp } from 'drydock'
 import { listenThreads } from '../src/threads/events'
+import { threadChange, threadsChange } from '../src/contract'
 import { Store } from '../src/threads/store'
 
 beforeAll(() => Object.assign(globalThis, { window: { requestAnimationFrame: () => 0, cancelAnimationFrame: () => {} } }))
@@ -190,4 +191,49 @@ test('a waiting descendant subagent rolls childWaiting up through parent subagen
   store.remove('worker')
   expect(store.threads.get('lead')?.childWaiting).toBe(false)
   expect(store.threads.get('chat')?.childWaiting).toBe(false)
+})
+
+
+test('live frames reach readers without invalidating metadata, the list or persistent storage', async () => {
+  const ctx = createApp()
+  const { wire, emit } = fakeWire()
+  const store = new Store(ctx, 'home')
+  const frames: FrameRequestCallback[] = []
+  const previous = window.requestAnimationFrame
+  window.requestAnimationFrame = callback => frames.push(callback)
+  try {
+    const thread = store.upsert(info('chat'), pc)
+    listenThreads(wire, store, () => {})
+    frames.shift()!(0)
+    const version = thread.version
+    const dirty: string[] = []
+    store.watch({ changed: id => dirty.push(id), removed() {} })
+    const changes: string[] = []
+    ctx.on(threadChange, id => void changes.push(id))
+    ctx.on(threadsChange, () => void changes.push('list'))
+    const session = { $session: { id: thread.id } }
+    let reads = 0
+    Object.defineProperty(thread.info, 'title', { enumerable: true, get: () => { reads++; return '' } })
+    for (let i = 1; i <= 10; i++) {
+      emit(llmEventWire, [{ type: 'text', index: 0, text: 'a' }, session, { turn: 't', n: i }])
+      emit(toolProgressWire, [{ type: 'tool_call', id: 'cmd', name: 'read', input: {} }, String(i), session])
+      frames.shift()!(i)
+    }
+    expect(changes).toEqual(Array(10).fill('chat'))
+    expect(thread.tools.logs.get('cmd')).toEqual(['7', '8', '9', '10'])
+    expect(reads).toBe(0)
+    expect(thread.version).toBe(version)
+    expect(dirty).toEqual([])
+    store.live(thread.id)
+    store.upsert({ ...info('chat'), title: 'Library' }, pc)
+    store.live(thread.id)
+    frames.shift()!(11)
+    expect(changes.slice(10)).toEqual(['chat', 'list'])
+    expect(thread.version).toBeGreaterThan(version)
+    expect(dirty).toEqual(['chat'])
+  } finally {
+    window.requestAnimationFrame = previous
+    store.dispose()
+    await ctx.dispose()
+  }
 })

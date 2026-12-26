@@ -33,13 +33,14 @@ const typedText = ({ view, from }: Target) => view.state.sliceDoc(from, view.sta
 
 const confirms = (event: KeyboardEvent) => !event.shiftKey && (event.key === 'Enter' || event.key === 'Tab')
 
-export const createCompletion = ({ listbox }: Kit, triggers: () => Source[], records: Records) => {
+export const createCompletion = ({ listbox }: Pick<Kit, 'listbox'>, triggers: () => Source[], records: Records) => {
   const items = sig<Suggestion[]>([])
   const hint = sig<string | undefined>(undefined)
   const visible = derive(() => items.get().length > 0 || Boolean(hint.get()))
   let lookup: Lookup | undefined
 
   const close = () => {
+    if (!lookup) return
     lookup = undefined
     items.set([])
     hint.set(undefined)

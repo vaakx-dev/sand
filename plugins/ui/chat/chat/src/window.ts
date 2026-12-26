@@ -34,11 +34,17 @@ class HistoryWindow {
     return this.end === this.keys.length
   }
 
-  measure(entries: string[], height: (index: number) => number) {
-    for (let index = 0; index < entries.length; index++) {
+  measure(entries: string[], height: (index: number) => number | undefined) {
+    for (let index = 0; index < entries.length;) {
       const key = entries[index]!
-      const previous = entries[index - 1] === key ? this.heights.get(key)! : 0
-      this.heights.set(key, previous + height(index))
+      let total = 0
+      let measured = true
+      do {
+        const size = height(index++)
+        if (size === undefined) measured = false
+        else total += size
+      } while (entries[index] === key)
+      if (measured) this.heights.set(key, total)
     }
   }
 

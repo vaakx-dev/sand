@@ -1,5 +1,5 @@
 import { collectScope, disposeAll, effect, sig, type Cleanup, useComputed, useSignal, type Derive, type ReadableSignal, type Sig } from '@sand/reactive'
-import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { memo, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 
 type Source<T> = ReadableSignal<T> | Derive<T> | (() => T)
 type WatchProps<T> = { source: Source<T>; children: (value: T) => ReactNode }
@@ -45,11 +45,13 @@ export function When({ source, children }: { source: Source<boolean>; children: 
   return <Watch source={source}>{shown => (shown ? children() : null)}</Watch>
 }
 
-function Row<T>({ item, children }: { item: T; children: (row: Sig<T>) => ReactNode }) {
+function RowView<T>({ item, children }: { item: T; children: (row: Sig<T>) => ReactNode }) {
   const [row] = useState(() => sig(item))
   useLayoutEffect(() => row.set(item), [item, row])
   return <Branch value={row}>{children}</Branch>
 }
+
+const Row = memo(RowView) as typeof RowView
 
 export function Rows<T>({
   items,

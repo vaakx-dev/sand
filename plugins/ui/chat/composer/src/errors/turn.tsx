@@ -1,10 +1,11 @@
 import { modelButton } from '@sand/model-panel/contract'
 import { pulse, derive, sig } from '@sand/reactive'
 import { errorMessage } from '@sand/util'
-import { models, modelsChange, threadChange, threadSelect } from '@sand/web-client/contract'
+import { models, modelsChange, threadSelect } from '@sand/web-client/contract'
 import { Watch } from '@sand/web-client/web/contract'
 import type { ComposerContext } from '../context'
 import type { Model } from '../model'
+import { onThreadMetadata } from '../thread'
 import { retry } from '../send/submit'
 import { errorBanner } from './banner'
 
@@ -24,9 +25,7 @@ type TurnError = NonNullable<ReturnType<typeof turnErrorOf>>
 export const createTurnErrors = (ctx: ComposerContext) => {
   const dismissed = sig(new Set<string>())
   const changes = pulse(ctx, [threadSelect, modelsChange])
-  ctx.on(threadChange, id => {
-    if (id === ctx.threads.current()?.id) changes.bump()
-  })
+  onThreadMetadata(ctx, changes.bump)
   return {
     current: changes.read(() => turnErrorOf(ctx, dismissed.get())),
     dismiss: (key: string) => dismissed.update(keys => new Set([...keys, key])),

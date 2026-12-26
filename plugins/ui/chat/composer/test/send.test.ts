@@ -1,8 +1,11 @@
 import { createElement } from 'react'
 import type { Shelves } from '@sand/attachments/web/contract'
 import type { Prompt, UserContent } from '@sand/chats/contract'
-import { sig } from '@sand/reactive'
+import { createApp } from 'drydock'
+import { collectScope, disposeAll, sig } from '@sand/reactive'
 import { expect, test } from 'bun:test'
+import type { ComposerContext } from '../src/context'
+import { draftSession } from '../src/drafts/session'
 import { earlyInput } from '../src/editor/early'
 import { createModel, type Model } from '../src/model'
 import type { SendsSaved } from '../src/send/outgoing'
@@ -307,4 +310,41 @@ test('Send waits for draft input once, even before the first words, and never se
   await switched
   expect(model.text.get()).toBe('Another draft')
   next.abort()
+})
+
+
+test('switching threads preserves untouched drafts without saving or deleting them', async () => {
+  const app = createApp()
+  const ctx = Object.assign(app, { threads: { current: () => ({ id: 'first' }) } }) as ComposerContext
+  const writes: [string, string | undefined][] = []
+  const target = targetIn(() => 'first', async () => {})
+  const model = createModel(target, [], sig(undefined), unsaved)
+  const { value: session, scope } = collectScope(() => draftSession(ctx, model, () => ({
+    read: async id => id === 'first' ? { text: 'keep this', items: [], updated: 1 } : undefined,
+    all: async () => [],
+    async write(id, draft) { writes.push([id, draft?.text]) },
+  }), { get: async () => undefined, all: async () => [], async put() {}, async remove() {} }, () => {}))
+  try {
+    await session.start()
+    expect(model.text.get()).toBe('keep this')
+    session.open('second')
+    await tick()
+    session.keep()
+    session.open('third')
+    await tick()
+    model.text.set('transient')
+    model.text.set('')
+    session.keep()
+    expect(writes).toEqual([])
+    model.text.set('save this')
+    session.keep()
+    session.open('first')
+    await tick()
+    model.text.set('')
+    session.keep()
+    expect(writes).toEqual([['third', 'save this'], ['first', undefined]])
+  } finally {
+    disposeAll(scope)
+    await app.dispose()
+  }
 })

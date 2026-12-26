@@ -10,11 +10,17 @@ function Live({ render }: { render: () => ReactNode }) {
     let current = render()
     return {
       get: () => current,
-      subscribe: (notify: () => void) =>
-        effect(() => {
-          current = render()
-          notify()
-        }),
+      subscribe: (notify: () => void) => {
+        let mounted = false
+        return effect(() => {
+          const next = render()
+          if (mounted) {
+            current = next
+            notify()
+          }
+          mounted = true
+        })
+      },
     }
   }, [render])
   return useSyncExternalStore(store.subscribe, store.get, store.get)

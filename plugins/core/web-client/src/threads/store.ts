@@ -60,7 +60,7 @@ export class Store {
   readonly settings = new Map<string, SettingsState>()
   readonly synced = new Map<string, string>()
   private starts = new Map<string, (() => void)[]>()
-  private dirty = new Set<string>()
+  private dirty = new Map<string, 'live' | 'meta'>()
   private listed = false
   known = false
   private keys = new WeakMap<Thread, string>()
@@ -186,6 +186,11 @@ export class Store {
     else this.changed(undefined, true)
   }
 
+  live(id: string) {
+    if (!this.dirty.has(id)) this.dirty.set(id, 'live')
+    this.frame ??= nextFrame(() => this.flush())
+  }
+
   changed(id?: string, list = false) {
     const thread = id ? this.threads.get(id) : undefined
     if (thread) {
@@ -197,7 +202,7 @@ export class Store {
       if (nowWaiting) this.waiting.add(thread.id)
       else this.waiting.delete(thread.id)
       thread.version++
-      this.dirty.add(thread.id)
+      this.dirty.set(thread.id, 'meta')
       for (const watcher of this.watchers) watcher.changed(thread.id)
       if ((thread.running !== wasRunning || nowWaiting !== wasWaiting) && thread.info.parent) this.changed(thread.info.parent)
     }
@@ -233,11 +238,12 @@ export class Store {
 
   private flush() {
     this.frame = undefined
-    const ids = [...this.dirty]
-    const listed = ids.map(id => this.relisted(id)).includes(true) || this.listed
-    this.dirty.clear()
+    const changes = this.dirty
+    this.dirty = new Map()
+    let listed = this.listed
+    for (const [id, kind] of changes) if (kind === 'meta' && this.relisted(id)) listed = true
     this.listed = false
-    for (const id of ids) this.ctx.emit(threadChange, id)
+    for (const id of changes.keys()) this.ctx.emit(threadChange, id)
     if (listed) this.ctx.emit(threadsChange)
   }
 }
