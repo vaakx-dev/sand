@@ -579,3 +579,18 @@ test.each([
     await session.close()
   }
 })
+
+test('after normal text starts even warning-shaped chunks stream before the reply finishes', async () => {
+  const agy = fakeAgy()
+  const seen = recorder()
+  const session = await open(agy, seen)
+  const next = agy.nextPrompt()
+  session.send([{ type: 'text', text: 'Explain the warning' }])
+  const prompt = await next
+  const chunks = ['Example:', '\n', '⚠ NOT_FOUND (code 404)', '\n']
+  for (const chunk of chunks) agy.emitText(chunk)
+  expect(seen.texts).toEqual(chunks)
+  prompt.reply.resolve({ stopReason: 'end_turn' })
+  await seen.finished
+  await session.close()
+})

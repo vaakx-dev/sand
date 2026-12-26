@@ -3,14 +3,16 @@ import type { ThreadsContext } from './context'
 import type { ProviderThreadInfo, Segment } from './contract'
 import { compactedSince, headOf, onPath } from './view/basis'
 import { type Path, pathOf, resetOf } from './view/path'
-import { producers, type TurnModel } from './view/producers'
+import { cachedModels, producers, type TurnModel } from './view/producers'
+
+const models = new WeakMap<ThreadsContext, TurnModel>()
 
 const turnModelOf = (ctx: ThreadsContext): TurnModel => {
-  const found = new Map<string, string | undefined>()
-  return turn => {
-    if (!found.has(turn)) found.set(turn, ctx.get(turns)?.get(turn)?.selection.model)
-    return found.get(turn)
-  }
+  const cached = models.get(ctx)
+  if (cached) return cached
+  const lookup = cachedModels(turn => ctx.get(turns)?.get(turn)?.selection.model)
+  models.set(ctx, lookup)
+  return lookup
 }
 
 function startOf(segment: Segment) {

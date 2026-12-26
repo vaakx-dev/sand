@@ -1,28 +1,35 @@
 import type { UsageRecord } from '@sand/accounts/contract'
-import type { Entry } from '@sand/chats/contract'
 import type { Path } from './path'
 
 export type TurnModel = (turn: string) => string | undefined
 
-export type Producers = Map<string, string>
-
-const modelOf = (entry: Entry, recorded: string | undefined, turnModel: TurnModel) => {
-  if (entry.turn) return turnModel(entry.turn)
-  return entry.type === 'message' ? recorded : undefined
+export interface Producers {
+  get(id: string): string | undefined
 }
 
-export const producers = (path: Path, turnModel: TurnModel): Producers => {
-  const found: Producers = new Map()
-  let recorded: string | undefined
-  for (let at = path.entries.length - 1; at >= 0; at--) {
-    const entry = path.entries[at]!
-    if (entry.type === 'usage') {
-      recorded = (entry.data as UsageRecord).model
-      continue
-    }
-    const model = modelOf(entry, recorded, turnModel)
-    if (model) found.set(entry.id, model)
-    recorded = undefined
+const MODEL_LIMIT = 4096
+
+export function cachedModels(lookup: TurnModel): TurnModel {
+  const models = new Map<string, string>()
+  return turn => {
+    const cached = models.get(turn)
+    if (cached) return cached
+    const model = lookup(turn)
+    if (!model) return undefined
+    if (models.size >= MODEL_LIMIT) models.delete(models.keys().next().value!)
+    models.set(turn, model)
+    return model
   }
-  return found
 }
+
+export const producers = (path: Path, turnModel: TurnModel): Producers => ({
+  get(id) {
+    const at = path.index.get(id)
+    if (at === undefined) return undefined
+    const entry = path.entries[at]!
+    if (entry.turn) return turnModel(entry.turn)
+    const next = path.entries[at + 1]
+    if (entry.type === 'message' && next?.type === 'usage') return (next.data as UsageRecord).model
+    return undefined
+  },
+})

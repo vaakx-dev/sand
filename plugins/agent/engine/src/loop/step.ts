@@ -24,6 +24,47 @@ const troublePausesMs = [1_000, 2_000, 4_000, 8_000]
 const OUTPUT_FLUSH_MS = 2_000
 const MAX_STORED_OUTPUT_CHARS = 2_048
 
+const MAX_RESULT_CHARS = 600_000
+
+function quotedChars(text: string, remaining: number) {
+  let chars = text.length + 2
+  if (chars > remaining || !/[\u0000-\u001f"\\\ud800-\udfff]/.test(text)) return chars
+  for (let i = 0; i < text.length && chars <= remaining; i++) {
+    const code = text.charCodeAt(i)
+    if (code === 34 || code === 92) chars++
+    else if (code < 32) chars += code === 8 || code === 9 || code === 10 || code === 12 || code === 13 ? 1 : 5
+    else if (code >= 0xd800 && code <= 0xdfff) {
+      if (text.codePointAt(i)! > 0xffff) i++
+      else chars += 5
+    }
+  }
+  return chars
+}
+
+function jsonChars(value: unknown, remaining: number, depth = 0): number {
+  if (depth > 64) return Infinity
+  if (typeof value === 'string') return quotedChars(value, remaining)
+  if (typeof value !== 'object' || !value) return (JSON.stringify(value) ?? 'null').length
+  let chars = 2
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length && chars <= remaining; i++) {
+      if (i) chars++
+      chars += jsonChars(value[i], remaining - chars, depth + 1)
+    }
+    return chars
+  }
+  for (const key in value) {
+    if (chars > remaining) break
+    if (!Object.hasOwn(value, key)) continue
+    const item = (value as Record<string, unknown>)[key]
+    if (item === undefined) continue
+    if (chars > 2) chars++
+    chars += quotedChars(key, remaining - chars) + 1
+    chars += jsonChars(item, remaining - chars, depth + 1)
+  }
+  return chars
+}
+
 type Done = Extract<LLMEvent, { type: 'done' }>
 
 interface Sent {
@@ -69,8 +110,9 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun, kickoff?: K
   const answer = (results: ToolResultBlock[]) =>
     results.forEach(result => {
       open.delete(result.callId)
-      const preview = jsonPreview(result.content, 600_000)
-      const content = preview.truncated ? [{ type: 'text' as const, text: preview.text + '\n… tool output truncated …' }] : result.content
+      const content = jsonChars(result.content, MAX_RESULT_CHARS) <= MAX_RESULT_CHARS
+        ? result.content
+        : [{ type: 'text' as const, text: jsonPreview(result.content, MAX_RESULT_CHARS).text + '\n… tool output truncated …' }]
       append({ role: 'user', content: [{ ...result, content }] })
     })
 

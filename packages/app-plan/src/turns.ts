@@ -16,7 +16,7 @@ const BATCH_SETTLE_MS = 50
 const STOPPED = 'sand stopped this turn'
 
 class Turns {
-  private readonly answers = new Map<string, PromiseWithResolvers<ToolResultBlock>>()
+  private readonly answers = new Map<string, PromiseWithResolvers<ToolResultBlock> | ToolResultBlock>()
   private running = false
   private stopped: PromiseWithResolvers<void> | undefined
   private batch: ReturnType<typeof setTimeout> | undefined
@@ -28,7 +28,15 @@ class Turns {
   }
 
   result(id: string) {
-    return this.answerFor(id).promise
+    const answer = this.answers.get(id)
+    if (answer && 'promise' in answer) return answer.promise
+    if (answer) {
+      this.answers.delete(id)
+      return Promise.resolve(answer)
+    }
+    const waiting = Promise.withResolvers<ToolResultBlock>()
+    this.answers.set(id, waiting)
+    return waiting.promise
   }
 
   call(call: AppCall) {
@@ -54,19 +62,20 @@ class Turns {
         prompt(content, effort)
       },
       ...(steer && { steer }),
-      answer: (id, result) => this.answerFor(id).resolve(result),
+      answer: (id, result) => {
+        const waiting = this.answers.get(id)
+        if (!waiting) this.answers.set(id, result)
+        if (waiting && 'resolve' in waiting) {
+          this.answers.delete(id)
+          waiting.resolve(result)
+        }
+      },
       interrupt: () => this.interrupt(stop),
       close: () => {
         this.drop()
         return close()
       },
     }
-  }
-
-  private answerFor(id: string) {
-    const found = this.answers.get(id) ?? Promise.withResolvers<ToolResultBlock>()
-    this.answers.set(id, found)
-    return found
   }
 
   private pauseWhenSettled() {
@@ -94,6 +103,7 @@ class Turns {
   private drop() {
     clearTimeout(this.batch)
     this.answers.forEach(found => {
+      if (!('promise' in found)) return
       found.promise.catch(() => {})
       found.reject(new Error(STOPPED))
     })
