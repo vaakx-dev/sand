@@ -12,6 +12,35 @@ import { childSummaries, summaryIndex } from './summaries'
 import { usageFeed, usageReader } from './usage'
 
 const loadedLimit = 20
+const MAX_CACHE_BYTES = 64 * 1024 * 1024
+
+function historyCache(running: (id: string) => Promise<boolean>) {
+  const sessions = createEntryCache(loadedLimit, running)
+  const retained = new Map<string, { bytes: number; unload: () => void }>()
+  let total = 0
+
+  function forget(id: string) {
+    total -= retained.get(id)?.bytes ?? 0
+    retained.delete(id)
+    sessions.forget(id)
+  }
+
+  function touch(id: string, bytes: number, unload: () => void) {
+    forget(id)
+    if (bytes > MAX_CACHE_BYTES) return unload()
+    retained.set(id, { bytes, unload })
+    total += bytes
+    sessions.touch(id, unload)
+    for (const item of retained.values()) {
+      if (total <= MAX_CACHE_BYTES) break
+      item.unload()
+    }
+  }
+
+  return { touch, forget }
+}
+
+export type HistoryCache = ReturnType<typeof historyCache>
 
 export interface StoreOptions {
   hooks: SessionHooks & { archive(session: Session): void; remove(id: string): void }
@@ -54,7 +83,7 @@ export const createStore = (ledger: Ledger, { hooks, busy, closing, projectOf, k
     const session = opened.get(id)
     return session !== undefined && busy(session)
   }
-  const cache = createEntryCache(loadedLimit, running)
+  const cache = historyCache(running)
   const paging = createPaging(db)
   const records = chatRecords(db)
   const removeChats = chatRemover(db)

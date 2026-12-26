@@ -70,6 +70,15 @@ const denormalizeSummaries = [
 
 const indexEntriesByType = ['create index if not exists entries_type_at on entries (type, at)']
 
+const hasSiblings = (row: 'new' | 'old') => `exists (
+  select 1 from entries where session = ${row}.session and parent is ${row}.parent limit 1 offset 1
+)`
+
+const addSplit = `insert into entry_splits (session, parent)
+  select new.session, new.parent where ${hasSiblings('new')}
+    and not exists (select 1 from entry_splits where session = new.session and parent is new.parent);`
+const removeSplit = `delete from entry_splits where session = old.session and parent is old.parent and not ${hasSiblings('old')};`
+
 const SCHEMA_VERSION = 5
 
 const schema: string[][] = [
@@ -82,6 +91,20 @@ const schema: string[][] = [
   ['create index chats_updated on chats(coalesce(updated, created) desc)'],
   ['alter table entries add column client_request_id text'],
   mediaSchema,
+  [
+    'create index entries_children on entries (session, parent, id, type, seq, at)',
+    'create table entry_splits (session text not null, parent text)',
+    'create index entry_splits_session on entry_splits (session, parent)',
+    'insert into entry_splits select session, parent from entries group by session, parent having count(*) > 1',
+    `create trigger entries_split_insert after insert on entries begin ${addSplit} end`,
+    `create trigger entries_split_delete after delete on entries begin ${removeSplit} end`,
+    `create trigger entries_split_update after update of session, parent on entries begin ${removeSplit} ${addSplit} end`,
+    'drop trigger entries_chat_inserted',
+    `create trigger entries_chat_inserted after insert on entries when new.type != 'system' begin
+      update chats set updated = max(coalesce(updated, new.at), new.at), messages = messages + (new.type = 'message')
+      where id = new.session and (head is not new.id or new.seq is null or new.seq is not (select seq from changes where session = new.session));
+    end`,
+  ],
 ]
 
 const migrateChats = (ledger: Ledger) => ledger.migrate('chats', schema)

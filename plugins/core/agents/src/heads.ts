@@ -43,21 +43,44 @@ const parse = (data: string) => {
   }
 }
 
+interface HeadRow {
+  session: string
+  head: string | null
+  projection: string | null
+  status: TurnStatus | null
+  ended: number | null
+}
+
+function* agentHeads(db: Database, chats: SessionSummary[], agents: ReadonlySet<string>) {
+  const query = db.query<HeadRow, [string]>(`
+    select a.key as session, a.value as head, h.projection, t.status, t.ended
+    from json_each(?) a
+    left join agent_heads h on h.session = a.key and h.head = a.value
+    left join turns t on t.rowid = (
+      select rowid from turns where conversation = a.key order by ordinal desc limit 1
+    )`)
+  const roster = chats.filter(chat => agents.has(chat.id)).map(chat => [chat.id, chat.head])
+  const batch = 128
+  for (let i = 0; i < roster.length; i += batch) {
+    yield* query.all(JSON.stringify(Object.fromEntries(roster.slice(i, i + batch))))
+  }
+}
+
 async function readHeads(db: Database, chats: SessionSummary[], agents: ReadonlySet<string>) {
-  const cached = db.query<{ projection: string }, [string, string]>('select projection from agent_heads where session = ? and head = ?')
+  const finished = new Map<string, { session: string; status: TurnStatus; ended: number }>()
   const save = db.query('insert or replace into agent_heads (session, head, projection) values (?, ?, ?)')
   const query = db.query<Match, { session: string; head: string; type: string; depth: number }>(nearest)
   let deadline = performance.now() + 5
   const heads = new Map<string, Projection>()
-  for (const { id: session, head } of chats) {
-    if (!head || !agents.has(session)) continue
+  for (const { session, head, projection: cached, status, ended } of agentHeads(db, chats, agents)) {
     if (performance.now() >= deadline) {
       await Bun.sleep(0)
       deadline = performance.now() + 5
     }
-    const known = cached.get(session, head)
-    if (known) {
-      heads.set(session, JSON.parse(known.projection))
+    if (status !== null && ended !== null) finished.set(session, { session, status, ended })
+    if (!head) continue
+    if (cached !== null) {
+      heads.set(session, JSON.parse(cached))
       continue
     }
     const projection: Projection = {}
@@ -90,10 +113,7 @@ async function readHeads(db: Database, chats: SessionSummary[], agents: Readonly
     heads.set(session, projection)
     save.run(session, head, JSON.stringify(projection))
   }
-  const ended = db.query<{ session: string; status: TurnStatus; ended: number }, []>(`
-    select conversation as session, status, ended from turns
-    group by conversation having max(ordinal) is not null and ended is not null`).all()
-  return { heads, finished: new Map(ended.map(turn => [turn.session, turn])) }
+  return { heads, finished }
 }
 
 export { headSchema, readHeads }

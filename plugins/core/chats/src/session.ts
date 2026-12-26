@@ -1,5 +1,5 @@
 import { forksOf } from './branches'
-import type { EntryCache } from './cache'
+import type { HistoryCache } from './store'
 import type { AppendMeta, Entry, EntryPage, Message, Session, SessionInfo } from './contract'
 import { afterCommit, type Ledger, phase } from '@sand/ledger/contract'
 import type { Paging } from './paging'
@@ -10,6 +10,8 @@ export interface SessionHooks {
   entry(session: Session, entry: Entry): void
   update(session: Session): void
 }
+
+const MAX_UTF8_BYTES_PER_CHARACTER = 4
 
 interface TailCache {
   head: string | null
@@ -45,16 +47,39 @@ const advanceTail = (tail: TailCache, entry: Entry, size: number): TailCache => 
   return { head: entry.id, entries, sizes, bytes, more }
 }
 
-export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionHooks, cache: EntryCache, paging: Paging): Session => {
-  const { db, tx } = ledger
-  const insert = db.query(
-    `insert into entries (id, session, parent, at, type, data, size, seq, turn, client_request_id)
-     values ($id, $session, $parent, $at, $type, $data, $size, $seq, $turn, $clientRequestId)`,
+const forkCandidates = `with recursive
+  splits(parent) as (
+    select parent from entry_splits where session = $session
+  ),
+  candidates(id, type) as (
+    select e.id, e.type from splits cross join entries e on e.session = $session and e.parent is splits.parent
+    union
+    select e.id, e.type from candidates c cross join entries e on e.session = $session and e.parent = c.id
+    where c.type != 'message'
   )
-  const nextSeq = db.query<{ seq: number }, { session: string }>('insert or replace into changes (session) values ($session) returning seq')
+  select e.id, json_extract(e.data, '$.role') as role,
+    (select json_group_array(json_object('type', json_extract(block.value, '$.type')))
+      from json_each(e.data, '$.content') block where block.type = 'object') as content
+  from candidates c cross join entries e on e.id = c.id
+  where c.type = 'message' and json_valid(e.data)`
+
+export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionHooks, cache: HistoryCache, paging: Paging): Session => {
+  const { db, tx } = ledger
+  const advance = db.query(`update chats set head = $head,
+    updated = case when $type = 'system' then updated else max(coalesce(updated, $at), $at) end,
+    messages = messages + ($type = 'message') where id = $session`)
+  const insert = db.query<{ seq: number }, Record<string, string | number | null>>(
+    `insert into entries (id, session, parent, at, type, data, size, seq, turn, client_request_id)
+     values ($id, $session, $parent, $at, $type, $data, $size, (select seq from changes where session = $session), $turn, $clientRequestId)
+     returning seq`,
+  )
   const headOf = db.query<{ head: string | null }, { id: string }>('select head from chats where id = $id')
   const setHead = db.query('update chats set head = $head where id = $id')
   const load = db.query<Row, { session: string }>(`select ${entryColumns} from entries e where e.session = $session`)
+  const candidates = db.query<{ id: string; role: string; content: string }, { session: string }>(forkCandidates)
+  const topology = db.query<Omit<Entry, 'data'>, { session: string }>(
+    'select id, parent, type, session, coalesce(seq, rowid) as seq, at from entries where session = $session',
+  )
   const chain = db.query<Row, { session: string; head: string; turn: string | null; through: string | null; types: string | null }>(
     `with recursive walk(id) as (
       select $head
@@ -69,11 +94,17 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
   let entries: Map<string, Entry> | undefined
   let tail: TailCache | undefined
   let known = info.head
+  let activeBytes = 0
+  let entryBytes = 0
   const unload = () => {
+    cache.forget(info.id)
+    activeBytes = 0
+    entryBytes = 0
     active = undefined
     entries = undefined
     tail = undefined
   }
+  const retain = () => cache.touch(info.id, activeBytes + entryBytes + MAX_UTF8_BYTES_PER_CHARACTER * (tail?.bytes ?? 0), unload)
   const current = () => {
     const head = headOf.get({ id: info.id })?.head ?? null
     if (head !== known) {
@@ -84,8 +115,15 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
   }
   const all = () => {
     current()
-    const map = (entries ??= new Map(load.all({ session: info.id }).map(row => [row.id, parseRow(row)])))
-    cache.touch(info.id, unload)
+    if (!entries) {
+      entries = new Map()
+      for (const row of load.iterate({ session: info.id })) {
+        entryBytes += Buffer.byteLength(row.data)
+        entries.set(row.id, parseRow(row))
+      }
+    }
+    const map = entries
+    retain()
     return map
   }
 
@@ -93,9 +131,8 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
     const size = json.length
     return tx(() => {
       const parent = current()
-      const { seq } = nextSeq.get({ session: info.id })!
-      insert.run({ id, session: info.id, parent, at, type, data: json, size, seq, turn: turn ?? null, clientRequestId: clientRequestId ?? null })
-      setHead.run({ head: id, id: info.id })
+      advance.run({ session: info.id, head: id, type, at })
+      const { seq } = insert.get({ id, session: info.id, parent, at, type, data: json, size, turn: turn ?? null, clientRequestId: clientRequestId ?? null })!
       known = id
       const entry: Entry = { id, session: info.id, parent, at, type, data, seq, ...(turn && { turn }), ...(clientRequestId && { clientRequestId }) }
       return { entry, size }
@@ -114,6 +151,12 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
         active?.push(entry)
         entries?.set(entry.id, entry)
         if (tail) tail = tail.head === entry.parent ? advanceTail(tail, entry, size) : undefined
+        if (active || entries || tail) {
+          const bytes = Buffer.byteLength(json)
+          if (active) activeBytes += bytes
+          if (entries) entryBytes += bytes
+          retain()
+        }
         afterCommit(db, () => hooks.entry(session, entry))
         return entry
       }
@@ -138,8 +181,8 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
     pathSince(stopAt, stopTypes = []) {
       const head = current()
       if (!head) return []
-      cache.touch(info.id, unload)
       if (active) {
+        retain()
         if (stopAt || stopTypes.length) {
           const at = active.findLastIndex(entry => entry.id === stopAt || stopTypes.includes(entry.type))
           if (at >= 0) return active.slice(at)
@@ -151,14 +194,17 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
       const rows = chain.all({ session: info.id, head: active?.[0]?.parent ?? head, turn: null, through: stopAt, types })
       const prefix = rows.reverse().map(parseRow)
       finish(prefix.length)
-      active = active ? prefix.concat(active) : prefix
-      return active.slice()
+      for (const row of rows) activeBytes += Buffer.byteLength(row.data)
+      const path = active ? prefix.concat(active) : prefix
+      active = path
+      retain()
+      return path.slice()
     },
     page(before, size) {
       if (before === undefined) {
         const head = current()
         if (tail && tail.head === head) {
-          cache.touch(info.id, unload)
+          retain()
           if (size === undefined) return { entries: tail.entries.slice(), more: tail.more }
           const wanted = size.entries ?? defaultPage.entries
           if (wanted <= tail.entries.length || !tail.more) return sliceTail(tail, wanted, size.bytes)
@@ -166,8 +212,8 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
         if (size === undefined) {
           const loaded = paging.tail(info.id, head)
           tail = { head, ...loaded }
-          cache.touch(info.id, unload)
-          return { entries: tail.entries.slice(), more: tail.more }
+          retain()
+          return { entries: loaded.entries.slice(), more: loaded.more }
         }
       }
       return paging.page(info.id, before ? paging.parent(info.id, before) : session.head, size)
@@ -182,7 +228,13 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
       const head = current()
       return head ? paging.latest(info.id, head, type) : undefined
     },
-    forks: () => forksOf(session.entries()),
+    forks() {
+      const messages = candidates.all({ session: info.id })
+      if (messages.length < 2) return []
+      const data = new Map(messages.map(({ id, role, content }) => [id, { role, content: JSON.parse(content) }]))
+      const rows = topology.all({ session: info.id }).sort((a, b) => a.seq - b.seq)
+      return forksOf(rows.map(row => ({ ...row, data: data.get(row.id) ?? {} })))
+    },
     entries: () => [...all().values()].sort((a, b) => a.seq - b.seq),
     messages: () => session.path().flatMap(entry => (entry.type === 'message' ? [entry.data as Message] : [])),
     checkout(entry) {
@@ -190,6 +242,9 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
       known = entry
       tail = undefined
       active = undefined
+      activeBytes = 0
+      if (entries) retain()
+      else cache.forget(info.id)
       afterCommit(db, () => hooks.update(session))
     },
   }
