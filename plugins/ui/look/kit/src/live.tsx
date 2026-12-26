@@ -1,26 +1,41 @@
-import { collectScope, disposeAll, effect, isReactive, read, type ReactiveValue } from '@sand/reactive'
+import { collectScope, disposeAll, Effect, effect, isReactive, read, untrack, type ReactiveValue, type Sig } from '@sand/reactive'
 import { Children, useMemo, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 
 export type Value<T> = T | ReactiveValue<T>
 export type Child = Value<ReactNode> | Child[]
 export type ClassValue = Value<string | false | null | undefined> | ClassValue[] | (() => ClassValue[])
 
+class RenderSnapshot extends Effect {
+  declare reads?: Map<Sig<unknown>, unknown>
+
+  override addDep(signal: Sig<unknown>) {
+    super.addDep(signal)
+    this.reads ??= new Map()
+    if (!this.reads.has(signal)) this.reads.set(signal, untrack(() => signal.get()))
+  }
+}
+
 function Live({ render }: { render: () => ReactNode }) {
   const store = useMemo(() => {
-    let current = render()
+    let current: ReactNode
+    const snapshot = new RenderSnapshot(() => {
+      current = render()
+    }, false)
+    snapshot.dispose()
+    let initial: Map<Sig<unknown>, unknown> | undefined = snapshot.reads ?? new Map()
     return {
       get: () => current,
-      subscribe: (notify: () => void) => {
-        let mounted = false
-        return effect(() => {
-          const next = render()
-          if (mounted) {
-            current = next
-            notify()
+      subscribe: (notify: () => void) =>
+        effect(() => {
+          if (initial) {
+            let changed = false
+            for (const [signal, value] of initial) if (!Object.is(signal.get(), value)) changed = true
+            initial = undefined
+            if (!changed) return
           }
-          mounted = true
-        })
-      },
+          current = render()
+          notify()
+        }),
     }
   }, [render])
   return useSyncExternalStore(store.subscribe, store.get, store.get)

@@ -58,3 +58,20 @@ test('rowSizes records baseline heights while pinned without calling getBounding
   expect(shifts).toEqual([0, 40])
   expect(rectReads).toBeGreaterThan(0)
 })
+
+test('parking a chat preserves measured rows but a visible row can collapse to zero', () => {
+  const scroller = document.createElement('div')
+  const row = document.createElement('div')
+  scroller.append(row)
+  let height = 600
+  Object.defineProperty(scroller, 'clientHeight', { get: () => height })
+  const watch = rowSizes(scroller, () => {}, () => false)
+  watch(row)
+  callback!([resizeEntry(row, 125)])
+  height = 0
+  callback!([resizeEntry(row, 0)])
+  expect(watch.height(row)).toBe(125)
+  height = 600
+  callback!([resizeEntry(row, 0)])
+  expect(watch.height(row)).toBe(0)
+})

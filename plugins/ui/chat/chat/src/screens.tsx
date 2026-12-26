@@ -70,9 +70,11 @@ export const threadScreens = (ctx: ChatContext, composer: Sig<Composer | undefin
       if (!target) return
       const observer = resizeObserver(target, ([entry]) => {
         if (!entry) return
-        const height = Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
-        const controls = target.parentElement?.querySelectorAll<HTMLElement>('[data-fade="bottom"], [data-fade="jump"]')
-        for (const control of controls ?? []) control.style.setProperty('--dock-h', `${height}px`)
+        const screen = target.parentElement
+        if (!screen) return
+        const height = `${Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height)}px`
+        screen.dataset.dockHeight = height
+        for (const control of screen.querySelectorAll<HTMLElement>('[data-dock-offset]')) control.style.setProperty('--dock-h', height)
       })
       return () => observer.disconnect()
     }

@@ -10,9 +10,11 @@ export const rowSizes = (scroller: HTMLElement, resized: (shift: number) => void
   const observer = resizeObserver(scroller, entries => {
     const compensate = !anchored && measureShift()
     let top: number | undefined
+    let hidden: boolean | undefined
     let shift = 0
     for (const entry of entries) {
       const height = heightOf(entry)
+      if (height === 0 && (hidden ??= scroller.clientHeight === 0)) continue
       const before = heights.get(entry.target)
       heights.set(entry.target, height)
       if (!compensate || before === undefined || before === height || entry.target === scroller) continue
