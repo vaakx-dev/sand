@@ -1,4 +1,4 @@
-import { effect, listen, sig, whenSettled } from '@sand/reactive'
+import { effect, listen, onRaf, registerInScope, sig, untrack, whenSettled } from '@sand/reactive'
 import type { SystemBars } from '@sand/web/contract'
 import type { CSSProperties } from 'react'
 
@@ -15,11 +15,21 @@ const besideKeyboard = (): VisibleArea | undefined => {
 
 const keyboardArea = () => {
   const area = sig<VisibleArea | undefined>(undefined)
-  const update = () => area.set(besideKeyboard())
-  whenSettled(update)
+  let frame: (() => void) | undefined
+  const update = () => {
+    frame = undefined
+    const next = besideKeyboard()
+    const previous = untrack(() => area.get())
+    if (previous?.height !== next?.height || previous?.top !== next?.top) area.set(next)
+  }
+  const schedule = () => {
+    frame ??= onRaf(update)
+  }
+  registerInScope(() => frame?.())
+  whenSettled(schedule)
   if (window.visualViewport) {
-    listen(window.visualViewport, 'resize', update)
-    listen(window.visualViewport, 'scroll', update)
+    listen(window.visualViewport, 'resize', schedule)
+    listen(window.visualViewport, 'scroll', schedule)
   }
   return area
 }

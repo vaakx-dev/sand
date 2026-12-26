@@ -1,7 +1,6 @@
-import { collectScope, effect, untrack, useComputed, useSignal } from '@sand/reactive'
+import { effect, useComputed, useSignal } from '@sand/reactive'
 import { useSandTheme } from '@sand/ui'
-import { useEffect, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { useEffect, useRef } from 'react'
 import { screenKey } from './address'
 import { PhoneCard } from './aside'
 import { AsideCovers } from './cover'
@@ -40,6 +39,7 @@ function PhoneFrameItem({ model, frame }: { model: Model; frame: Frame }) {
       node.style.transition = top ? model.leaving.transition('transform') : ''
       node.style.willChange = top && leaving ? 'transform' : ''
       node.style.visibility = top || leaving ? 'visible' : 'hidden'
+      node.style.contentVisibility = top || leaving ? '' : 'hidden'
     })
   }, [model, key])
 
@@ -65,28 +65,7 @@ function PhoneFrameItem({ model, frame }: { model: Model; frame: Frame }) {
 
 export function PhoneView({ model }: { model: Model }) {
   const framesRef = useRef<HTMLDivElement | null>(null)
-  const [frames, setFrames] = useState<Frame[]>(() => untrack(() => model.frames.get()))
-
-  useEffect(() => {
-    let initial = true
-    return effect(() => {
-      const next = model.frames.get()
-      if (initial) {
-        initial = false
-        setFrames(next)
-        return
-      }
-      untrack(() => {
-        collectScope(() => {
-          try {
-            flushSync(() => setFrames(next))
-          } catch {
-            setFrames(next)
-          }
-        })
-      })
-    })
-  }, [model])
+  const frames = useSignal(model.frames)
 
   useDismissDrawer(model)
 

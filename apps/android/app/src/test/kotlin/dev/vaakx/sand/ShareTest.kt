@@ -89,7 +89,7 @@ class ShareTest {
         Shares.receive(app, incomingOf(intent)!!)
         val files = taken().getJSONArray("files")
         gallery.pictures.values.forEach(File::delete)
-        val proxy = Proxy(Pc(app), app.assets)
+        val proxy = Proxy(Pc(app), app)
         val served = List(files.length()) { files.getJSONObject(it) }.map { file ->
             val response = proxy.response(pageGet(file.getString("url")))!!
             Triple(file.getString("name"), response.mimeType, response.data.readBytes().toList())

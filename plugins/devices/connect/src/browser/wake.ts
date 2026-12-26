@@ -2,6 +2,7 @@ import type { WakeSource } from '@sand/devices-contract'
 import { timer } from '../time/timer'
 
 const TYPE_LOSS_DELAY_MS = 1000
+const priority = ['focus', 'pageshow', 'visible', 'online', 'network']
 
 export const pageVisible = () => document.visibilityState === 'visible'
 
@@ -36,9 +37,25 @@ export const browserWake = (): WakeSource => ({
   onWake(listener) {
     const controller = new AbortController()
     const { signal } = controller
-    watchNetwork(listener, signal)
-    for (const event of ['online', 'offline', 'focus', 'pageshow']) window.addEventListener(event, () => listener(event), { signal })
-    document.addEventListener('visibilitychange', () => listener(pageVisible() ? 'visible' : 'hidden'), { signal })
+    const burst = timer()
+    let pending: string | undefined
+    const notify = (cause: string) => {
+      if (cause === 'hidden' || cause === 'offline') {
+        burst.clear()
+        pending = undefined
+        return listener(cause)
+      }
+      if (pending && priority.indexOf(pending) >= priority.indexOf(cause)) return
+      pending = cause
+      burst.set(0, () => {
+        pending = undefined
+        listener(cause)
+      })
+    }
+    signal.addEventListener('abort', burst.clear, { once: true })
+    watchNetwork(notify, signal)
+    for (const event of ['online', 'offline', 'focus', 'pageshow']) window.addEventListener(event, () => notify(event), { signal })
+    document.addEventListener('visibilitychange', () => notify(pageVisible() ? 'visible' : 'hidden'), { signal })
     return () => controller.abort()
   },
 })

@@ -1,6 +1,6 @@
-import { useComputed, useSignal } from '@sand/reactive'
+import { onMedia, useComputed, useSignal } from '@sand/reactive'
 import { dismissible, useSandTheme } from '@sand/ui'
-import { useEffect, useId, useMemo, useRef, type CSSProperties } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { SheetSize, SheetSpec } from './contract'
 import { Z_DIALOG } from './drawer'
 import type { Model } from './model'
@@ -155,6 +155,10 @@ function SheetItem({ model, spec }: { model: Model; spec: SheetSpec }) {
   const hasGrab = phone && !spec.alert && (look === 'form' || look === 'bare' || look === 'list')
   const isSearch = look === 'search'
   const isViewer = look === 'viewer'
+  const [mobile, setMobile] = useState(true)
+  useEffect(() => {
+    if (isViewer) return onMedia('(pointer: coarse), (max-width: 600px)', matches => setMobile(matches))
+  }, [isViewer])
 
   const overlayStyle: CSSProperties = isViewer
     ? {
@@ -163,8 +167,8 @@ function SheetItem({ model, spec }: { model: Model; spec: SheetSpec }) {
         zIndex: Z_DIALOG,
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: 'rgba(10, 10, 10, 0.95)',
-        backdropFilter: 'blur(4px)',
+        backgroundColor: mobile ? 'rgb(10, 10, 10)' : 'rgba(10, 10, 10, 0.95)',
+        backdropFilter: mobile ? undefined : 'blur(4px)',
       }
     : isSearch
       ? {
