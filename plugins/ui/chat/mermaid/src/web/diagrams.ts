@@ -52,7 +52,7 @@ class Diagrams {
     const cached = this.cached(source, theme)
     if (cached) return Promise.resolve(cached)
     const drawing = this.queue.then(() => this.cached(source, theme) ?? drawDiagram(theme, source))
-    this.queue = drawing
+    this.queue = drawing.finally(() => new Promise<void>(resolve => setTimeout(resolve, 0)))
     return drawing.then(drawn => this.remember(theme, source, drawn))
   }
 

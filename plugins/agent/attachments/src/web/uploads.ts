@@ -1,6 +1,5 @@
 import type { UserContent } from '@sand/chats/contract'
 import { wireHello } from '@sand/devices-contract'
-import { mediaView } from '@sand/media/web/contract'
 import { Refused as ChunkRefused, uploadBlob, type Resumable } from '@sand/transfers/contract'
 import { errorMessage, uuid } from '@sand/util'
 import { listen, onTimeout, sig, type Sig } from '@sand/reactive'
@@ -120,11 +119,6 @@ export const createUploads = (ctx: ShelfContext) => {
     }
   }
 
-  const remember = (file: File, content: UserContent) => {
-    if (content.type === 'image') ctx.get(mediaView)?.remember(content.hash, file)
-    if (content.type === 'file' && content.mediaId) ctx.get(mediaView)?.remember(content.mediaId, file)
-  }
-
   const failed = (job: Running, error: unknown) => (job.signal.aborted ? 'Removed' : errorMessage(error))
 
   const run = async (job: Running) => {
@@ -133,7 +127,6 @@ export const createUploads = (ctx: ShelfContext) => {
     await slot()
     try {
       const content = await attempt(job, FIRST_RETRY_DELAY_MS)
-      remember(job.file, content)
       job.state.set({ phase: 'done', sent: job.file.size, content })
       return content
     } catch (error) {

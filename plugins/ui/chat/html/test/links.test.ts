@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { openLink } from '../src/page/protocol'
+import { openLink, sizeChanged } from '../src/page/protocol'
 import { forwardLinks } from '../src/page/integrations/links'
 import { listenToFrame } from '../src/web/integrations/frame'
 
@@ -164,4 +164,23 @@ test('listenToFrame opens external http(s) URLs and rejects same-origin sand URL
   stop()
 
   expect(opened).toEqual(['https://example.com/report'])
+})
+
+test('frame resize messages follow the mounted window, not a previous document', () => {
+  const heights: number[] = []
+  const events = { open() {}, image() {}, key() {}, resize: (height: number) => heights.push(height) }
+  const first = { contentWindow: {} } as HTMLIFrameElement
+  const second = { contentWindow: {} } as HTMLIFrameElement
+  const resize = (frame: HTMLIFrameElement, height: number) => win.dispatchEvent(Object.assign(new Event('message'), {
+    source: frame.contentWindow, data: { jsonrpc: '2.0', method: sizeChanged, params: { height } },
+  }))
+  const detach = listenToFrame(first, events)
+  const stop = listenToFrame(second, events)
+  resize(first, 120)
+  detach()
+  resize(first, 240)
+  resize(second, 360)
+  stop()
+  resize(second, 480)
+  expect(heights).toEqual([120, 360])
 })

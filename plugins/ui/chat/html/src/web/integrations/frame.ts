@@ -71,13 +71,15 @@ const clickedIn = (frame: HTMLIFrameElement) => document.activeElement === frame
 
 const post = (frame: HTMLIFrameElement, message: object) => frame.contentWindow?.postMessage({ jsonrpc: '2.0', ...message }, '*')
 
+const loads = new WeakMap<HTMLIFrameElement, () => void>()
+
 export const sandboxedFrame = (title: string, onLoad: () => void) => {
   const frame = document.createElement('iframe')
   frame.setAttribute('sandbox', 'allow-scripts')
   frame.allowFullscreen = true
   frame.setAttribute('aria-label', title)
   frame.className = 'block h-full w-full border-0'
-  listen(frame, 'load', onLoad)
+  loads.set(frame, onLoad)
   frame.src = hostPath
   return frame
 }
@@ -106,10 +108,20 @@ const swipeRelay = (begin: (way: Way) => Swipe | undefined) => {
   }
 }
 
+const receivers = new Map<MessageEventSource, (data: Message | null) => void>()
+
+const dispatch = ({ source, data }: MessageEvent) => {
+  if (source) receivers.get(source)?.(data)
+}
+
 export const listenToFrame = (frame: HTMLIFrameElement, events: FrameEvents) => {
   const relaySwipe = swipeRelay(way => events.swipe?.(way))
-  return listen<MessageEvent>(window, 'message', ({ source, data }) => {
-    const message = data as Message | null
+  const source = frame.contentWindow
+  if (!source) throw new Error('Attach the frame before listening')
+  const load = loads.get(frame)
+  const stop = load && listen(frame, 'load', load)
+  if (!receivers.size) window.addEventListener('message', dispatch)
+  receivers.set(source, message => {
     if (source !== frame.contentWindow || message?.jsonrpc !== '2.0') return
     const params = message.params ?? {}
     if (message.method === sizeChanged && typeof params.height === 'number') {
@@ -148,4 +160,9 @@ export const listenToFrame = (frame: HTMLIFrameElement, events: FrameEvents) => 
     }
     relaySwipe(message)
   })
+  return () => {
+    stop?.()
+    receivers.delete(source)
+    if (!receivers.size) window.removeEventListener('message', dispatch)
+  }
 }

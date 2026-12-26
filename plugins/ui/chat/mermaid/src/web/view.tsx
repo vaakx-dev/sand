@@ -36,12 +36,12 @@ const CHOICES: Choice<Showing>[] = [
 
 const sourceBlock = (kit: Kit, source: string) => kit.codeBlock({ class: 'whitespace-pre' }, source)
 
-const readableScale = ({ textPx }: Picture) => READABLE_TEXT_PX / textPx
+const readableScale = (textPx: number) => READABLE_TEXT_PX / textPx
 
 const fittedDiagram = (picture: Picture, expand: () => void, rememberHeight: (px: number) => void) => {
   const diagram = placeDiagram(picture.svg)
   rememberHeight(diagram.size.height)
-  const narrowestPx = diagram.size.width * Math.min(1, readableScale(picture))
+  const narrowestPx = diagram.size.width * Math.min(1, readableScale(diagram.textPx))
   return (
     <div className="overflow-x-auto" onClick={expand}>
       <div className="cursor-zoom-in" style={{ minWidth: `${narrowestPx}px` }}>
@@ -53,7 +53,7 @@ const fittedDiagram = (picture: Picture, expand: () => void, rememberHeight: (px
 
 const fullScreenDiagram = (kit: Kit, title: string, picture: Picture): SheetSpec => {
   const diagram = placeDiagram(picture.svg)
-  const zoom = kit.fitZoom(diagram.size, { readableLevel: readableScale(picture) })
+  const zoom = kit.fitZoom(diagram.size, { readableLevel: readableScale(diagram.textPx) })
   return {
     label: `Full screen ${title}`,
     look: 'viewer',

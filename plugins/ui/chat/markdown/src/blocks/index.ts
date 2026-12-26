@@ -44,7 +44,6 @@ const fenced: Parser = (lines, start, scope) => {
   const code = body.join('\n')
   const language = open[3] ?? ''
   const next = index + 1
-  if (language === 'math') return { node: displayMath(scope, code), next, closed: index < lines.length }
   if (scope.streaming && index >= lines.length) {
     if (start < lines.length - 1) {
       const live = liveCodeBlock(scope.codeView, language, indent.length, closing, body)
@@ -52,6 +51,7 @@ const fenced: Parser = (lines, start, scope) => {
     }
     return { node: streamingCodeBlock(scope.codeView, code, language), next }
   }
+  if (language === 'math') return { node: displayMath(scope, code), next, closed: index < lines.length }
   return { node: finishedCode(scope, language, code), next, closed: index < lines.length }
 }
 
@@ -62,11 +62,26 @@ const atxHeading: Parser = (lines, start, scope) => {
 
 const ruled: Parser = (lines, start) => (rule.test(lines[start]!) ? { node: thematicBreak(), next: start + 1, closed: true } : undefined)
 
-const table: Parser = (lines, start, scope) => (isTableStart(lines, start, scope) ? parseTable(lines, start, scope) : undefined)
+const table: Parser = (lines, start, scope) => {
+  if (!isTableStart(lines, start, scope)) return undefined
+  const block = parseTable(lines, start, scope)
+  if (scope.streaming) {
+    const divider = lines[start + 1]
+    block.node.querySelectorAll('tbody > tr').forEach((row, index) => {
+      Object.assign(row, { proseKey: divider + '\n' + lines[start + 2 + index] })
+    })
+  }
+  return block
+}
 
 const list: Parser = (lines, start, scope) => {
   const marker = listMarker(lines[start]!)
-  return marker && marker.indent < 4 ? parseList(lines, start, scope, parseBlocks) : undefined
+  if (!marker || marker.indent >= 4) return undefined
+  const block = parseList(lines, start, scope, parseBlocks)
+  if (scope.streaming && block.node.children.length === block.next - start) {
+    for (const [index, item] of Array.from(block.node.children).entries()) Object.assign(item, { proseKey: lines[start + index] })
+  }
+  return block
 }
 
 const quoted: Parser = (lines, start, scope) => {

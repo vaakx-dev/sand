@@ -32,9 +32,7 @@ export const streamedMarkdown = (node: Node, markdown: Markdown, options: NodeOp
     place(value, scope, offset)
   }
 
-  scoped(() => disposeAll(builds.flatMap(build => build.scope)))
-
-  return (source: string, streaming: boolean) => {
+  const render = (source: string, streaming: boolean) => {
     if (!source.startsWith(prefix)) return complete(source)
     const rest = source.slice(prefix.length)
     if (!streaming) return count && independentBlocks(rest) ? complete(rest, count) : complete(source)
@@ -49,5 +47,28 @@ export const streamedMarkdown = (node: Node, markdown: Markdown, options: NodeOp
     count += next.settled.length
     prefix = source.slice(0, prefix.length + next.length)
     activeCode = next.code && node.contains(next.code.node) ? next.code : undefined
+  }
+
+  let frame: number | undefined
+  let pending = ''
+  const cancel = () => {
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    frame = undefined
+    pending = ''
+  }
+  scoped(() => {
+    cancel()
+    disposeAll(builds.flatMap(build => build.scope))
+  })
+  return (source: string, streaming: boolean) => {
+    if (!streaming) {
+      cancel()
+      return render(source, false)
+    }
+    pending = source
+    frame ??= requestAnimationFrame(() => {
+      frame = undefined
+      render(pending, true)
+    })
   }
 }

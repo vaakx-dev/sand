@@ -48,10 +48,13 @@ const framedPage = (ctx: FrameContext, thread: string, data: HtmlRenderEntry, re
     status.set('loading')
     frame.src = hostPath
   }
-  const attach = (node: HTMLDivElement | null) => (node ? joinDisposers(connection.listen(), ctx.on(pcHello, retry)) : undefined)
-  const place = (host: HTMLDivElement | null) => host?.replaceChildren(frame)
+  const place = (host: HTMLDivElement | null) => {
+    if (!host) return
+    host.replaceChildren(frame)
+    return joinDisposers(connection.listen(), ctx.on(pcHello, retry))
+  }
   const box = (
-    <div className="h-full w-full" ref={attach}>
+    <div className="h-full w-full">
       <Watch source={() => status.get() === 'failed'}>{failed => <div className={failed ? 'invisible h-full' : 'h-full'} ref={place} />}</Watch>
       <Watch source={status}>
         {state => {
@@ -90,7 +93,7 @@ export const htmlFrame = (ctx: FrameContext, heights: FrameHeights, thread: stri
 
   const observe = (box: HTMLDivElement | null) => {
     if (!box) return
-    const { scope } = collectScope(() => onceNearView(box, () => near.set(true)))
+    const { scope } = collectScope(() => onceNearView(box, () => near.set(true), () => near.set(false)))
     return () => {
       disposeAll(scope)
       close()

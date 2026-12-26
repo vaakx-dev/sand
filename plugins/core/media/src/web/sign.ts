@@ -20,6 +20,7 @@ interface Batch {
 }
 
 const renewEarly = 300_000
+const MAX_LINKS = 256
 
 const itemOf = (source: SignSource): SignItem => {
   if ('src' in source) return { src: source.src }
@@ -29,7 +30,14 @@ const itemOf = (source: SignSource): SignItem => {
 
 export const createSigner = (wire: Wire, threads: Threads, connected: (device?: string) => Promise<void>) => {
   const links = new Map<string, Link>()
-  const local = new Map<string, Link>()
+  const local = new Map<string, WeakRef<Blob>>()
+  const previews = new Set<string>()
+  const release = (src: string) => {
+    if (previews.delete(src)) URL.revokeObjectURL(src)
+  }
+  const collected = new FinalizationRegistry<string>(hash => {
+    if (!local.get(hash)?.deref()) local.delete(hash)
+  })
   const flying = new Map<string, Promise<Link>>()
   const batches = new Map<string, Batch>()
 
@@ -77,26 +85,30 @@ export const createSigner = (wire: Wire, threads: Threads, connected: (device?: 
     return undefined
   }
 
-  const localLink = (source: SignSource) => {
-    if ('src' in source) return undefined
-    return local.get('block' in source ? source.block.hash : source.file.hash)
-  }
-
   return {
     remember(hash: string, blob: Blob) {
-      if (!local.has(hash)) local.set(hash, { src: URL.createObjectURL(blob), expires: Infinity })
+      local.set(hash, new WeakRef(blob))
+      collected.register(blob, hash)
     },
-    cached: (source: SignSource, thread?: string) => localLink(source) ?? freshLink(keyOf(itemOf(source), thread)),
+    preview(source: SignSource) {
+      if ('src' in source) return undefined
+      const blob = local.get('block' in source ? source.block.hash : source.file.hash)?.deref()
+      if (!blob) return undefined
+      const src = URL.createObjectURL(blob)
+      previews.add(src)
+      return { link: { src, expires: Infinity }, release: () => release(src) }
+    },
     sign(source: SignSource, thread?: string, again = false): Promise<Link> {
       const item = itemOf(source)
       if (!('src' in item) && !item.hash) return Promise.reject(new Error('This image was never stored'))
       const key = keyOf(item, thread)
-      const known = again ? undefined : (localLink(source) ?? freshLink(key) ?? flying.get(key))
+      const known = again ? undefined : (freshLink(key) ?? flying.get(key))
       if (known) return Promise.resolve(known)
       links.delete(key)
       const signing = request(item, thread).then(signed => {
         const link = linkOf(signed, thread)
         links.set(key, link)
+        if (links.size > MAX_LINKS) links.delete(links.keys().next().value!)
         return link
       })
       flying.set(key, signing)
@@ -107,7 +119,8 @@ export const createSigner = (wire: Wire, threads: Threads, connected: (device?: 
       return signing
     },
     close() {
-      for (const { src } of local.values()) URL.revokeObjectURL(src)
+      previews.forEach(release)
+      links.clear()
       local.clear()
     },
   }
