@@ -1,6 +1,6 @@
 import type { ImageBlock } from '@sand/chats/contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import { collectScope, disposeAll, onceNearView, useComputed } from '@sand/reactive'
 import type { ImageOptions, ImageSource, MediaView, VideoOptions } from './contract'
 import type { Link, Signer, SignSource } from './sign'
@@ -28,9 +28,11 @@ function useClasses(value: ImageOptions['class']) {
   )
 }
 
+type MediaKit = Pick<Kit, 'loadingState' | 'errorState'>
+
 type Observe = (node: HTMLElement | null) => void | (() => void)
 
-function Placeholder({ kit, source, options, observe }: { kit: Kit; source: ImageSource; options: ImageOptions; observe: Observe }) {
+function Placeholder({ kit, source, options, observe }: { kit: MediaKit; source: ImageSource; options: ImageOptions; observe: Observe }) {
   const size = 'block' in source ? sizeOf(source.block) : undefined
   const className = useClasses(options.class)
   return size ? <div ref={observe} className={className} style={boxStyle(size, options.maxHeight)} /> : <div ref={observe}>{kit.loadingState({ flush: true })}</div>
@@ -90,26 +92,28 @@ function Media({ signer, source, thread, waiting, failed, children }: MediaProps
     const { scope } = collectScope(() => onceNearView(node, () => setNear(true)))
     return () => disposeAll(scope)
   }, [])
+  const currentSource = useEffectEvent(() => source)
   useEffect(() => {
     if (!near) return
-    if ('src' in source && unsigned.test(source.src)) {
-      show({ kind: 'ready', link: { src: source.src, expires: Infinity } })
+    const item = currentSource()
+    if ('src' in item && unsigned.test(item.src)) {
+      show({ kind: 'ready', link: { src: item.src, expires: Infinity } })
       return
     }
-    const preview = signer.preview(source)
+    const preview = attempt === 0 && signer.preview(item)
     if (preview) {
       show({ kind: 'ready', link: preview.link })
       return preview.release
     }
     let active = true
-    void signer.sign(source, thread, attempt > 0).then(
+    void signer.sign(item, thread, attempt > 0).then(
       link => active && show({ kind: 'ready', link }),
       () => active && show({ kind: 'failed' }),
     )
     return () => {
       active = false
     }
-  }, [near, source, thread, signer, attempt])
+  }, [near, thread, signer, attempt])
   const retry = () => {
     show({ kind: 'signing' })
     setAttempt(value => value + 1)
@@ -119,7 +123,7 @@ function Media({ signer, source, thread, waiting, failed, children }: MediaProps
   return children(shown.link, () => (attempt ? show({ kind: 'failed' }) : retry()))
 }
 
-export const createImages = (kit: Kit, signer: Signer): MediaView => ({
+export const createImages = (kit: MediaKit, signer: Signer): MediaView => ({
   async download(source, thread) {
     const { src } = await signer.sign({ file: source }, thread)
     const link = document.createElement('a')
