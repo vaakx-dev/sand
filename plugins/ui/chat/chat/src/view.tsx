@@ -43,6 +43,7 @@ function Column({ kit, view, children }: { kit: Kit; view: ThreadView; children:
   }, [view, rows])
   return (
     <div className={`${kit.pageColumn} px-3 pt-4 md:px-4`} hidden={!visible}>
+      <style href="sand-transcript-rows" precedence="chat">{'[data-part="transcript"] .chat-row { content-visibility: visible }'}</style>
       {view.more && <div className="anchor-none flex h-10 items-center justify-center text-neutral-500">{kit.spinner()}</div>}
       <div className="anchor-none" style={{ height: view.spacers.top }} />
       {children}
