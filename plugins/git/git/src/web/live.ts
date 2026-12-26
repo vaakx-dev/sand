@@ -1,11 +1,12 @@
 import { isPcUnavailable, pcHello, type Wire } from '@sand/devices-contract'
-import { collectScope, hasScope, listen, onInterval, onTimeout, registerInScope, sig, untrack } from '@sand/reactive'
+import { collectScope, hasScope, listen, onInterval, onTimeout, registerInScope, sig, type Sig, untrack } from '@sand/reactive'
 import { joinDisposers } from '@sand/util'
 import type { Context } from 'drydock'
 import { type GitLive, type GitPlace, type GitStatus, gitLocalChange, gitRemoteChange, gitWatch, placeKey } from '../contract'
 
 interface Followed {
   place: GitPlace
+  status: Sig<GitStatus | undefined>
   readers: number
   idle?: () => void
 }
@@ -14,23 +15,15 @@ const renewMs = 2 * 60_000
 const idleMs = 5_000
 
 export const liveStatus = (ctx: Context, link: Wire): GitLive => {
-  const statuses = sig<ReadonlyMap<string, GitStatus>>(new Map())
   const followed = new Map<string, Followed>()
 
-  const keep = (key: string, status: GitStatus) => statuses.update(all => new Map(all).set(key, status))
-  const drop = (key: string) =>
-    statuses.update(all => {
-      const next = new Map(all)
-      next.delete(key)
-      return next
-    })
-
-  const watch = ({ place }: Followed) => {
+  const watch = (entry: Followed) => {
+    const { place } = entry
     if (document.visibilityState !== 'visible') return
     const key = placeKey(place)
     void link.call(gitWatch, { cwd: place.cwd }, place.device).then(
       status => {
-        if (followed.has(key)) keep(key, status)
+        if (followed.get(key) === entry) entry.status.set(status)
       },
       error => {
         if (!isPcUnavailable(error)) ctx.report(error)
@@ -44,7 +37,7 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
     entry.idle = collectScope(() =>
       onTimeout(() => {
         followed.delete(key)
-        drop(key)
+        entry.status.set(undefined)
       }, idleMs),
     ).value
   }
@@ -56,7 +49,7 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
       entry.idle?.()
       entry.readers++
     } else {
-      const made = { place, readers: 1 }
+      const made = { place, readers: 1, status: sig<GitStatus | undefined>(undefined) }
       followed.set(key, made)
       watch(made)
     }
@@ -69,7 +62,7 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
         gitLocalChange,
         ({ cwd, local }, device) => {
           const key = placeKey({ device, cwd })
-          if (followed.has(key)) keep(key, { ...statuses.get().get(key), cwd, local })
+          followed.get(key)?.status.update(status => ({ ...status, cwd, local }))
         },
         { from: 'all' },
       ),
@@ -77,8 +70,7 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
         gitRemoteChange,
         ({ cwd, remote }, device) => {
           const key = placeKey({ device, cwd })
-          const status = statuses.get().get(key)
-          if (status) keep(key, { ...status, remote })
+          followed.get(key)?.status.update(status => status && { ...status, remote })
         },
         { from: 'all' },
       ),
@@ -106,7 +98,7 @@ export const liveStatus = (ctx: Context, link: Wire): GitLive => {
     status(device, cwd) {
       const place = { device, cwd }
       if (hasScope()) untrack(() => hold(place))
-      return statuses.get().get(placeKey(place))
+      return followed.get(placeKey(place))?.status.get()
     },
   }
 }

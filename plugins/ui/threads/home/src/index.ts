@@ -21,7 +21,7 @@ import {
 import { definePlugin } from 'drydock'
 import { changesModel } from './changes'
 import { newThreads, threadRows, type RowPart } from './contract'
-import { listGroups, pageSize } from './groups'
+import { groupCache, listGroups, pageSize } from './groups'
 import { EntryCache, threadEntries, threadRow } from './items/items'
 import { RowLooks } from './items/looks'
 import { chooseDraftPlace, lastPlace, newThread } from './launch/launch'
@@ -71,16 +71,18 @@ export default definePlugin({
     })
     ctx.provide(draftPlaces, { choose: draft => chooseDraftPlace(parts, draft) })
     ctx.provide(newThreads, { place: () => lastPlace(parts), open: () => newThread(parts) })
+    const action = { label: 'New thread', icon: 'plus' as const, run: () => void newThread(parts) }
+    const reuse = groupCache()
     const groups = () => {
       events.version.get()
-      return listGroups({
+      return reuse(listGroups({
         id: 'active',
         label: 'Threads',
         entries: threadEntries(parts, sources()),
-        action: { label: 'New thread', icon: 'plus', run: () => void newThread(parts) },
+        action,
         ...(ctx.threads.known() && { empty: 'No threads yet.' }),
         archived: { limit: limit.get(), more },
-      })
+      }))
     }
     ctx.effect(() => ctx.shell.section({ id: 'threads', order: 20, groups }))
     ctx.watch(markdownLinks, found => found?.scheme(threadLinks({ shell: ctx.shell, row })))

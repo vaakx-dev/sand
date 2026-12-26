@@ -1,14 +1,15 @@
+import { contextChange } from '@sand/compaction/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { pcs, pcsChange, wire, wireHello } from '@sand/devices-contract'
 import { featureState, type FeatureState } from '@sand/features/contract'
 import { unanswered } from '@sand/host-hub/contract'
 import { modelButton, modelTargets } from '@sand/model-panel/contract'
-import { pulse, sig, stored } from '@sand/reactive'
+import { hasScope, pulse, registerInScope, sig, stored } from '@sand/reactive'
 import { toastsOf } from '@sand/toasts/contract'
 import { shell, type Subject } from '@sand/ui-shell/contract'
 import type { ThreadUsage } from '@sand/usage/contract'
 import { byOrder } from '@sand/util'
-import { threadChange, threads, threadsChange } from '@sand/web-client/contract'
+import { threadChange, threads } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'
 import {
   type Editor,
@@ -192,11 +193,19 @@ export default definePlugin({
       }
     })
 
-    const threadChanges = pulse(ctx, [threadsChange])
-    ctx.on(threadChange, threadChanges.schedule)
-    const contextOf = (subject: Subject) => {
-      threadChanges.version.get()
-      return ctx.get(threads)?.get(subject.session)?.context
+    const contextOf = ({ session }: Subject) => {
+      const read = () => ctx.get(threads)?.get(session)?.context
+      const usage = read()
+      const link = ctx.get(wire)
+      if (!link || !hasScope()) return usage
+      const context = sig(usage)
+      registerInScope(link.on(contextChange, ([id, value]) => {
+        if (id === session) context.set(value)
+      }, { from: 'all' }))
+      if (!usage) registerInScope(ctx.on(threadChange, id => {
+        if (id === session) context.set(read())
+      }))
+      return context.get()
     }
 
     ctx.effect(() =>
@@ -229,10 +238,7 @@ export default definePlugin({
         icon: 'info',
         order: 10,
         head: route => <InspectorHead parts={parts} route={route} />,
-        shows: route => {
-          const subject = ctx.shell.subjectOf(route)
-          return subject !== undefined && (editorFor(subject) !== undefined || shownRows(subject).length > 0)
-        },
+        shows: route => ctx.shell.subjectOf(route) !== undefined,
         render: route => <InspectorBody parts={parts} route={route} />,
       }),
     )

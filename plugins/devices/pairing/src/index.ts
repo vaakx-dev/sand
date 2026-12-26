@@ -20,8 +20,6 @@ import { joinRoutes } from './joins/routes'
 import { createOutgoing } from './outgoing/outgoing'
 import { outgoingRequests } from './outgoing/requests'
 
-const sweepEvery = 5000
-
 export default definePlugin({
   name: 'devices-pairing',
   description: 'Pairing links, join requests with codes, approvals, handoff, agent tokens and install grants for new PCs',
@@ -66,10 +64,7 @@ export default definePlugin({
     ctx.effect(() => hub.greet(helloPairRequests, () => decisions.pending()))
 
     ctx.effect(() => registry.onChange(decisions.settlePaired))
-    ctx.effect(() => {
-      const timer = setInterval(decisions.sweep, sweepEvery)
-      return () => clearInterval(timer)
-    })
+    ctx.effect(() => decisions.stop)
     ctx.effect(() => outgoing.stop)
   },
 })

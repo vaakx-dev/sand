@@ -1,3 +1,4 @@
+import { effect } from '@sand/reactive'
 import type { Wire } from '@sand/devices-contract'
 import { startSand, type Sand } from '@sand/harness'
 import type { Source } from '@sand/replay/contract'
@@ -192,6 +193,18 @@ test('in-flight guessRead does not overwrite a newer guessChange or reset', asyn
   expect(guesses.of(chat)).toBeUndefined()
   onChange!(['s1', { turn: 't1', text: 'Ship it' }])
   expect(guesses.of(chat)?.text).toBe('Ship it')
+
+  const first = guesses.of(chat)
+  let readsOfActive = 0
+  const stop = effect(() => {
+    guesses.of(chat)
+    readsOfActive++
+  })
+  onChange!(['other', { turn: 'other-turn', text: 'Background' }])
+  onChange!(['s1', { turn: 't1', text: 'Ship it' }])
+  expect(readsOfActive).toBe(1)
+  expect(guesses.of(chat)).toBe(first)
+  stop()
 
   reads[0]!.resolve(null)
   await Promise.resolve()

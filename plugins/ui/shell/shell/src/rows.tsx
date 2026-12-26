@@ -541,7 +541,7 @@ function FoldHeading({
   )
 }
 
-function FolderView({ model, menu, folder, look }: { model: Model; menu: ContextMenu; folder: RowFolder; look: RowLook }) {
+const FolderView = memo(function FolderView({ model, menu, folder, look }: { model: Model; menu: ContextMenu; folder: RowFolder; look: RowLook }) {
   const { tokens } = useSandTheme()
   const open = useComputed(() => model.folderOpen(folder.key))
   const folderIcon = model.kit.icon(open ? 'folder-open' : 'folder', 'sm')
@@ -592,7 +592,11 @@ function FolderView({ model, menu, folder, look }: { model: Model; menu: Context
       ) : null}
     </div>
   )
-}
+}, (before, after) =>
+  before.model === after.model && before.menu === after.menu && before.look === after.look &&
+  before.folder.key === after.folder.key && before.folder.rows.length === after.folder.rows.length &&
+  before.folder.rows.every((row, index) => row === after.folder.rows[index]),
+)
 
 function PlainGroupHeading({ model, menu, group }: { model: Model; menu: ContextMenu; group: ShellGroup }) {
   const action: HeadingAction | undefined = useMemo(() => {

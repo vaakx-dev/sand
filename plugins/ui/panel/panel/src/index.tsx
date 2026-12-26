@@ -156,7 +156,7 @@ export default definePlugin({
           featureOn('git') &&
           Boolean(diffs.get()) &&
           !subject.draft &&
-          (git.factsOf(subject) !== undefined || (changesOf(subject)?.files.length ?? 0) > 0),
+          (git.hasRepo(subject) || (changesOf(subject)?.files.length ?? 0) > 0),
         render: subject => {
           const foundDiff = diffs.get()
           if (!foundDiff) return null
@@ -257,10 +257,7 @@ export default definePlugin({
         label: 'Side panel',
         icon: 'panel',
         order: 20,
-        shows: route => {
-          const subject = ctx.shell.subjectOf(route)
-          return subject ? shownTabs(subject).length > 0 : false
-        },
+        shows: route => ctx.shell.subjectOf(route) !== undefined,
         head: route => <PanelHead parts={parts} route={route} />,
         render: route => <PanelBody parts={parts} route={route} />,
       }),

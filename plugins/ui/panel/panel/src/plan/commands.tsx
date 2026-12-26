@@ -11,15 +11,6 @@ const newestFirst = (a: WireJob, b: WireJob) => b.started - a.started
 
 const runningOf = (all: WireJob[]) => all.filter(job => job.status === 'running').toSorted(newestFirst)
 
-function formatAge(started: number): string {
-  const seconds = Math.max(0, Math.floor((Date.now() - started) / 1000))
-  if (seconds < 60) return `${seconds}s`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  return `${hours}h`
-}
-
 export function createCommandsModel(ctx: Context) {
   const changes = pulse(ctx, [jobsChange], [jobs])
 
@@ -39,11 +30,6 @@ export type CommandsModel = ReturnType<typeof createCommandsModel>
 
 function CommandRow({ kit, model, job }: { kit: Kit; model: CommandsModel; job: WireJob }) {
   const [open, setOpen] = useState(false)
-  const [age, setAge] = useState(() => formatAge(job.started))
-  useEffect(() => {
-    const timer = setInterval(() => setAge(formatAge(job.started)), 1000)
-    return () => clearInterval(timer)
-  }, [job.started])
   const detail = useMemo(() => open && model.detail(job), [open, model, job])
   const [menuOpen, setMenuOpen] = useState(false)
   const items = [
@@ -57,7 +43,7 @@ function CommandRow({ kit, model, job }: { kit: Kit; model: CommandsModel; job: 
         <div style={{ flex: 1, minWidth: 0 }}>
           <WorkRow
             title={job.label}
-            meta={age}
+            meta={kit.elapsed(job.started)}
             active={open}
             onClick={() => setOpen(value => !value)}
             mark={<StatusMark status="running" showLabel={false} />}

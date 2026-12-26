@@ -1,17 +1,33 @@
 import type { ChatRef, Suggestion } from '@sand/composer/contract'
 import type { Wire } from '@sand/devices-contract'
-import { sig } from '@sand/reactive'
+import { sig, type Sig } from '@sand/reactive'
 import { type Guess, guessChange, guessRead } from '../contract'
 
 export const createGuesses = (wire: Pick<Wire, 'call' | 'on'>) => {
-  const known = sig(new Map<string, Guess | null>())
-  const dismissed = sig(new Set<string>())
+  const known = new Map<string, Sig<Guess | null>>()
+  const suggestions = new WeakMap<Guess, Suggestion>()
+  const dismissed = new Set<string>()
   const asked = new Set<string>()
   const versions = new Map<string, number>()
+  const reset = sig(0)
   let version = 0
   let resetAt = 0
 
-  const put = (session: string, guess: Guess | null) => known.update(all => new Map(all).set(session, guess))
+  const slot = (id: string) => {
+    const found = known.get(id)
+    if (found) return found
+    const value = sig<Guess | null>(null)
+    known.set(id, value)
+    return value
+  }
+
+  const put = (id: string, guess: Guess | null) => {
+    const next = guess && !dismissed.has(guess.turn) ? guess : null
+    slot(id).update(old => {
+      if (old?.turn === next?.turn && old?.text === next?.text) return old
+      return next
+    })
+  }
 
   const load = ({ id, pc }: ChatRef) => {
     if (asked.has(id)) return
@@ -27,8 +43,6 @@ export const createGuesses = (wire: Pick<Wire, 'call' | 'on'>) => {
     )
   }
 
-  const suggestion = (guess: Guess): Suggestion => ({ text: guess.text, dismiss: () => dismissed.update(all => new Set(all).add(guess.turn)) })
-
   return {
     listen: () =>
       wire.on(
@@ -43,12 +57,25 @@ export const createGuesses = (wire: Pick<Wire, 'call' | 'on'>) => {
       resetAt = ++version
       versions.clear()
       asked.clear()
-      known.set(new Map())
+      known.clear()
+      reset.set(resetAt)
     },
     of(chat: ChatRef) {
+      reset.get()
       load(chat)
-      const guess = known.get().get(chat.id)
-      return guess && !dismissed.get().has(guess.turn) ? suggestion(guess) : undefined
+      const guess = slot(chat.id).get()
+      if (!guess) return
+      const previous = suggestions.get(guess)
+      if (previous) return previous
+      const suggestion = {
+        text: guess.text,
+        dismiss() {
+          dismissed.add(guess.turn)
+          if (known.get(chat.id)?.get()?.turn === guess.turn) put(chat.id, null)
+        },
+      }
+      suggestions.set(guess, suggestion)
+      return suggestion
     },
   }
 }

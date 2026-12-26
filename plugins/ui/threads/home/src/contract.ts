@@ -38,7 +38,7 @@ const LISTED_KINDS = new Set<Thread['info']['kind']>(['thread', 'quick'])
 export const listedThread = (thread: Thread) => LISTED_KINDS.has(thread.info.kind)
 
 export { startedAgents, type StartedBy } from './agents'
-export { listGroups, type ListEntry } from './groups'
+export { groupCache, listGroups, type ListEntry } from './groups'
 export { snoozeAction, snoozedUntil, isBack } from './snooze/actions'
 export { wakeTimer } from './snooze/wake'
 

@@ -52,7 +52,7 @@ const releaseAssets = async ([folder]: string[], options: ReleaseOptions = {}) =
   const root = appRoot(Bun.main)
   const [{ core, addons }, version] = await Promise.all([splitWorkspace(root), appVersion(root)])
   const addonRoots = addons.flatMap(addon => addon.packages.map(workspace => workspace.path))
-  const app = await readApp(root, path => isCoreInput(path) || addonRoots.some(folder => inside(path, folder)))
+  const app = await readApp(root, isCoreInput)
   const stubs = await Promise.all(addons.flatMap(addon => addon.packages).map(contractStub))
   const packed = await Promise.all(addons.map(addon => packAddon(root, addon, app.files, version)))
   const parts = {
