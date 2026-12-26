@@ -117,8 +117,8 @@ class Store {
     return this.ledger.tx(() => {
       const after = this.mark()
       const upto = Math.min(this.top(), after + CHUNK)
-      const rows = this.db.query<SourceRow, Bindings>(SOURCE_ROWS).iterate({ after, upto })
-      const mark = this.addUntil(rows, deadline) ?? upto
+      using source = this.db.prepare<SourceRow, Bindings>(SOURCE_ROWS)
+      const mark = this.addUntil(source.iterate({ after, upto }), deadline) ?? upto
       this.setMark(mark)
       return mark - after
     })

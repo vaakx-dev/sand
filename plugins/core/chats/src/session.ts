@@ -52,9 +52,11 @@ const forkCandidates = `with recursive
     select parent from entry_splits where session = $session
   ),
   candidates(id, type) as (
-    select e.id, e.type from splits cross join entries e on e.session = $session and e.parent is splits.parent
+    select e.id, e.type from splits cross join entries e indexed by entries_children
+      on e.branch_parent = coalesce(splits.parent, $session) and e.session = $session and e.parent is splits.parent
     union
-    select e.id, e.type from candidates c cross join entries e on e.session = $session and e.parent = c.id
+    select e.id, e.type from candidates c cross join entries e indexed by entries_children
+      on e.branch_parent = c.id and e.session = $session and e.parent = c.id
     where c.type != 'message'
   )
   select e.id, json_extract(e.data, '$.role') as role,

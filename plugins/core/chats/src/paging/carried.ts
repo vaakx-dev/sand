@@ -25,12 +25,12 @@ export const carriedReader = (db: Database) => {
   const present = db.query<{ type: string }, { session: string; types: string }>(
     'select value as type from json_each($types) where exists (select 1 from entries where session = $session and type = value)',
   )
-  const query = db.query<Row, { session: string; before: string; types: string }>(carriedSql)
   return (session: string, before: string, types: string[]): Entry[] => {
     if (!types.length) return []
     const requested = JSON.stringify(types)
     const missing = new Set(present.all({ session, types: requested }).map(row => row.type))
     if (!missing.size) return []
+    using query = db.prepare<Row, { session: string; before: string; types: string }>(carriedSql)
     const latest: Entry[] = []
     for (const row of query.iterate({ session, before, types: requested })) {
       if (missing.delete(row.type)) latest.push(parseRow(row))

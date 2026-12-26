@@ -71,7 +71,9 @@ const denormalizeSummaries = [
 const indexEntriesByType = ['create index if not exists entries_type_at on entries (type, at)']
 
 const hasSiblings = (row: 'new' | 'old') => `exists (
-  select 1 from entries where session = ${row}.session and parent is ${row}.parent limit 1 offset 1
+  select 1 from entries indexed by entries_children
+  where branch_parent = coalesce(${row}.parent, ${row}.session)
+    and session = ${row}.session and parent is ${row}.parent limit 1 offset 1
 )`
 
 const addSplit = `insert into entry_splits (session, parent)
@@ -92,7 +94,8 @@ const schema: string[][] = [
   ['alter table entries add column client_request_id text'],
   mediaSchema,
   [
-    'create index entries_children on entries (session, parent, id, type, seq, at)',
+    'alter table entries add column branch_parent text generated always as (coalesce(parent, session)) virtual',
+    'create index entries_children on entries (branch_parent)',
     'create table entry_splits (session text not null, parent text)',
     'create index entry_splits_session on entry_splits (session, parent)',
     'insert into entry_splits select session, parent from entries group by session, parent having count(*) > 1',
