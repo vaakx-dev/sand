@@ -17,7 +17,18 @@ export interface SocketHandlers {
   malformed(error: unknown): void
 }
 
-export const eventFrame = (name: string, payload: unknown) => stringifyWire({ type: 'event', name, payload } satisfies ServerMessage)
+function eventEntity(name: string, payload: unknown) {
+  const value = Array.isArray(payload) ? payload[0] : payload
+  if (typeof value === 'string') return value
+  if (!isRecord(value)) return undefined
+  const id = isRecord(value.$session) ? value.$session.id : name === 'usage.thread.change' ? value.session : value.id
+  return typeof id === 'string' ? id : undefined
+}
+
+export const eventFrame = (name: string, payload: unknown) => {
+  const entity = createOutbound.routes(name) ? eventEntity(name, payload) : undefined
+  return stringifyWire({ type: 'event', name, entity, payload })
+}
 
 const resultFrame = (id: number, result: unknown) => stringifyWire({ type: 'result', id, result } satisfies ServerMessage)
 
@@ -57,8 +68,16 @@ export const createSockets = (handlers: SocketHandlers) => {
   }
 
   const publish = (name: string, frame: () => string, to: Audience) => {
-    let built: string | undefined
-    for (const [socket, client] of clients) if (to(socket)) client.outbound.send(built ??= frame(), name)
+    let raw: string | undefined
+    let entity: string | undefined
+    for (const [socket, client] of clients) {
+      if (!to(socket)) continue
+      if (raw === undefined) {
+        raw = frame()
+        if (createOutbound.routes(name)) entity = createOutbound.entity(raw)
+      }
+      client.outbound.send(raw, name, undefined, entity)
+    }
   }
 
   const websocket: WebSocketHandler<Caller> = {

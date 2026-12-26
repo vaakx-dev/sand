@@ -1,10 +1,10 @@
 import { toolContent } from '@sand/engine/contract'
 import { logins } from '@sand/logins/contract'
-import { server } from '@sand/server/contract'
+import { type OpenedSession, type Server, server, sessionOpened } from '@sand/server/contract'
 import { tools } from '@sand/tools/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { helloScripts, scriptUpdate, scriptUpdateWire } from './contract'
+import { scriptUpdate, scriptUpdateWire } from './contract'
 import { createRuns } from './runs'
 import { scriptTool } from './tool'
 
@@ -24,8 +24,14 @@ export default definePlugin({
     ctx.watch(server, found =>
       found
         ? joinDisposers(
-            found.hello(helloScripts, runs.list),
-            ctx.on(scriptUpdate, update => found.broadcast(scriptUpdateWire, update)),
+            ctx.on(sessionOpened, (opened: OpenedSession & { send?: Server['broadcast'] }, session) => {
+              for (const { calls, ...head } of runs.list(session.id)) opened.send?.(scriptUpdateWire, { head, calls })
+              return opened
+            }),
+            ctx.on(scriptUpdate, update => {
+              const change = { ...scriptUpdateWire, watching: update.head.thread }
+              found.broadcast(change, update)
+            }),
           )
         : undefined,
     )

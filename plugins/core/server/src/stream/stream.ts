@@ -1,5 +1,6 @@
 import { llmEvent, type LLMEvent } from '@sand/accounts/contract'
 import { sessions, type Session } from '@sand/chats/contract'
+import type { WireHost } from '@sand/host-hub/contract'
 import { turnPendingWire } from '@sand/engine/contract'
 import { liveSnapshot, llmEventWire, sessionOpened } from '../contract'
 import type { ServerContext } from '../context'
@@ -17,6 +18,12 @@ type Publish = (name: string, frame: () => string, to: Audience) => void
 
 export const createStream = (ctx: ServerContext, publish: Publish, tracker: LiveTracker) => {
   const watchers = createWatchers<Socket>()
+  const clients = new Set<Socket>()
+
+  const forget = (socket: Socket) => {
+    clients.delete(socket)
+    watchers.forget(socket)
+  }
 
   const send = (event: LLMEvent, session: Session) => {
     const mark = tracker.sent(session.id)
@@ -25,7 +32,9 @@ export const createStream = (ctx: ServerContext, publish: Publish, tracker: Live
   }
 
   const coalescer = createCoalescer(send, FRAME_MS)
-  ctx.on(llmEvent, coalescer.push)
+  ctx.on(llmEvent, (event, session) => {
+    for (const socket of clients) if (watchers.sees(socket, session.id)) return coalescer.push(event, session)
+  })
   ctx.effect(() => coalescer.stop)
 
   const snapshot = (session: string) => {
@@ -38,26 +47,42 @@ export const createStream = (ctx: ServerContext, publish: Publish, tracker: Live
     if (found) publish(liveSnapshot.id, () => eventFrame(liveSnapshot.id, [session, found]), client => client === socket)
   }
 
+  const opened = (socket: Socket, chat: Session) => {
+    const send: WireHost['broadcast'] = (event, payload) => {
+      if (watchers.sees(socket, chat.id)) publish(event.id, () => eventFrame(event.id, payload), client => client === socket)
+    }
+    const base = { info: info(chat), entries: [], send }
+    return ctx.waterfall(sessionOpened, base, chat)
+  }
+
   const focus = async (socket: Socket, session: string | undefined, firstVisit = false) => {
     if (session) coalescer.flush(session)
+    clients.add(socket)
     watchers.focus(socket, session)
     if (!session) return
     catchUp(socket, session)
     const store = ctx.get(sessions)
     const chat = store && markSeen(store, session)
     if (!chat) return
-    const { pending } = await ctx.waterfall(sessionOpened, { info: info(chat), entries: [] }, chat)
+    const { pending } = await opened(socket, chat)
     if (pending && (!firstVisit || pending.length) && watchers.sees(socket, session)) {
       publish(turnPendingWire.id, () => eventFrame(turnPendingWire.id, [session, pending]), client => client === socket)
     }
   }
 
-  const watch = (socket: Socket, sessions: string[]) => {
-    const unique = new Set(sessions)
+  const watch = (socket: Socket, ids: string[]) => {
+    const unique = new Set(ids)
+    const joining = [...unique].filter(id => !watchers.sees(socket, id))
     for (const session of unique) coalescer.flush(session)
-    watchers.watch(socket, sessions)
+    clients.add(socket)
+    watchers.watch(socket, ids)
     for (const session of unique) catchUp(socket, session)
+    const store = ctx.get(sessions)
+    for (const id of joining) {
+      const chat = store?.open(id)
+      if (chat) void opened(socket, chat).catch(error => ctx.report(error))
+    }
   }
 
-  return { focus, watch, snapshot, forget: watchers.forget, focused: watchers.focused, sees: watchers.sees, flush: coalescer.flush }
+  return { focus, watch, snapshot, forget, focused: watchers.focused, sees: watchers.sees, flush: coalescer.flush }
 }

@@ -159,11 +159,13 @@ test('usage page supports 24h range, clickable model isolation, and instant SWR 
   const browser = await chromium.launch()
   let summaryCalls = 0
   let historyCalls = 0
+  let changed!: () => void
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
-    await page.clock.setFixedTime(now)
+    await page.clock.install({ time: now })
     await page.routeWebSocket(/\/ws\b/, client => {
       const server = client.connectToServer()
+      changed = () => client.send(JSON.stringify({ type: 'event', name: 'usage.changed' }))
       client.onMessage(message => {
         const parsed = JSON.parse(String(message))
         if (parsed.type === 'usage.history' || parsed.type === 'usage.history.slim') {
@@ -187,13 +189,13 @@ test('usage page supports 24h range, clickable model isolation, and instant SWR 
     })
     await page.goto(sand.url)
     await page.waitForFunction(() => window.sand?.get<Shell>({ id: 'shell' }))
-    await page.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith('sand.usage.summary.') && key.endsWith('.history')))
-    expect(summaryCalls).toBeGreaterThan(0)
-    expect(historyCalls).toBeGreaterThan(0)
-    const primed = [summaryCalls, historyCalls]
+    await page.evaluate(() => window.sand.get<Shell>({ id: 'shell' })!.open({ kind: 'usage', id: 'performance' }))
+    await page.getByRole('radio', { name: 'Usage' }).hover()
+    expect([summaryCalls, historyCalls]).toEqual([0, 0])
     await page.evaluate(() => window.sand.get<Shell>({ id: 'shell' })!.open({ kind: 'usage' }))
     await page.getByText('$84.20').waitFor()
-    expect([summaryCalls, historyCalls]).toEqual(primed)
+    expect(summaryCalls).toBeGreaterThan(0)
+    expect(historyCalls).toBeGreaterThan(0)
     expect(await page.locator('.ui-page-column .animate-pulse').count()).toBe(0)
     await page.getByText(/API value · \$0\.00 billed/).waitFor()
     await page.getByText(/90% cached/).waitFor()
@@ -215,6 +217,15 @@ test('usage page supports 24h range, clickable model isolation, and instant SWR 
     await page.getByText('$12.50').waitFor()
     expect(summaryCalls).toBe(summaryBeforeSwitch)
     expect(historyCalls).toBe(historyBeforeSwitch)
+
+    await page.getByRole('radio', { name: 'Performance' }).click()
+    await page.getByText('$12.50').waitFor({ state: 'hidden' })
+    changed()
+    await page.clock.fastForward(61_000)
+    expect([summaryCalls, historyCalls]).toEqual([summaryBeforeSwitch, historyBeforeSwitch])
+    await page.getByRole('radio', { name: 'Usage' }).click()
+    await page.getByText('$12.50').waitFor()
+    expect([summaryCalls, historyCalls]).toEqual([summaryBeforeSwitch + 1, historyBeforeSwitch + 1])
   } finally {
     await browser.close()
     await sand.stop()

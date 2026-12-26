@@ -1,6 +1,6 @@
 import type { Runtimes, RuntimeView } from '@sand/host-runtimes/contract'
-import { type Client, type HelloKnown, send, sendResult } from './client'
-import type { Hello } from './contract'
+import { type Client, type HelloKnown, sendResult } from './client'
+import { createOutbound, type Hello } from './contract'
 import { peek } from './frames'
 import type { Greetings } from './greetings'
 import { mergeHello } from './hello'
@@ -29,6 +29,7 @@ export const createDownstream = (runtimes: Runtimes, greetings: Pick<Greetings, 
       return sendResult(client, frame.id, known ? helloResult(raw, client, runtime, known) : raw)
     }
     if (currentOnly.has(frame.name) && runtimes.current()?.id !== runtime.id) return
-    send(client, raw, frame.name)
+    const entity = createOutbound.routes(frame.name) ? createOutbound.entity(raw) : undefined
+    client.outbound.send(raw, frame.name, undefined, entity)
   }
 }

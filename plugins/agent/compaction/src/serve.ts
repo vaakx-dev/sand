@@ -1,5 +1,5 @@
 import { type Conversation, turns } from '@sand/engine/contract'
-import type { Server } from '@sand/server/contract'
+import { type OpenedSession, type Server, sessionOpened } from '@sand/server/contract'
 import { joinDisposers } from '@sand/util'
 import type { Context } from 'drydock'
 import {
@@ -26,8 +26,14 @@ interface Actions {
   idle: IdleSetting
 }
 
-export const serveContext = (ctx: Context, server: Server, { read, compact, idle }: Actions) =>
-  joinDisposers(
+export const serveContext = (ctx: Context, server: Server, { read, compact, idle }: Actions) => {
+  const compacting = new Map<string, ContextUsage>()
+  return joinDisposers(
+    ctx.on(sessionOpened, (opened: OpenedSession & { send?: Server['broadcast'] }, session) => {
+      const usage = compacting.get(session.id)
+      if (usage) opened.send?.(contextChange, [session.id, usage])
+      return opened
+    }),
     server.handle(contextGet, ({ session }) => {
       const conversation = ctx.get(turns)?.open(session)
       return conversation ? read(conversation) : undefined
@@ -39,5 +45,11 @@ export const serveContext = (ctx: Context, server: Server, { read, compact, idle
       server.broadcast(idleSharesChange, saved)
       return saved
     }),
-    ctx.on(contextUsage, (conversation, usage) => server.broadcast(contextChange, [conversation.id, usage])),
+    ctx.on(contextUsage, (conversation, usage) => {
+      if (usage.compacting) compacting.set(conversation.id, usage)
+      else compacting.delete(conversation.id)
+      const change = { ...contextChange, watching: conversation.id }
+      server.broadcast(change, [conversation.id, usage])
+    }),
   )
+}
