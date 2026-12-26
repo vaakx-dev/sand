@@ -49,6 +49,7 @@ test('metadata remains available beyond ten thousand entries without crossing br
   const paging = createPaging(db)
   expect(paging.first('chat', '10010', 'agent')?.id).toBe('1')
   expect(paging.latest('chat', '10010', 'agent')?.id).toBe('2')
+  expect(paging.carried('chat', '10010', ['agent']).map(entry => entry.id)).toEqual(['2'])
   expect(paging.latest('chat', 'branch', 'agent')?.id).toBe('branch')
 })
 

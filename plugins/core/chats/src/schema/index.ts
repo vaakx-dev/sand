@@ -102,7 +102,7 @@ const schema: string[][] = [
     `create trigger entries_split_insert after insert on entries begin ${addSplit} end`,
     `create trigger entries_split_delete after delete on entries begin ${removeSplit} end`,
     `create trigger entries_split_update after update of session, parent on entries begin ${removeSplit} ${addSplit} end`,
-    'drop trigger entries_chat_inserted',
+    'drop trigger if exists entries_chat_inserted',
     `create trigger entries_chat_inserted after insert on entries when new.type != 'system' begin
       update chats set updated = max(coalesce(updated, new.at), new.at), messages = messages + (new.type = 'message')
       where id = new.session and (head is not new.id or new.seq is null or new.seq is not (select seq from changes where session = new.session));

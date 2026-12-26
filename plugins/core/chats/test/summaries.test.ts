@@ -42,6 +42,28 @@ function createV5Db() {
   return db
 }
 
+test('migration finds root forks per chat and keeps split points current as children move or disappear', () => {
+  using db = createV5Db()
+  db.run(`insert into entries (id, session, parent, at, type, data) values
+    ('one', 'chat', null, 1, 'message', '{}'),
+    ('two', 'chat', null, 2, 'message', '{}'),
+    ('reply', 'chat', 'one', 3, 'message', '{}'),
+    ('other', 'another', null, 4, 'message', '{}')`)
+  migrateChats(createLedger(db))
+  const splits = db.query('select session, parent from entry_splits')
+  expect(splits.all()).toEqual([{ session: 'chat', parent: null }])
+
+  db.run("update entries set parent = 'one' where id = 'two'")
+  expect(splits.all()).toEqual([{ session: 'chat', parent: 'one' }])
+  db.run("insert into entries (id, session, parent, at, type, data) values ('third', 'chat', 'one', 5, 'message', '{}')")
+  db.run("delete from entries where id = 'two'")
+  expect(splits.all()).toEqual([{ session: 'chat', parent: 'one' }])
+  db.run("delete from entries where id = 'third'")
+  expect(splits.all()).toEqual([])
+  db.run("insert into entries (id, session, parent, at, type, data) values ('new', 'chat', null, 6, 'message', '{}')")
+  expect(splits.all()).toEqual([{ session: 'chat', parent: null }])
+})
+
 function legacySummaries(db: Database) {
   return db
     .query<{ id: string; updated: number; messages: number }, []>(
