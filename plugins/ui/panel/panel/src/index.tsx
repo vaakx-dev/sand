@@ -156,7 +156,7 @@ export default definePlugin({
           featureOn('git') &&
           Boolean(diffs.get()) &&
           !subject.draft &&
-          (git.factsOf(subject) !== undefined || (changesOf(subject)?.files.length ?? 0) > 0),
+          (git.hasRepo(subject) || (changesOf(subject)?.files.length ?? 0) > 0),
         render: subject => {
           const foundDiff = diffs.get()
           if (!foundDiff) return null
@@ -210,6 +210,7 @@ export default definePlugin({
       }),
     )
 
+    const logbookAvailable = () => featureOn('logbook', false) && Boolean(md.get()) && Boolean(ctx.get(savedFolders))
     const logbookPulse = pulse(ctx, [wireHello])
     ctx.effect(() => ctx.wire.on(logbookChanged, logbookPulse.bump))
 
@@ -219,7 +220,7 @@ export default definePlugin({
         label: 'Logbook',
         icon: 'book',
         order: 20,
-        shows: () => featureOn('logbook', false) && Boolean(md.get()) && Boolean(ctx.get(savedFolders)),
+        shows: logbookAvailable,
         render: subject => {
           const foundMd = md.get()
           const folders = ctx.get(savedFolders)
@@ -259,7 +260,7 @@ export default definePlugin({
         order: 20,
         shows: route => {
           const subject = ctx.shell.subjectOf(route)
-          return subject ? shownTabs(subject).length > 0 : false
+          return subject !== undefined && (!subject.draft || logbookAvailable())
         },
         head: route => <PanelHead parts={parts} route={route} />,
         render: route => <PanelBody parts={parts} route={route} />,

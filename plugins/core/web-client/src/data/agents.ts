@@ -17,9 +17,28 @@ function byCreated(first: AgentSummary, second: AgentSummary) {
   return first.created - second.created
 }
 
+function sameBot(a: AgentSummary, b: AgentSummary) {
+  return a.name === b.name && a.group === b.group && a.color === b.color && a.created === b.created &&
+    a.status === b.status && a.busySince === b.busySince && a.paused === b.paused &&
+    a.last?.at === b.last?.at && a.last?.text === b.last?.text && a.last?.gist === b.last?.gist &&
+    a.activeJobs === b.activeJobs && a.activeSubagents === b.activeSubagents &&
+    a.activeDescendants === b.activeDescendants && a.waitingDescendants === b.waitingDescendants &&
+    a.activeChildren.length === b.activeChildren.length && a.activeChildren.every((child, index) => {
+      const other = b.activeChildren[index]!
+      return child.name === other.name && child.status === other.status && child.activeDescendants === other.activeDescendants &&
+        child.waitingDescendants === other.waitingDescendants && (a.busySince !== undefined || (child.updated || child.created) === (other.updated || other.created)) &&
+        child.activeDescendantList?.length === other.activeDescendantList?.length &&
+        (child.activeDescendantList ?? []).every((item, i) => {
+          const next = other.activeDescendantList?.[i]
+          return item.name === next?.name && item.status === next.status && item.waiting === next.waiting
+        })
+    })
+}
+
 function createAgents(ctx: Context, wire: Wire) {
   const byId = new Map<string, AgentSummary>()
   const version = sig(0)
+  const botsVersion = sig(0)
   const ready = sig(false)
   const roles = sig(0)
   const keys = new Map<string, Sig<number>>()
@@ -29,6 +48,9 @@ function createAgents(ctx: Context, wire: Wire) {
     if (old === agent) return
     if (agent) byId.set(id, agent)
     else byId.delete(id)
+    if (old?.role === 'bot' || agent?.role === 'bot') {
+      if (old?.role !== agent?.role || !old || !agent || !sameBot(old, agent)) botsVersion.update(count => count + 1)
+    }
     if (old?.role !== agent?.role) roles.update(count => count + 1)
     keys.get(id)?.update(count => count + 1)
   }
@@ -114,7 +136,9 @@ function createAgents(ctx: Context, wire: Wire) {
       return all().filter(agent => agent.parent === parentId && (!role || agent.role === role))
     },
     byRole(role: AgentRole) {
-      return all().filter(agent => agent.role === role)
+      if (role === 'bot') botsVersion.get()
+      else version.get()
+      return [...byId.values()].filter(agent => agent.role === role).sort(byCreated)
     },
     roleOf(id: string) {
       roles.get()

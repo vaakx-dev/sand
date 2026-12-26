@@ -1,8 +1,7 @@
 import type { Subject } from '@sand/ui-shell/contract'
 import { threadRouteKind } from '@sand/web-client/contract'
 import { Rows, When } from '@sand/web-client/web/contract'
-import { derive, onInterval, sig, type Sig } from '@sand/reactive'
-import { duration } from '@sand/util'
+import { derive, sig, type Sig } from '@sand/reactive'
 import type { Parts } from '../parts'
 import type { ActivityDeps, ActiveAgentItem, RunningJob, RunningServer } from './snapshot'
 
@@ -34,7 +33,7 @@ function serverRow(deps: ActivityDeps, item: Sig<RunningServer>) {
   })
 }
 
-function jobRow(deps: ActivityDeps, item: Sig<RunningJob>, now: Sig<number>) {
+function jobRow(deps: ActivityDeps, item: Sig<RunningJob>) {
   const { kit } = deps.parts.ctx
   const stop = () => void deps.parts.toasts.attempt(`Couldn’t stop ${item.get().title}`, () => deps.jobs()?.cancel(item.get().job.id) ?? Promise.resolve())
   const open = sig(false)
@@ -43,7 +42,7 @@ function jobRow(deps: ActivityDeps, item: Sig<RunningJob>, now: Sig<number>) {
     kit.listRow({
       lead: kit.icon('term', 'sm'),
       title: () => item.get().title,
-      meta: () => `Owner: ${item.get().ownerName} · ${duration(now.get() - item.get().job.started)}`,
+      meta: () => <>Owner: {item.get().ownerName} · {kit.elapsed(item.get().job.started)}</>,
       expanded: open,
       onClick: open.toggle(),
       actions: stopButton(kit, () => item.get().title, stop),
@@ -54,13 +53,12 @@ function jobRow(deps: ActivityDeps, item: Sig<RunningJob>, now: Sig<number>) {
 
 function runningActivityView(deps: ActivityDeps, subject: () => Subject) {
   const { kit } = deps.parts.ctx
-  const now = sig(Date.now())
   const snapshot = derive(() => deps.read(subject()))
   const servers = derive(() => snapshot.get().servers)
   const jobs = derive(() => snapshot.get().jobs)
 
   return (
-    <div className="flex min-w-0 flex-col" ref={node => (node ? onInterval(() => now.set(Date.now()), 5_000) : undefined)}>
+    <div className="flex min-w-0 flex-col">
       {kit.cardCaption('Running servers & jobs')}
       <div className="ui-divider-list flex min-w-0 flex-col">
         <div className="contents">
@@ -70,7 +68,7 @@ function runningActivityView(deps: ActivityDeps, subject: () => Subject) {
         </div>
         <div className="contents">
           <Rows items={jobs} identify={entry => entry.job.id}>
-            {entry => jobRow(deps, entry, now)}
+            {entry => jobRow(deps, entry)}
           </Rows>
         </div>
       </div>
@@ -78,7 +76,7 @@ function runningActivityView(deps: ActivityDeps, subject: () => Subject) {
   )
 }
 
-function activeAgentRow(parts: Parts, item: Sig<ActiveAgentItem>, now: Sig<number>) {
+function activeAgentRow(parts: Parts, item: Sig<ActiveAgentItem>) {
   const { kit, shell } = parts.ctx
   const stop = () => void parts.toasts.attempt(`Couldn’t stop ${item.get().name}`, () => parts.store.stop(item.get().id))
   return kit.listRow({
@@ -86,7 +84,7 @@ function activeAgentRow(parts: Parts, item: Sig<ActiveAgentItem>, now: Sig<numbe
     title: () => item.get().name,
     meta: () => {
       const { statusText, busySince } = item.get()
-      return busySince === undefined ? statusText : `${statusText} · ${duration(now.get() - busySince)}`
+      return busySince === undefined ? statusText : <>{statusText} · {kit.elapsed(busySince)}</>
     },
     'aria-label': () => `Open ${item.get().name}`,
     opens: true,
@@ -100,13 +98,12 @@ function activeAgentsView(deps: ActivityDeps, subject: () => Subject) {
   const agents = derive(() => deps.read(subject()).activeAgents)
   const expanded = sig(false)
   const visible = derive(() => expanded.get() ? agents.get() : agents.get().slice(0, AGENT_LIMIT))
-  const now = sig(Date.now())
   return (
-    <div className="flex min-w-0 flex-col" ref={node => (node ? onInterval(() => now.set(Date.now()), 5_000) : undefined)}>
+    <div className="flex min-w-0 flex-col">
       {kit.cardCaption(() => `Active agents · ${agents.get().length}`)}
       <div className="ui-divider-list flex min-w-0 flex-col">
         <Rows items={visible} identify={agent => agent.id}>
-          {agent => activeAgentRow(deps.parts, agent, now)}
+          {agent => activeAgentRow(deps.parts, agent)}
         </Rows>
       </div>
       <When source={() => agents.get().length > AGENT_LIMIT}>

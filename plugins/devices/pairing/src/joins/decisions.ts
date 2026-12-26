@@ -27,6 +27,21 @@ const relayFailed = (error: unknown) => console.error(`pairing could not tell yo
 
 export const createDecisions = ({ hub, registry, thisPc, incoming, peers }: DecisionsOptions) => {
   const remote = new Map<string, JoinRequest>()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopped = false
+
+  function schedule() {
+    if (stopped) return
+    clearTimeout(timer)
+    let next = incoming.nextExpiry()
+    for (const request of remote.values()) next = Math.min(next, request.expires)
+    if (next !== Infinity) timer = setTimeout(sweep, Math.min(2_147_483_647, Math.max(0, next - Date.now())))
+  }
+
+  function stop() {
+    stopped = true
+    clearTimeout(timer)
+  }
 
   const share = (relay: InputOf<typeof pairRelay>) => {
     const linked = peers()
@@ -40,6 +55,7 @@ export const createDecisions = ({ hub, registry, thisPc, incoming, peers }: Deci
   }
 
   const announceRequest = (request: JoinRequest) => {
+    schedule()
     hub.broadcast(pairRequested, request, 'user')
     share({ requests: [request], settled: [] })
   }
@@ -62,6 +78,7 @@ export const createDecisions = ({ hub, registry, thisPc, incoming, peers }: Deci
     if (entry.settled) return entry.settled
     const settled = incoming.settle(id, outcome, by, device)!
     announceSettled(settled)
+    schedule()
     return settled
   }
 
@@ -73,6 +90,7 @@ export const createDecisions = ({ hub, registry, thisPc, incoming, peers }: Deci
     if (!linked) throw new Error("That PC isn't connected")
     const settled = await linked.call(owner, pairDecide, { id, outcome, by })
     forgetRemote(settled)
+    schedule()
     return settled
   }
 
@@ -85,12 +103,14 @@ export const createDecisions = ({ hub, registry, thisPc, incoming, peers }: Deci
       if (fresh) hub.broadcast(pairRequested, request, 'user')
     }
     for (const done of settled) if (done.pc === from) forgetRemote(done)
+    schedule()
   }
 
   const withdraw = (id: string) => {
     if (!incoming.isPending(id)) return
     const settled = incoming.settle(id, 'expired')
     if (settled) announceSettled(settled)
+    schedule()
   }
 
   const settlePaired = () => {
@@ -101,17 +121,19 @@ export const createDecisions = ({ hub, registry, thisPc, incoming, peers }: Deci
       const settled = incoming.settle(request.id, 'approved', device.addedBy, device)
       if (settled) announceSettled(settled)
     }
+    schedule()
   }
 
-  const sweep = () => {
+  function sweep() {
     for (const settled of incoming.expire()) announceSettled(settled)
     const now = Date.now()
     for (const [id, request] of remote) if (request.expires <= now) forgetRemote({ id, pc: request.pc, outcome: 'expired' })
+    schedule()
   }
 
   const pending = () => [...incoming.pending(), ...[...remote.values()].filter(request => request.expires > Date.now())]
 
-  return { announceRequest, decide, decideHere, receive, shareWith, settlePaired, sweep, pending, withdraw }
+  return { announceRequest, decide, decideHere, receive, shareWith, settlePaired, stop, pending, withdraw }
 }
 
 export type Decisions = ReturnType<typeof createDecisions>

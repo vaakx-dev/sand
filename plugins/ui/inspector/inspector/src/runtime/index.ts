@@ -20,15 +20,32 @@ export default definePlugin({
   inject: { sessions },
   apply(ctx) {
     const cachedUsage = new Map<string, Entry[]>()
+    const families = new Map<string, Set<string>>()
+    const readers = new Map<string, number>()
+    const retain = (root: string, family: Set<string>) => {
+      const previous = families.get(root)
+      for (const id of previous ?? []) {
+        if (family.has(id)) continue
+        const count = readers.get(id) ?? 0
+        if (count > 1) readers.set(id, count - 1)
+        else {
+          readers.delete(id)
+          cachedUsage.delete(id)
+        }
+      }
+      for (const id of family) if (!previous?.has(id)) readers.set(id, (readers.get(id) ?? 0) + 1)
+      if (family.size) families.set(root, family)
+      else families.delete(root)
+    }
     const viewers = new Map<string, Map<string, Caller>>()
     const leave = (session: string, watch: string) => {
       const watching = viewers.get(session)
       watching?.delete(watch)
       if (!watching?.size) {
+        retain(session, new Set())
         viewers.delete(session)
         pending.delete(session)
       }
-      if (!viewers.size) cachedUsage.clear()
     }
     const pending = new Map<string, number>()
     let generation = 0
@@ -47,8 +64,6 @@ export default definePlugin({
       },
     }
 
-    const awayFrom = (session: string) => threadFamily(ctx.sessions, session).flatMap(id => ctx.get(orchestrator)?.elsewhere(id) ?? [])
-
     const usageThere = (pc: string, session: string, root: string) =>
       ctx
         .get(peers)
@@ -58,9 +73,12 @@ export default definePlugin({
         })
 
     const usageOf = async (session: string, root = session) => {
+      const family = threadFamily(ctx.sessions, session)
+      if (viewers.has(session)) retain(session, new Set(family))
       const sessions = viewers.has(session) ? cachedSessions : ctx.sessions
       const here = threadUsage({ sessions, llm: ctx.get(llm) }, session, root)
-      const there = await Promise.all(awayFrom(session).map(({ thread, pc }) => usageThere(pc, thread, root)))
+      const away = family.flatMap(id => ctx.get(orchestrator)?.elsewhere(id) ?? [])
+      const there = await Promise.all(away.map(({ thread, pc }) => usageThere(pc, thread, root)))
       return joinThreadUsage(here, there.filter(usage => usage !== undefined))
     }
 
@@ -109,6 +127,8 @@ export default definePlugin({
 
     ctx.effect(() => () => {
       stopped = true
+      families.clear()
+      readers.clear()
       viewers.clear()
       pending.clear()
       cachedUsage.clear()
@@ -122,6 +142,7 @@ export default definePlugin({
     })
     ctx.on(sessionRemove, id => {
       cachedUsage.delete(id)
+      retain(id, new Set())
       viewers.delete(id)
       pending.delete(id)
     })

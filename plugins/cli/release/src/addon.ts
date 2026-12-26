@@ -1,6 +1,7 @@
 import { runtimeDeps } from '@sand/boot/build'
 import { compare } from '@sand/util'
 import { type AddonListing, addonAsset, type AppFile, hashFiles, moduleFiles } from '@sand/util/release'
+import { isRuntimeFile } from './inputs'
 import { addonReadme, mediaFolder, type Picture } from './readme'
 import type { Addon } from './split'
 
@@ -23,7 +24,7 @@ const ownFiles = (files: AppFile[], addon: Addon) =>
 
 const moduleBytes = async (root: string, addon: Addon) => {
   const deps = await runtimeDeps(root, { packages: addon.packages, provided: PROVIDED, assets: addon.assets })
-  return moduleFiles(deps)
+  return moduleFiles(deps, isRuntimeFile)
 }
 
 const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')

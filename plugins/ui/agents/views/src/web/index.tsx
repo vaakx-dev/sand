@@ -113,12 +113,17 @@ export default definePlugin({
       },
     }))
 
-    const subjectOf = botSubject(parts)
+    const readSubject = botSubject(parts)
+    let previous: Subject | undefined
     ctx.effect(() =>
       ctx.shell.subject(({ kind, id }) => {
         if (kind !== agentRoute || !id || parts.store.pendingCreate(id)) return undefined
         const agent = parts.store.find(id)
-        return agent ? subjectOf(agent) : undefined
+        if (!agent) return
+        const next = readSubject(agent)
+        if (previous?.session === id && previous.device === next.device && previous.cwd === next.cwd) return previous
+        previous = next
+        return next
       }),
     )
 

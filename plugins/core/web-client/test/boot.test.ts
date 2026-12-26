@@ -1,3 +1,6 @@
+import type { AgentSummary } from '@sand/agents/contract'
+import { effect } from '@sand/reactive'
+import { createAgents } from '../src/data/agents'
 import type { Entry, SessionSummary } from '@sand/chats/contract'
 import { pcHello, type Pcs, pcsChange, type Wire, wireHello, type WireListener } from '@sand/devices-contract'
 import { type HelloField, type Request, type WireEvent } from '@sand/host-hub/contract'
@@ -53,6 +56,35 @@ const settleBoot = async () => {
   await nextTask()
   await nextTask()
 }
+
+test('the bot list ignores subagent and spend updates without hiding changes to bot rows', async () => {
+  const app = createApp()
+  const { wire } = fakeWire()
+  const { service } = createAgents(app, wire)
+  const bot: AgentSummary = {
+    id: 'bot', name: 'Scout', role: 'bot', initial: 'S', color: 'sky', computer: 'none', folders: [], paused: false,
+    budget: null, model: null, effort: null, speed: null, turnsPerDay: null, turnsPerHour: null, tokensPerDay: null, tokensPerHour: null,
+    created: 1, updated: 1, talked: 1, status: 'idle', spent: 0, spentOwn: 0, activeChildren: [], recentChildren: [], childCount: 0,
+  }
+  service.keep(bot)
+  const snapshots: string[][] = []
+  const stop = effect(() => {
+    snapshots.push(service.byRole('bot').map(agent => agent.name))
+  })
+  try {
+    service.keep({ ...bot, id: 'helper', role: 'sub', parent: bot.id })
+    service.keep({ ...bot, spent: 1, updated: 2 })
+    service.drop('helper')
+    expect(service.get(bot.id)?.spent).toBe(1)
+    expect(snapshots).toEqual([['Scout']])
+    service.keep({ ...bot, name: 'Editor' })
+    service.keep({ ...bot, role: 'thread' })
+    expect(snapshots).toEqual([['Scout'], ['Editor'], []])
+  } finally {
+    stop()
+    await app.dispose()
+  }
+})
 
 const fakeWire = (initialHello: Record<string, unknown> = {}) => {
   const listeners = new Map<string, WireListener<unknown>[]>()

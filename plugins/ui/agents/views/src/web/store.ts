@@ -182,15 +182,14 @@ function botStore(ctx: BotsContext) {
       toastsOf(ctx).attempt('Couldn’t send the first message', () => ctx.wire.call(agentSend, { agentId, prompt, clientRequestId: crypto.randomUUID() })),
   })
 
-  const all = () => {
-    const base = agents.loaded() ? agents.list() : undefined
-    const extra = pending.list()
+  const withPending = (base: AgentSummary[] | undefined, extra: AgentSummary[]) => {
     if (!extra.length) return base
     return base ? [...base, ...extra] : extra
   }
+  const all = () => withPending(agents.loaded() ? agents.list() : undefined, pending.list())
+  const bots = () => withPending(agents.loaded() ? agents.byRole('bot') : undefined, pending.list().filter(agent => agent.role === 'bot'))
   const find = (id: string) => agents.get(id) ?? pending.get(id)?.summary
   const selected = agentLookup(ctx, find)
-  const bots = () => all()?.filter(agent => agent.role === 'bot')
 
   return {
     agents: all,

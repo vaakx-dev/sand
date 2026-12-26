@@ -142,3 +142,27 @@ test('family rollups are lazy and stop when the last inspector closes', async ()
   expect(seen).toEqual([])
   expect((await sand.ask(usageThread, input)).total.usage.input).toBe(30)
 })
+
+test('overlapping inspector watches share usage only while their family is observed', async () => {
+  sand = await startSand([{ id: 'fake', models: ['big'], price, replies: [] }], { plugins: ['ui/inspector/inspector'] })
+  const parent = sand.chat('fake/big')
+  const child = sand.sessions.agent({ parent: parent.id, cwd: parent.cwd, title: 'Helper' })
+  const other = sand.chat('fake/big')
+  const entries = sand.sessions.entriesIn
+  let reads = 0
+  sand.sessions.entriesIn = (id, type, since) => {
+    if (id === child.id && type === 'usage') reads++
+    return entries(id, type, since)
+  }
+  const root = { session: parent.id, watch: 'root' }
+  const nested = { session: child.id, watch: 'nested' }
+  await sand.ask(usageThread, { session: other.id, watch: 'other' })
+  await sand.ask(usageThread, root)
+  await sand.ask(usageThread, nested)
+  await sand.ask(usageThreadLeave, root)
+  await sand.ask(usageThread, nested)
+  expect(reads).toBe(1)
+  await sand.ask(usageThreadLeave, nested)
+  await sand.ask(usageThread, root)
+  expect(reads).toBe(2)
+})

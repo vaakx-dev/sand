@@ -1,7 +1,7 @@
 import { composer, type Composer } from '@sand/composer/contract'
 import { modelTargets } from '@sand/model-panel/contract'
 import { pulse, sig } from '@sand/reactive'
-import { shell } from '@sand/ui-shell/contract'
+import { shell, type Subject } from '@sand/ui-shell/contract'
 import { draftStarted, projects, projectsChange, threadRouteKind, threadSelect, threadsChange } from '@sand/web-client/contract'
 import { definePlugin } from 'drydock'
 import { inject } from './context'
@@ -34,20 +34,21 @@ export default definePlugin({
     const view = threadViewService(ctx, screens)
     ctx.provide(threadView, view)
     ctx.watch(shell, found => found && threadRoutes(ctx, found, { screens, view, changes }))
-    ctx.watch(shell, found =>
-      found?.subject(({ kind, id }) => {
+    ctx.watch(shell, found => {
+      let previous: Subject | undefined
+      return found?.subject(({ kind, id }) => {
+        if (!id || (kind !== threadRouteKind && kind !== draftRoute)) return
         changes.version.get()
-        const thread = kind === threadRouteKind && id ? ctx.threads.get(id) : undefined
-        return thread && { session: thread.id, device: thread.device, ...(thread.info.cwd && { cwd: thread.info.cwd }) }
-      }),
-    )
-    ctx.watch(shell, found =>
-      found?.subject(({ kind, id }) => {
-        changes.version.get()
-        const draft = ctx.threads.drafting()
-        return kind === draftRoute && draft && draft.id === id ? { session: draft.id, device: draft.device, ...(draft.cwd && { cwd: draft.cwd }), draft: true } : undefined
-      }),
-    )
+        const draft = kind === draftRoute
+        const source = draft ? ctx.threads.drafting() : ctx.threads.get(id)
+        if (!source || source.id !== id) return
+        const { device } = source
+        const cwd = ('info' in source ? source.info.cwd : source.cwd) || undefined
+        if (previous?.session === id && previous.device === device && previous.cwd === cwd && Boolean(previous.draft) === draft) return previous
+        previous = { session: id, device, ...(cwd && { cwd }), ...(draft && { draft: true }) }
+        return previous
+      })
+    })
     ctx.watch(modelTargets, targets =>
       targets?.source(({ session }) => {
         changes.version.get()

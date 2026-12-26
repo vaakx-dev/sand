@@ -54,6 +54,15 @@ const deferredCover = (spec: AsideToggle): Aside => ({
     ),
 })
 
+function stableAsides<T extends AsideToggle>(read: () => T[]) {
+  let previous: T[] = []
+  return derive(() => {
+    const next = read()
+    if (previous.length !== next.length || next.some((spec, index) => spec !== previous[index])) previous = next
+    return previous
+  })
+}
+
 const shellModel = (kit: Kit, { loadDeferred = () => Promise.resolve(), systemBars }: ShellOptions = {}) => {
   const navs = registry<NavItem>()
   const sections = registry<ShellSection>()
@@ -83,9 +92,9 @@ const shellModel = (kit: Kit, { loadDeferred = () => Promise.resolve(), systemBa
     const pending = pendingAsidesOf(route)
     return pending.length ? [...shown, ...pending].toSorted((left, right) => (left.order ?? 0) - (right.order ?? 0)) : shown
   }
-  const shownAsides = derive(() => asidesOf(history.current.get()))
+  const shownAsides = stableAsides(() => asidesOf(history.current.get()))
   const pendingCovers = derive(() => pendingAsidesOf(history.current.get()).flatMap(spec => deferredCovers.get(spec.id) ?? []))
-  const toggleAsides = derive(() => toggleAsidesOf(history.current.get()))
+  const toggleAsides = stableAsides(() => toggleAsidesOf(history.current.get()))
   const loadingCover = sig<string | undefined>(undefined)
   const hasPendingCard = derive(() => pendingAsidesOf(history.current.get()).some(spec => spec.kind === 'card'))
   const layout = shellLayout({ width, height, phone, current: history.current, screen: history.screen, shownAsides, hasPendingCard })

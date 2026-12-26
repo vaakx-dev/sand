@@ -1,7 +1,5 @@
-import type { ReactNode } from 'react'
 import type { AgentSummary } from '@sand/agents/contract'
-import { snoozeAction, snoozedUntil } from '@sand/threads-home/contract'
-import type { Kit } from '@sand/ui-kit/contract'
+import { groupCache, snoozeAction, snoozedUntil } from '@sand/threads-home/contract'
 import type { MenuAction, MenuAsk, MenuChoice, ShellGroup, ShellRow } from '@sand/ui-shell/contract'
 import { deleteAction, pauseAction, profileAction } from './actions'
 import type { Parts } from './parts'
@@ -9,6 +7,10 @@ import { activityChips, activityChipsView, agentName, agentRoute, botStatus, fac
 
 interface Placed {
   row: ShellRow
+  color: AgentSummary['color']
+  face: ReturnType<typeof faceStateOf>
+  detail: string | undefined
+  chips: boolean
   snoozed?: number
 }
 
@@ -68,66 +70,55 @@ export function agentMenu(parts: Parts, agent: AgentSummary): MenuAction[] {
   ]
 }
 
-function rowDetail(kit: Kit, agent: AgentSummary): (() => ReactNode) | undefined {
-  const asking = waitingLine(agent)
-  if (asking) return () => asking
-  const chips = activityChips(agent)
-  if (chips.length) return () => activityChipsView(kit, chips)
-  const fallback = statusLine(agent)
-  return fallback ? () => fallback : undefined
-}
-
-function rowOf(parts: Parts, agent: AgentSummary): ShellRow {
-  const chat = parts.chat(agent.id)
-  const at = workingSince(agent) ?? agent.last?.at
-  const detail = rowDetail(parts.ctx.kit, agent)
-  const status = botStatus(agent, chat)
-  const folder = agent.group?.trim() || undefined
-  return {
-    id: agent.id,
-    label: agentName(agent),
-    to: { kind: agentRoute, id: agent.id },
-    menu: () => agentMenu(parts, agent),
-    lead: () => {
-      const state = faceStateOf(agent, chat)
-      return parts.ctx.kit.botFace(agent.id, agent.color, 26, state ? { state } : {})
-    },
-    ...(folder && { folder }),
-    ...(status && { status }),
-    ...(detail && { detail }),
-    ...(at !== undefined && { at }),
-  }
-}
-
 function botsGroups(parts: Parts) {
-  const rows = new WeakMap<AgentSummary, Placed>()
+  let rows = new Map<string, Placed>()
+  const reuse = groupCache()
+  const action = { label: 'New bot', icon: 'plus', run: () => parts.create() }
   const place = (agent: AgentSummary): Placed => {
     const chat = parts.chat(agent.id)
     const status = botStatus(agent, chat)
     const snoozed = chat && !status ? snoozedUntil(chat) : undefined
-    const previous = rows.get(agent)
-    if (previous && previous.row.status === status && previous.snoozed === snoozed) return previous
-    const entry = { row: rowOf(parts, agent), snoozed }
-    rows.set(agent, entry)
-    return entry
+    const old = rows.get(agent.id)
+    const face = faceStateOf(agent, chat)
+    const { id, color } = agent
+    const label = agentName(agent)
+    const folder = agent.group?.trim() || undefined
+    const at = workingSince(agent) ?? agent.last?.at
+    const asking = waitingLine(agent)
+    const chips = asking ? [] : activityChips(agent)
+    const detail = asking ?? (chips.length ? chips.map(chip => chip.label).join(' · ') : statusLine(agent))
+    if (old && old.row.status === status && old.snoozed === snoozed && old.face === face && old.detail === detail &&
+      old.chips === Boolean(chips.length) && old.row.label === label && old.color === color && old.row.folder === folder && old.row.at === at) return old
+    const row: ShellRow = {
+      id, label, folder, status, at,
+      to: { kind: agentRoute, id },
+      menu: () => {
+        const current = parts.store.find(id)
+        return current ? agentMenu(parts, current) : []
+      },
+      lead: () => parts.ctx.kit.botFace(id, color, 26, face ? { state: face } : {}),
+      detail: detail ? () => chips.length ? activityChipsView(parts.ctx.kit, chips) : detail : undefined,
+    }
+    return { row, color, face, detail, chips: Boolean(chips.length), snoozed }
   }
 
   return (): ShellGroup[] => {
     const agents = parts.store.bots()
     const placed = (agents ?? []).map(place)
+    rows = new Map(placed.map(entry => [entry.row.id, entry]))
     const shown = placed.filter(entry => !entry.snoozed).map(({ row }) => row)
     const snoozed = placed.filter(entry => entry.snoozed).map(({ row }) => row)
 
-    return [
+    return reuse([
       {
         id: 'bots',
         label: 'Bots',
         rows: shown,
-        action: { label: 'New bot', icon: 'plus', run: () => parts.create() },
+        action,
         ...(agents && !agents.length && { empty: 'No bots yet.' }),
       },
       ...(snoozed.length ? [{ id: 'bot:snoozed', label: 'Snoozed', fold: 'closed' as const, rows: snoozed }] : []),
-    ]
+    ])
   }
 }
 

@@ -8,6 +8,11 @@ const globals = {
   document,
   window,
   customElements: window.customElements,
+  IntersectionObserver: class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
   Node: window.Node,
   Element: window.Element,
   HTMLElement: window.HTMLElement,

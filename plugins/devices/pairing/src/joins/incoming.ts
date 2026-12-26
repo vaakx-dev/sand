@@ -16,7 +16,7 @@ interface Entry {
   request: JoinRequest
   publicKey: string
   settled?: PairSettled
-  settledAt?: number
+  removeAt?: number
 }
 
 const randomCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10_000).padStart(4, '0')
@@ -53,7 +53,7 @@ export const createIncoming = (pc: () => { id: string; name: string }) => {
     const entry = entries.get(id)
     if (!entry) return
     entry.settled = { id, pc: entry.request.pc, outcome, ...(by && { by }), ...(device && { device }) }
-    entry.settledAt = Date.now()
+    entry.removeAt = Date.now() + keepSettled
     return entry.settled
   }
 
@@ -61,14 +61,21 @@ export const createIncoming = (pc: () => { id: string; name: string }) => {
     const now = Date.now()
     const expired: PairSettled[] = []
     for (const [id, entry] of entries) {
-      if (entry.settledAt !== undefined && now - entry.settledAt > keepSettled) entries.delete(id)
+      if (entry.removeAt !== undefined && entry.removeAt <= now) entries.delete(id)
       else if (!entry.settled && entry.request.expires <= now) expired.push(settle(id, 'expired')!)
     }
     return expired
   }
 
+  const nextExpiry = () => {
+    let next = Infinity
+    for (const entry of entries.values()) next = Math.min(next, entry.removeAt ?? entry.request.expires)
+    return next
+  }
+
   return {
     open,
+    nextExpiry,
     pendingFor,
     settle,
     expire,

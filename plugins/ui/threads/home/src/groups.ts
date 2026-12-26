@@ -17,6 +17,25 @@ export interface ListGroupsInput {
   archived?: { limit: number; more(): void }
 }
 
+function sameAction(a?: GroupAction, b?: GroupAction) {
+  if (a === b) return true
+  return a && b && a.label === b.label && a.icon === b.icon && 'run' in a && 'run' in b && a.run === b.run
+}
+
+export function groupCache() {
+  let previous: ShellGroup[] = []
+  return (groups: ShellGroup[]) => {
+    const next = groups.map(group => {
+      const old = previous.find(item => item.id === group.id)
+      if (!old || old.label !== group.label || old.total !== group.total || old.fold !== group.fold || old.empty !== group.empty ||
+        !sameAction(old.action, group.action) || old.menu !== group.menu || old.icon !== group.icon) return group
+      return old.rows.length === group.rows.length && old.rows.every((row, i) => row === group.rows[i]) ? old : group
+    })
+    if (next.length !== previous.length || next.some((group, i) => group !== previous[i])) previous = next
+    return previous
+  }
+}
+
 export const pageSize = 50
 
 const newest = (entries: ListEntry[]) => entries.toSorted((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.moved - a.moved)

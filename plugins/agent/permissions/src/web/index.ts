@@ -1,12 +1,13 @@
-import { agentChangeWire, agentRemoveWire, agentsChangeWire, helloAgents, type AgentSummary } from '@sand/agents/contract'
+import { agents } from '@sand/web-client/contract'
 import { waitLines } from '@sand/chat/contract'
 import { inspector } from '@sand/inspector/contract'
 import { pcs, wire, wireHello } from '@sand/devices-contract'
-import { owned, sig } from '@sand/reactive'
+import { collectScope, disposeAll, owned, sig } from '@sand/reactive'
 import { settings } from '@sand/settings/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
+import { createElement, useEffect, useMemo } from 'react'
 import { type Mode, type PermissionSettings, permissionDeadline, permissionModeSet, permissionRuleRemove, permissionSettings, settingsWire } from '../contract'
 import { createModeState, modeRow, type Place } from './mode'
 import { createModel } from './model'
@@ -16,7 +17,7 @@ import { permissionItems } from './items'
 export default definePlugin({
   name: 'permissions-web',
   description: "Permission questions in the chat, the thread's permission mode in its details card, and the Permissions settings page with bots' modes, the question deadline, saved rules and recent decisions",
-  inject: { wire, pcs, kit },
+  inject: { wire, pcs, kit, agents },
   apply(ctx) {
     const { kit } = ctx
     const report = (error: unknown) => ctx.report(error)
@@ -38,32 +39,34 @@ export default definePlugin({
     )
 
     const saved = sig<PermissionSettings | undefined>(undefined)
-    const known = sig<AgentSummary[]>([])
     const keep = (call: Promise<PermissionSettings>) => void call.then(value => saved.set(value), report)
-    const sync = () => {
-      keep(ctx.wire.call(permissionSettings, {}))
-      known.set(ctx.wire.hello(helloAgents) ?? [])
-    }
-    ctx.on(wireHello, sync)
-    if (ctx.wire.ready()) sync()
-    ctx.effect(() =>
-      joinDisposers(
-        ctx.wire.on(settingsWire, value => saved.set(value)),
-        ctx.wire.on(agentsChangeWire, list => known.set(list)),
-        ctx.wire.on(agentChangeWire, agent =>
-          known.set([...known.get().filter(existing => existing.id !== agent.id), agent]),
-        ),
-        ctx.wire.on(agentRemoveWire, id => known.set(known.get().filter(existing => existing.id !== id))),
-      ),
-    )
+    const sync = () => keep(ctx.wire.call(permissionSettings, {}))
     const page = {
       kit,
       settings: saved,
-      bots: () => known.get().filter(agent => agent.role === 'bot'),
+      bots: () => ctx.agents.byRole('bot'),
       setBot: (bot: string, mode: Mode) => void ctx.wire.call(permissionModeSet, { id: bot, mode }).catch(report),
       setDeadline: (minutes: number) => keep(ctx.wire.call(permissionDeadline, { minutes })),
       removeRule: (id: string) => keep(ctx.wire.call(permissionRuleRemove, { id })),
     }
-    ctx.watch(settings, found => found?.page({ id: 'permissions', label: 'Permissions', icon: 'shield', group: 'agents', order: 24, items: permissionItems, body: () => import('./page').then(({ permissionsPage }) => () => permissionsPage(page)) }))
+    ctx.watch(settings, found => found?.page({
+      id: 'permissions', label: 'Permissions', icon: 'shield', group: 'agents', order: 24, items: permissionItems,
+      body: async () => {
+        const { permissionsPage } = await import('./page')
+        function PermissionsBody() {
+          const view = useMemo(() => collectScope(() => permissionsPage(page)), [])
+          useEffect(() => {
+            if (ctx.wire.ready()) sync()
+            return joinDisposers(
+              ctx.on(wireHello, sync),
+              ctx.wire.on(settingsWire, value => saved.set(value)),
+              () => disposeAll(view.scope),
+            )
+          }, [view])
+          return view.value
+        }
+        return () => createElement(PermissionsBody)
+      },
+    }))
   },
 })

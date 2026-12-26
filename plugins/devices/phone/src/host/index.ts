@@ -49,8 +49,9 @@ export default definePlugin({
         discovery.announce()
       },
     })
+    let lan = lanAddresses()
     const routesIn = (current: NetworkScope = scope.current()) =>
-      routesFor({ scope: current, port: ctx.hostHttp.port(), lan: lanAddresses(), tailscale: runner?.state() })
+      routesFor({ scope: current, port: ctx.hostHttp.port(), lan, tailscale: runner?.state() })
     const state = (): NetworkState => ({ scope: scope.current(), routes: routes.current() })
     const emitState = () => {
       const next = state()
@@ -103,12 +104,11 @@ export default definePlugin({
     ctx.effect(() => ctx.hub.greet(helloRoutes, () => routes.current()))
     ctx.effect(() => ctx.hub.handle(pcsDiscover, () => discovery.discover()))
     ctx.effect(() => {
-      let lastLan = JSON.stringify(lanAddresses())
       const addresses = setInterval(() => {
-        const nextLan = JSON.stringify(lanAddresses())
-        const lanChanged = nextLan !== lastLan
+        const nextLan = lanAddresses()
+        const lanChanged = JSON.stringify(nextLan) !== JSON.stringify(lan)
         if (lanChanged) {
-          lastLan = nextLan
+          lan = nextLan
           void runner?.refresh()
         }
         if (routes.check() || lanChanged) discovery.announce()

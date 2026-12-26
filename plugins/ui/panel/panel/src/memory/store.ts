@@ -61,7 +61,10 @@ const agentMemories = (ctx: StoreContext) => {
   ctx.effect(() => ctx.wire.on(agentsChangeWire, syncRoles))
   ctx.effect(() =>
     ctx.wire.on(agentChangeWire, agent => {
-      knownRoles.update(current => new Map(current).set(agent.id, agent.role))
+      knownRoles.update(current => {
+        if (current.get(agent.id) === agent.role) return current
+        return new Map(current).set(agent.id, agent.role)
+      })
     }),
   )
   ctx.effect(() =>
