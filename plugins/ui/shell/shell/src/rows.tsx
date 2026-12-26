@@ -594,7 +594,8 @@ const FolderView = memo(function FolderView({ model, menu, folder, look }: { mod
   )
 }, (before, after) =>
   before.model === after.model && before.menu === after.menu && before.look === after.look &&
-  before.folder.key === after.folder.key && before.folder.rows.length === after.folder.rows.length &&
+  before.folder.key === after.folder.key && before.folder.name === after.folder.name &&
+  before.folder.rows.length === after.folder.rows.length &&
   before.folder.rows.every((row, index) => row === after.folder.rows[index]),
 )
 

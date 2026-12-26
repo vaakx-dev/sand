@@ -23,6 +23,7 @@ export const createGuesses = (wire: Pick<Wire, 'call' | 'on'>) => {
 
   const put = (id: string, guess: Guess | null) => {
     const next = guess && !dismissed.has(guess.turn) ? guess : null
+    if (next === null && !known.has(id)) return
     slot(id).update(old => {
       if (old?.turn === next?.turn && old?.text === next?.text) return old
       return next

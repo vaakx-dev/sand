@@ -2,12 +2,12 @@ import { agents } from '@sand/web-client/contract'
 import { waitLines } from '@sand/chat/contract'
 import { inspector } from '@sand/inspector/contract'
 import { pcs, wire, wireHello } from '@sand/devices-contract'
-import { owned, sig } from '@sand/reactive'
+import { collectScope, disposeAll, owned, sig } from '@sand/reactive'
 import { settings } from '@sand/settings/contract'
 import { kit } from '@sand/ui-kit/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { createElement, useEffect } from 'react'
+import { createElement, useEffect, useMemo } from 'react'
 import { type Mode, type PermissionSettings, permissionDeadline, permissionModeSet, permissionRuleRemove, permissionSettings, settingsWire } from '../contract'
 import { createModeState, modeRow, type Place } from './mode'
 import { createModel } from './model'
@@ -54,11 +54,16 @@ export default definePlugin({
       body: async () => {
         const { permissionsPage } = await import('./page')
         function PermissionsBody() {
+          const view = useMemo(() => collectScope(() => permissionsPage(page)), [])
           useEffect(() => {
             if (ctx.wire.ready()) sync()
-            return joinDisposers(ctx.on(wireHello, sync), ctx.wire.on(settingsWire, value => saved.set(value)))
-          }, [])
-          return permissionsPage(page)
+            return joinDisposers(
+              ctx.on(wireHello, sync),
+              ctx.wire.on(settingsWire, value => saved.set(value)),
+              () => disposeAll(view.scope),
+            )
+          }, [view])
+          return view.value
         }
         return () => createElement(PermissionsBody)
       },

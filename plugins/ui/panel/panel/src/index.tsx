@@ -210,6 +210,7 @@ export default definePlugin({
       }),
     )
 
+    const logbookAvailable = () => featureOn('logbook', false) && Boolean(md.get()) && Boolean(ctx.get(savedFolders))
     const logbookPulse = pulse(ctx, [wireHello])
     ctx.effect(() => ctx.wire.on(logbookChanged, logbookPulse.bump))
 
@@ -219,7 +220,7 @@ export default definePlugin({
         label: 'Logbook',
         icon: 'book',
         order: 20,
-        shows: () => featureOn('logbook', false) && Boolean(md.get()) && Boolean(ctx.get(savedFolders)),
+        shows: logbookAvailable,
         render: subject => {
           const foundMd = md.get()
           const folders = ctx.get(savedFolders)
@@ -257,7 +258,10 @@ export default definePlugin({
         label: 'Side panel',
         icon: 'panel',
         order: 20,
-        shows: route => ctx.shell.subjectOf(route) !== undefined,
+        shows: route => {
+          const subject = ctx.shell.subjectOf(route)
+          return subject !== undefined && (!subject.draft || logbookAvailable())
+        },
         head: route => <PanelHead parts={parts} route={route} />,
         render: route => <PanelBody parts={parts} route={route} />,
       }),
