@@ -1,7 +1,7 @@
 import { composer } from '@sand/composer/contract'
 import { pcsChange } from '@sand/devices-contract'
 import { panel } from '@sand/panel/contract'
-import { itemNode, itemSpot, type ItemSpot, type OpenStates, type Place, type ShownChat } from '@sand/transcript/contract'
+import { itemNode, itemSpot, type Item, type ItemSpot, type OpenStates, type Place, type ShownChat } from '@sand/transcript/contract'
 import { shell } from '@sand/ui-shell/contract'
 import { errorMessage, joinDisposers } from '@sand/util'
 import { modelsChange, outboxChange, threadChange, threadsChange, type Thread } from '@sand/web-client/contract'
@@ -18,7 +18,7 @@ import { replyActions } from './rows/reply'
 import { rewriteActions } from './rows/rewrite'
 import { subagentRows, subagentSummary } from './rows/subagents'
 import { slotHost } from './slot'
-import { slimCount, slimIdsFor } from './slim'
+import { slimIdsFor } from './slim'
 import { shownWait } from './wait'
 import { waitLines, type ChatLook } from './contract'
 import { chatState, emptyState, failed } from './states'
@@ -47,7 +47,10 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const cache = itemCache(parts)
   const folder = new TurnFolder()
   const rowCache = new RowCache()
-  const stream = new StreamTracker()
+  const stream = new StreamTracker(block => {
+    const [group] = parts.items({ items: [], group: undefined, last: 0, head: undefined }, { id, live: [block], running: true })
+    return group?.kind === 'tools' ? group.steps[0] : undefined
+  })
   const baseStates = parts.openStates()
   const loadSlimFor = (key: string) => {
     const slimIds = slimIdsFor(loadPath(), key)
@@ -103,7 +106,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
       follow = followEnd(scroller, list.current!)
       follow.watch(fade.current!)
       edge.watch(scroller)
-      edge.watch(list.current!)
+      edge.watch(list.current!, follow.pinned)
       jumpControl.set(jumpButton(follow.away, jumpToEnd))
     })
     ready = true
@@ -181,8 +184,10 @@ export const chatController = (ctx: ChatContext, id: string) => {
   const paint = (thread: Thread, view: ThreadView, bounds?: Bounds | 'latest') => {
     const rows = rowsFor(thread)
     const context: TurnContext = { kit, rows, states, repaint, wait: shownWait(ctx.get(waitLines), thread) }
-    const folded = folder.fold(itemsOf(thread), foldOptions(thread))
-    stream.record(thread.info.head, thread.live, folded)
+    const items = itemsOf(thread)
+    const options = foldOptions(thread)
+    const folded = folder.fold(items, options)
+    stream.record(thread.info.head, thread.live, folded, items, options.nested)
     const drawn = rowCache.resolve(history.slice(folded, bounds), context)
     view.rowEntries = drawn.map(({ entry }) => entry)
     view.spacers = history.spacers
@@ -205,13 +210,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
 
   const measure = (list: HTMLElement) => {
     const rows = list.children
-    let top = list.getBoundingClientRect().top
-    history.measure(view.rowEntries, index => {
-      const bottom = rows[index + 1]?.getBoundingClientRect().top ?? rows[index]!.getBoundingClientRect().bottom
-      const height = bottom - top
-      top = bottom
-      return height
-    })
+    history.measure(view.rowEntries, index => follow.watch.height(rows[index]!))
   }
 
   const jumpToEnd = () => {
@@ -234,9 +233,12 @@ export const chatController = (ctx: ChatContext, id: string) => {
     const height = scroller.clientHeight
     if (!height) return
     const pinned = follow.pinned()
+    const older = history.hasOlder || ctx.threads.older(id)
+    if (pinned && history.atEnd && !older) return
     const viewport = scroller.getBoundingClientRect()
     const box = rows.getBoundingClientRect()
     const above = viewport.top - box.top
+    if (pinned && history.atEnd && above >= height * 2) return
     const below = box.bottom - viewport.bottom
     const needsPage = pinned ? !history.hasOlder && above < height * 2 : history.nearStart
     if (needsPage && ctx.threads.older(id)) void ctx.threads.page(id)
@@ -315,7 +317,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
   let lastPaint = 0
   let queued: { kind: 'raf' | 'timer'; stop(): void } | undefined
   let look: ChatLook = {}
-  let lastSnapshot: unknown[] | undefined
+  let lastSnapshot: ReturnType<typeof snapshotOf> | undefined
   let lastPartsVersion = untrack(() => parts.version.get())
 
   const sendingKey = (found = ctx.get(composer)) =>
@@ -329,34 +331,9 @@ export const chatController = (ctx: ChatContext, id: string) => {
       .map(item => `${item.id}:${item.error ?? ''}`)
       .join()
 
-  const toolLogLines = (logs: Map<string, string[]>) => {
-    if (!logs.size) return 0
-    let total = 0
-    for (const lines of logs.values()) total += lines.length
-    return total
-  }
-
-  const snapshotOf = (thread: Thread | undefined): unknown[] => {
-    if (!thread) return [undefined]
+  const related = (thread: Thread): unknown[] => {
     const subagents = subagentSummary(ctx.threads, thread)
     return [
-      thread,
-      thread.loaded,
-      thread.failed,
-      thread.turn,
-      thread.waiting,
-      thread.started,
-      thread.entries,
-      thread.entries.size,
-      slimCount(thread.entries),
-      thread.pending.length,
-      thread.info.head,
-      thread.info.cwd,
-      thread.live.length,
-      thread.tools.running.size,
-      thread.tools.results.size,
-      toolLogLines(thread.tools.logs),
-      thread.context?.compacting ?? false,
       ctx.threads.older(id),
       subagents?.running ?? 0,
       subagents?.waiting ?? 0,
@@ -367,28 +344,51 @@ export const chatController = (ctx: ChatContext, id: string) => {
     ]
   }
 
+  const snapshotOf = (thread: Thread | undefined) => ({
+    thread,
+    version: thread?.version,
+    blocks: thread?.live.length,
+    related: thread ? related(thread) : [],
+  })
+
+  const sameStructure = (thread: Thread) =>
+    lastSnapshot?.thread === thread && lastSnapshot.version === thread.version && lastSnapshot.blocks === thread.live.length
+
+  const unchanged = (thread: Thread | undefined) =>
+    thread && lastSnapshot && sameStructure(thread) && sameKey(lastSnapshot.related, related(thread))
+
   let fullRenderPending = false
 
   const unqueue = () => {
     queued?.stop()
     queued = undefined
-    edge.cancel()
+  }
+
+  const patchItem = (key: string, item: Item) => {
+    const signal = view.rowSignals.get(key)
+    if (!signal) return false
+    const current = untrack(() => signal.get())
+    const { place } = current.data as { place: Place }
+    signal.set({ ...current, data: { inner: item, place } })
+    return true
   }
 
   const applyStreamPatch = (thread: Thread): 'patched' | 'noop' | 'full' => {
+    let changed = false
+    for (const group of stream.progress(thread.tools.logs)) {
+      if (patchItem(`tools:${group.key}`, group)) changed = true
+    }
+    if (!thread.live.length) return changed ? 'patched' : 'noop'
     const patch = stream.plan(thread.info.head, thread.live, key => untrack(() => states.get(key).open.get()))
     if (patch.kind === 'full') return 'full'
-    if (patch.kind === 'noop') return 'noop'
-    const rowSignal = view.rowSignals.get(patch.rowKey)
-    if (!rowSignal) return 'full'
-    const current = untrack(() => rowSignal.get())
-    if (patch.kind === 'text') {
-      const placed = current.data as { inner: unknown; place: Place }
-      rowSignal.set({ ...current, data: { inner: patch.item, place: placed.place } })
-      return 'patched'
+    if (patch.kind === 'noop') return changed ? 'patched' : 'noop'
+    if ('item' in patch && !patchItem(patch.rowKey, patch.item)) return 'full'
+    if ('head' in patch && patch.head) {
+      const signal = view.rowSignals.get(patch.head.key)
+      if (!signal) return 'full'
+      rowCache.invalidateTurn(patch.head.key)
+      signal.set({ ...untrack(() => signal.get()), data: patch.head })
     }
-    rowCache.invalidateTurn(patch.rowKey)
-    rowSignal.set({ ...current, data: patch.head })
     return 'patched'
   }
 
@@ -397,10 +397,17 @@ export const chatController = (ctx: ChatContext, id: string) => {
     fullRenderPending = false
     unqueue()
     const thread = ctx.threads.get(id)
-    const nextSnapshot = snapshotOf(thread)
-    const sameStructure = lastSnapshot !== undefined && sameKey(lastSnapshot, nextSnapshot)
     lastPaint = performance.now()
-    lastSnapshot = nextSnapshot
+    if (allowFastPatch && thread && showing() && history.atEnd && sameStructure(thread) && (thread.live.length || thread.tools.logs.size)) {
+      const result = applyStreamPatch(thread)
+      if (result === 'noop') return
+      if (result === 'patched') {
+        if (follow.pinned()) follow.scheduleEnd()
+        else if (ctx.threads.older(id) || history.hasOlder) edge.pump()
+        return
+      }
+    }
+    lastSnapshot = snapshotOf(thread)
     const problem = ctx.threads.failure(id)
     const state = thread && chatState(thread, () => outboxForThread(ctx, thread).length > 0)
     if (!thread || state !== 'content') {
@@ -412,15 +419,6 @@ export const chatController = (ctx: ChatContext, id: string) => {
     const wasShowing = showing()
     const tail = !wasShowing || follow.pinned()
     const reset = tail && !history.atEnd
-    if (allowFastPatch && wasShowing && sameStructure && !reset && history.atEnd && thread.live.length) {
-      const result = applyStreamPatch(thread)
-      if (result === 'noop') return
-      if (result === 'patched') {
-        if (tail) follow.scheduleEnd()
-        if (ctx.threads.older(id)) edge.pump()
-        return
-      }
-    }
     if (problem) slot.show(`failed:${problem}`, () => failed(kit, problem, () => void ctx.threads.load(id)))
     else slot.clear()
     view.visible.set(true)
@@ -454,9 +452,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
     if (!showing()) return renderFull()
     if (queued?.kind === 'raf') return
     const thread = ctx.threads.get(id)
+    if (!thread || !sameStructure(thread)) return scheduleRender(true)
     const remaining = streamIntervalMs() - (performance.now() - lastPaint)
-    const structural = !thread?.live.length || !lastSnapshot || !sameKey(lastSnapshot, snapshotOf(thread))
-    if (structural) return scheduleRender(true)
     if (remaining <= 0) return scheduleRender(false)
     queued ??= {
       kind: 'timer',
@@ -470,9 +467,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
   }
 
   const onThreadsChange = () => {
-    const next = snapshotOf(ctx.threads.get(id))
-    if (lastSnapshot && sameKey(lastSnapshot, next)) return
-    scheduleRender()
+    if (!unchanged(ctx.threads.get(id))) scheduleRender()
   }
 
   const refresh = () => {
@@ -525,8 +520,8 @@ export const chatController = (ctx: ChatContext, id: string) => {
         return thread ? ctx.shownChats.add(shownChat()) : undefined
       }),
     )
-    const unchanged = showing() && lastSnapshot && sameKey(lastSnapshot, snapshotOf(ctx.threads.get(id)))
-    if (unchanged && history.atEnd) {
+    const thread = ctx.threads.get(id)
+    if (showing() && history.atEnd && !thread?.turn && unchanged(thread)) {
       edge.pump()
       return
     }
@@ -539,6 +534,7 @@ export const chatController = (ctx: ChatContext, id: string) => {
     stop?.()
     stop = undefined
     unqueue()
+    edge.cancel()
   }
 
   const content = (

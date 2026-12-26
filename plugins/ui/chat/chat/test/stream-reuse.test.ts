@@ -231,3 +231,40 @@ test('StreamTracker uses the live thinking block key in multi-step groups and fa
 
   expect(tracker.plan('a2', [{ type: 'thinking', index: 0, text: '**Step 2**', done: false }], () => false)).toEqual({ kind: 'full' })
 })
+
+
+test('expanded thinking and tool input patch their own rows, including a change in the turn summary', () => {
+  const options: FoldOptions = { older: false, running: true, waiting: false, streaming: true, started: 1, nested: [], open: () => true }
+  const tracker = new StreamTracker(block => ({ kind: 'tool', key: block.id, tool: {
+    call: { type: 'tool_call', id: block.id, name: block.name, input: JSON.parse(block.input) }, status: 'pending', thread: 'chat',
+  } }))
+  const prompt: Item = { kind: 'user', key: 'u', opens: 'u', parts: [], steer: false, at: 1 }
+  const thinking: Item = { kind: 'thinking', key: 'u:0', streaming: true, text: 'One', at: 2 }
+  const items = [prompt, thinking]
+  tracker.record('u', [{ type: 'thinking', index: 0, text: 'One' }], foldTurns(items, options), items)
+  expect(tracker.plan('u', [{ type: 'thinking', index: 0, text: 'One more' }], options.open)).toEqual({
+    kind: 'item', rowKey: 'thinking:u:0', item: { ...thinking, text: 'One more' },
+  })
+  const block: LiveBlock = { type: 'tool', index: 1, id: 'cmd', name: 'shell', input: '{}' }
+  const tools: Item = { kind: 'tools', key: 'g:cmd', start: 2, end: 3, running: true, steps: [
+    { kind: 'tool', key: 'cmd', tool: { call: { type: 'tool_call', id: 'cmd', name: 'shell', input: {} }, status: 'pending', thread: 'chat' } },
+  ] }
+  const work = [prompt, tools]
+  tracker.record('u', [block], foldTurns(work, options), work)
+  const input = { command: 'bun test' }
+  const result = tracker.plan('u', [{ ...block, input: JSON.stringify(input) }], options.open)
+  expect(result).toMatchObject({ kind: 'item', rowKey: 'tools:g:cmd', item: { steps: [{ tool: { call: { input } } }] } })
+  expect(result.kind === 'item' && result.head?.summary).toContain('test')
+})
+
+test('a full rolling tool log updates only the open tool group even without live blocks', () => {
+  const tracker = new StreamTracker()
+  const tool = { call: { type: 'tool_call' as const, id: 'cmd', name: 'read', input: {} }, status: 'running' as const, thread: 'chat' }
+  const item: Item = { kind: 'tools', key: 'g', start: 1, end: 2, running: true, steps: [{ kind: 'tool', key: 'cmd', tool }] }
+  tracker.record('u', [], [{ kind: 'item', key: item.key, item, rail: true, last: false }])
+  const logs = new Map([['cmd', ['a', 'b', 'c', 'd']]])
+  expect(tracker.progress(logs)).toHaveLength(1)
+  expect(tracker.progress(logs)).toEqual([])
+  logs.set('cmd', ['b', 'c', 'd', 'e'])
+  expect(tracker.progress(logs)).toMatchObject([{ key: 'g', steps: [{ tool: { progress: ['b', 'c', 'd', 'e'] } }] }])
+})

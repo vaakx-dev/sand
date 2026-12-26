@@ -111,7 +111,7 @@ export const listenThreads = (wire: Wire, store: Store, load: (id: string) => vo
       ([session, result], device) => {
         const found = thread(session, device)
         stop(found)
-        found.ended = result
+        found.ended = { ...result, text: '' }
         store.changed(found.id)
       },
       everyPc,
@@ -149,7 +149,7 @@ export const listenThreads = (wire: Wire, store: Store, load: (id: string) => vo
         if (mark && !follows(found.mark, mark)) return resync(found)
         found.mark = mark
         found.live = applyLiveEvent(found.live, event)
-        store.changed(found.id)
+        store.live(found.id)
       },
       everyPc,
     ),
@@ -170,7 +170,7 @@ export const listenThreads = (wire: Wire, store: Store, load: (id: string) => vo
         const found = known(session.$session.id)
         if (!found) return
         addLog(found, call.id, text)
-        store.changed(found.id)
+        store.live(found.id)
       },
       everyPc,
     ),

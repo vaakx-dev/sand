@@ -40,12 +40,23 @@ export const chooseSettings = (ctx: ComposerContext, model: Model) => (patch: Se
     .catch(error => model.fail(errorMessage(error)))
 }
 
+export const onThreadMetadata = (ctx: ComposerContext, changed: () => void) => {
+  let version = ctx.threads.current()?.version
+  ctx.on(threadSelect, () => {
+    version = ctx.threads.current()?.version
+  })
+  ctx.on(threadChange, id => {
+    const thread = ctx.threads.current()
+    if (!thread || id !== thread.id || thread.version === version) return
+    version = thread.version
+    changed()
+  })
+}
+
 export const threadTarget = (ctx: ComposerContext): Target => {
   const changes = pulse(ctx, [threadSelect, pcsChange, modelsChange, outboxChange], [wire, pcs, outbox])
   const status = pulse(ctx, [threadSelect])
-  ctx.on(threadChange, id => {
-    if (id === ctx.threads.current()?.id) status.bump()
-  })
+  onThreadMetadata(ctx, status.bump)
   const started = sig(new Map<string, string>())
   ctx.on(draftStarted, (draft, thread) => started.update(known => new Map(known).set(draft, thread)))
   const threadOf = (to: Destination) => (to.draft ? started.get().get(to.draft.id) : to.conversation)

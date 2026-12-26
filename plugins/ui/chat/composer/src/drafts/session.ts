@@ -1,7 +1,7 @@
 import { wireHello } from '@sand/devices-contract'
 import type { KeyVal } from '@sand/util/keyval'
 import { draftStarted, type DraftTarget } from '@sand/web-client/contract'
-import { batch, effect, onTimeout, untrack } from '@sand/reactive'
+import { batch, effect, onTimeout } from '@sand/reactive'
 import type { ComposerContext } from '../context'
 import type { DraftStore, Drafts } from '../contract'
 import type { Model } from '../model'
@@ -12,6 +12,7 @@ import { createStore, isBlank, type Kept, type Saved } from './store'
 interface Key {
   id: string
   target?: DraftTarget
+  persisted?: boolean
 }
 
 const keyOf = (ctx: ComposerContext, id: string | undefined): Key | undefined => {
@@ -25,13 +26,14 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
   const listed = createListed(ctx)
   const started = new Map<string, string>()
   let key = keyOf(ctx, ctx.threads.current()?.id)
-  let state: 'loading' | 'ready' | 'edited' = 'loading'
+  let state: 'loading' | 'restoring' | 'ready' | 'edited' = 'loading'
 
   ctx.on(wireHello, store.flush)
   ctx.on(draftStarted, (draft, thread) => void started.set(draft, thread))
 
   const drop = (id: string) => {
-    store.remove(id)
+    if (id !== key?.id || key.persisted !== false || listed.has(id)) store.remove(id)
+    if (key?.id === id) key.persisted = false
     listed.delete(id)
   }
 
@@ -42,9 +44,17 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
   }
 
   const keep = (leaving = false) => {
-    if (!key || state === 'loading') return
+    if (!key) return
+    if (state !== 'edited') {
+      const saved = leaving && key.target && store.peek(key.id)
+      if (saved) publish(saved, true)
+      return
+    }
+    state = 'ready'
     const saved = model.draft(key.id)
     publish(saved, leaving)
+    if (isBlank(saved) && key.persisted === false) return
+    key.persisted = !isBlank(saved)
     store.save(key.id, { ...saved, target: key.target, updated: listed.updated(key.id) ?? Date.now() })
   }
 
@@ -59,14 +69,18 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
 
   const restore = async (next: Key) => {
     const saved = await loaded(next)
-    if (!saved || next !== key || state === 'edited') return
+    if (!saved || next !== key) return
+    next.persisted ??= !isBlank(saved)
+    if (state !== 'loading') return
+    state = 'restoring'
+    if (next.persisted && model.empty.get()) batch(() => model.fill(saved))
     state = 'ready'
-    if (!isBlank(saved) && model.empty.get()) model.fill(saved)
   }
 
   const retarget = (next: Key | undefined) => {
     if (!key || !next?.target || next.target === key.target) return
     key.target = next.target
+    if (key.persisted) state = 'edited'
     keep()
   }
 
@@ -84,8 +98,8 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
     if (!key && next && !isBlank(model.draft())) return settle(next)
     if (key && next && promotes(next)) {
       drop(key.id)
-      key = next
-      return keep()
+      next.persisted = false
+      return settle(next)
     }
     keep(true)
     key = next
@@ -102,10 +116,9 @@ export const draftSession = (ctx: ComposerContext, model: Model, remote: () => D
   effect(() => {
     const saved = model.draft()
     model.uploaded(saved.items)
-    if (!key) return
-    if (isBlank(saved) && state !== 'edited') return
+    if (!key || state === 'restoring') return
+    if (isBlank(saved) && state !== 'edited' && !key.persisted) return
     state = 'edited'
-    untrack(() => publish(saved, false))
     return onTimeout(() => keep(), model.activeInput.get() ? 5000 : 300)
   })
 

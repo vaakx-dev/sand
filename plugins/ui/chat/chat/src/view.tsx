@@ -62,7 +62,7 @@ export const threadColumn = (kit: Kit, view: ThreadView, list: RefObject<HTMLDiv
           scoped(() => {
             if (view.rowSignals.get(key) === row) view.rowSignals.delete(key)
           })
-          return <div ref={node => (node ? watch(node) : undefined)}>{renderRow(row)}</div>
+          return <div className="flow-root" ref={node => (node ? watch(node) : undefined)}>{renderRow(row)}</div>
         }}
       </Rows>
     </div>

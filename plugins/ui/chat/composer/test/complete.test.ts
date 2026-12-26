@@ -1,4 +1,8 @@
 import { expect, test } from 'bun:test'
+import { sig } from '@sand/reactive'
+import type { Kit } from '@sand/ui-kit/contract'
+import { createRecords } from '../src/records'
+import { createCompletion } from '../src/complete/model'
 import { typedTrigger } from '../src/complete/detect'
 import { firstItem, merged } from '../src/complete/merge'
 import type { Trigger } from '../src/contract'
@@ -59,4 +63,17 @@ test('the first suggestion is settled once every group before it has arrived', (
   expect(firstItem([some, undefined])).toBe('found')
   expect(firstItem([[], some, undefined])).toBe('found')
   expect(firstItem([[], []])).toBe('none')
+})
+
+
+test('closing an idle completion leaves the suggestion list untouched', () => {
+  const kit = { listbox: () => ({
+    keyMap: {}, selected: sig(0), select() {}, hover() {}, clear() {}, first() {}, pick: () => false, isSelected: () => false, following: () => false,
+  }) } satisfies Pick<Kit, 'listbox'>
+  const completion = createCompletion(kit, () => [], createRecords())
+  const before = completion.items.get()
+  completion.close()
+  completion.close()
+  expect(completion.items.get()).toBe(before)
+  expect(completion.visible.get()).toBe(false)
 })

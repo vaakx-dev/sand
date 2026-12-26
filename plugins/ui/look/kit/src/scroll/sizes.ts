@@ -7,38 +7,26 @@ export const rowSizes = (scroller: HTMLElement, resized: (shift: number) => void
   const heights = new WeakMap<Element, number>()
   const anchored = nativeAnchoring()
 
-  const recordHeights = (entries: ResizeObserverEntry[]) => {
-    for (const entry of entries) {
-      const height = heightOf(entry)
-      if (height) heights.set(entry.target, height)
-    }
-  }
-
-  const shiftAbove = (entries: ResizeObserverEntry[]) => {
-    const top = scroller.getBoundingClientRect().top
+  const observer = resizeObserver(scroller, entries => {
+    const compensate = !anchored && measureShift()
+    let top: number | undefined
+    let hidden: boolean | undefined
     let shift = 0
     for (const entry of entries) {
       const height = heightOf(entry)
-      if (!height) continue
+      if (height === 0 && (hidden ??= scroller.clientHeight === 0)) continue
       const before = heights.get(entry.target)
       heights.set(entry.target, height)
-      if (before === undefined || entry.target === scroller) continue
+      if (!compensate || before === undefined || before === height || entry.target === scroller) continue
+      top ??= scroller.getBoundingClientRect().top
       const grown = height - before
       if (entry.target.getBoundingClientRect().bottom - grown <= top) shift += grown
     }
-    return shift
-  }
-
-  const observer = resizeObserver(scroller, entries => {
-    if (anchored) return resized(0)
-    if (!measureShift()) {
-      recordHeights(entries)
-      return resized(0)
-    }
-    resized(shiftAbove(entries))
+    resized(shift)
   })
-  return (node: Element) => {
-    observer.observe(node)
+  const watch = (node: Element) => {
+    observer.observe(node, { box: 'border-box' })
     return () => observer.unobserve(node)
   }
+  return Object.assign(watch, { height: (node: Element) => heights.get(node) })
 }

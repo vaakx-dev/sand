@@ -15,8 +15,15 @@ export const topEdge = (update: () => void) => {
     pending = undefined
   }
 
-  const watch = (scroller: HTMLElement) => {
-    resizeObserver(scroller, pump)
+  const watch = (node: HTMLElement, pinned?: () => boolean) => {
+    let previous = 0
+    resizeObserver(node, ([entry]) => {
+      if (!entry) return
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height
+      const growing = previous > 0 && height >= previous
+      previous = height
+      if (!growing || !pinned?.()) pump()
+    })
     scoped(cancel)
   }
 

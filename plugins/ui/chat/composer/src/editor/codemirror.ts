@@ -43,10 +43,6 @@ const extensionsOf = (parts: EditorParts, content: ReturnType<typeof editorWidge
     quoteState,
     quoteKeys,
     quoteWidgets(parts.kit),
-    EditorView.updateListener.of(update => {
-      if (update.docChanged) parts.text.set(update.state.doc.toString())
-      if (edited(update)) parts.typed()
-    }),
     completionWatch(parts),
     chipWidgets(parts.records, parts.chip),
     chipClipboard(parts.records),
@@ -58,12 +54,18 @@ export const mountEditor = (parts: EditorParts, doc: string) => {
   const content = editorWidgets()
   let active: ReturnType<typeof dictation> | undefined
   const extensions = [...extensionsOf(parts, content), EditorView.updateListener.of(update => {
-    if (update.docChanged) active?.track(update.changes)
+    if (update.docChanged) {
+      doc = update.state.doc.toString()
+      parts.text.set(doc)
+      active?.track(update.changes)
+    }
+    if (edited(update)) parts.typed()
   })]
   const view = new EditorView({ state: EditorState.create({ doc, extensions, selection: { anchor: doc.length } }) })
 
   const show = (value: string) => {
-    if (value === view.state.doc.toString()) return
+    if (value === doc) return
+    doc = value
     view.setState(EditorState.create({ doc: value, extensions }))
     view.dispatch({ selection: { anchor: value.length }, annotations: Transaction.addToHistory.of(false) })
     active?.sync()
