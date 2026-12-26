@@ -17,7 +17,7 @@ import type { LinkListener } from '../link/link'
 import type { RouteBook } from '../routes/book'
 import { isPublishedRoutes } from '../routes/valid'
 import { timer } from '../time/timer'
-import { backoffBase, backoffMax, drainMax, offlineRetry, restartRetry, restartWindow, steadyAfter, wakeGrace } from '../timing'
+import { backoffBase, backoffMax, drainMax, offlineRetry, quietAfter, restartRetry, restartWindow, steadyAfter, wakeGrace } from '../timing'
 import { transportOf } from '../transport/pick'
 import { type Active, connectedStatus } from './active'
 import type { attemptLog } from './attempts'
@@ -37,6 +37,7 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
   let failures = 0
   let lostAt: number | undefined
   let dialing: { stop: AbortController; started: number } | undefined
+  let hiddenAt: number | undefined
   let closed = false
 
   const name = () => identity?.name ?? target.name ?? target.id
@@ -250,21 +251,25 @@ export const lifecycle = (options: ConnectOptions, book: RouteBook, attempts: Re
   const woke = (cause?: string) => {
     if (closed) return
     if (!options.visible()) {
+      hiddenAt ??= Date.now()
       retryTimer.clear()
       upgrade.stop()
       health.stop()
       abandonDial()
       return
     }
+    const longSleep = hiddenAt !== undefined && Date.now() - hiddenAt > quietAfter
+    hiddenAt = undefined
     trace({ event: 'wake', trigger: wakeTrigger(cause) })
     const networkChange = cause === 'online' || cause === 'network'
     if (active) {
-      if (networkChange) upgrade.stop()
+      if (networkChange || longSleep) upgrade.stop()
       if (dialing && (networkChange || staleDial())) {
         abandonDial()
         void dialNow()
       }
       health.wake()
+      if (longSleep) void dialNow()
       if (!dialing && (networkChange || cause === 'visible' || cause === 'resume' || !cause)) void upgrade.run()
       return
     }

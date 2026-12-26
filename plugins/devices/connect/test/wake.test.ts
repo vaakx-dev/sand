@@ -14,7 +14,7 @@ const tailnet = 'https://desk.example.ts.net'
 test('network metrics without an interface type do not wake connections', () => {
   jest.useFakeTimers()
   const connection: EventTarget & { type?: string; rtt: number } = Object.assign(new EventTarget(), { rtt: 100 })
-  const page = new EventTarget()
+  const page = Object.assign(new EventTarget(), { visibilityState: 'visible' })
   Object.assign(globalThis, { window: page, document: page })
   Object.assign(navigator, { connection })
   const wakes: string[] = []
@@ -26,9 +26,14 @@ test('network metrics without an interface type do not wake connections', () => 
     }
     expect(wakes).toEqual([])
     page.dispatchEvent(new Event('online'))
+    jest.advanceTimersByTime(1)
+    page.dispatchEvent(new Event('focus'))
+    page.dispatchEvent(new Event('visibilitychange'))
     connection.type = 'wifi'
     connection.dispatchEvent(new Event('change'))
     connection.dispatchEvent(new Event('change'))
+    jest.advanceTimersByTime(1)
+    expect(wakes).toEqual(['online', 'network'])
     connection.type = 'cellular'
     connection.dispatchEvent(new Event('change'))
     delete connection.type
@@ -128,6 +133,22 @@ test('waking keeps a socket that still answers, and tells listeners once it does
   expect(shown()).toBe('live')
   expect(pc.sockets).toHaveLength(1)
   expect(connected(connection)).toBe(true)
+})
+
+test('after a long sleep a fresh route wins before the wake grace expires', async () => {
+  jest.useFakeTimers()
+  const pc = fakePc()
+  const { connection, wake, when } = connectTo(pc, [tailnet], false)
+  await when(() => connected(connection))
+  pc.sockets[0]!.silent = true
+  pc.visible = false
+  wake('hidden')
+  jest.advanceTimersByTime(quietAfter + 1)
+  pc.visible = true
+  const started = Date.now()
+  wake()
+  await when(() => pc.sockets.length === 2 && connection.freshness().state === 'live')
+  expect(Date.now() - started).toBeLessThan(wakeGrace)
 })
 
 test('waking replaces a socket that went quiet within a moment, without backing off', async () => {

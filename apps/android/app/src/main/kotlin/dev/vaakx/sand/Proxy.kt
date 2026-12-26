@@ -1,18 +1,21 @@
 package dev.vaakx.sand
 
-import android.content.res.AssetManager
+import android.content.Context
 import android.util.Log
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+private const val CACHE_BYTES = 50L * 1024 * 1024
 private const val CONNECT_TIMEOUT_MS = 2_500L
 private const val READ_TIMEOUT_MS = 10_000L
 private const val STREAM_READ_TIMEOUT_MS = 60_000L
@@ -56,9 +59,10 @@ private enum class Setup(val status: Int) {
     OUTDATED(426),
 }
 
-class Proxy(private val pc: Pc, private val assets: AssetManager) {
+internal class ProxyHttp(cache: Cache) {
     private val pool = ConnectionPool()
     private val client = OkHttpClient.Builder()
+        .cache(cache)
         .connectionPool(pool)
         .connectTimeout(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .readTimeout(READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
@@ -67,12 +71,36 @@ class Proxy(private val pc: Pc, private val assets: AssetManager) {
     private val streamClient = client.newBuilder()
         .readTimeout(STREAM_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .build()
-    private val setupPage by lazy { assets.open(SETUP_FILE).bufferedReader().use { it.readText() } }
 
     fun resetConnections() {
         pool.evictAll()
         Log.i(CONNECTION_LOG, "event=proxy-reset")
     }
+
+    fun fetch(route: String, path: String, headers: Map<String, String>): WebResourceResponse? = try {
+        val builder = Request.Builder().url(route + path)
+        headers.filterKeys { !it.equals("accept-encoding", ignoreCase = true) }.forEach(builder::header)
+        val http = if (isStreamPath(path)) streamClient else client
+        responseOf(http.newCall(builder.build()).execute())
+    } catch (error: IOException) {
+        Log.w(CONNECTION_LOG, "event=proxy-failure type=${error.javaClass.simpleName}")
+        null
+    }
+}
+
+class Proxy(private val pc: Pc, context: Context) {
+    private val assets = context.assets
+    private val http = sharedHttp(context.cacheDir)
+    private val setupPage by lazy { assets.open(SETUP_FILE).bufferedReader().use { it.readText() } }
+
+    private companion object {
+        private var shared: ProxyHttp? = null
+
+        @Synchronized
+        fun sharedHttp(directory: File) = shared ?: ProxyHttp(Cache(File(directory, "proxy"), CACHE_BYTES)).also { shared = it }
+    }
+
+    fun resetConnections() = http.resetConnections()
 
     fun response(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
@@ -87,21 +115,11 @@ class Proxy(private val pc: Pc, private val assets: AssetManager) {
 
     private fun outdatedPage(request: WebResourceRequest) = opensPage(request) && pc.serving() != null && pc.outdated
 
-    private fun fetch(route: String, path: String, headers: Map<String, String>): WebResourceResponse? = try {
-        val builder = Request.Builder().url(route + path).header("Accept-Encoding", "identity")
-        headers.filterKeys { !it.equals("accept-encoding", ignoreCase = true) }.forEach(builder::header)
-        val http = if (isStreamPath(path)) streamClient else client
-        responseOf(http.newCall(builder.build()).execute())
-    } catch (error: IOException) {
-        Log.w(CONNECTION_LOG, "event=proxy-failure type=${error.javaClass.simpleName}")
-        null
-    }
-
     private fun fromPc(path: String, headers: Map<String, String>): WebResourceResponse? {
         val first = pc.serving() ?: return null
-        fetch(first, path, headers)?.let { return it }
+        http.fetch(first, path, headers)?.let { return it }
         pc.forget()
-        return pc.serving()?.let { fetch(it, path, headers) }
+        return pc.serving()?.let { http.fetch(it, path, headers) }
     }
 
     private fun unreachable(request: WebResourceRequest) =

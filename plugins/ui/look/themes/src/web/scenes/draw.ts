@@ -63,7 +63,17 @@ export const calmness = (z: Column, x: number, y: number) => {
 
 const calmStep = 8
 
-export const calm = (g: Pen, w: number, h: number, color: string, strength: number) => {
+interface CalmLayer {
+  w: number
+  h: number
+  color: string
+  strength: number
+  layer: OffscreenCanvas
+}
+
+const layers = new WeakMap<Pen, CalmLayer>()
+
+const paintCalm = (w: number, h: number, color: string, strength: number) => {
   const z = columnOf(w, h)
   const cols = Math.ceil(w / calmStep) + 1
   const rows = Math.ceil(h / calmStep) + 1
@@ -81,9 +91,20 @@ export const calm = (g: Pen, w: number, h: number, color: string, strength: numb
       image.data[i + 3] = Math.round(255 * strength * (1 - calmness(z, x * calmStep, y * calmStep)))
     }
   pen.putImageData(image, 0, 0)
+  return { w, h, color, strength, layer }
+}
+
+export const calm = (g: Pen, w: number, h: number, color: string, strength: number) => {
+  let cached = layers.get(g)
+  if (!cached || cached.w !== w || cached.h !== h || cached.color !== color || cached.strength !== strength) {
+    cached = paintCalm(w, h, color, strength)
+    if (!cached) return
+    layers.set(g, cached)
+  }
+  const { layer } = cached
   g.save()
   g.imageSmoothingEnabled = true
   g.imageSmoothingQuality = 'high'
-  g.drawImage(layer, 0, 0, cols * calmStep, rows * calmStep)
+  g.drawImage(layer, 0, 0, layer.width * calmStep, layer.height * calmStep)
   g.restore()
 }

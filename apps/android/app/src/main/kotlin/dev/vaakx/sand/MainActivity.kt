@@ -55,6 +55,36 @@ private fun tokenOf(link: Uri) = link.encodedFragment?.split('&')?.firstNotNullO
 
 private fun stringsOf(array: JSONArray) = List(array.length(), array::getString)
 
+internal class DefaultNetwork(private val active: () -> Network?, private val changed: (String) -> Unit) : ConnectivityManager.NetworkCallback() {
+    private var current = active()
+    private var paused = false
+
+    @Synchronized
+    fun pause() {
+        paused = true
+    }
+
+    @Synchronized
+    fun resume() {
+        paused = false
+        update(active(), "resume")
+    }
+
+    @Synchronized
+    override fun onAvailable(network: Network) = update(network, "available")
+
+    @Synchronized
+    override fun onLost(network: Network) {
+        if (current == network) update(null, "lost")
+    }
+
+    private fun update(next: Network?, trigger: String) {
+        if (paused || next == current) return
+        current = next
+        changed(trigger)
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private lateinit var pc: Pc
     private lateinit var proxy: Proxy
@@ -62,10 +92,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private var start: ScriptHandler? = null
     private var wantedApk: Apk? = null
-    private val networkLock = Any()
-    private var defaultNetwork: Network? = null
-    private var paused = false
-    private var networkChangedWhilePaused = false
+    private lateinit var network: DefaultNetwork
     private var stalledAt: Long? = null
     private var lastPath = "/"
     private var appliedBackground: Int? = null
@@ -83,33 +110,6 @@ class MainActivity : ComponentActivity() {
         if (installPermission(this) == null) Update.start(this, apk) else Page.installFailed(getString(R.string.installs_off))
     }
 
-    private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) {
-            val changed = synchronized(networkLock) {
-                val previous = defaultNetwork
-                defaultNetwork = network
-                if (previous == network) false
-                else {
-                    if (paused) networkChangedWhilePaused = true
-                    !paused
-                }
-            }
-            if (changed) networkChanged("available")
-        }
-
-        override fun onLost(network: Network) {
-            val changed = synchronized(networkLock) {
-                if (defaultNetwork != network) false
-                else {
-                    defaultNetwork = null
-                    if (paused) networkChangedWhilePaused = true
-                    !paused
-                }
-            }
-            if (changed) networkChanged("lost")
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity() {
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         pc = Pc(this)
-        proxy = Proxy(pc, assets)
+        proxy = Proxy(pc, this)
         web = pageView()
         frame = insetFrame(web)
         setContentView(frame)
@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
             override fun shouldInterceptRequest(request: WebResourceRequest) = proxy.response(request)
         })
         val connectivity = getSystemService(ConnectivityManager::class.java)
-        defaultNetwork = connectivity.activeNetwork
+        network = DefaultNetwork({ connectivity.activeNetwork }, ::networkChanged)
         connectivity.registerDefaultNetworkCallback(network)
         onBackPressedDispatcher.addCallback(this) { back() }
         open(intent.getStringExtra(EXTRA_PATH) ?: "/")
@@ -151,13 +151,7 @@ class MainActivity : ComponentActivity() {
         web.onResume()
         Page.visible = true
         Notices.resume(this)
-        val changed = synchronized(networkLock) {
-            val pending = networkChangedWhilePaused
-            paused = false
-            networkChangedWhilePaused = false
-            pending
-        }
-        if (changed) networkChanged("resume")
+        network.resume()
     }
 
     override fun onPause() {
@@ -165,7 +159,7 @@ class MainActivity : ComponentActivity() {
         stalledAt = null
         web.onPause()
         Page.visible = false
-        synchronized(networkLock) { paused = true }
+        network.pause()
         super.onPause()
     }
 
