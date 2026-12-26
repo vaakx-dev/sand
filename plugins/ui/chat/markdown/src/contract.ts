@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { service, type Dispose } from 'drydock'
 
-export const independentBlocks = (source: string) => !/\r|^ {0,3}\[[^\]\n]+\]:/m.test(source)
+export const independentBlocks = (source: string) => !/\r(?!\n)|^ {0,3}\[[^\]\n]+\]:/m.test(source)
 
 export interface StreamingCode {
   node: Node

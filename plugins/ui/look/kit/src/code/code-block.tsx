@@ -22,16 +22,24 @@ export const codeBlock = ({ copy, language, danger = false, ...props }: CodeBloc
   </div>
 )
 
-export const fold = ({ lines, chars = 0 }: { lines: Value<number>; chars?: Value<number> }, ...children: Child[]) => {
+const PREVIEW_LINES = 12
+
+interface Fold {
+  lines: Value<number>
+  chars?: Value<number>
+  render?(limit: number): Child
+}
+
+export const fold = ({ lines, chars = 0, render }: Fold, ...children: Child[]) => {
   const open = sig(false)
   return live(() => {
-    const long = read(lines) > 12 || read(chars) > 1440
+    const long = read(lines) > PREVIEW_LINES || read(chars) > 1440
     const clipped = long && !open.get()
-    const label = open.get() ? 'Show less' : read(lines) > 12 ? `Show all ${read(lines)} lines` : 'Show all'
+    const label = open.get() ? 'Show less' : read(lines) > PREVIEW_LINES ? `Show all ${read(lines)} lines` : 'Show all'
     return (
       <div>
         <div className={clipped ? 'max-h-48 overflow-hidden' : ''} style={{ maskImage: clipped ? 'linear-gradient(#000 55%, transparent)' : undefined }}>
-          {content(children)}
+          {content(render ? render(clipped ? PREVIEW_LINES : Infinity) : children)}
         </div>
         {long && quietButton({ size: 'sm', onClick: open.toggle() }, label)}
       </div>

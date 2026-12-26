@@ -67,10 +67,11 @@ const diff = (code: string) =>
   })
 
 export const highlight = (code: string, language: string): Inline[] => {
+  if (code.length > 200_000) return [code]
   const name = language.toLowerCase()
   if (name === 'diff' || name === 'patch') return diff(code)
   const matcher = matchers.get(name)
-  if (!matcher || code.length > 200_000) return [code]
+  if (!matcher) return [code]
   const parts: Inline[] = []
   let last = 0
   for (const match of code.matchAll(matcher)) {

@@ -4,6 +4,7 @@ import { Watch, When } from '@sand/web-client/web/contract'
 import { clock, derive, untrack, type ReadableSignal } from '@sand/reactive'
 import { stepBody, stepLine, stepMark, type StepState } from '../rows/line'
 import { isRecord, tildeHome } from '@sand/util'
+import { expandedTool } from '../items/results'
 import { relativeTo } from './relative'
 import { ranText } from './time'
 
@@ -34,18 +35,6 @@ const progressTail = (lines: string[]) => (
   </div>
 )
 
-const inputSize = () => {
-  let seen: unknown = Symbol()
-  let size = 0
-  return (input: unknown) => {
-    if (input !== seen) {
-      seen = input
-      size = JSON.stringify(input ?? null).length
-    }
-    return size
-  }
-}
-
 const metaView = (text: string) => (
   <span className="truncate" title={text}>
     {counts(text)}
@@ -64,11 +53,10 @@ const badgeView = (found: ToolBadge | undefined) => found && <span className={['
 export const toolStep = (kit: Kit, tool: ReadableSignal<ToolView>, { renderer, version, open, toggle, menu, fileOpener }: ToolStepOptions, cwd: string | undefined) => {
   const { contextMenu, copyButton, shine } = kit
   const current = () => renderer(tool.get().call.name)
-  const sizeOf = inputSize()
-  const signature = derive(() => {
-    const { status, result, call } = tool.get()
-    return [status, result ? 1 : 0, sizeOf(call.input), version.get()].join(':')
-  })
+  const call = derive(() => tool.get().call)
+  const result = derive(() => tool.get().result)
+  const status = derive(() => tool.get().status)
+  const signature = derive(() => ({ call: call.get(), result: result.get(), status: status.get(), version: version.get() }))
   const shown = derive(() => {
     signature.get()
     const value = untrack(() => tool.get())
@@ -81,15 +69,15 @@ export const toolStep = (kit: Kit, tool: ReadableSignal<ToolView>, { renderer, v
       badge: found.badge(value),
     }
   })
-  const state = derive(() => states[tool.get().status])
+  const state = derive(() => states[status.get()])
   const running = derive(() => state.get() === 'running')
   const verb = derive(() => (running.get() ? shown.get().activeVerb : shown.get().verb))
   const label = derive(() => [verb.get(), shown.get().label].filter(Boolean).join(' '))
-  const copy = () => current().copy(tool.get())
+  const copy = () => current().copy(expandedTool(tool.get()))
   const body = (
     <Watch source={derive(() => (open.get() ? signature.get() : ''))}>
       {value => {
-        const content = value ? current().body(tool.get()) : undefined
+        const content = value ? current().body(expandedTool(tool.get())) : undefined
         return content && stepBody(content)
       }}
     </Watch>

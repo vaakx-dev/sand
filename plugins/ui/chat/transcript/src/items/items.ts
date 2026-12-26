@@ -3,12 +3,12 @@ import type { Item, Settled, Source, ToolView } from '../contract'
 import { tokens } from '@sand/util'
 import { itemCollector } from './collect'
 import { withProgress } from './progress'
-import { partialInput } from './results'
+import { liveCall } from './results'
 
 const isStreaming = (item?: Item) => (item?.kind === 'text' || item?.kind === 'thinking') && item.streaming
 
 const liveTool = (block: Extract<LiveBlock, { type: 'tool' }>, source: Source): ToolView => ({
-  call: { type: 'tool_call', id: block.id, name: block.name, input: partialInput(block.input) },
+  call: liveCall(block),
   status: 'pending',
   thread: source.id,
 })

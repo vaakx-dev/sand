@@ -1,15 +1,12 @@
-import { Watch } from '@sand/web-client/web/contract'
 import type { ImageBlock } from '@sand/chats/contract'
 import type { Kit } from '@sand/ui-kit/contract'
-import { useCallback } from 'react'
-import { sig, useComputed } from '@sand/reactive'
-import type { ImageOptions, ImageSource, MediaView, VideoOptions, MediaSource } from './contract'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { collectScope, disposeAll, onceNearView, useComputed } from '@sand/reactive'
+import type { ImageOptions, ImageSource, MediaView, VideoOptions } from './contract'
 import type { Link, Signer, SignSource } from './sign'
 import { boxStyle, boxWidth, scaledSrc, sizeOf } from './size'
 
 type Shown = { kind: 'signing' } | { kind: 'ready'; link: Link } | { kind: 'failed' }
-
-const signing: Shown = { kind: 'signing' }
 
 const unsigned = /^(?:https?:\/\/|data:image\/)/i
 
@@ -31,10 +28,12 @@ function useClasses(value: ImageOptions['class']) {
   )
 }
 
-function Placeholder({ kit, source, options }: { kit: Kit; source: ImageSource; options: ImageOptions }) {
+type Observe = (node: HTMLElement | null) => void | (() => void)
+
+function Placeholder({ kit, source, options, observe }: { kit: Kit; source: ImageSource; options: ImageOptions; observe: Observe }) {
   const size = 'block' in source ? sizeOf(source.block) : undefined
   const className = useClasses(options.class)
-  return size ? <div className={className} style={boxStyle(size, options.maxHeight)} /> : kit.loadingState({ flush: true })
+  return size ? <div ref={observe} className={className} style={boxStyle(size, options.maxHeight)} /> : <div ref={observe}>{kit.loadingState({ flush: true })}</div>
 }
 
 function Picture({ source, link, options, broke }: { source: ImageSource; link: Link; options: ImageOptions; broke: () => void }) {
@@ -73,41 +72,51 @@ function Video({ link, options, broke }: { link: Link; options: VideoOptions; br
   return <video {...options.props} className={useClasses(options.class)} src={link.src} controls playsInline preload="metadata" title={options.title} onError={broke} />
 }
 
-const signedState = (signer: Signer, source: SignSource, thread: string | undefined, directUrl?: string) => {
-  const first = (): Shown => {
-    if (directUrl) return { kind: 'ready', link: { src: directUrl, expires: Infinity } }
-    const link = signer.cached(source, thread)
-    return link ? { kind: 'ready', link } : signing
-  }
-  const start = first()
-  const shown = sig(start)
-  let resigned = false
+interface MediaProps {
+  signer: Signer
+  source: SignSource
+  thread?: string
+  waiting(observe: Observe): ReactNode
+  failed(retry: () => void): ReactNode
+  children(link: Link, broke: () => void): ReactNode
+}
 
-  const sign = (again: boolean) =>
-    signer.sign(source, thread, again).then(
-      link => shown.set({ kind: 'ready', link }),
-      () => shown.set({ kind: 'failed' }),
+function Media({ signer, source, thread, waiting, failed, children }: MediaProps) {
+  const [near, setNear] = useState(false)
+  const [shown, show] = useState<Shown>({ kind: 'signing' })
+  const [attempt, setAttempt] = useState(0)
+  const observe = useCallback((node: HTMLElement | null) => {
+    if (!node) return
+    const { scope } = collectScope(() => onceNearView(node, () => setNear(true)))
+    return () => disposeAll(scope)
+  }, [])
+  useEffect(() => {
+    if (!near) return
+    if ('src' in source && unsigned.test(source.src)) {
+      show({ kind: 'ready', link: { src: source.src, expires: Infinity } })
+      return
+    }
+    const preview = signer.preview(source)
+    if (preview) {
+      show({ kind: 'ready', link: preview.link })
+      return preview.release
+    }
+    let active = true
+    void signer.sign(source, thread, attempt > 0).then(
+      link => active && show({ kind: 'ready', link }),
+      () => active && show({ kind: 'failed' }),
     )
-
-  const resign = () => {
-    shown.set(signing)
-    void sign(true)
-  }
-
-  const broke = () => {
-    if (directUrl || resigned) return shown.set({ kind: 'failed' })
-    resigned = true
-    resign()
-  }
-
+    return () => {
+      active = false
+    }
+  }, [near, source, thread, signer, attempt])
   const retry = () => {
-    resigned = false
-    if (directUrl) shown.set(first())
-    else resign()
+    show({ kind: 'signing' })
+    setAttempt(value => value + 1)
   }
-
-  if (start.kind === 'signing') void sign(false)
-  return { shown, broke, retry }
+  if (shown.kind === 'failed') return failed(retry)
+  if (shown.kind === 'signing') return waiting(observe)
+  return children(shown.link, () => (attempt ? show({ kind: 'failed' }) : retry()))
 }
 
 export const createImages = (kit: Kit, signer: Signer): MediaView => ({
@@ -120,28 +129,25 @@ export const createImages = (kit: Kit, signer: Signer): MediaView => ({
   },
   remember: (hash, blob) => signer.remember(hash, blob),
   image(source, thread, options = {}) {
-    const directUrl = 'src' in source && unsigned.test(source.src) ? source.src : undefined
-    const { shown, broke, retry } = signedState(signer, source, thread, directUrl)
+    const error = (retry: () => void) => kit.errorState({ text: 'Image unavailable', retry })
+    const key = 'src' in source ? source.src : source.block.hash
     return (
-      <Watch source={shown}>
-        {state => {
-          if (state.kind === 'failed') return kit.errorState({ text: 'Image unavailable', retry })
-          if (state.kind === 'signing') return <Placeholder kit={kit} source={source} options={options} />
-          return <Picture source={source} link={state.link} options={options} broke={broke} />
-        }}
-      </Watch>
+      <Media key={key} signer={signer} source={source} thread={thread} failed={error}
+        waiting={observe => <Placeholder kit={kit} source={source} options={options} observe={observe} />}>
+        {(link, broke) => <Picture source={source} link={link} options={options} broke={broke} />}
+      </Media>
     )
   },
-  video(source: MediaSource, thread, options = {}) {
-    const { shown, broke, retry } = signedState(signer, { file: source }, thread)
+  video(source, thread, options = {}) {
     return (
-      <Watch source={shown}>
-        {state => {
-          if (state.kind === 'failed') return kit.errorState({ text: 'Video unavailable', retry })
-          if (state.kind === 'signing') return <div className="flex h-40 w-64 items-center justify-center bg-neutral-950">{kit.loadingState({ flush: true })}</div>
-          return <Video link={state.link} options={options} broke={broke} />
-        }}
-      </Watch>
+      <Media key={source.hash} signer={signer} source={{ file: source }} thread={thread}
+        failed={retry => kit.errorState({ text: 'Video unavailable', retry })}
+        waiting={observe => (
+          <div ref={observe} className="flex h-40 w-64 items-center justify-center bg-neutral-950">{kit.loadingState({ flush: true })}</div>
+        )}
+      >
+        {(link, broke) => <Video link={link} options={options} broke={broke} />}
+      </Media>
     )
   },
 })

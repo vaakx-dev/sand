@@ -3,6 +3,7 @@ import type { Kit } from '@sand/ui-kit/contract'
 import type { Renderers } from '../src/scope'
 import { parseHTML } from 'linkedom'
 import { createElement, type ReactNode } from 'react'
+import { highlight } from '../src/code/highlight'
 import { codeTemplate } from '../src/integrations/code'
 import { markdownNodes } from '../src/render'
 import { settleMarkdown } from '../src/settle'
@@ -25,10 +26,11 @@ const testKit = (): Kit => ({
   icon: () => createElement('svg'),
 }) as unknown as Kit
 
-const makeMarkdown = () => {
+const makeMarkdown = (math?: Renderers['math']) => {
   const kit = testKit()
   const renderers: Renderers = {
     kit,
+    math,
     codeView: codeTemplate(kit).render,
     scheme: () => undefined,
     code: () => undefined,
@@ -86,4 +88,22 @@ test('closed fenced code block settles immediately before a following paragraph 
   expect(settled).toBeDefined()
   expect(settled!.settled.length).toBe(1)
   expect(settled!.length).toBe('```ts\nconst a = 1\n```\n'.length)
+})
+
+test('CRLF fences keep source offsets and append until math can be typeset', () => {
+  const typeset = (tex: string) => document.createTextNode('formula: ' + tex)
+  const md = makeMarkdown({ inline: typeset, display: typeset })
+  const intro = 'First\r\n\r\n'
+  const fence = '```math\r\nx'
+  const live = md.settle(intro + fence)!
+  expect(live.length).toBe(intro.length)
+  expect(live.code!.append(fence + '\r\n+y')).toBe(true)
+  expect(live.open[0]!.textContent).toContain('x\n+y')
+  expect(live.code!.append(fence + '\r\n+y\r\n```')).toBe(false)
+  expect(md.settle(fence + '\r\n+y\r\n```')!.open[0]!.textContent).toBe('formula: x\n+y')
+})
+
+test('large patches stay plain text instead of creating a token for every line', () => {
+  const patch = '+change\n'.repeat(25_001)
+  for (const name of ['diff', 'PATCH']) expect(highlight(patch, name)).toEqual([patch])
 })
