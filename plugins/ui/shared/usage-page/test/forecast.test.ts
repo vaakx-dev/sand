@@ -118,11 +118,21 @@ describe('forecast model', () => {
     expect(pointIn(forecast, 50)?.left).toBe(1)
   })
 
-  test.each([
-    ['offline before reset', 3 * hour + 1, 5 * hour],
-    ['offline after reset', 3 * hour - 1, 5 * hour],
-    ['reset before the last reading', hour - 1, 2 * hour],
-  ] as const)('keeps the gap and sample order: %s', (_, refill, at) => {
+  test.each([0, 0.1])('carries %p remaining through long waits on both sides of a reset', left => {
+    const forecast = forecastWithHistory([
+      { at: hour, left },
+      { at: 14 * hour, left: 1, breakBefore: true, refill: 8 * hour },
+      { at: 15 * hour, left: 0.9 },
+    ])
+    expect(forecast.past.map(point => [point.at / hour, point.left])).toEqual([[1, left], [8, left], [8, 1], [14, 1], [15, 0.9]])
+    expect(pointIn(forecast, 8 * hour - 1)?.left).toBe(left)
+    expect(pointIn(forecast, 8 * hour)?.left).toBe(1)
+    expect(pointIn(forecast, 12 * hour)?.left).toBe(1)
+  })
+
+  test('keeps the gap and sample order when the reset predates the last reading', () => {
+    const refill = hour - 1
+    const at = 2 * hour
     const past = [
       { at: hour, left: 0.42 },
       { at, left: 1, breakBefore: true, refill },
@@ -132,13 +142,26 @@ describe('forecast model', () => {
     expect(pointIn(forecast, (hour + at) / 2)).toBeUndefined()
   })
 
-  test('connects readings exactly two hours either side of a reset', () => {
-    const forecast = forecastWithHistory([
-      { at: hour, left: 0.42 },
-      { at: 5 * hour, left: 1, breakBefore: true, refill: 3 * hour },
-    ])
-    expect(pointIn(forecast, 3 * hour - 1)?.left).toBe(0.42)
-    expect(pointIn(forecast, 3 * hour)?.left).toBe(1)
+  test.each([5 * hour, day, 7 * day])('every series steps at early refills and connects ordinary usage (%i ms)', duration => {
+    const at = now - hour
+    const reset = now + hour
+    const profiles = history.profiles!.map(({ account, id }) => ({
+      account,
+      id,
+      readings: [
+        { at: now - 5 * hour, used: 1, reset },
+        { at, used: 0, reset },
+        { at: now, used: 0.25, reset },
+      ],
+    }))
+    const gauges = gaugesOf(plansOf({ accounts, live: [], sources: [], home }), { ...history, profiles }, now)
+    const option = windowOptions(gauges).find(window => window.duration === duration)
+    const series = seriesOf(gauges, undefined, option, provider => provider)
+    expect(series.length).toBeGreaterThan(0)
+    for (const { forecast } of series) {
+      expect(forecast!.past.map(point => [point.at, point.left])).toEqual([[now - 5 * hour, 0], [at, 0], [at, 1], [now, 0.75]])
+      expect(forecast!.past.some(point => point.breakBefore)).toBe(false)
+    }
   })
 
   test('formats arbitrary window durations cleanly', () => {
