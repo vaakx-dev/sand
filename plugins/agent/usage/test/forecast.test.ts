@@ -93,11 +93,27 @@ test('a gap over two hours starts a new segment even with a one-point drop', () 
   expect(project(rows, []).past.at(-1)).toMatchObject({ breakBefore: true, left: 1 - 0.42 })
 })
 
+test.each([
+  ['unchanged deadline', 0.91, reset],
+  ['rescheduled deadline', 1, reset + week],
+] as const)('a full refill before the deadline steps at the observation: %s', (_, used, deadline) => {
+  const at = now - 2 * hour
+  const rows = [reading(at - 12 * 60_000, used), reading(at, 0, deadline), reading(at + 3 * 60_000, 0, deadline + 180_000)]
+  const { past } = project(rows, [])
+  expect(past.filter(point => point.refill)).toMatchObject([{ at, left: 1, refill: at }])
+  expect(past.at(-1)?.breakBefore).toBe(false)
+})
+
+test('idle quota stays flat across long waits, while unobserved consumption stays unknown', () => {
+  const rows = [reading(now - 14 * hour, 0.9), reading(now - 10 * hour, 0.9), reading(now - 6 * hour, 1), reading(now - 2 * hour, 1)]
+  expect(project(rows, []).past.filter(point => point.breakBefore).map(point => point.at)).toEqual([now - 6 * hour])
+})
+
 test('a larger correction near now stays recorded without inventing a reset or a vertical jump', () => {
   const rows = [reading(now - 60_000, 0.08, reset + week), reading(now, 0.06, reset + week)]
   const forecast = project(rows, activity)
   expect(forecast.past.slice(-2).map(point => point.left)).toEqual([1 - 0.08, 1 - 0.06])
-  expect(forecast.past.at(-1)?.breakBefore).toBe(true)
+  expect(forecast.past.at(-1)?.breakBefore).toBe(false)
   expect(forecast.past.at(-1)?.refill).toBeUndefined()
 })
 

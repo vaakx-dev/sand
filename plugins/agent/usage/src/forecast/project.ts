@@ -75,10 +75,12 @@ const pastOf = (drawn: Drawn[], start: number, now: number) => {
     if (at < start || at > now) continue
     const previous = latest.get(index)
     const reading = settledReading(previous, raw)
-    if (previous) {
-      const changed = !sameReset(previous.reset, reading.reset)
-      if (changed && previous.reset && (previous.reset <= at || sameReset(previous.reset, at))) refill = Math.min(previous.reset, at)
-      if (changed || previous.used > reading.used || at - previous.at > 2 * hour) gap = true
+    if (previous && previous.used !== reading.used) {
+      const { reset } = previous
+      const changed = !sameReset(reset, reading.reset)
+      if (changed && reset !== null && (reset <= at || sameReset(reset, at))) refill = Math.min(reset, at)
+      else if (reading.used === 0) refill = at
+      if (changed || refill !== undefined || at - previous.at > 2 * hour) gap = true
     }
     latest.set(index, reading)
     const rows = [...latest.values()]
