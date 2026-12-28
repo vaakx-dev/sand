@@ -221,11 +221,7 @@ function mutablePatch(input: PatchFields, here: string | undefined): AgentUpdate
   }
 }
 
-function requestId(given: string | undefined) {
-  return given ?? Bun.randomUUIDv7()
-}
-
-function notifyTargets(notify: z.output<typeof notifySchema> | undefined, callerId: string | undefined): string[] {
+function notifyTargets(notify: SendInput['notify'], callerId: string | undefined): string[] {
   if (notify === true) return callerId ? [callerId] : []
   if (typeof notify === 'string') return [notify]
   if (Array.isArray(notify)) return [...new Set(notify)]
@@ -278,6 +274,21 @@ async function searchAgents(input: SearchInput, context: McpToolContext) {
   return agentsText(page, filtered.length, nextCursor)
 }
 
+async function sendToAgent(input: SendInput, { call, here, actor }: McpToolContext) {
+  const prompt = await promptWithFiles(call, input.prompt, input.files, here)
+  const notify = notifyTargets(input.notify, actor?.id)
+  const sent = await call(agentSend, {
+    agentId: input.agentId,
+    prompt,
+    origin: 'mcp',
+    ...(input.label && { label: input.label }),
+    ...(input.fresh !== undefined && { fresh: input.fresh }),
+    ...(notify.length && { notify }),
+    clientRequestId: input.clientRequestId ?? Bun.randomUUIDv7(),
+  })
+  return sendText(input.agentId, sent)
+}
+
 async function createAgent(input: CreateInput, context: McpToolContext) {
   const parent = input.parent ?? (isChildRole(input.role) ? context.actor?.id : undefined)
   const payload: AgentCreateInput = {
@@ -287,32 +298,9 @@ async function createAgent(input: CreateInput, context: McpToolContext) {
   }
   const created = await context.call(agentCreate, payload)
   if (input.prompt === undefined) return `Created agent ${agentLine(created)}`
-  const prompt = await promptWithFiles(context.call, input.prompt, input.files, context.here)
-  const notify = notifyTargets(input.notify, context.actor?.id)
-  const sent = await context.call(agentSend, {
-    agentId: created.id,
-    prompt,
-    ...(input.label && { label: input.label }),
-    ...(input.fresh !== undefined && { fresh: input.fresh }),
-    ...(notify.length && { notify }),
-    clientRequestId: requestId(input.clientRequestId),
-  })
+  const sent = await sendToAgent({ ...input, agentId: created.id, prompt: input.prompt, notify: required(input.notify, 'notify') }, context)
   const link = threadLinkNote(created.id, created.name || oneLine(input.prompt, LINK_TITLE_LENGTH))
-  return `Created agent ${agentLine(created)}\n${sendText(created.id, sent)}\n${link}`
-}
-
-async function sendToAgent(input: SendInput, { call, here, actor }: McpToolContext) {
-  const prompt = await promptWithFiles(call, input.prompt, input.files, here)
-  const notify = notifyTargets(input.notify, actor?.id)
-  const sent = await call(agentSend, {
-    agentId: input.agentId,
-    prompt,
-    ...(input.label && { label: input.label }),
-    ...(input.fresh !== undefined && { fresh: input.fresh }),
-    ...(notify.length && { notify }),
-    clientRequestId: requestId(input.clientRequestId),
-  })
-  return sendText(input.agentId, sent)
+  return `Created agent ${agentLine(created)}\n${sent}\n${link}`
 }
 
 function waitTargetIds({ agentId, agentIds }: Pick<WaitInput, 'agentId' | 'agentIds'>): string[] {

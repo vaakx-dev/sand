@@ -30,8 +30,8 @@ function serveAgents(ctx: Context, service: Agents) {
       found.handle(agentCreate, input => service.create(input)),
       found.handle(agentUpdate, ({ agentId, patch }) => service.update(agentId, patch)),
       found.handle(agentDelete, ({ agentId }) => service.remove(agentId)),
-      found.handle(agentSend, ({ agentId, prompt, label, fresh, clientRequestId, notify }, caller) =>
-        service.send(agentId, prompt, { label, fresh, clientRequestId, from: caller.actor?.id, notify }),
+      found.handle(agentSend, ({ agentId, prompt, origin, ...options }, caller) =>
+        service.send(agentId, prompt, { ...options, from: caller.actor?.id, origin: caller.kind === 'agent' ? 'mcp' : origin }),
       ),
       found.handle(agentStop, ({ agentId, turn }) => service.stop(agentId, turn)),
       found.handle(agentWait, ({ agentId, turn, until, timeoutMs }) => service.wait(agentId, { turn, until, timeoutMs })),
