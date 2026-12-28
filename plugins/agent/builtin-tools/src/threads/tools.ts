@@ -17,6 +17,7 @@ import {
   botColorSchema,
   computerSchema,
   isChildRole,
+  topLevelRoles,
 } from '@sand/agents/contract'
 import { filesInput, promptWithFiles } from '@sand/attachments/contract'
 import { historyItem, historyReading, type HistoryReading, historyText, itemText, threadLinkNote } from '@sand/chats/contract'
@@ -441,6 +442,7 @@ const agentCreateTool: McpTool<typeof createInput> = {
   description:
     'Create a thread, bot, or subagent, optionally sending its first prompt. Always pass notify explicitly when prompt is provided (no default: false, true, or target agent ids).',
   input: createInput,
+  agents: topLevelRoles,
   access: 'operate',
   act: () => ({ effect: 'run', uses: 'agents' }),
   group: group.name,
@@ -475,8 +477,7 @@ const agentUpdateTool: McpTool<typeof updateInput> = {
 function createAgentWaitTool(getOrchestrator?: () => Orchestrator | undefined): McpTool<typeof waitInput> {
   return {
     name: 'agent_wait',
-    description:
-      'Wait for one or more agents to finish or need attention. Do not use agent_wait in normal bot work: start child agents and reply to the user right away with what you kicked off and their links instead of blocking.',
+    description: 'Wait for one or more agents to finish or need attention when further work depends on them.',
     input: waitInput,
     access: 'operate',
     act: () => ({ effect: 'read', uses: 'agents' }),

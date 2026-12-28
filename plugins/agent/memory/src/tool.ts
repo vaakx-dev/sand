@@ -31,7 +31,7 @@ const OUTCOME_WORDS: Record<Outcome, string> = {
 const searchDescription = 'Search lasting private memory entries by text.'
 
 const writeDescription =
-  'Save, edit, confirm, or drop lasting private memory that carries across conversations. Save only what changes future action and will still matter in a month (user preferences, taste calls, product/architecture decisions, recurring workflow rules, non-obvious environment gotchas). Never save chat history, closed discussions, task-local state, or facts a tool call can look up. Set ttl_days on postponed decisions or time-bound choices so they resurface for review. Drop or supersede entries as soon as they become stale or wrong.'
+  'Manage private memory across conversations. Before saving or confirming, check loaded global, role and project instructions. Keep only durable guidance they do not already cover, including scoped exceptions. Exclude personal or health information, secrets, chat history, closed discussions, task state and facts tools can look up. Use supersedes to replace an entry or drop it if obsolete or redundant.'
 
 const searchInput = z.object({
   query: z.string().min(1).describe('Search terms'),
@@ -40,7 +40,7 @@ const searchInput = z.object({
 const writeInput = z.object({
   action: z
     .enum(['save', 'drop', 'keep'])
-    .describe('save: add or edit an entry; drop: remove a stale or wrong entry; keep: confirm a candidate or stale entry is still true'),
+    .describe('save: add or edit an entry; drop: retire an entry; keep: confirm a candidate or stale entry is still true'),
   kind: z
     .enum(entryKinds)
     .optional()
@@ -50,7 +50,7 @@ const writeInput = z.object({
     .string()
     .max(ENTRY_LIMIT, { error: lengthError })
     .optional()
-    .describe('Concise, durable statement that changes future action (max 500 chars); skip chat history, closed discussions, task-local state, and facts tools can look up'),
+    .describe('What to do differently and when it applies (max 500 chars)'),
   id: z.string().optional().describe('An entry to edit with save, to drop, or to keep'),
   supersedes: z.string().optional().describe('An entry the saved one replaces'),
   ttl_days: z
@@ -58,7 +58,7 @@ const writeInput = z.object({
     .int()
     .positive()
     .optional()
-    .describe('Days until it needs checking again; set on postponed decisions or time-bound choices so they resurface instead of locking in old advice'),
+    .describe('Days until durable guidance should be checked again'),
   file: z.string().optional().describe('A file it describes; it goes stale when the file changes'),
 })
 
@@ -70,7 +70,7 @@ function given<T>(value: T | undefined, field: string, action: string): T {
 }
 
 function lasting(text: string): string {
-  if (TASK_LOCAL.test(text)) throw new Error('That reads as steering for the current task. Memory keeps only what holds across tasks; leave it out or say it in general terms.')
+  if (TASK_LOCAL.test(text)) throw new Error('That reads as steering for the current task. Leave it out of memory; keep only guidance that holds across tasks.')
   return text
 }
 

@@ -51,6 +51,71 @@ test('a subagent sends only the highest priority global and its own project rule
   expect(JSON.stringify(body).match(/FALLBACK_CODEX_ONLY/g)).toHaveLength(1)
 })
 
+test('a bot picks up edits and removals on the next turn without losing its history', async () => {
+  sand = await startSand([api('a', [[said('one')], [said('two')], [said('three')], [said('four')]])], { plugins: ['core/agents'] })
+  const bot = sand.agent({ role: 'bot', name: 'Guide', cwd: join(sand.home, 'repo'), model: 'a/m' })
+  const chat = sand.sessions.require(bot.id)
+  const shared = join(sand.home, 'AGENTS.md')
+  const role = join(sand.home, 'BOTS.md')
+  await Bun.write(shared, 'SHARED_FIRST')
+  await Bun.write(role, 'ROLE_FIRST')
+  await sand.turns.run(chat, 'start')
+  await Bun.write(shared, 'SHARED_LATER')
+  await sand.turns.run(chat, 'continue')
+  await Bun.file(shared).delete()
+  await Bun.write(role, 'ROLE_LATER')
+  await sand.turns.run(chat, 'finish')
+  await sand.turns.run(chat, 'check')
+
+  const bodies = sent('a')
+  expect(bodies.map(body => body.system[0]!.text.match(/(?:SHARED|ROLE)_[A-Z]+/g))).toEqual([
+    ['SHARED_FIRST', 'ROLE_FIRST'],
+    ['SHARED_LATER', 'ROLE_FIRST'],
+    ['ROLE_LATER'],
+    ['ROLE_LATER'],
+  ])
+  expectPrefix(bodies[2]!, bodies[3]!)
+  expect(texts(bodies[3]!)).toEqual(['start', 'one', 'continue', 'two', 'finish', 'three', 'check'])
+})
+
+test('each model refreshes its own bot prompt when a rule is retired', async () => {
+  sand = await startSand([api('a', [[said('one')], [said('four')]]), api('b', [[said('two')], [said('three')]])], { plugins: ['core/agents', 'agent/memory'] })
+  const bot = sand.agent({ role: 'bot', name: 'Guide', model: 'a/m' })
+  const chat = sand.sessions.require(bot.id)
+  const { entry } = await sand.memory.save({ agentId: bot.id, kind: 'rule', topic: 'units', text: 'Show weights in grams.' })
+  await sand.turns.run(chat, 'Start')
+  use(chat, 'b/m')
+  await sand.turns.run(chat, 'Switch')
+  await sand.memory.drop(bot.id, entry.id)
+  await sand.turns.run(chat, 'Continue')
+  use(chat, 'a/m')
+  await sand.turns.run(chat, 'Return')
+
+  for (const source of ['b', 'a']) {
+    const requests = sent(source)
+    expect(requests.map(body => body.system[0]!.text.includes(entry.text))).toEqual([true, false])
+    expect(requests[1]!.messages[0]).toEqual(requests[0]!.messages[0])
+  }
+})
+
+test('a bot keeps its prefix through its own addition but stops receiving a replaced decision immediately', async () => {
+  const save = (text: string) => ({ type: 'call', name: 'memory_write', input: { action: 'save', kind: 'decision', topic: 'units', text } }) as const
+  const yards = 'Report distances in yards.'
+  const metres = 'Report distances in metres.'
+  const replies = api('a', [[save(yards)], [said('saved')], [save(metres)], [said('changed')], [said('next')]])
+  sand = await startSand([replies], { plugins: ['core/agents', 'agent/memory'] })
+  const bot = sand.agent({ role: 'bot', name: 'Guide', model: 'a/m' })
+  const chat = sand.sessions.require(bot.id)
+  await sand.turns.run(chat, 'Remember the units')
+  await sand.turns.run(chat, 'Update the units')
+  await sand.turns.run(chat, 'Continue')
+
+  const requests = sent('a')
+  expectPrefix(requests[0]!, requests[1]!)
+  expect(requests.map(body => [yards, metres].filter(text => body.system[0]!.text.includes(text)))).toEqual([[], [], [yards], [metres], [metres]])
+  expectPrefix(requests[3]!, requests[4]!)
+})
+
 test('a model gets the same growing prefix every step and turn, so its cache stays warm', async () => {
   sand = await startSand([api('a', [[said('one')], [{ type: 'call', name: 'echo', input: { word: 'x' } }], [said('two')], [said('three')]])])
   sand.tool('echo', ({ word }) => String(word))

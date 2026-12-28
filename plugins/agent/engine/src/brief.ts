@@ -6,7 +6,7 @@ import { stepTools } from './contract'
 function sessionBrief(ctx: EngineContext): Brief {
   const session = (id: string) => ctx.get(sessions)!.require(id)
   return {
-    system: (conversation, model) => ctx.context.system(session(conversation.id), model),
+    prompt: conversation => ctx.context.prepare(session(conversation.id)),
     tools(conversation, messages) {
       const found = session(conversation.id)
       return ctx.waterfall(stepTools, ctx.context.tools(found, messages), found)

@@ -1,5 +1,5 @@
 import { type LLMEvent, ProviderTrouble, RequestRejected, StreamStalled } from '@sand/accounts/contract'
-import { internalNoteBlock, jsonPreview, type Message, promptContent, textOf, type ToolCallBlock, type ToolResultBlock } from '@sand/chats/contract'
+import { internalNoteBlock, isHumanOrigin, jsonPreview, type Message, promptContent, textOf, type ToolCallBlock, type ToolResultBlock } from '@sand/chats/contract'
 import { media } from '@sand/media/contract'
 import { contextOverflow, providerThreads } from '@sand/provider-threads/contract'
 import { conceal } from '@sand/tools/contract'
@@ -17,7 +17,6 @@ import type { TurnHooks, TurnRun } from './turn'
 import { createWaiting } from './waiting'
 
 const noticeOrigins = new Set<TurnOrigin>(['job', 'wake', 'routine'])
-const userOrigins = new Set<TurnOrigin>(['user', 'cli', 'print'])
 const USER_EMPTY_REPLY_NUDGE = 'Your last reply was empty. Continue the task or give your answer.'
 const SILENT_ALLOWED_NUDGE = `${USER_EMPTY_REPLY_NUDGE} If you meant to say nothing, end your turn again without writing anything.`
 const troublePausesMs = [1_000, 2_000, 4_000, 8_000]
@@ -195,7 +194,7 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun, kickoff?: K
     const taken = ctx.ledger.tx(() => {
       checkOwner()
       const kept = steers.flatMap((item, index) => (stores.pending.remove(session.id, item.id) ? [{ item, save: prepared[index]! }] : []))
-      for (const { item, save } of kept) save({ ...turn, at: item.at, clientRequestId: item.clientRequestId })
+      for (const { item, save } of kept) save({ ...turn, at: item.at, clientRequestId: item.clientRequestId, promptOrigin: item.origin })
       return kept.length > 0
     })
     if (taken) announce.pending(session)
@@ -203,7 +202,7 @@ function createHooks(ctx: EngineContext, owned: Owned, run: TurnRun, kickoff?: K
   }
 
   const suppressNudge = noticeOrigins.has(info.origin)
-  const nudgeText = userOrigins.has(info.origin) ? USER_EMPTY_REPLY_NUDGE : SILENT_ALLOWED_NUDGE
+  const nudgeText = isHumanOrigin(info.origin) ? USER_EMPTY_REPLY_NUDGE : SILENT_ALLOWED_NUDGE
   let nudged = suppressNudge
   const nudge = () => {
     if (suppressNudge || nudged) return false

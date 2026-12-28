@@ -44,4 +44,5 @@ export const schema = [
   [],
   [],
   [],
+  ['alter table provider_threads add column prompt_revision text'],
 ]

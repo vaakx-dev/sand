@@ -1,6 +1,6 @@
 import { agentLimits, agents, type AgentLimits, type Agents, type AgentSummary } from '@sand/agents/contract'
 import type { Session } from '@sand/chats/contract'
-import type { Conversation } from '@sand/engine/contract'
+import type { SystemPrompt } from '@sand/engine/contract'
 import { paths } from '@sand/paths/contract'
 import { tools } from '@sand/tools/contract'
 import { definePlugin } from 'drydock'
@@ -49,19 +49,27 @@ export default definePlugin({
     })
 
     const written = createInstructions(ctx.tools, ctx.paths, config.instructions)
-    const shared = async (conversation: Conversation) => [(await SHARED_FILE).trimEnd(), ...(await ctx.waterfall(promptSections, [], conversation))]
+    async function prepare(session: Session): Promise<SystemPrompt> {
+      const agent = registry?.get(session.id)
+      const role = agent?.role ?? roleFromSession(session)
+      const name = agent?.name ?? (session.title || undefined)
+      const intro = roleIntro(role, { name })
+      const shared = (await SHARED_FILE).trimEnd()
+      const [extra, project] = await Promise.all([limitNotes(session, limits), written.project(session.cwd, session.project, role)])
+      const revision = Bun.SHA256.hash(JSON.stringify([intro, extra, shared, project, written.additional, session.cwd]), 'hex')
+      return {
+        revision,
+        async render(model) {
+          const peers = folderPeers(agent, registry)
+          const sections = await ctx.waterfall(promptSections, [], session)
+          const base = await ctx.waterfall(promptBase, [intro, ...peers, ...extra, shared, ...sections], session)
+          return compose(written, session, model, base, [project])
+        },
+      }
+    }
     ctx.provide(context, {
-      async system(session, model) {
-        const agent = registry?.get(session.id)
-        const role = agent?.role ?? roleFromSession(session)
-        const name = agent?.name ?? (session.title || undefined)
-        const peers = folderPeers(agent, registry)
-        const intro = roleIntro(role, { name })
-        const extra = await limitNotes(session, limits)
-        const base = await ctx.waterfall(promptBase, [intro, ...peers, ...extra, ...(await shared(session))], session)
-        const project = await written.project(session.cwd, session.project, role)
-        return compose(written, session, model, base, [project])
-      },
+      prepare,
+      system: async (session, model) => (await prepare(session)).render(model),
       tools: (session, messages) => ctx.tools.specs(messages, session),
     })
   },

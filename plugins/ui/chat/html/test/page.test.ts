@@ -43,6 +43,24 @@ const call = async (name: string, input: Record<string, unknown>, files: Record<
   return { result: resultOf(sand.requests('fake')[1]!), shown }
 }
 
+test.skipIf(!(await findBrowser()))('the skill workflow shows the previewed file at its measured height', async () => {
+  const skill = await Bun.file(join(import.meta.dir, '../skills/html-render/SKILL.md')).text()
+  const calls = Array.from(skill.matchAll(/`(\w+)\((\{.*?\})\)`/g), ([, name, input]) => [
+    { type: 'call' as const, name: name!, input: JSON.parse(input!) },
+  ])
+  sand = await startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies: [...calls, [said('Done.')]] }], {
+    plugins: ['ui/chat/html'],
+  })
+  const page = '<!doctype html><main style="height:237px">Orders</main>'
+  await Bun.write(join(sand.home, 'report.html'), page)
+  await sand.app.get(tools)!.choose('html', 'always')
+  const chat = sand.chat('fake/m')
+  await sand.turns.run(chat, 'Show the report')
+  const entry = chat.path().find(entry => entry.type === 'html-render')?.data as HtmlRenderEntry | undefined
+  expect(entry?.height).toBe(237)
+  expect(await sand.ask(htmlPage, { session: chat.id, render: entry!.id })).toContain('Orders')
+}, 30_000)
+
 test('html render shows a page passed as markup', async () => {
   const { result, shown } = await call('html', { action: 'render', html: '<p>Sales rose</p>', title: 'Chart' })
 

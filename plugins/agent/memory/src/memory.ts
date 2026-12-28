@@ -37,7 +37,7 @@ function supersededIn(entries: Entry[]): { old: Entry; now: Entry }[] {
 }
 
 function createMemory({ store, agents, changed }: MemoryOptions) {
-  const briefs = new Map<string, string>()
+  const deferred = new Map<string, { turn: string; before: string; after: string }>()
   const serial = keyedSerial()
 
   const requireAgent = (agentId: string) => {
@@ -61,16 +61,25 @@ function createMemory({ store, agents, changed }: MemoryOptions) {
     return { agentId, entries: ordered(entries.filter(live)), health: healthOf(entries, Date.now()), etag: store.etag(agentId) }
   }
 
-  const commit = async (agentId: string, entries: Entry[], origin: Origin): Promise<MemoryEntries> => {
+  const revisionOf = (agentId: string, turn: string) => {
+    const current = store.etag(agentId)
+    const own = deferred.get(agentId)
+    return own?.turn === turn && own.after === current ? own.before : current
+  }
+
+  const commit = async (agentId: string, entries: Entry[], origin: Origin, deferForTurn?: string): Promise<MemoryEntries> => {
     if (!entries.length) return listing(agentId)
-    store.apply(agentId, entries, crypto.randomUUID())
+    const before = deferForTurn && entries.every(live) ? revisionOf(agentId, deferForTurn) : undefined
+    const after = store.apply(agentId, entries, crypto.randomUUID())
+    if (deferForTurn && before !== undefined) deferred.set(agentId, { turn: deferForTurn, before, after })
+    else deferred.delete(agentId)
     const snapshot = await listing(agentId)
     changed({ ...snapshot, origin })
     return snapshot
   }
 
-  const act = async (agentId: string, id: string, action: Action, origin: Origin) =>
-    commit(agentId, await acted({ entries: store.entries(agentId), id, action, now: Date.now(), locate: locate(agentId) }), origin)
+  const act = async (agentId: string, id: string, action: Action, origin: Origin, turn?: string) =>
+    commit(agentId, await acted({ entries: store.entries(agentId), id, action, now: Date.now(), locate: locate(agentId) }), origin, turn)
 
   const putEntry = (input: MemorySaveInput): Entry => {
     const now = Date.now()
@@ -151,7 +160,7 @@ function createMemory({ store, agents, changed }: MemoryOptions) {
       return serial(agentId, () => act(agentId, id, 'keep', 'user'))
     },
     forget(agentId) {
-      briefs.delete(agentId)
+      deferred.delete(agentId)
       store.forget(agentId)
     },
   }
@@ -159,19 +168,12 @@ function createMemory({ store, agents, changed }: MemoryOptions) {
   const brief = async (conversation: Conversation) => {
     const agent = memoryAgent(conversation)
     if (!agent) return undefined
-    briefs.set(conversation.id, store.etag(agent.id))
     return memorySection(await present(agent.id), Date.now())
   }
 
-  const changedElsewhere = (conversation: Conversation) => {
+  const revision = (conversation: Conversation, turn: string) => {
     const agent = memoryAgent(conversation)
-    if (!agent) return false
-    const seen = briefs.get(conversation.id)
-    return seen !== undefined && store.etag(agent.id) !== seen
-  }
-
-  const witnessed = (conversation: Conversation, before: string, after: string) => {
-    if (briefs.get(conversation.id) === before) briefs.set(conversation.id, after)
+    return agent && revisionOf(agent.id, turn)
   }
 
   const superseded = (conversation: Conversation) => {
@@ -187,24 +189,16 @@ function createMemory({ store, agents, changed }: MemoryOptions) {
     if (!agent) throw new Error('This conversation has no private memory')
     const agentId = agent.id
     const task = `${conversation.id}/${turn}`
-    const witnessedWrite = async <T>(write: () => Promise<T> | T) => {
-      const before = store.etag(agentId)
-      const result = await write()
-      witnessed(conversation, before, store.etag(agentId))
-      return result
-    }
     return {
       save: (draft: Draft, file: string | undefined) =>
-        serial(agentId, () =>
-          witnessedWrite(async () => {
-            const trigger = file === undefined ? undefined : await triggerAt(agent.cwd, file)
-            const saved = save({ entries: store.entries(agentId), draft, trigger, task, now: Date.now() })
-            await commit(agentId, saved.changed, 'agent')
-            return saved
-          }),
-        ),
-      drop: id => serial(agentId, () => witnessedWrite(async () => void (await act(agentId, id, 'drop', 'agent')))),
-      keep: id => serial(agentId, () => witnessedWrite(async () => void (await act(agentId, id, 'keep', 'agent')))),
+        serial(agentId, async () => {
+          const trigger = file === undefined ? undefined : await triggerAt(agent.cwd, file)
+          const saved = save({ entries: store.entries(agentId), draft, trigger, task, now: Date.now() })
+          await commit(agentId, saved.changed, 'agent', saved.outcome === 'edited' ? undefined : turn)
+          return saved
+        }),
+      drop: id => serial(agentId, async () => void (await act(agentId, id, 'drop', 'agent'))),
+      keep: id => serial(agentId, async () => void (await act(agentId, id, 'keep', 'agent', turn))),
       search: query => serial(agentId, async () => store.search(agentId, query)),
     }
   }
@@ -212,7 +206,7 @@ function createMemory({ store, agents, changed }: MemoryOptions) {
   return {
     memory,
     brief,
-    changedElsewhere,
+    revision,
     superseded,
     remembering,
     tidy: tidyAll,

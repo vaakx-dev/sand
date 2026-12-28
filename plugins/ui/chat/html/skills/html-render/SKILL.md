@@ -1,19 +1,20 @@
 ---
 name: html-render
-description: 'Style, theme, and layout rules for inline html_render pages. Triggers: "html_render", "chart", "table", "inline html".'
+description: 'Preview and render inline pages with the html tool. Triggers: "html", "chart", "table", "inline html".'
 ---
 
 The page sits inside your reply on the chat's background: build it as part of the reply, not a website.
 
 ## Workflow
 
-1. Write one self-contained page.
-2. Check it with `html_preview`. It returns a screenshot, the page's real height and its console output. Fix what the screenshot or the console shows, and check again. Pass `width` 390 to check a phone.
-3. Publish it with `html_render` and only a `title`. That shows exactly the page you last checked, at the height preview measured.
+Use the `html` tool for both steps:
 
-Pass the document itself as `html`, or write it to a file and pass `path`. A `path` to an image, video, or audio file shows that file directly as the page. A page is at most {{limit}} characters.
+1. `html({"action":"preview","path":"report.html"})` returns a screenshot, measured height and console output. Inspect them, fix any issues and preview again. Add `"width":390` to check a phone.
+2. `html({"action":"render","title":"Report"})` shows the last successful preview in this conversation at its measured height. Omit `html`, `path` and `height` to reuse it.
 
-If no browser is installed, `html_preview` says so. Publish anyway, pass a height you estimate, and tell the reader it was not checked.
+Pass one self-contained document as `html` (up to {{limit}} characters) or use `path` for an HTML file, image, video or audio clip.
+
+If no browser is installed, call `html` with `action: "render"`, `title`, the original `html` or `path`, and an estimated `height`. Tell the reader the page was not checked.
 
 ## Layout
 

@@ -2,7 +2,7 @@ import { agentNotify, agentWait, type AgentNotify } from '@sand/agents/contract'
 import { startSand, type Sand } from '@sand/harness'
 import type { McpToolContext } from '@sand/mcp-server/contract'
 import { orchestrator, type Orchestrator } from '@sand/orchestrator/contract'
-import { messagedNote } from '@sand/tools/contract'
+import { messagedNote, tools } from '@sand/tools/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { WAIT_REPLY_LIMIT, waitText } from '../src/threads/text'
 import { agentDeleteTool, createThreadTools, threadTools } from '../src/threads/tools'
@@ -36,6 +36,26 @@ function runWith(instance: Sand, name: string, input: Record<string, unknown>, a
 function run(name: string, input: Record<string, unknown>) {
   return runWith(sand, name, input)
 }
+
+test('threads and bots can create agents while subagents can inspect and message existing agents', async () => {
+  const registry = sand.app.get(tools)!
+  const names = (id: string) => registry.specs([], sand.sessions.require(id)).map(spec => spec.name)
+  const thread = sand.agents.create({ role: 'thread', name: 'Planning' })
+  const bot = sand.agents.create({ role: 'bot', name: 'Lead' })
+  const sub = sand.agents.create({ role: 'sub', parent: bot.id, name: 'Review' })
+  try {
+    expect(names(thread.id)).toContain('agent_create')
+    expect(names(bot.id)).toContain('agent_create')
+    const available = names(sub.id)
+    expect(available).toContain('agent_get')
+    expect(available).toContain('agent_send')
+    expect(available).not.toContain('agent_create')
+  } finally {
+    await sand.agents.remove(sub.id)
+    await sand.agents.remove(bot.id)
+    await sand.agents.remove(thread.id)
+  }
+})
 
 test('agent creation needs a role and both name inputs report the exact excess', () => {
   expect(() => run('agent_create', {})).toThrow(/Required.*thread, bot, or sub/)

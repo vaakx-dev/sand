@@ -71,8 +71,8 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
     updated = case when $type = 'system' then updated else max(coalesce(updated, $at), $at) end,
     messages = messages + ($type = 'message') where id = $session`)
   const insert = db.query<{ seq: number }, Record<string, string | number | null>>(
-    `insert into entries (id, session, parent, at, type, data, size, seq, turn, client_request_id)
-     values ($id, $session, $parent, $at, $type, $data, $size, (select seq from changes where session = $session), $turn, $clientRequestId)
+    `insert into entries (id, session, parent, at, type, data, size, seq, turn, client_request_id, prompt_origin)
+     values ($id, $session, $parent, $at, $type, $data, $size, (select seq from changes where session = $session), $turn, $clientRequestId, $promptOrigin)
      returning seq`,
   )
   const headOf = db.query<{ head: string | null }, { id: string }>('select head from chats where id = $id')
@@ -129,14 +129,20 @@ export const createSession = (ledger: Ledger, info: SessionInfo, hooks: SessionH
     return map
   }
 
-  const write = (type: string, data: unknown, json: string, { id = Bun.randomUUIDv7(), at = Date.now(), turn, clientRequestId }: AppendMeta) => {
+  const write = (type: string, data: unknown, json: string, { id = Bun.randomUUIDv7(), at = Date.now(), turn, clientRequestId, promptOrigin }: AppendMeta) => {
     const size = json.length
     return tx(() => {
       const parent = current()
       advance.run({ session: info.id, head: id, type, at })
-      const { seq } = insert.get({ id, session: info.id, parent, at, type, data: json, size, turn: turn ?? null, clientRequestId: clientRequestId ?? null })!
+      const { seq } = insert.get({
+        id, session: info.id, parent, at, type, data: json, size,
+        turn: turn ?? null, clientRequestId: clientRequestId ?? null, promptOrigin: promptOrigin ?? null,
+      })!
       known = id
-      const entry: Entry = { id, session: info.id, parent, at, type, data, seq, ...(turn && { turn }), ...(clientRequestId && { clientRequestId }) }
+      const entry: Entry = {
+        id, session: info.id, parent, at, type, data, seq,
+        ...(turn && { turn }), ...(clientRequestId && { clientRequestId }), ...(promptOrigin && { promptOrigin }),
+      }
       return { entry, size }
     })
   }

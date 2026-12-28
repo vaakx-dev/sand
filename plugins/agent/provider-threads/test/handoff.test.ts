@@ -54,6 +54,20 @@ test('a handoff keeps whole items, newest and the first prompt first, skips what
   expect(none.context).toContain(': 0 shown, 6 left out.')
 })
 
+test('a prompt larger than the available context keeps both ends and a way to retrieve the rest without displacing whole replies', () => {
+  const ask = item('ask', 'user', 0)
+  ask.text += `Use violet. ${'𝄞'.repeat(20_000)} Keep blue.`
+  const reply = item('reply', 'assistant', 400)
+  const selected = select([ask, reply], coverage, 3_000)
+  const [excerpt, answer] = selected.items
+  expect(answer).toEqual(reply)
+  expect(excerpt!.text).toStartWith('[Historical user; item=ask]\nUse violet.')
+  expect(excerpt!.text).toEndWith('Keep blue.')
+  expect(excerpt!.text).toContain('history_read item=ask')
+  expect(Buffer.from(excerpt!.text).toString()).toBe(excerpt!.text)
+  expect(Buffer.byteLength(JSON.stringify([selected.context, excerpt, answer]))).toBeLessThan(3_000)
+})
+
 test('a handoff always carries the compaction summary, even when nothing else fits', () => {
   const items = [item('summary', 'user', 5_000, 'summary'), item('ask', 'user', 100), item('reply', 'assistant', 10)]
 

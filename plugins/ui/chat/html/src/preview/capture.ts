@@ -34,7 +34,7 @@ const flags = [
 ]
 
 const noBrowser =
-  'No Chrome, Edge or Chromium was found on this machine, so this page cannot be checked or measured here. Publish it with html_render and pass a height you estimate, and say it was not checked.'
+  'No Chrome, Edge or Chromium was found. To show the unchecked page, retry with action "render", a title, the original html or path and an estimated height. Tell the reader it was not checked.'
 
 const levels: Partial<Record<string, ConsoleLevel>> = { log: 'log', debug: 'log', info: 'info', warn: 'warning', warning: 'warning', error: 'error', assert: 'error' }
 

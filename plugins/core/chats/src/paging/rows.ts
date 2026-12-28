@@ -1,9 +1,14 @@
-import type { Entry } from '../contract'
+import type { Entry, PromptOrigin } from '../contract'
 import type { Database } from 'bun:sqlite'
 
-export type Row = Omit<Entry, 'data' | 'turn' | 'clientRequestId'> & { data: string; turn: string | null; clientRequestId: string | null }
+export type Row = Omit<Entry, 'data' | 'turn' | 'clientRequestId' | 'promptOrigin'> & {
+  data: string
+  turn: string | null
+  clientRequestId: string | null
+  promptOrigin: PromptOrigin | null
+}
 
-export const entryColumns = 'e.id, e.session, e.parent, e.at, e.type, e.data, coalesce(e.seq, e.rowid) as seq, e.turn, e.client_request_id as clientRequestId'
+export const entryColumns = 'e.id, e.session, e.parent, e.at, e.type, e.data, coalesce(e.seq, e.rowid) as seq, e.turn, e.client_request_id as clientRequestId, e.prompt_origin as promptOrigin'
 
 const parseData = (data: string): unknown => {
   try {
@@ -13,7 +18,7 @@ const parseData = (data: string): unknown => {
   }
 }
 
-export const parseRow = ({ id, session, parent, at, type, data, seq, turn, clientRequestId }: Row): Entry => ({
+export const parseRow = ({ id, session, parent, at, type, data, seq, turn, clientRequestId, promptOrigin }: Row): Entry => ({
   id,
   session,
   parent,
@@ -23,6 +28,7 @@ export const parseRow = ({ id, session, parent, at, type, data, seq, turn, clien
   seq,
   ...(turn && { turn }),
   ...(clientRequestId && { clientRequestId }),
+  ...(promptOrigin && { promptOrigin }),
 })
 
 export const rowsById = (db: Database) => {

@@ -1,10 +1,11 @@
 import type { ToolSpec } from '@sand/accounts/contract'
 import type { Message, Session } from '@sand/chats/contract'
-import type { Conversation } from '@sand/engine/contract'
+import type { Conversation, SystemPrompt } from '@sand/engine/contract'
 import { event, service } from 'drydock'
 import { replaceIntro, roleFromSession, roleIntro, type RoleContext } from './roles'
 
 interface ContextBuilder {
+  prepare(session: Session): Promise<SystemPrompt>
   system(session: Session, model: string): Promise<string>
   tools(session: Session, messages: Message[]): ToolSpec[]
 }

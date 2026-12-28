@@ -1,3 +1,11 @@
+export const promptOrigins = ['user', 'job', 'wake', 'review', 'agent', 'routine', 'print', 'cli', 'mcp', 'bot', 'resume'] as const
+
+export type PromptOrigin = (typeof promptOrigins)[number]
+
+export function isHumanOrigin(origin: PromptOrigin | undefined) {
+  return origin === 'user' || origin === 'cli' || origin === 'print'
+}
+
 export interface Entry {
   id: string
   session: string
@@ -8,12 +16,8 @@ export interface Entry {
   seq: number
   turn?: string
   clientRequestId?: string
+  promptOrigin?: PromptOrigin
   slim?: boolean
 }
 
-export interface AppendMeta {
-  id?: string
-  at?: number
-  turn?: string
-  clientRequestId?: string
-}
+export type AppendMeta = Partial<Pick<Entry, 'id' | 'at' | 'turn' | 'clientRequestId' | 'promptOrigin'>>

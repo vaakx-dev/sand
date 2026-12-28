@@ -13,7 +13,7 @@ const SOFT_LIMIT = 8_000
 const FOOTER_ROOM = 400
 const OWN_KINDS: EntryKind[] = ['rule', 'decision', 'pointer', 'observation']
 const HEADING =
-  '## Your memory\n\nYours alone, across all your conversations. Save durable preferences, decisions, rules, and gotchas that would cause problems if forgotten in a month; drop or supersede entries as soon as they stop being true.\n\n'
+  '## Your memory\n\nYours alone, across all your conversations. Save only preferences, decisions, rules or gotchas that will still change what you do in a month. Never copy or paraphrase loaded global, role or project instructions. For a local exception, save only what differs and where it applies. Never save personal or health information or secrets. Supersede changed guidance and drop obsolete or redundant entries.\n\n'
 const SECTION_END = /\n<\/memory>/
 
 function groupsOf(entries: Entry[], now: number): Group[] {
@@ -60,7 +60,7 @@ function footerOf(entries: Entry[], now: number, omitted: number): string[] {
   const stale = entries.filter(entry => entry.status === 'stale').length
   return [
     candidates && `${plural(candidates, 'candidate waits', 'candidates wait')} to recur in another task or be confirmed.`,
-    stale && `${plural(stale, 'entry is', 'entries are')} stale or due for revisit: circle back (unprompted for postponed decisions), then keep, edit, or drop.`,
+    stale && `${plural(stale, 'entry is', 'entries are')} stale or due for revisit: keep, edit, or drop.`,
     overBudget(entries, now) && `Your memory is over its ${SOFT_LIMIT.toLocaleString('en')} character budget: merge or drop entries.`,
     omitted && `${plural(omitted, 'more entry is', 'more entries are')} not shown: search memory for them.`,
   ].filter((line): line is string => Boolean(line))

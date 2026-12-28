@@ -9,6 +9,7 @@ import { evict } from 'drydock'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { briefTools } from '../src/contract'
 
 let sand: Sand
 
@@ -50,6 +51,45 @@ test('a fixed tool set changed after an accounts reload starts a fresh thread wi
   expect(sent()[1]).toMatch(handoff)
   expect(sent()[1]).toContain('\nn1')
   expect(generations()).toEqual(['1:retired', '2:idle'])
+})
+
+test('changing a fixed tool description carries the prior prompt and tool result into a working fresh session', async () => {
+  const prompt = `Use the violet sample. ${'a'.repeat(30_000)} Keep the blue control.`
+  const output = 'violet'.repeat(800)
+  const call = (id: string, word: string) => ({ type: 'call', name: 'echo', id, input: { word } }) as const
+  const replies: Source['replies'] = [[call('c1', output)], [said('measured'), { type: 'context', window: 200_000 }], [call('c2', 'blue')], [said('compared')], [said('done')]]
+  sand = await startSand([app(replies, { toolLoading: 'fixed', inject: ['ok'] })])
+  sand.tool('echo', ({ word }) => String(word))
+  const chat = sand.chat('n/m')
+  await sand.turns.run(chat, prompt)
+  sand.llm.release!(threadOf(chat))
+  sand.app.on(briefTools, tools => tools.map(tool => tool.name === 'echo' ? { ...tool, description: 'Repeat the sample name' } : tool))
+  await sand.turns.run(chat, 'compare')
+  await sand.turns.run(chat, 'finish')
+
+  expect(kinds()).toEqual(['open', 'send', 'answer', 'close', 'open', 'inject', 'send', 'answer', 'send'])
+  const history = sand.native('n').find(call => call.type === 'inject')!.text
+  expect(history).toContain(prompt)
+  expect(history).toContain(`\n${output}\n`)
+  expect(history).toContain('measured')
+  expect(sent()).toEqual([prompt, 'compare', 'finish'])
+  expect(sand.native('n')[7]).toMatchObject({ type: 'answer', id: 'c2', text: 'blue' })
+  expect(generations()).toEqual(['1:retired', '2:idle'])
+})
+
+test('editing bot rules reopens the native session once and resumes without replaying history', async () => {
+  sand = await startSand([app([[said('n1')], [said('n2')], [said('n3')]])], { plugins: ['core/agents'] })
+  const bot = sand.agent({ role: 'bot', name: 'Guide', cwd: sand.home, model: 'n/m' })
+  const chat = sand.sessions.require(bot.id)
+  await sand.turns.run(chat, 'one')
+  await Bun.write(join(sand.home, 'BOTS.md'), 'Report the result first.')
+  await sand.turns.run(chat, 'two')
+  await sand.turns.run(chat, 'three')
+
+  expect(kinds()).toEqual(['open', 'send', 'close', 'open', 'send', 'send'])
+  expect(sand.native('n')[3]).toMatchObject({ resume: 'n-thread-1' })
+  expect(sent()).toEqual(['one', 'two', 'three'])
+  expect(generations()).toEqual(['1:idle'])
 })
 
 test('a released native thread is reopened by its native id and sent only what is new', async () => {
