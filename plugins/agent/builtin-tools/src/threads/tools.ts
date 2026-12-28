@@ -22,6 +22,7 @@ import { filesInput, promptWithFiles } from '@sand/attachments/contract'
 import { historyItem, historyReading, type HistoryReading, historyText, itemText, threadLinkNote } from '@sand/chats/contract'
 import { compactTimeoutMs, contextCompact } from '@sand/compaction/contract'
 import type { McpGroup, McpTool, McpToolContext } from '@sand/mcp-server/contract'
+import { subagentPurposes } from '@sand/model/contract'
 import { historyRead, type HistoryRead, itemRead, liveText, type Orchestrator } from '@sand/orchestrator/contract'
 import { messagedNote } from '@sand/tools/contract'
 import { oneLine } from '@sand/util'
@@ -109,6 +110,7 @@ const getInput = z.object({
 const createInput = z
   .object({
     role: agentRoleSchema(z).describe('Agent role: thread, bot, or sub'),
+    purpose: z.enum(subagentPurposes).optional().describe('Subagents only. Use reviewer for independent review, otherwise worker. Omit model to use the configured choice.'),
     parent: z.string().min(1).optional().describe('Parent agent id (defaults to caller for subagents)'),
     ...mutableFields,
     prompt: z
@@ -282,6 +284,7 @@ async function createAgent(input: CreateInput, context: McpToolContext) {
   const payload: AgentCreateInput = {
     ...mutablePatch(input, context.here),
     role: input.role,
+    ...(input.purpose && { purpose: input.purpose }),
     ...(parent && { parent }),
   }
   const created = await context.call(agentCreate, payload)

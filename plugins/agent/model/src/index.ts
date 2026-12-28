@@ -13,7 +13,7 @@ import { serveSettings } from './serve'
 export default definePlugin({
   name: 'model',
   inject: { sandConfig },
-  config: z.object({ default: sessionSettings(z).optional(), subagent: sessionSettings(z).optional(), text: sessionSettings(z).optional() }),
+  config: z.object({ default: sessionSettings(z).optional(), subagent: sessionSettings(z).optional(), reviewer: sessionSettings(z).optional(), text: sessionSettings(z).optional() }),
   apply(ctx, config) {
     const current = () => ctx.get(llm)
     const picks = createPicks(ctx.sandConfig, config, current)
@@ -25,7 +25,12 @@ export default definePlugin({
       state: choices.state,
       pick: picks.pick,
       change: choices.change,
-      match: (asked, near) => matchSettings(asked, current(), near),
+      match({ purpose, ...asked }, near) {
+        const patch = matchSettings(asked, current(), near)
+        if (!purpose || patch.model !== undefined) return patch
+        const defaults = picks.configured(purpose === 'worker' ? 'subagent' : purpose)
+        return { ...defaults, ...patch }
+      },
     })
     ctx.on(turnEnd, session => choices.settle(session))
     ctx.watch(server, found => (found ? serveSettings(ctx, found, choices, picks) : undefined))

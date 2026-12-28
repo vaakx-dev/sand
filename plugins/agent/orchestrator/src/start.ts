@@ -93,7 +93,7 @@ export const createStart = (ctx: OrchestratorContext, receipts: Receipts, starte
     return pending
   }
 
-  const startOn = async (name: string, input: StartInput, { call, limits }: SubagentStart): Promise<Sent> => {
+  const startOn = async (name: string, input: StartInput, { call, limits, purpose }: SubagentStart): Promise<Sent> => {
     const pc = pcs.find(name)
     const from = starterOf(input)
     const { cwd, project, title, label, worktree, branch, base, clientRequestId } = input
@@ -112,7 +112,7 @@ export const createStart = (ctx: OrchestratorContext, receipts: Receipts, starte
       speed: input.speed,
       origin: 'agent',
       from: from.id,
-      subagent: { call, limits },
+      subagent: { call, limits, purpose },
     })
     starters.put(sent.thread, { ...from, pc }, 'subagent')
     return sent
@@ -123,7 +123,7 @@ export const createStart = (ctx: OrchestratorContext, receipts: Receipts, starte
   return async (input: StartInput, adopt?: Adopt): Promise<Sent> => {
     const { subagent } = input
     if (subagent?.pc) return startOn(subagent.pc, input, subagent)
-    const settings = matchSettings(ctx, input)
+    const settings = matchSettings(ctx, input, subagent ? subagent.purpose ?? 'worker' : undefined)
     const prompt = signedHere(input)
     const session = await threadFor(input, subagent ? giveLimits(subagent.limits) : adopt)
     const starter = input.from

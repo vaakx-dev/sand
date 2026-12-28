@@ -15,7 +15,8 @@ const firstModel = (llm: LLM | undefined): SessionSettings => {
 export const createPicks = (config: SandConfig, saved: Picks, llm: () => LLM | undefined) => {
   let chosen = withModels(saved)
 
-  const pick = (use: Use) => canonical(llm(), chosen[use] ?? chosen.default ?? firstModel(llm()))
+  const configured = (use: Use) => chosen[use] ?? (use === 'reviewer' ? chosen.subagent : undefined)
+  const pick = (use: Use) => canonical(llm(), configured(use) ?? chosen.default ?? firstModel(llm()))
 
   const state = (): ModelPicks => ({ shown: Object.fromEntries(uses.map(use => [use, pick(use)])), chosen })
 
@@ -27,7 +28,7 @@ export const createPicks = (config: SandConfig, saved: Picks, llm: () => LLM | u
     return state()
   }
 
-  return { pick, state, save }
+  return { configured, pick, state, save }
 }
 
 export type UsePicks = ReturnType<typeof createPicks>

@@ -1,6 +1,7 @@
-import { agentNotify, agentWait, type AgentNotify } from '@sand/agents/contract'
+import { agentCreate, agentGet, agentNotify, agentWait, type AgentNotify } from '@sand/agents/contract'
 import { startSand, type Sand } from '@sand/harness'
 import type { McpToolContext } from '@sand/mcp-server/contract'
+import { pickSet } from '@sand/model/contract'
 import { orchestrator, type Orchestrator } from '@sand/orchestrator/contract'
 import { messagedNote } from '@sand/tools/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
@@ -42,6 +43,38 @@ test('agent creation needs a role and both name inputs report the exact excess',
   const name = 'a'.repeat(63)
   expect(() => run('agent_create', { role: 'thread', name })).toThrow(/63 characters.*60.*trim 3/)
   expect(() => run('agent_update', { name })).toThrow(/63 characters.*60.*trim 3/)
+})
+
+test('subagents run with job defaults unless creation overrides them', async () => {
+  const local = await startSand(
+    [
+      { id: 'main', models: ['m'], replies: [] },
+      { id: 'custom', models: ['m'], replies: [[{ type: 'text', text: 'override' }]] },
+      { id: 'build', models: ['m'], replies: [[{ type: 'text', text: 'built' }], [{ type: 'text', text: 'fallback' }]] },
+      { id: 'check', models: ['m'], replies: [[{ type: 'text', text: 'checked' }]] },
+    ],
+    { plugins: ['core/agents', 'agent/mcp-server', 'agent/builtin-tools'] },
+  )
+  try {
+    await local.ask(pickSet, { use: 'default', model: 'main/m' })
+    await local.ask(pickSet, { use: 'subagent', model: 'build/m' })
+    const lead = await local.ask(agentCreate, { role: 'bot', model: 'custom/m' })
+    const actor = { id: lead.id }
+
+    async function delegate(options: Record<string, string>) {
+      const created = await runWith(local, 'agent_create', { role: 'sub', prompt: 'Inspect the build', notify: false, ...options }, actor)
+      const [, agentId = ''] = /^Created agent (\S+) \[sub\]/.exec(String(created)) ?? []
+      return runWith(local, 'agent_wait', { agentId }, actor)
+    }
+    expect(await delegate({})).toContain('built')
+    expect(await delegate({ purpose: 'reviewer' })).toContain('fallback')
+    await local.ask(pickSet, { use: 'reviewer', model: 'check/m' })
+    expect(await delegate({ purpose: 'reviewer' })).toContain('checked')
+    expect(await delegate({ purpose: 'reviewer', model: 'custom/m' })).toContain('override')
+    expect(await local.ask(agentGet, { agentId: lead.id })).toMatchObject({ model: 'custom/m' })
+  } finally {
+    await local.stop()
+  }
 })
 
 test('split agent tools create, get, search, send, wait, update, stop, delete, and read history', async () => {

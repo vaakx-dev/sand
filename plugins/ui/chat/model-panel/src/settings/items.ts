@@ -4,6 +4,7 @@ import type { SettingsItem } from '@sand/settings/contract'
 const USE_ITEMS: Record<Use, SettingsItem> = {
   default: { id: 'default-model', label: 'Default model', keywords: ['model', 'chats', 'bots'] },
   subagent: { id: 'subagent-model', label: 'Subagent model', keywords: ['subagents', 'agents'] },
+  reviewer: { id: 'reviewer-model', label: 'Reviewer model', keywords: ['subagents', 'review'] },
   text: { id: 'text-model', label: 'Text model', keywords: ['titles', 'summaries', 'background'] },
 }
 
