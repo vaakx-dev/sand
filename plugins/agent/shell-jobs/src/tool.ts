@@ -1,15 +1,16 @@
 import type { Sessions } from '@sand/chats/contract'
 import type { BackgroundJobs, Job } from '@sand/jobs/contract'
-import { type CommandSpec, outputTail } from '@sand/command-keeper/contract'
+import { type CommandSpec, outputTail, resourceInput } from '@sand/command-keeper/contract'
 import { type ShellRunner, sleepPollingError } from '@sand/shell/contract'
 import type { Tool } from '@sand/tools/contract'
 import { oneLine } from '@sand/util'
 import type { Context } from 'drydock'
 import { z } from 'zod'
-import { commandWork, whenReady, withinHeavySlot } from './work'
+import { commandWork, whenReady } from './work'
 
 const input = z.object({
   command: z.string().describe('Command to run'),
+  resource: resourceInput(z),
   label: z.string().optional().describe('A short title for the job (default: the command)'),
 })
 
@@ -23,7 +24,7 @@ export const backgroundTool = (ctx: Context, jobs: BackgroundJobs, runner: Shell
   needs: ['thread', 'pc'],
   act: ({ command }) => ({ effect: 'run', summary: command }),
   hint: () => ({ tools: ['job'], purpose: 'to wait for, read or stop it' }),
-  run({ command, label }, { conversation, cwd, call }) {
+  run({ command, label, resource }, { conversation, cwd, call }) {
     const sleepError = sleepPollingError(command, jobs.list(conversation.id))
     if (sleepError) throw new Error(sleepError)
     const output = outputTail()
@@ -35,11 +36,7 @@ export const backgroundTool = (ctx: Context, jobs: BackgroundJobs, runner: Shell
       origin: call.id,
       work: whenReady(
         ctx,
-        withinHeavySlot(
-          ctx,
-          runner,
-          commandWork(ctx, output, (started, onText) => runner.start(commandOf(started), onText)),
-        ),
+        commandWork(ctx, output, (started, onText, onWait) => runner.start({ ...commandOf(started), resource }, onText, onWait)),
       ),
       outlives: runner.outlives,
       read: output.read,

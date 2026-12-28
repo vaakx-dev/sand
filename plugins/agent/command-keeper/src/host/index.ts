@@ -1,10 +1,10 @@
 import { cli } from '@sand/config/contract'
 import { hostRestart } from '@sand/host-daemon/contract'
 import { type Caller, hub, type WireEvent } from '@sand/host-hub/contract'
-import { runtimes } from '@sand/host-runtimes/contract'
+import { hostRuntimes, runtimes } from '@sand/host-runtimes/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { commandExit, commandOutput, commandsHeld, commandsKept, commandStart, commandStarted, commandStop } from '../contract'
+import { type Capacity, commandCapacity, commandExit, commandOutput, commandPlace, commandsHeld, commandsKept, commandStart, commandStarted, commandStop } from '../contract'
 import { Link } from './link'
 
 export default definePlugin({
@@ -27,8 +27,22 @@ export default definePlugin({
 
     const follow = ({ device }: Caller) => followers.add(device)
 
+    let pending: { device: string; capacity: Capacity } | undefined
+    ctx.on(hostRuntimes, () => {
+      if (!pending || ctx.runtimes.current()?.id !== pending.device) return
+      link.configure(pending.capacity)
+      pending = undefined
+    })
+
     ctx.effect(() =>
       joinDisposers(
+        ctx.hub.handle(commandCapacity, (capacity, { device }) => {
+          const current = ctx.runtimes.current()
+          if (ctx.runtimes.live().some(runtime => runtime.id === device && runtime.state === 'draining')) return
+          if (!current || current.id === device) return link.configure(capacity)
+          pending = { device, capacity }
+        }),
+        ctx.hub.handle(commandPlace, () => link.place()),
         ctx.hub.handle(commandStart, (launch, caller) => {
           follow(caller)
           return link.start(launch)

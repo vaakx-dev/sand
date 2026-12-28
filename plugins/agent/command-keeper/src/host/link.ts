@@ -1,14 +1,13 @@
-import { readFile } from 'node:fs/promises'
-import { connect, type Socket } from 'node:net'
+import type { Socket } from 'node:net'
 import { constants, homedir, setPriority } from 'node:os'
 import { join } from 'node:path'
-import type { CommandHooks, KeptCommand, Launch } from '../contract'
-import { type Place, placeOf, readReports, type Report, send } from '../wire'
+import type { Capacity, CommandHooks, KeptCommand, Launch } from '../contract'
+import { connectKeeper, type Place, placeOf, type Report, send } from '../wire'
 
 const KEEPER_MAIN = join(import.meta.dir, '..', 'keeper', 'main.ts')
 const LOST_CODE = -1
-
-const tokenOf = (place: Place) => readFile(place.tokenFile, 'utf8').catch(() => undefined)
+const HANDSHAKE_MS = 30_000
+const IDLE_MS = 1_000
 
 const firstLine = async (stream: ReadableStream<Uint8Array>) => {
   const reader = stream.getReader()
@@ -33,28 +32,17 @@ const launchKeeper = async (home: string) => {
   if ((await firstLine(keeper.stdout)) !== 'ready') throw new Error(`sand couldn't start the keeper of background commands (exit code ${await keeper.exited})`)
 }
 
-const knock = (path: string, token: string, take: (report: Report) => void) =>
-  new Promise<Socket | undefined>(resolve => {
-    const socket = connect(path, () => send(socket, { type: 'hello', token }))
-    const refused = () => resolve(undefined)
-    socket.once('error', refused)
-    socket.once('close', refused)
-    readReports(socket, report => {
-      if (report?.type !== 'welcome') return report && take(report)
-      socket.off('error', refused)
-      socket.off('close', refused)
-      socket.on('error', () => {})
-      resolve(socket)
-    })
-  })
-
 export class Link {
   readonly #home: string
   readonly #place: Place
   readonly #hooks: CommandHooks
   readonly #running = new Set<string>()
-  readonly #starting = new Map<string, PromiseWithResolvers<number>>()
+  readonly #starting = new Map<string, PromiseWithResolvers<void> & { sent: boolean }>()
   readonly #listing: PromiseWithResolvers<KeptCommand[]>[] = []
+  #capacity?: Capacity
+  #idle?: Timer
+  #foreground = 0
+  readonly #opening = new Map<string, Timer>()
   #connection: Promise<Socket | undefined> | undefined
   #socket: Socket | undefined
 
@@ -64,28 +52,50 @@ export class Link {
     this.#hooks = hooks
   }
 
+  configure(capacity: Capacity) {
+    this.#capacity = capacity
+    if (this.#socket) send(this.#socket, { type: 'capacity', capacity })
+  }
+
+  async place() {
+    await this.#ensured()
+    const id = crypto.randomUUID()
+    this.#opening.set(id, setTimeout(() => {
+      this.#opening.delete(id)
+      this.#closeIdle()
+    }, HANDSHAKE_MS))
+    return { ...this.#place, id }
+  }
+
   async start(launch: Launch) {
-    const started = Promise.withResolvers<number>()
+    if (this.#starting.has(launch.id) || this.#running.has(launch.id)) throw new Error(`Command ${launch.id} is already running`)
+    const started = { ...Promise.withResolvers<void>(), sent: false }
     this.#starting.set(launch.id, started)
-    const socket = await this.#ensured().catch((error: unknown) => {
+    this.#ensured().then(socket => {
+      if (this.#starting.get(launch.id) !== started) return this.#closeIdle()
+      send(socket, { type: 'start', launch })
+      started.sent = true
+    }).catch(error => {
       this.#starting.delete(launch.id)
-      throw error
+      started.reject(error)
     })
-    send(socket, { type: 'start', launch })
     return started.promise
   }
 
   async kept() {
     const socket = await this.#connected()
-    if (!socket) return []
+    if (!socket && !(await Bun.file(placeOf(this.#home, 1).tokenFile).exists())) return []
+    const active = socket ?? await this.#ensured()
     const listed = Promise.withResolvers<KeptCommand[]>()
     this.#listing.push(listed)
-    send(socket, { type: 'kept' })
+    send(active, { type: 'kept' })
     return listed.promise
   }
 
   stop(id: string) {
-    if (this.#socket && this.#running.has(id)) send(this.#socket, { type: 'stop', id })
+    const starting = this.#starting.get(id)
+    if (starting && !starting.sent) return this.#failed(id, 'Command cancelled')
+    if (this.#socket && (this.#running.has(id) || starting)) send(this.#socket, { type: 'stop', id })
   }
 
   hold() {
@@ -99,6 +109,7 @@ export class Link {
   }
 
   #connected() {
+    clearTimeout(this.#idle)
     this.#connection ??= this.#dial()
     return this.#connection
   }
@@ -106,20 +117,24 @@ export class Link {
   async #ensured() {
     const socket = await this.#connected()
     if (socket) return socket
-    this.#connection ??= launchKeeper(this.#home).then(() => this.#dial())
+    this.#connection ??= launchKeeper(this.#home).then(() => this.#dial()).catch(error => {
+      this.#connection = undefined
+      throw error
+    })
     const launched = await this.#connection
     if (!launched) throw new Error("sand couldn't reach the keeper of background commands")
     return launched
   }
 
   async #dial() {
-    const token = await tokenOf(this.#place)
-    const socket = token === undefined ? undefined : await knock(this.#place.path, token, report => this.#take(report))
+    const capacity = this.#capacity
+    const socket = await connectKeeper(this.#place, report => this.#take(report), capacity)
     if (!socket) {
       this.#connection = undefined
       return undefined
     }
     this.#socket = socket
+    if (this.#capacity && capacity !== this.#capacity) this.configure(this.#capacity)
     socket.on('close', () => this.#lost(socket))
     return socket
   }
@@ -136,14 +151,23 @@ export class Link {
         return this.#exited(report.id, report.code)
       case 'kept':
         return this.#listed(report.commands)
+      case 'foreground':
+        if (report.opened) {
+          clearTimeout(this.#opening.get(report.opened))
+          this.#opening.delete(report.opened)
+        }
+        this.#foreground = report.count
+        return this.#closeIdle()
       case 'welcome':
+        for (const id of report.active ?? []) this.#running.add(id)
+        this.#foreground = report.foreground ?? 0
         return
     }
   }
 
   #started(command: KeptCommand) {
     this.#running.add(command.id)
-    this.#starting.get(command.id)?.resolve(command.pid)
+    this.#starting.get(command.id)?.resolve()
     this.#starting.delete(command.id)
     this.#hooks.started(command)
   }
@@ -155,6 +179,8 @@ export class Link {
   }
 
   #exited(id: string, code: number) {
+    this.#starting.get(id)?.resolve()
+    this.#starting.delete(id)
     this.#running.delete(id)
     this.#hooks.exit(id, code)
     this.#closeIdle()
@@ -167,8 +193,9 @@ export class Link {
   }
 
   #closeIdle() {
-    if (this.#running.size || this.#starting.size || this.#listing.length) return
-    this.close()
+    clearTimeout(this.#idle)
+    if (this.#running.size || this.#starting.size || this.#listing.length || this.#opening.size || this.#foreground) return
+    this.#idle = setTimeout(() => this.close(), IDLE_MS)
   }
 
   #lost(socket: Socket) {
@@ -182,6 +209,10 @@ export class Link {
   }
 
   #forget() {
+    clearTimeout(this.#idle)
+    for (const timer of this.#opening.values()) clearTimeout(timer)
+    this.#opening.clear()
+    this.#foreground = 0
     this.#socket = undefined
     this.#connection = undefined
     this.#running.clear()

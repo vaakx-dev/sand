@@ -1,3 +1,4 @@
+import { resourceInput } from '@sand/command-keeper/contract'
 import type { Job } from '@sand/jobs/contract'
 import type { Logins } from '@sand/logins/contract'
 import type { Tool } from '@sand/tools/contract'
@@ -9,9 +10,9 @@ import type { Shell } from './detect'
 import { liveTail } from './live'
 import { loginEnv, loginsAct, loginsField } from './logins'
 import type { Track } from '@sand/process-tree'
-import { run, type Stop, type Timeouts } from './run'
+import type { Stop, Timeouts } from './run'
 import { CI_REMINDER, polling, sleepPollingError } from './sleep'
-import type { ShellSlots } from './slots'
+import type { Foreground } from './runner'
 
 export interface Limits {
   silence_ms: number
@@ -21,6 +22,7 @@ export interface Limits {
 
 interface ShellInput {
   command: string
+  resource?: string
   silence_ms?: number | undefined
   logins?: Record<string, string> | undefined
 }
@@ -39,6 +41,7 @@ const minutes = (ms: number) => {
 const inputOf = ({ silence_ms, limit_ms }: Limits, saved: boolean): z.ZodType<ShellInput> => {
   const input = z.object({
     command: z.string().describe('Command to run'),
+    resource: resourceInput(z),
     silence_ms: z
       .number()
       .int()
@@ -77,12 +80,12 @@ interface ShellToolOptions {
   shell: Shell
   limits: Limits
   logins: Logins | undefined
-  slots: ShellSlots
+  foreground: Foreground
   trackFor(conversation: string, command: string): Track
   jobs(conversation: string): readonly Job[]
 }
 
-export const shellTool = (ctx: Context, { spec, shell, limits, logins, slots, trackFor, jobs }: ShellToolOptions): Tool<z.ZodType<ShellInput>> => {
+export const shellTool = (ctx: Context, { spec, shell, limits, logins, foreground, trackFor, jobs }: ShellToolOptions): Tool<z.ZodType<ShellInput>> => {
   const redact = logins ? (text: string) => logins.redact(text) : unchanged
   return {
     ...spec,
@@ -92,34 +95,32 @@ export const shellTool = (ctx: Context, { spec, shell, limits, logins, slots, tr
     act: ({ command, logins: wanted }) => (logins && wanted ? loginsAct(wanted, command) : commandAct(command)),
     timeoutMs: limits.limit_ms + stopGrace,
     hint: ({ command }) => (polling(command).referencesCI ? CI_HINT : undefined),
-    async run({ command, silence_ms: silence = limits.silence_ms, logins: wanted }, context) {
+    async run({ command, resource, silence_ms: silence = limits.silence_ms, logins: wanted }, context) {
       const sleepError = sleepPollingError(command, jobs(context.conversation.id))
       if (sleepError) throw new Error(sleepError)
       await ctx.waterfall(shellReady, context.cwd, context.signal, context.progress)
       context.signal.throwIfAborted()
       const env = logins && wanted ? { ...AGENT_ENV, ...(await loginEnv(logins, wanted, context.conversation)) } : AGENT_ENV
-      const release = await slots.acquire(command, context.signal, message => context.progress(message))
       const timeouts = { silence, limit: limits.limit_ms }
       const tail = liveTail(context.progress, redact)
-      const started = performance.now()
       try {
-        const { code, stopped, repeated, stdout, stderr } = await run(shell.argv(command), {
+        const { code, stopped, repeated, stdout, stderr, elapsedMs } = await foreground(shell, command, {
           ...timeouts,
           cwd: context.cwd,
-          verbatim: shell.verbatim,
+          resource,
+          onWait: context.progress,
           env,
           track: trackFor(context.conversation.id, command),
           signal: context.signal,
           onText: tail.add,
         })
-        const took = tookText(performance.now() - started)
+        const took = tookText(elapsedMs)
         const output = elide(redact([stdout, stderr].filter(Boolean).join('\n').trimEnd()), limits.max_output, 'filter with grep, head or tail')
         const reason = stopped ? `, stopped: ${stopReasons[stopped]({ timeouts, repeated: repeated && redact(repeated) })}` : ''
         const reminder = stopped === 'repeats' && polling(command).referencesCI ? `\n${CI_REMINDER}` : ''
         return `${output || '(no output)'}\n[exit code ${code}${took}${reason}]${reminder}`
       } finally {
         tail.stop()
-        release()
       }
     },
   }

@@ -1,4 +1,5 @@
 import { availableParallelism } from 'node:os'
+import { defaultSlots } from '@sand/command-keeper/contract'
 import { hostChannel } from '@sand/host-runtimes/contract'
 import { backgroundJobs } from '@sand/jobs/contract'
 import { logins } from '@sand/logins/contract'
@@ -11,7 +12,6 @@ import { createCommands, hostKeeping, localKeeping } from './commands'
 import { SHELL_TOOL, shellRunner } from './contract'
 import { detect, sidePowerShell } from './detect'
 import { shellRunnerOf } from './runner'
-import { createShellSlots, defaultSlots } from './slots'
 import { shellTool } from './tool'
 
 const LABEL_CHARS = 80
@@ -33,18 +33,10 @@ export default definePlugin({
   }),
   apply(ctx, config) {
     const shell = detect(config.shell)
-    const slots = createShellSlots({ concurrent: config.max_concurrent, heavy: config.max_heavy_concurrent })
+    const capacity = { concurrent: config.max_concurrent, heavy: config.max_heavy_concurrent }
     const trackFor = (conversation: string, command: string) => (pid: number, job?: TrackedJob) =>
       ctx.get(processes)?.track({ conversation, pid, label: oneLine(command, LABEL_CHARS), kind: 'command', job })
     const jobs = (conversation: string) => ctx.get(backgroundJobs)?.list(conversation) ?? []
-    ctx.watch(hostChannel, channel => {
-      const commands = createCommands({
-        keeping: channel ? hostKeeping(channel) : localKeeping,
-        track: ({ conversation, command }, pid) => trackFor(conversation, command)(pid),
-        report: error => ctx.report(error),
-      })
-      return joinDisposers(ctx.provide(shellRunner, shellRunnerOf(shell, commands, slots)), commands.close)
-    })
     const powerShell = sidePowerShell(shell)
     const shells = [
       {
@@ -68,6 +60,19 @@ export default definePlugin({
           ]
         : []),
     ]
-    ctx.watch(logins, found => joinDisposers(...shells.map(entry => ctx.tools.register(shellTool(ctx, { ...entry, limits: config, logins: found, slots, trackFor, jobs })))))
+    ctx.watch(hostChannel, channel => {
+      const commands = createCommands({
+        capacity,
+        keeping: channel ? hostKeeping(channel) : localKeeping,
+        track: ({ conversation, command }, pid) => trackFor(conversation, command)(pid),
+        report: error => ctx.report(error),
+      })
+      const runner = shellRunnerOf(shell, commands)
+      const register = ctx.watch(logins, found => {
+        const options = { limits: config, logins: found, foreground: runner.foreground, trackFor, jobs }
+        return joinDisposers(...shells.map(entry => ctx.tools.register(shellTool(ctx, { ...entry, ...options }))))
+      })
+      return joinDisposers(ctx.provide(shellRunner, runner), register, commands.close)
+    })
   },
 })
