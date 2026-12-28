@@ -1,4 +1,4 @@
-import { type Entry, errorResult, type Message, openCalls, type Session, sessions, type ToolCallBlock, unrecorded } from '@sand/chats/contract'
+import { type Entry, errorResult, type Message, type Session, sessions, type ToolCallBlock, turnCalls, unrecorded } from '@sand/chats/contract'
 import { phase } from '@sand/ledger/contract'
 import { providerThreads } from '@sand/provider-threads/contract'
 import { enrichTurnInfo } from '../agent'
@@ -22,8 +22,8 @@ const interrupted = (call: ToolCallBlock, output: string | undefined) =>
   errorResult(call, output ? `${unrecorded}\n\nIts last output:\n${output}` : unrecorded)
 
 function createRecovery(ctx: EngineContext, { stores, leases, announce, agentOf }: Owned, { drive, running }: RecoveryDeps) {
-  const settle = (session: Session, stale: Stale, entries: Entry[], rerun: (call: ToolCallBlock) => boolean) => {
-    const calls = openCalls(entries).map(open => open.call)
+  const settle = (session: Session, stale: Stale, entries: Entry[], rerun: (call: ToolCallBlock) => boolean, history = turnCalls(entries)) => {
+    const calls = history.open.map(item => item.call)
     for (const call of calls)
       if (!rerun(call)) session.append('message', { role: 'user', content: [interrupted(call, stale.outputs[call.id])] }, { turn: stale.id })
     return { calls, replied: !calls.length && messages(entries).at(-1)?.role === 'assistant' }
@@ -59,14 +59,17 @@ function createRecovery(ctx: EngineContext, { stores, leases, announce, agentOf 
     const head = session?.head
     const entries = session?.path(stale.id, stale.prompt) ?? []
     if (!session || (!stale.handed && stale.recoveries >= mostRecoveries)) return lose(stale, session, head, entries)
+    const history = turnCalls(entries)
+    if (history.batch.conflicts.size) return lose(stale, session, head, entries)
     const resumed = ctx.ledger.tx(() => {
       if (session.head !== head) return null
       const info = stores.turns.adopt(stale.id, leases.holder, leases.until())
       if (!info) return undefined
       const rerun = rerunnable(session)
-      const { calls, replied } = settle(session, stale, entries, rerun)
+      const { calls, replied } = settle(session, stale, entries, rerun, history)
       if (stale.thread && !stale.handed && !calls.length && !replied) ctx.get(providerThreads)?.abandon(stale.thread)
-      return { session, info, calls: calls.filter(rerun), replied }
+      const callIds = new Set(history.batch.ids)
+      return { session, info, callIds, calls: calls.filter(rerun), replied }
     })
     if (resumed === null) return
     if (!resumed) return lose(stale, session, head, entries)

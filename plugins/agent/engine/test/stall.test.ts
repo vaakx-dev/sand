@@ -19,6 +19,18 @@ test('a model stream that goes silent is dropped and the step tried again', asyn
   expect(sand.requests('fake')).toHaveLength(2)
 })
 
+test('a stalled step cannot replay a completed call, but a new turn can reuse its ID', async () => {
+  const call = { type: 'call', name: 'increment', id: 'one' } as const
+  sand = await quickSand({ id: 'fake', api: 'anthropic', models: ['m'], replies: [[call], [hold], [call], [call], [said('Done.')]] })
+  let count = 0
+  sand.tool('increment', () => String(++count))
+  const chat = sand.chat('fake/m')
+  await expect(sand.turns.run(chat, 'go')).rejects.toThrow('call ID')
+  expect(count).toBe(1)
+  expect(await sand.turns.run(chat, 'again')).toMatchObject({ text: 'Done.' })
+  expect(count).toBe(2)
+})
+
 test('a model that stays silent on the retry fails the turn, naming the model and the silence', async () => {
   sand = await quickSand({ id: 'fake', models: ['m'], replies: [[said('Hmm'), hold], [hold]] })
   const chat = sand.chat('fake/m')

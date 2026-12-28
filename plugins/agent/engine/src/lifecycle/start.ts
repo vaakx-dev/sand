@@ -25,6 +25,7 @@ interface Started {
 }
 
 interface Resumed extends Resumption {
+  callIds: Set<string>
   priority: boolean
   session: Session
   info: TurnInfo

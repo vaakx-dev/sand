@@ -87,6 +87,37 @@ function interrupted(sand: Sand, id: string, tool?: string) {
   return chat
 }
 
+test('recovery answers a duplicated pending read in saved history only once', async () => {
+  const sand = await start([[said('Done.')]])
+  const chat = interrupted(sand, 'old')
+  const call = { type: 'tool_call', id: 'one', name: 'look', input: {} } as const
+  chat.append('message', { role: 'assistant', content: [call, call] }, { turn: 'old' })
+  let reads = 0
+  sand.app.get(tools)!.register({ name: 'look', description: 'look', input: z.object({}), effect: 'read', run: () => String(++reads) })
+  expireLeases()
+  sand.app.emit(runtimeRelease, [chat.id])
+  await sand.turns.wait('old', 'end')
+  expect(reads).toBe(1)
+  expect(chat.messages().slice(2)).toEqual([
+    { role: 'user', content: [{ type: 'tool_result', callId: 'one', content: [said('1')] }] },
+    { role: 'assistant', content: [said('Done.')] },
+  ])
+})
+
+test('conflicting saved calls stop recovery before a read can answer for a write', async () => {
+  const sand = await start([[said('Done.')]])
+  const chat = interrupted(sand, 'old')
+  const call = { type: 'tool_call', id: 'one', name: 'look', input: {} } as const
+  chat.append('message', { role: 'assistant', content: [call, { ...call, name: 'save' }] }, { turn: 'old' })
+  let reads = 0
+  sand.app.get(tools)!.register({ name: 'look', description: 'look', input: z.object({}), effect: 'read', run: () => String(++reads) })
+  expireLeases()
+  sand.app.emit(runtimeRelease, [chat.id])
+  const turn = await sand.turns.wait('old', 'end')
+  expect(reads).toBe(0)
+  expect(turn.status).toBe('lost')
+})
+
 test('four resumed parents waiting on a child do not block its recovery', async () => {
   const sand = await start(Array.from({ length: 5 }, () => [said('done')]))
   const parents = ['one', 'two', 'three', 'four']
@@ -203,6 +234,22 @@ test('a turn whose process died mid tool call carries on: kept results stay, and
     { role: 'user', content: [{ type: 'tool_result', callId: 'fake-1', content: [said('pong')] }] },
     { role: 'user', content: [{ type: 'tool_result', callId: 'fake-2', content: [said(`${unrecorded}\n\nIts last output:\nhalfway`)], isError: true }] },
     { role: 'assistant', content: [said('Carried on.')] },
+  ])
+}, 15_000)
+
+test('a provider replay after restart cannot repeat a write interrupted before its result', async () => {
+  const call = { type: 'call', name: 'gate', id: 'write' } as const
+  const died = await killDuring([[call]], 'gate')
+  const next = await start([[call], [said('Done.')]])
+  let writes = 0
+  next.tool('gate', () => String(++writes))
+  expireLeases()
+  const ended = await next.turns.wait(died.turn, 'end')
+  expect(writes).toBe(0)
+  expect(ended).toMatchObject({ status: 'failed', error: expect.stringContaining('call ID') })
+  const chat = next.sessions.require(died.chat)
+  expect(chat.messages().flatMap(message => message.content.filter(block => block.type === 'tool_result'))).toEqual([
+    expect.objectContaining({ callId: 'write', isError: true }),
   ])
 }, 15_000)
 

@@ -30,6 +30,29 @@ test('a turn runs the tools the model calls and answers with their results', asy
   ])
 })
 
+test('a repeated call in one reply has one effect and one answer per distinct ID', async () => {
+  const call = { type: 'call', id: 'one', name: 'increment' } as const
+  sand = await startSand([{ id: 'fake', models: ['m'], replies: [[call, call, { ...call, id: 'two' }], [said('Done.')]] }])
+  let count = 0
+  sand.tool('increment', () => String(++count))
+  const chat = sand.chat('fake/m')
+  await sand.turns.run(chat, 'go')
+  expect(count).toBe(2)
+  expect(sand.native('fake').filter(event => event.type === 'answer')).toEqual([
+    { type: 'answer', id: 'one', text: '1' },
+    { type: 'answer', id: 'two', text: '2' },
+  ])
+})
+
+test('conflicting instructions for one call ID fail before either can act', async () => {
+  const call = { type: 'call', id: 'one', name: 'add' } as const
+  sand = await startSand([{ id: 'fake', models: ['m'], replies: [[{ ...call, input: { amount: 2 } }, { ...call, input: { amount: 3 } }]] }])
+  let balance = 0
+  sand.tool('add', ({ amount }) => String(balance += Number(amount)))
+  await expect(sand.turns.run(sand.chat('fake/m'), 'go')).rejects.toThrow('call ID')
+  expect(balance).toBe(0)
+})
+
 test('an interrupt stops the turn and keeps what the model said so far', async () => {
   sand = await startSand([{ id: 'fake', models: ['m'], replies: [[said('Thinking it over'), { type: 'hold' }]] }])
   const chat = sand.chat('fake/m')
