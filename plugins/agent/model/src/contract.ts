@@ -38,7 +38,10 @@ export const roles = ['lead', 'builder', 'finder'] as const
 
 export type Role = (typeof roles)[number]
 
-export const uses = ['default', 'subagent', 'text'] as const
+export const subagentPurposes = ['worker', 'reviewer'] as const
+export type SubagentPurpose = (typeof subagentPurposes)[number]
+
+export const uses = ['default', 'subagent', 'reviewer', 'text'] as const
 
 export type Use = (typeof uses)[number]
 
@@ -55,7 +58,7 @@ export interface ModelSettings {
   select(session: Session): Selection | undefined
   state(session?: Session): SettingsState
   pick(use: Use): SessionSettings
-  change(session: Session, patch: SettingsPatch): void
+  change(session: Session, patch: SettingsPatch, purpose?: SubagentPurpose): void
   match(asked: Asked, near?: string): SettingsPatch
 }
 

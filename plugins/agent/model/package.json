@@ -1,7 +1,7 @@
 {
   "name": "@sand/model",
   "version": "0.0.0",
-  "description": "Model, effort and fast mode for each chat, plus the default, subagent and text models set in sand.toml",
+  "description": "Model, effort and fast mode for each chat, plus the default, subagent, reviewer and text models set in sand.toml",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"

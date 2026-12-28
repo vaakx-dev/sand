@@ -893,6 +893,8 @@ async function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, 
       const id = input.id ?? uuid()
       const name = input.name ?? ''
       const initial = input.initial ?? initialOf(name)
+      if (input.purpose && input.role !== 'sub') throw new Error('Only subagents have a purpose')
+      const purpose = input.role === 'sub' ? input.purpose ?? 'worker' : undefined
       const settings = models.match(settingsAsked(input))
       const agent: AgentRecord = {
         id,
@@ -924,7 +926,7 @@ async function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, 
       setRoster(agent)
       spend.moved(agent.id, agent.parent)
       activeSubagents.delete(agent.id)
-      if (hasSettingsPatch(input)) models.change(chat, settings)
+      models.change(chat, settings, purpose)
       if (name && chat.title !== name) sessions.update(chat.id, { title: name })
       const summary = publish(buildNewSummary(agent, chat))
       refreshAncestors(ancestorChain(agent.parent))

@@ -11,7 +11,7 @@
     "web": "./src/index.ts",
     "webTier": "defer:chat",
     "label": "Model button",
-    "summary": "The model row that opens the model picker, plus the Models settings page with the default, subagent and text models"
+    "summary": "The model row that opens the model picker, plus the Models settings page with the default, subagent, reviewer and text models"
   },
   "dependencies": {
     "@sand/accounts": "workspace:*",

@@ -7,6 +7,7 @@ import type { Page } from './page'
 const UNSET_TEXT: Record<Use, string> = {
   default: 'Not set',
   subagent: 'Same as default',
+  reviewer: 'Same as subagent',
   text: 'Same as default',
 }
 

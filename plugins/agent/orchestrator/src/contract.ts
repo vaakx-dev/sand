@@ -3,7 +3,7 @@ import { type HistoryItem, type HistoryItemPage, type HistoryPage, type HistoryR
 import { type ConversationRole, priorities } from '@sand/engine/contract'
 import { type Actor, helloField, request, type Request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { type Priority, type SendResult, type TurnOrigin, type TurnStatus, type WaitReason, type WaitUntil } from '@sand/engine/contract'
-import { roles, type SessionSettings, sessionSettings, type SettingsPatch } from '@sand/model/contract'
+import { roles, type SessionSettings, sessionSettings, type SettingsPatch, type SubagentPurpose, subagentPurposes } from '@sand/model/contract'
 import { duration, errorMessage, plurals, timestamp } from '@sand/util'
 import { event, service } from 'drydock'
 
@@ -65,6 +65,7 @@ export interface RemoteThread {
 }
 
 export interface SubagentStart {
+  purpose?: SubagentPurpose
   call: string
   limits: AgentMeta
   pc?: string
@@ -278,7 +279,7 @@ export const threadStart = request('thread.start', {
     origin: z.enum(['user', ...outsideOrigins, 'agent']),
     clientRequestId: clientRequestId(z),
     from: z.string().min(1).optional(),
-    subagent: z.object({ call: z.string().min(1), limits: agentMeta(z) }).optional(),
+    subagent: z.object({ call: z.string().min(1), limits: agentMeta(z), purpose: z.enum(subagentPurposes).optional() }).optional(),
   }),
   output: type<Sent>(),
   callers,

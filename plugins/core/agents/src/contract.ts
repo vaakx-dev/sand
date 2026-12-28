@@ -4,7 +4,7 @@ import { promptInput, type Prompt, type Session } from '@sand/chats/contract'
 import type { Conversation, SendResult, WaitReason, WaitUntil } from '@sand/engine/contract'
 import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { capKeys, type CapKey, type Caps, type Hold, type Limit, stopsWork } from './metering/meter'
-import type { Role } from '@sand/model/contract'
+import { type Role, subagentPurposes } from '@sand/model/contract'
 import { event, service } from 'drydock'
 import type { z } from 'zod'
 
@@ -202,6 +202,7 @@ const agentCreateInput = schema(z =>
     .extend({
       id: z.uuid().optional(),
       role: agentRoleSchema(z),
+      purpose: z.enum(subagentPurposes).optional(),
       parent: z.string().min(1).optional(),
     }),
 )

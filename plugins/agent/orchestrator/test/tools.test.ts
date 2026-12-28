@@ -1,6 +1,7 @@
 import { type Message, type Session, textOf } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
 import { until } from '@sand/harness/until'
+import { modelSettings, pickSet } from '@sand/model/contract'
 import { orchestrator, threadSend, threadStart, threadStop, waitThread } from '@sand/orchestrator/contract'
 import type { Reply } from '@sand/replay/contract'
 import { tools } from '@sand/tools/contract'
@@ -90,6 +91,33 @@ const heard = async (session: Session, count: number) => {
   }
   throw new Error(`The thread heard ${count} notices or fewer`)
 }
+
+test('a reviewer starts with its own defaults and a retry keeps later choices', async () => {
+  sand = await startSand([{ id: 'fake', models: ['m', { name: 'review', efforts: ['low', 'medium', 'high'] }], replies: [said('Checked.'), said('Noted.')] }], {
+    plugins: ['core/agents', 'agent/orchestrator'],
+  })
+  await sand.ask(pickSet, { use: 'default', model: 'fake/m', effort: 'high', speed: 'fast' })
+  await sand.ask(pickSet, { use: 'reviewer', model: 'fake/review' })
+  const models = sand.app.get(modelSettings)!
+  const start = sand.app.get(orchestrator)!.start
+  const request = {
+    prompt: 'Check the build',
+    origin: 'agent',
+    clientRequestId: 'review',
+    from: { id: agent(1).id },
+    subagent: { call: 'review-call', purpose: 'reviewer', limits: { depth: 1 } },
+  } as const
+  const sent = await start(request)
+  await sand.turns.wait(sent.turn!, 'end')
+  const selected = sand.turns.get(sent.turn!)!.selection
+  expect(selected.model).toBe('fake/review')
+  expect(selected.effort).toBeUndefined()
+  expect(selected.speed).toBe('normal')
+  const child = sand.sessions.require(sent.thread)
+  models.change(child, { model: 'fake/m', effort: 'low', speed: 'normal' })
+  expect(await start(request)).toEqual(sent)
+  expect(models.effective(child).chosen).toEqual({ model: 'fake/m', effort: 'low', speed: 'normal' })
+})
 
 const startSubagent = async (parent: Session) => {
   const sent = await sand.app.get(orchestrator)!.start({
