@@ -19,6 +19,14 @@ const answeredIds = (entries: Entry[]) =>
   new Set(entries.flatMap(entry => blocksOf(entry).flatMap(block => (block.type === 'tool_result' ? [block.callId] : []))))
 
 export const openCalls = (entries: Entry[]): OpenCall[] => {
-  const answered = answeredIds(entries)
-  return entries.flatMap(entry => blocksOf(entry).flatMap(block => (block.type === 'tool_call' && !answered.has(block.id) ? [{ call: block, at: entry.at }] : [])))
+  const seen = answeredIds(entries)
+  const open: OpenCall[] = []
+  for (const entry of entries) {
+    for (const call of blocksOf(entry)) {
+      if (call.type !== 'tool_call' || seen.has(call.id)) continue
+      seen.add(call.id)
+      open.push({ call, at: entry.at })
+    }
+  }
+  return open
 }

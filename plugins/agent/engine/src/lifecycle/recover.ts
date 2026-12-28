@@ -1,4 +1,4 @@
-import { type Entry, errorResult, type Message, openCalls, type Session, sessions, type ToolCallBlock, unrecorded } from '@sand/chats/contract'
+import { callsOf, type Entry, errorResult, type Message, openCalls, type Session, sessions, type ToolCallBlock, unrecorded } from '@sand/chats/contract'
 import { phase } from '@sand/ledger/contract'
 import { providerThreads } from '@sand/provider-threads/contract'
 import { enrichTurnInfo } from '../agent'
@@ -66,7 +66,8 @@ function createRecovery(ctx: EngineContext, { stores, leases, announce, agentOf 
       const rerun = rerunnable(session)
       const { calls, replied } = settle(session, stale, entries, rerun)
       if (stale.thread && !stale.handed && !calls.length && !replied) ctx.get(providerThreads)?.abandon(stale.thread)
-      return { session, info, calls: calls.filter(rerun), replied }
+      const callIds = new Set(messages(entries).flatMap(callsOf).map(call => call.id))
+      return { session, info, callIds, calls: calls.filter(rerun), replied }
     })
     if (resumed === null) return
     if (!resumed) return lose(stale, session, head, entries)

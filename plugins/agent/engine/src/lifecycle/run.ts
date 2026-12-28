@@ -143,7 +143,8 @@ function createDriver(ctx: EngineContext, owned: Owned, { ended }: DriverOptions
     const controller = new AbortController()
     const signal = external ? AbortSignal.any([external, controller.signal]) : controller.signal
     const partial = createPartial(message => stores.turns.partial(info.id, leases.holder, message))
-    const run: TurnRun = { info, session, signal, partial, usage: info.usage, reply: '', steps: info.step }
+    const callIds = 'callIds' in begun ? begun.callIds : new Set<string>()
+    const run: TurnRun = { info, session, signal, partial, callIds, usage: info.usage, reply: '', steps: info.step }
     const hooks = createHooks(ctx, owned, run, 'priority' in begun ? prepare => kickoff(begun.priority, prepare) : undefined)
     const release = joinDisposers(leases.hold(info.id, controller), ctx.busy(), ctx.effect(() => run.partial.stop))
     if ('user' in begun) {

@@ -1,5 +1,5 @@
 import { type LLMEvent, llmEvent, type LLMRequest } from '@sand/accounts/contract'
-import { jsonPreview } from '@sand/chats/contract'
+import { jsonPreview, type Message, type ToolCallBlock } from '@sand/chats/contract'
 import { conceal, concealBlock, type Secrets } from '@sand/tools/contract'
 import { untilAborted } from '@sand/util'
 import type { EngineContext } from '../context'
@@ -37,16 +37,34 @@ const visibleEvents = (secrets: Secrets) => {
   }
 }
 
-async function streamStep(ctx: EngineContext, request: LLMRequest, { session, signal, partial }: TurnRun) {
+function uniqueCalls(message: Message, previous: Set<string>): Message {
+  const calls = new Map<string, ToolCallBlock>()
+  const content = message.content.filter(block => {
+    if (block.type !== 'tool_call') return true
+    if (previous.has(block.id)) throw new Error('The model reused a tool call ID from an earlier step. No tools from this reply ran.')
+    const first = calls.get(block.id)
+    if (first) {
+      if (!Bun.deepEquals(first, block)) throw new Error('The model sent different tools or inputs with the same call ID. No tools from this reply ran.')
+      return false
+    }
+    calls.set(block.id, block)
+    return true
+  })
+  for (const id of calls.keys()) previous.add(id)
+  return content.length === message.content.length ? message : { ...message, content }
+}
+
+async function streamStep(ctx: EngineContext, request: LLMRequest, { session, signal, partial, callIds }: TurnRun) {
   signal.throwIfAborted()
   const events = ctx.llm.stream(request, signal)[Symbol.asyncIterator]()
   const visible = visibleEvents(ctx.tools.secrets())
   try {
     let sliceStart = performance.now()
     for (let next = await untilAborted(events.next(), signal); !next.done; next = await untilAborted(events.next(), signal)) {
-      const event = next.value
-      if (event.type === 'block') checkSize(event.block)
-      if (event.type === 'done') checkSize(event)
+      const raw = next.value
+      if (raw.type === 'block') checkSize(raw.block)
+      if (raw.type === 'done') checkSize(raw)
+      const event = raw.type === 'done' ? { ...raw, message: uniqueCalls(raw.message, callIds) } : raw
       partial.observe(event)
       const shown = visible(event)
       if (shown) ctx.emit(llmEvent, shown, session)

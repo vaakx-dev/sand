@@ -14,7 +14,7 @@ import {
   type ThreadRef,
   type ToolSpec,
 } from '../contract'
-import { type Message, type ModelContent, textOf } from '@sand/chats/contract'
+import { callsOf, type Message, type ModelContent, textOf } from '@sand/chats/contract'
 import { errorMessage, untilAborted } from '@sand/util'
 import type { Tracked } from '@sand/processes/contract'
 import type { Dispose } from 'drydock'
@@ -69,8 +69,6 @@ const noUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 const keyOf = (caller: string, thread: ThreadRef) => `${caller}:${thread.id}:${thread.generation}`
 
 const askOf = ({ messages }: Request): AppAsk => ({ question: wireText(textOf(messages.at(-1)?.content ?? [])), messages: messages.slice(0, -1) })
-
-const callsOf = (message: Message) => message.content.flatMap(block => (block.type === 'tool_call' ? [block.id] : []))
 
 export type Bridge = ReturnType<typeof createBridge>
 
@@ -253,7 +251,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
           }
           entry.done = true
           entry.sent = []
-          entry.waiting = event.stopReason === 'tool_use' ? callsOf(event.message) : []
+          entry.waiting = event.stopReason === 'tool_use' ? [...new Set(callsOf(event.message).map(call => call.id))] : []
           const secrets = secretValues(event.message, request.tools)
           if (secrets.length) await blankCopy(key, entry, secrets)
           else rest(key, entry, signal)

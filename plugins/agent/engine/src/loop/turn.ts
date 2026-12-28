@@ -11,6 +11,7 @@ interface TurnRun {
   usage: Usage
   reply: string
   steps: number
+  callIds: Set<string>
 }
 
 interface StepDone {
