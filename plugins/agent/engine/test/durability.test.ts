@@ -104,6 +104,20 @@ test('recovery answers a duplicated pending read in saved history only once', as
   ])
 })
 
+test('conflicting saved calls stop recovery before a read can answer for a write', async () => {
+  const sand = await start([[said('Done.')]])
+  const chat = interrupted(sand, 'old')
+  const call = { type: 'tool_call', id: 'one', name: 'look', input: {} } as const
+  chat.append('message', { role: 'assistant', content: [call, { ...call, name: 'save' }] }, { turn: 'old' })
+  let reads = 0
+  sand.app.get(tools)!.register({ name: 'look', description: 'look', input: z.object({}), effect: 'read', run: () => String(++reads) })
+  expireLeases()
+  sand.app.emit(runtimeRelease, [chat.id])
+  const turn = await sand.turns.wait('old', 'end')
+  expect(reads).toBe(0)
+  expect(turn.status).toBe('lost')
+})
+
 test('four resumed parents waiting on a child do not block its recovery', async () => {
   const sand = await start(Array.from({ length: 5 }, () => [said('done')]))
   const parents = ['one', 'two', 'three', 'four']

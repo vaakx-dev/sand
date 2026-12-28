@@ -11,6 +11,19 @@ const media: Media = { put: () => ({ hash: '', size: 0, mediaType: '' }), putFil
 const reading = { media, images: true }
 const large = 'start' + '𝄞'.repeat(300_000) + 'end'
 
+test('saved duplicate calls produce one provider pair and ambiguous calls cannot claim a result', () => {
+  const call = { type: 'tool_call', id: 'one', name: 'look', input: {} } as const
+  const history = (name: string): Message[] => [
+    { role: 'assistant', content: [call, { ...call, name }] },
+    { role: 'user', content: [{ type: 'tool_result', callId: 'one', content: [{ type: 'text', text: 'seen' }] }] },
+  ]
+  expect(openaiInput(history('look'), reading)).toMatchObject([
+    { type: 'function_call', call_id: 'one', name: 'look' },
+    { type: 'function_call_output', call_id: 'one', output: 'seen' },
+  ])
+  expect(openaiInput(history('save'), reading)).toMatchObject([{ type: 'message', role: 'assistant' }])
+})
+
 function textOf(block: ToolResultContent) {
   if (block.type !== 'text') throw new Error('Expected text')
   return block.text

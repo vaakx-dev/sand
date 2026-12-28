@@ -2,6 +2,7 @@ import type { AppSession, Effort } from '../contract'
 import { isModelContent, type Block, type Message, type ModelContent, type ToolResultBlock, type ToolResultContent, unrecorded } from '@sand/chats/contract'
 import { wireArguments, wireText } from '../contract/payload'
 import { withoutReferences } from '../http/deferred'
+import { replayHistory } from '../http/pair'
 
 export interface Outgoing {
   messages: Message[]
@@ -37,7 +38,8 @@ const userBlock = (waiting: string[]) => (block: Block) => {
   return isModelContent(block) ? [block] : []
 }
 
-export const deliver = (session: AppSession, { messages, waiting, lead, replay, effort }: Outgoing) => {
+export const deliver = (session: AppSession, { messages: incoming, waiting, lead, replay, effort }: Outgoing) => {
+  const messages = replay ? replayHistory(incoming) : incoming
   const blocks = messages.flatMap(message => (message.role === 'user' ? message.content : []))
   const results = new Map(blocks.flatMap(block => (block.type === 'tool_result' ? [[block.callId, block] as const] : [])))
   const answers = waiting.map(id => results.get(id) ?? unanswered(id))

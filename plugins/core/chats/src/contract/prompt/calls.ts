@@ -17,4 +17,28 @@ export const errorResult = (call: ToolCallBlock, text: string): ToolResultBlock 
 
 export const skip = (calls: ToolCallBlock[], reason: string) => calls.map(call => errorResult(call, reason))
 
+export class CallBatch {
+  private readonly calls = new Map<string, ToolCallBlock>()
+  readonly conflicts = new Set<string>()
+
+  get ids() {
+    return this.calls.keys()
+  }
+
+  add(call: ToolCallBlock) {
+    const first = this.calls.get(call.id)
+    if (first) {
+      if (!Bun.deepEquals(first, call)) this.conflicts.add(call.id)
+      return false
+    }
+    this.calls.set(call.id, call)
+    return true
+  }
+
+  unique(message: Message): Message {
+    const content = message.content.filter(block => block.type !== 'tool_call' || this.add(block))
+    return content.length === message.content.length ? message : { ...message, content }
+  }
+}
+
 export const callsOf = (message: Message) => message.content.filter((block): block is ToolCallBlock => block.type === 'tool_call')

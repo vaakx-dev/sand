@@ -1,5 +1,5 @@
 import { type LLMEvent, llmEvent, type LLMRequest } from '@sand/accounts/contract'
-import { jsonPreview, type Message, type ToolCallBlock } from '@sand/chats/contract'
+import { CallBatch, jsonPreview, type Message } from '@sand/chats/contract'
 import { conceal, concealBlock, type Secrets } from '@sand/tools/contract'
 import { untilAborted } from '@sand/util'
 import type { EngineContext } from '../context'
@@ -38,20 +38,14 @@ const visibleEvents = (secrets: Secrets) => {
 }
 
 function uniqueCalls(message: Message, previous: Set<string>): Message {
-  const calls = new Map<string, ToolCallBlock>()
-  const content = message.content.filter(block => {
-    if (block.type !== 'tool_call') return true
-    if (previous.has(block.id)) throw new Error('The model reused a tool call ID from an earlier step. No tools from this reply ran.')
-    const first = calls.get(block.id)
-    if (first) {
-      if (!Bun.deepEquals(first, block)) throw new Error('The model sent different tools or inputs with the same call ID. No tools from this reply ran.')
-      return false
-    }
-    calls.set(block.id, block)
-    return true
-  })
-  for (const id of calls.keys()) previous.add(id)
-  return content.length === message.content.length ? message : { ...message, content }
+  const batch = new CallBatch()
+  const unique = batch.unique(message)
+  if (batch.conflicts.size) throw new Error('The model sent different tools or inputs with the same call ID. No tools from this reply ran.')
+  for (const id of batch.ids) {
+    if (previous.has(id)) throw new Error('The model reused a tool call ID from an earlier step. No tools from this reply ran.')
+    previous.add(id)
+  }
+  return unique
 }
 
 async function streamStep(ctx: EngineContext, request: LLMRequest, { session, signal, partial, callIds }: TurnRun) {
