@@ -2,7 +2,7 @@ import { agentRemove, agents } from '@sand/agents/contract'
 import { compactionFocus, systemParts } from '@sand/compaction/contract'
 import { ledger } from '@sand/ledger/contract'
 import { promptSections } from '@sand/prompt/contract'
-import { stepPrepare } from '@sand/provider-threads/contract'
+import { briefRevision } from '@sand/provider-threads/contract'
 import { schedules, systemZone } from '@sand/schedules/contract'
 import { server } from '@sand/server/contract'
 import { tools } from '@sand/tools/contract'
@@ -31,7 +31,7 @@ function logTidied(tidied: Tidied | undefined): void {
 
 export default definePlugin({
   name: 'memory',
-  description: 'Private per-agent memory that lasts across conversations: typed entries in sand.db loaded within a budget, with staleness, conflict detection, and a unified memory tool',
+  description: 'Private per-agent memory across conversations, with search, review and conflict detection',
   inject: { tools, ledger, agents },
   apply(ctx) {
     const engine = createMemory({
@@ -45,7 +45,10 @@ export default definePlugin({
       const section = await engine.brief(conversation)
       return section ? [...sections, section] : sections
     })
-    ctx.on(stepPrepare, async (_request, conversation) => engine.changedElsewhere(conversation) || undefined)
+    ctx.on(briefRevision, (revision, conversation, turn) => {
+      const etag = engine.revision(conversation, turn)
+      return etag === undefined ? revision : `${revision}:memory:${etag}`
+    })
     ctx.on(agentRemove, id => engine.memory.forget(id))
     ctx.on(compactionFocus, async (focus, conversation) => {
       const pairs = engine.superseded(conversation)

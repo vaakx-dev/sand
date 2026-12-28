@@ -1,4 +1,5 @@
-import type { Ledger } from '@sand/ledger/contract'
+import { columnsOf, type Ledger } from '@sand/ledger/contract'
+import type { Database } from 'bun:sqlite'
 import { mediaSchema } from '../media/used'
 import { usageIndexes, usageWatermarkSchema } from '../usage'
 
@@ -83,7 +84,16 @@ const removeSplit = `delete from entry_splits where session = old.session and pa
 
 const SCHEMA_VERSION = 5
 
-const schema: string[][] = [
+function promptOrigins(db: Database) {
+  const statements = ['alter table entries add column prompt_origin text']
+  const turns = columnsOf(db, 'turns')
+  if (turns.has('prompt') && turns.has('origin')) {
+    statements.push('update entries set prompt_origin = turns.origin from turns where entries.id = turns.prompt')
+  }
+  return statements
+}
+
+const schema = [
   initial,
   ...Array.from({ length: SCHEMA_VERSION - 1 }, () => []),
   denormalizeSummaries,
@@ -108,6 +118,7 @@ const schema: string[][] = [
       where id = new.session and (head is not new.id or new.seq is null or new.seq is not (select seq from changes where session = new.session));
     end`,
   ],
+  promptOrigins,
 ]
 
 const migrateChats = (ledger: Ledger) => ledger.migrate('chats', schema)

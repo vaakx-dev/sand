@@ -50,7 +50,7 @@ function createOpener(ctx: EngineContext, { stores, leases }: Owned) {
       const started = Date.now()
       const at = queued[0]?.at ?? started
       if (fresh) session.append(freshEntry, null, { at })
-      const entry = append({ turn: id, at, clientRequestId })
+      const entry = append({ turn: id, at, clientRequestId, promptOrigin: origin })
       const info = stores.turns.open({
         id,
         session: session.id,

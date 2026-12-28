@@ -998,7 +998,7 @@ async function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, 
           prompt: delivered,
           label: options?.label,
           fresh: options?.fresh,
-          origin: from ? 'agent' : 'user',
+          origin: from ? 'agent' : options?.origin ?? 'user',
           clientRequestId,
         })
         if (targets.length > 0) ctx.emit(agentNotify, notifyRegistration(agentId, clientRequestId, targets, sent))

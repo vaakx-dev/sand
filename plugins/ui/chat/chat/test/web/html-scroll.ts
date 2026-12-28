@@ -100,7 +100,7 @@ afterAll(async () => {
 })
 
 for (const { name, options, touch } of sizes) {
-  describe(`scrolling up over html_render on ${name}`, () => {
+  describe(`scrolling up over an inline HTML page on ${name}`, () => {
     test('stays scrolled up instead of snapping back to the bottom', async () => {
       const context = await browser.newContext({ ...options, storageState: JSON.parse(state) })
       const page = await context.newPage()

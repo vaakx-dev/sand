@@ -13,7 +13,7 @@ import {
   memorySave,
 } from '@sand/memory/contract'
 import { promptSections } from '@sand/prompt/contract'
-import { stepPrepare } from '@sand/provider-threads/contract'
+import { briefRevision } from '@sand/provider-threads/contract'
 import { server } from '@sand/server/contract'
 import { type Tool, type ToolContext, type Tools, tools } from '@sand/tools/contract'
 import { Database } from 'bun:sqlite'
@@ -33,7 +33,7 @@ interface Harness {
   ask<I, O>(request: Request<I, O>, input: I): Promise<O>
   conversation(role: AgentRole, cwd?: string): Conversation
   brief(conversation: Conversation): Promise<string[]>
-  needsRebrief(conversation: Conversation): Promise<boolean>
+  revision(conversation: Conversation, turn?: string): Promise<string>
   runTool(conversation: Conversation, args: Record<string, unknown>, turn?: string): Promise<string>
   runSearch(conversation: Conversation, query: string, turn?: string): Promise<string>
   stop(): Promise<void>
@@ -177,11 +177,7 @@ async function start(): Promise<Harness> {
       return makeConversation(id, cwd)
     },
     brief: conversation => app.waterfall(promptSections, [], conversation),
-    async needsRebrief(conversation) {
-      const controller = new AbortController()
-      const result = await app.bail(stepPrepare, {} as never, conversation, {} as never, controller.signal)
-      return Boolean(result)
-    },
+    revision: (conversation, turn = 't1') => app.waterfall(briefRevision, 'base', conversation, turn),
     runTool: (conversation, args, turn) => invoke(writeTool, conversation, args, turn),
     runSearch: (conversation, query, turn) => invoke(searchTool, conversation, { query }, turn),
     async stop() {
@@ -218,7 +214,7 @@ test('role gating gives private memory to bot agents and denies thread and sub a
     expect(harness.tools.get('memory_write')?.active?.(denied)).toBe(false)
     expect(harness.tools.get('memory_search')?.active?.(denied)).toBe(false)
     expect(await harness.brief(denied)).toEqual([])
-    expect(await harness.needsRebrief(denied)).toBe(false)
+    expect(await harness.revision(denied)).toBe('base')
     expect(await harness.app.waterfall(compactionFocus, [], denied)).toEqual([])
   }
 
@@ -296,23 +292,25 @@ test('superseding decisions retires old ones, flags conflicting rules, and feeds
   expect(focus.join('\n')).toContain('Use SQLite for local storage.')
 })
 
-test('external edit triggers stepPrepare rebrief while self-edit via memory tool does not', async () => {
+test('the writing turn defers its own additions but never an external edit', async () => {
   harness = await start()
   const bot = harness.conversation('bot')
-
-  await harness.brief(bot)
-  expect(await harness.needsRebrief(bot)).toBe(false)
+  const initial = await harness.revision(bot)
 
   await harness.runTool(bot, { action: 'save', kind: 'rule', topic: 'self', text: 'Self saved rule.' })
-  expect(await harness.needsRebrief(bot)).toBe(false)
+  expect(await harness.revision(bot)).toBe(initial)
+  const next = await harness.revision(bot, 't2')
+  expect(next).not.toBe(initial)
 
   await harness.ask(memorySave, { agentId: bot.id, kind: 'rule', topic: 'external', text: 'External user edit.' })
-  expect(await harness.needsRebrief(bot)).toBe(true)
+  const external = await harness.revision(bot)
+  expect(external).not.toBe(initial)
+  expect(external).not.toBe(next)
 
   const updated = await harness.brief(bot)
   expect(updated[0]).toContain('Self saved rule.')
   expect(updated[0]).toContain('External user edit.')
-  expect(await harness.needsRebrief(bot)).toBe(false)
+  expect(await harness.revision(bot)).toBe(external)
 
   expect(harness.changes.map(change => change.origin)).toEqual(['agent', 'user'])
   expect(harness.changes[1]!.agentId).toBe(bot.id)
@@ -361,6 +359,7 @@ test('expired ttl_days surfaces a revisit footer in the memory prompt and clears
 test('agentRemove clears stored memory and brief tracking', async () => {
   harness = await start()
   const bot = harness.conversation('bot')
+  const initial = await harness.revision(bot)
   await harness.ask(memorySave, { agentId: bot.id, kind: 'rule', topic: 'cleanup', text: 'Will be forgotten.' })
   await harness.brief(bot)
 
@@ -370,5 +369,5 @@ test('agentRemove clears stored memory and brief tracking', async () => {
   const after = await harness.ask(memoryList, { agentId: bot.id })
   expect(after.entries).toEqual([])
   expect(after.etag).toBe('0')
-  expect(await harness.needsRebrief(bot)).toBe(false)
+  expect(await harness.revision(bot)).toBe(initial)
 })

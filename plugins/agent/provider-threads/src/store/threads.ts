@@ -12,6 +12,7 @@ interface Row {
   native: string | null
   status: ThreadStatus
   system: string
+  prompt_revision: string | null
   seen: string
   effort: Effort | null
   speed: Speed
@@ -25,6 +26,7 @@ export interface NewThread {
   conversation: string
   selection: Selection
   system: string
+  revision: string
   seen: Segment[]
   context?: number
   window?: number
@@ -47,6 +49,7 @@ const infoOf = (row: Row): ProviderThreadInfo => ({
   ...(row.native && { native: JSON.parse(row.native) }),
   status: row.status,
   system: row.system,
+  ...(row.prompt_revision && { revision: row.prompt_revision }),
   seen: JSON.parse(row.seen),
   ...(row.effort && { effort: row.effort }),
   speed: row.speed,
@@ -56,11 +59,11 @@ const infoOf = (row: Row): ProviderThreadInfo => ({
   created: row.created,
 })
 
-const insertSql = `insert into provider_threads (id, owner, conversation, source, model, generation, status, system, seen, effort, speed, context, context_window, used, created)
+const insertSql = `insert into provider_threads (id, owner, conversation, source, model, generation, status, system, prompt_revision, seen, effort, speed, context, context_window, used, created)
   values ($id, 'thread', $conversation, $source, $model,
     (select coalesce(max(generation), 0) + 1 from provider_threads
       where conversation = $conversation and model = $model),
-    'idle', $system, $seen, $effort, $speed, $context, $window, $used, $created)
+    'idle', $system, $revision, $seen, $effort, $speed, $context, $window, $used, $created)
   returning *`
 
 export const createThreadStore = (db: Database) => {
@@ -75,7 +78,7 @@ export const createThreadStore = (db: Database) => {
   const settled = db.query("update provider_threads set status = 'idle', seen = $seen, context = $context, context_window = coalesce($window, context_window), native = coalesce($native, native) where id = $id")
   const saw = db.query('update provider_threads set seen = $seen where id = $id')
   const sized = db.query('update provider_threads set context_window = $window where id = $id')
-  const briefed = db.query('update provider_threads set system = $system where id = $id')
+  const briefed = db.query('update provider_threads set system = $system, prompt_revision = $revision where id = $id')
   const retired = db.query("update provider_threads set status = 'retired' where id = $id")
   const doubted = db.query("update provider_threads set status = 'uncertain' where id = $id and native is not null and status != 'retired'")
   const removed = db.query('delete from provider_threads where conversation = $conversation')
@@ -86,13 +89,14 @@ export const createThreadStore = (db: Database) => {
   return {
     open: (conversation: string) => open.all({ conversation }).map(infoOf),
     known: (conversation: string) => !!any.get({ conversation }),
-    create({ conversation, selection, system, seen, context = 0, window, used }: NewThread) {
+    create({ conversation, selection, system, revision, seen, context = 0, window, used }: NewThread) {
       const row = insert.get({
         id: Bun.randomUUIDv7(),
         conversation,
         source: selection.source,
         model: selection.model,
         system,
+        revision,
         seen: JSON.stringify(seen),
         effort: selection.effort ?? null,
         speed: selection.speed,
@@ -112,7 +116,7 @@ export const createThreadStore = (db: Database) => {
     },
     see: (id: string, seen: Segment[]) => void saw.run({ id, seen: JSON.stringify(seen) }),
     size: (id: string, window: number) => void sized.run({ id, window }),
-    rebrief: (id: string, system: string) => void briefed.run({ id, system }),
+    rebrief: (id: string, system: string, revision: string) => void briefed.run({ id, system, revision }),
     retire: (id: string) => void retired.run({ id }),
     doubt: (id: string) => void doubted.run({ id }),
     remove(conversation: string) {

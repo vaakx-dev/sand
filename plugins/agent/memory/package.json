@@ -1,7 +1,7 @@
 {
   "name": "@sand/memory",
   "version": "0.0.0",
-  "description": "Private per-agent memory that lasts across conversations: typed entries in sand.db loaded within a budget, with staleness, conflict detection, and a unified memory tool",
+  "description": "Private per-agent memory across conversations, with search, review and conflict detection",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"

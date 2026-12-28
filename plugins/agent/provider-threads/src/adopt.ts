@@ -7,7 +7,7 @@ import type { Path } from './view/path'
 
 export const contextOf = (usage: Usage) => usage.input + usage.cacheRead + usage.cacheWrite
 
-export type Adoption = Omit<NewThread, 'conversation' | 'system'> & { system?: string }
+export type Adoption = Omit<NewThread, 'conversation' | 'system' | 'revision'> & { system?: string }
 
 export const adoption = (conversation: Conversation, path: Path, target: Selection): Adoption => {
   const partial = !!path.entries[0]?.parent

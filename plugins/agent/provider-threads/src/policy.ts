@@ -14,6 +14,7 @@ export interface Candidate {
   last: boolean
   onPath: boolean
   compacted: boolean
+  toolsChanged: boolean
   fits: boolean
   now: number
 }
@@ -27,7 +28,7 @@ const settings = ['effort', 'speed'] as const
 
 const movedFolder = ({ native }: ProviderThreadInfo, cwd: string) => !!native && !native.pc && native.cwd !== cwd
 
-const stranded = ({ caps, selection }: Target, { thread }: Candidate) => caps.native && thread.source !== selection.source
+const stranded = ({ caps, selection }: Target, { thread, toolsChanged }: Candidate) => caps.native && (toolsChanged || thread.source !== selection.source)
 
 const continuing = ({ caps, selection, cwd }: Target, { thread, onPath, compacted }: Candidate): Transition => {
   if (!onPath) return caps.native ? full : reuse

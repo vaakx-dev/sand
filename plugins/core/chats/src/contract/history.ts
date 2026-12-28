@@ -1,11 +1,13 @@
 import { schema } from '@sand/host-hub/contract'
 import { charStart, head, timestamp } from '@sand/util'
 import type { z } from 'zod'
-import type { Entry } from './entry'
+import { type Entry, isHumanOrigin } from './entry'
 import type { Block, Message } from './message'
 import { textOf } from './prompt/text'
+import { hasToolResult } from './prompt/tools'
+import { saidText } from './prompt/user'
 
-export const historyViews = ['messages', 'activity'] as const
+export const historyViews = ['messages', 'activity', 'requests'] as const
 
 const mostItems = 200
 const defaultLimit = 50
@@ -15,10 +17,10 @@ const itemChars = 8_000
 
 export const historyReading = schema(z => z.object({
   query: z.string().min(1).optional().describe('Only items whose text holds this, ignoring case'),
-  view: z.enum(historyViews).optional().describe('messages (default): what was said, notifications included; activity: tool calls and results too'),
+  view: z.enum(historyViews).optional().describe('messages (default): includes notifications; activity: adds tool calls and results; requests: human prompts only, without notifications, agent relays or tool results'),
   after: z.number().int().min(0).optional().describe('Return the items after this seq, oldest first'),
   before: z.number().int().min(1).optional().describe('Return the items before this seq; without after, the newest of them'),
-  limit: z.number().int().min(1).max(mostItems).optional().describe(`At most this many items (default ${defaultLimit})`),
+  limit: z.number().int().min(1).max(mostItems).optional().describe(`At most this many items (default ${defaultLimit}, max ${mostItems})`),
 }))
 
 export type HistoryReading = z.infer<ReturnType<typeof historyReading>>
@@ -48,7 +50,7 @@ export interface HistoryItemPage {
   nextOffset?: number
 }
 
-export type HistoryEntry = Pick<Entry, 'id' | 'seq' | 'at' | 'type' | 'data' | 'turn'>
+export type HistoryEntry = Pick<Entry, 'id' | 'seq' | 'at' | 'type' | 'data' | 'turn' | 'promptOrigin'>
 
 type Said = HistoryEntry & { data: Message }
 
@@ -92,8 +94,11 @@ const blockText = (names: Names, cut: Cut) => (block: Block) => {
 
 const blocksText = (blocks: Block[], names: Names, cut: Cut) => blocks.map(blockText(names, cut)).filter(Boolean).join('\n')
 
-const reader = (view: HistoryReading['view'], names: Names, cut: Cut): Read =>
-  view === 'activity' ? message => blocksText(message.content, names, cut) : message => textOf(message.content)
+function reader(view: HistoryReading['view'], names: Names, cut: Cut): Read {
+  if (view === 'activity') return message => blocksText(message.content, names, cut)
+  if (view === 'requests') return saidText
+  return message => textOf(message.content)
+}
 
 const holding = (read: Read, query: string) => {
   const needle = query.toLowerCase()
@@ -107,13 +112,15 @@ const itemOf =
     return text ? [{ seq, at: timestamp(at), role: data.role, text }] : []
   }
 
+const isRequest = ({ data, promptOrigin }: Said) => data.role === 'user' && isHumanOrigin(promptOrigin) && !hasToolResult(data)
+
 const direction = ({ after }: HistoryReading) => (after === undefined ? 'older' : 'newer')
 
 export const readHistory = (entries: HistoryEntry[], reading: HistoryReading): HistoryPage => {
   const { query, view, after = 0, before = Infinity, limit = defaultLimit } = reading
   const said = entries.filter(isSaid)
-  const names = namesOf(said)
-  const inRange = said.filter(entry => entry.seq > after && entry.seq < before)
+  const names = view === 'activity' ? namesOf(said) : new Map<string, string>()
+  const inRange = said.filter(entry => entry.seq > after && entry.seq < before && (view !== 'requests' || isRequest(entry)))
   const matching = query ? inRange.filter(holding(reader(view, names, whole), query)) : inRange
   const found = matching.flatMap(itemOf(reader(view, names, shortened)))
   const items = direction(reading) === 'older' ? found.slice(-limit) : found.slice(0, limit)

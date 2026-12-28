@@ -185,7 +185,25 @@ test('manages unified agent roles, promotion, saved folders, persistence, and ca
   expect(await sand.ask(agentGet, { agentId: builder.id })).toBeUndefined()
 })
 
-test('isolates private per-agent memory, rebriefs via stepPrepare on external edits, and feeds superseded decisions to compaction', async () => {
+test('dropping the last rule after restart refreshes the stored bot prompt without losing history', async () => {
+  const options = { home: makeTempDir('sand-memory-restart-'), plugins: ['core/agents', 'agent/memory'] }
+  const start = (reply: string) => startSand([{ id: 'fake', models: ['m'], api: 'anthropic', replies: [said(reply)] }], options)
+  sand = await start('First answer')
+  const bot = sand.agent({ role: 'bot', name: 'Guide', model: 'fake/m' })
+  const { entry } = await sand.memory.save({ agentId: bot.id, kind: 'rule', topic: 'units', text: 'Show weights in grams.' })
+  await sand.turns.run(sand.sessions.require(bot.id), 'Start')
+  expect(sand.requests('fake')[0]).toContain(entry.text)
+  await sand.stop()
+
+  sand = await start('Second answer')
+  expect((await sand.memory.drop(bot.id, entry.id)).entries).toEqual([])
+  await sand.turns.run(sand.sessions.require(bot.id), 'Continue')
+  const body = parseBody(sand.requests('fake')[0]!)
+  expect(body.messages?.map(message => message.content[0]?.text)).toEqual(['Start', 'First answer', 'Continue'])
+  expect(JSON.stringify(body.system).includes(entry.text)).toBe(false)
+})
+
+test('isolates private per-agent memory, rebriefs on external edits, and feeds superseded decisions to compaction', async () => {
   sand = await startSand(
     [
       {

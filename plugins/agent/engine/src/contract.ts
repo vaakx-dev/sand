@@ -1,4 +1,5 @@
 import type { ContextReport, Delivery, LLMRequest, NativeRef, Selection, SettingsPatch, ToolSpec, Usage } from '@sand/accounts/contract'
+import { promptOrigins as turnOrigins, type PromptOrigin as TurnOrigin } from '@sand/chats/contract'
 import type {
   AppendMeta,
   Entry,
@@ -56,10 +57,6 @@ class Interruption extends ContractError {
 
 type TurnStatus = 'running' | 'waiting' | 'completed' | 'interrupted' | 'failed' | 'lost'
 
-const turnOrigins = ['user', 'job', 'wake', 'review', 'agent', 'routine', 'print', 'cli', 'mcp', 'bot', 'resume'] as const
-
-type TurnOrigin = (typeof turnOrigins)[number]
-
 interface WaitReason {
   kind: 'secret' | 'question' | 'permission'
   call: string
@@ -80,6 +77,11 @@ interface TurnEnding {
   stopReason: TurnResult['stopReason'] | 'lost'
   error?: string
   resetsAt?: number
+}
+
+interface SystemPrompt {
+  revision: string
+  render(model: string): Promise<string>
 }
 
 interface TurnInfo {
@@ -281,6 +283,7 @@ export type {
   SendResult,
   Step,
   StepDone,
+  SystemPrompt,
   TurnEnding,
   TurnInfo,
   TurnOrigin,

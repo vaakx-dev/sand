@@ -123,12 +123,8 @@ type AgentCreateInput = z.output<ReturnType<typeof agentCreateInput>>
 type AgentUpdatePatch = z.output<ReturnType<typeof agentUpdatePatch>>
 type AgentSendInput = z.output<ReturnType<typeof agentSendInput>>
 
-interface AgentSendOptions {
-  label?: string
-  fresh?: boolean
-  clientRequestId?: string
+interface AgentSendOptions extends Omit<AgentSendInput, 'agentId' | 'prompt'> {
   from?: string
-  notify?: string[]
 }
 
 interface AgentNotify {
@@ -216,6 +212,7 @@ const agentSendInput = schema(z =>
   z.object({
     agentId: z.string().min(1),
     prompt: promptInput(z),
+    origin: z.literal('mcp').optional(),
     label: z.string().trim().min(1).optional(),
     fresh: z.boolean().optional(),
     clientRequestId: z.string().min(1).optional(),

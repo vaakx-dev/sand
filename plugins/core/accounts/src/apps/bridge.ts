@@ -12,6 +12,7 @@ import {
   type NativeRef,
   ThreadLost,
   type ThreadRef,
+  toolFingerprint,
   type ToolSpec,
 } from '../contract'
 import { type Message, type ModelContent, textOf } from '@sand/chats/contract'
@@ -53,8 +54,6 @@ interface Opened {
 
 const idleFor = 15 * 60_000
 const interruptFor = 5_000
-
-const toolsPrint = (tools: ToolSpec[]) => Bun.hash(JSON.stringify(tools.map(({ name, description, inputSchema }) => [name, description, inputSchema]))).toString(36)
 
 const startsWith = (messages: Message[], prefix: Message[]) => prefix.every((message, at) => JSON.stringify(messages[at]) === JSON.stringify(message))
 
@@ -187,7 +186,7 @@ export const createBridge = (plan: AppPlan, home: string, track: Track) => {
   }
 
   const ready = async (key: string, found: Live | undefined, setup: AppSetup, thread: ThreadRef): Promise<Opened> => {
-    const tools = toolsPrint(setup.tools)
+    const tools = toolFingerprint(setup.tools)
     const started = found?.tools ?? thread.native?.tools ?? tools
     if (toolsFixed && started !== tools) throw new ThreadLost(`${plan.app} can't change the tools of a running thread`)
     if (found?.setup === setupPrint(setup, tools)) return { entry: found, fresh: false }

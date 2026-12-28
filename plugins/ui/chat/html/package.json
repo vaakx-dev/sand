@@ -1,7 +1,7 @@
 {
   "name": "@sand/html",
   "version": "0.0.0",
-  "description": "html_render and html_preview: the agent shows HTML pages inline in the chat, in the app theme, and checks them in a headless browser first",
+  "description": "Preview HTML pages in a headless browser and render them inline in the chat using the app theme",
   "type": "module",
   "exports": {
     "./contract": "./src/contract.ts"

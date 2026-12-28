@@ -1,13 +1,13 @@
-import { statelessCaps, ThreadLost } from '@sand/accounts/contract'
+import { statelessCaps, ThreadLost, toolFingerprint } from '@sand/accounts/contract'
 import type { Message } from '@sand/chats/contract'
 import { contextLimits } from '@sand/compaction/contract'
-import type { Conversation, StepDone, TurnInfo } from '@sand/engine/contract'
+import type { Conversation, StepDone, SystemPrompt, TurnInfo } from '@sand/engine/contract'
 import { afterCommit, phase } from '@sand/ledger/contract'
 import type { Selection } from '@sand/model/contract'
 import type { Dispose } from 'drydock'
 import { adoption, contextOf } from './adopt'
 import type { ThreadsContext } from './context'
-import { type Brief, briefTools, type HandoffStrategy, type ProviderThreadInfo, type ProviderThreads, stepPrepare, stepSettle } from './contract'
+import { type Brief, briefRevision, briefTools, type HandoffStrategy, type ProviderThreadInfo, type ProviderThreads, stepPrepare, stepSettle } from './contract'
 import { budgetOf, currentOf, fits, nativeOf } from './handoff/budget'
 import { prepareHandoff } from './handoff/deliver'
 import { oversizedInput, reportedWindow } from './overflow'
@@ -27,6 +27,7 @@ export interface Stores {
 interface Step {
   conversation: Conversation
   brief: Brief
+  prompt: SystemPrompt
   turn: TurnInfo
   path: Path
   open: ProviderThreadInfo[]
@@ -55,18 +56,22 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
     ctx.llm.release?.(thread)
   }
 
-  const create = async ({ conversation, brief }: Step, selection: Selection, window?: number) =>
-    stores.threads.create({ conversation: conversation.id, selection, system: await brief.system(conversation, selection.model), seen: [], used: Date.now(), ...(window && { window }) })
-
-  const rebrief = async ({ conversation, brief }: Step, thread: ProviderThreadInfo) => {
-    const system = await brief.system(conversation, thread.model)
-    stores.threads.rebrief(thread.id, system)
-    return { ...thread, system }
+  const create = async ({ conversation, prompt }: Step, selection: Selection, window?: number) => {
+    const system = await prompt.render(selection.model)
+    return stores.threads.create({ conversation: conversation.id, selection, system, revision: prompt.revision, seen: [], used: Date.now(), ...(window && { window }) })
   }
 
-  const adopt = async ({ conversation, brief, path }: Step, target: Selection) => {
+  const rebrief = async ({ prompt }: Step, thread: ProviderThreadInfo) => {
+    const system = await prompt.render(thread.model)
+    stores.threads.rebrief(thread.id, system, prompt.revision)
+    return { ...thread, system, revision: prompt.revision }
+  }
+
+  const adopt = async ({ conversation, prompt, path, turn }: Step, target: Selection) => {
     const { system, ...found } = adoption(conversation, path, target)
-    return stores.threads.create({ conversation: conversation.id, ...found, system: system ?? (await brief.system(conversation, found.selection.model)) })
+    const original = turn.role === 'thread' ? system : undefined
+    const text = original ?? (await prompt.render(found.selection.model))
+    return stores.threads.create({ conversation: conversation.id, ...found, system: text, revision: prompt.revision })
   }
 
   const usableOf = (thread: ProviderThreadInfo) => {
@@ -96,59 +101,66 @@ export const createThreads = (ctx: ThreadsContext, stores: Stores, cap: number):
     })
   }
 
-  const choose = async (step: Step): Promise<ProviderThreadInfo> => {
+  const planStep = async (step: Step, refresh?: string): Promise<Plan> => {
     const { conversation, turn, path, open } = step
     const { selection } = turn
+    const build = async (thread: ProviderThreadInfo): Promise<Plan> => {
+      const built = await buildRequest(ctx, stores.handoffs, step.brief, conversation, thread, selection, step.path)
+      return { ...built, thread, ...(built.request.handoff && { handoff: built.request.handoff.id }) }
+    }
     const history = historyBefore(path, turn.prompt)
     const threads = open.length || !history || stores.threads.known(conversation.id) ? open : [await adopt(step, selection)]
     const target = threads.find(thread => same(thread, selection))
+    const current = target?.native?.tools ? await build(target) : undefined
     const compacted = !!target && compactedSince(target.id, target.seen, path)
     const candidate = target && {
       thread: target,
       last: target === threads[0],
       onPath: onPath(target.seen, path),
       compacted,
+      toolsChanged: !!current && target.native?.tools !== toolFingerprint(current.request.tools),
       fits: fits(roomFor(target, target.context, step.current, 'delta')),
       now: Date.now(),
     }
     const transition = decide({ caps: capsOf(selection.model), selection, cwd: conversation.cwd, history }, candidate)
-    if (transition.type !== 'handoff') {
-      if (!target) return create(step, selection)
-      return compacted ? rebrief(step, target) : target
+    if (target && (transition.type !== 'handoff' || transition.strategy === 'delta')) {
+      const changed = compacted || refresh === target.id || target.revision !== step.prompt.revision
+      if (current && !changed && transition.type !== 'handoff') return current
+      const thread = changed ? await rebrief(step, target) : target
+      return build(transition.type === 'handoff' ? await handOver(step, thread, 'delta') : thread)
     }
-    if (transition.strategy === 'delta' && target) return handOver(step, target, 'delta')
+    if (transition.type !== 'handoff') return build(await create(step, selection))
     if (target) {
       step.path = currentPath(ctx, conversation, undefined, turn.prompt)
       retire(target.id)
     }
-    return handOver(step, await create(step, selection, target?.window), transition.strategy)
+    const thread = await create(step, selection, target?.window)
+    return build(await handOver(step, thread, transition.strategy))
   }
 
-  const stepOf = (conversation: Conversation, brief: Brief, turn: TurnInfo): Step => {
+  const stepOf = async (conversation: Conversation, brief: Brief, turn: TurnInfo, prompt: SystemPrompt): Promise<Step> => {
+    const revision = await ctx.waterfall(briefRevision, prompt.revision, conversation, turn.id)
     const open = stores.threads.open(conversation.id)
     const target = open.find(thread => same(thread, turn.selection))
     const path = currentPath(ctx, conversation, target, turn.prompt)
-    return { conversation, brief, turn, open, path, current: currentOf(promptOf(path, turn.prompt)) }
+    return { conversation, brief, turn, prompt: { ...prompt, revision }, open, path, current: currentOf(promptOf(path, turn.prompt)) }
   }
 
-  const rechoose = async (step: Step, before: ProviderThreadInfo) => {
-    const thread = await choose(step)
-    return thread.id === before.id ? rebrief(step, thread) : thread
-  }
+  const prompts = new WeakMap<TurnInfo, SystemPrompt>()
 
   const prepare = async (conversation: Conversation, turn: TurnInfo, signal: AbortSignal): Promise<Plan> => {
     const brief = briefOf()
-    let step = stepOf(conversation, brief, turn)
-    const build = (thread: ProviderThreadInfo) => buildRequest(ctx, stores.handoffs, brief, conversation, thread, turn.selection, step.path)
-    let thread = await choose(step)
-    let built = await build(thread)
-    if (await ctx.bail(stepPrepare, built.request, conversation, turn, signal)) {
-      step = stepOf(conversation, brief, turn)
-      thread = await rechoose(step, thread)
-      built = await build(thread)
+    let prompt = prompts.get(turn)
+    if (!prompt) {
+      prompt = await brief.prompt(conversation)
+      prompts.set(turn, prompt)
     }
-    stores.threads.activate(thread.id, turn.selection)
-    return { ...built, thread, ...(built.request.handoff && { handoff: built.request.handoff.id }) }
+    let plan = await planStep(await stepOf(conversation, brief, turn, prompt))
+    if (await ctx.bail(stepPrepare, plan.request, conversation, turn, signal)) {
+      plan = await planStep(await stepOf(conversation, brief, turn, prompt), plan.thread.id)
+    }
+    stores.threads.activate(plan.thread.id, turn.selection)
+    return plan
   }
 
   const settle = (plan: Plan, { reply, usage, context, native, delivered }: StepDone) => {

@@ -43,6 +43,32 @@ test('a started thread runs to its reply, reads back in order, and a retried sta
   expect(await sand.ask(threadList, {})).toEqual([expect.objectContaining({ thread: sent.thread, status: 'completed', archived: false })])
 })
 
+test('requests follow the sender of each prompt, including messages delivered mid-turn', async () => {
+  await start([[{ type: 'call', name: 'gate' }], [said('Ready.')], [said('Done.')]])
+  const chat = sand.chat('fake/m')
+  const opened = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<string>()
+  sand.tool('gate', () => {
+    opened.resolve()
+    return released.promise
+  })
+  const failure = "Couldn't move this thread into a worktree"
+  const running = sand.turns.run(chat, failure, { origin: 'agent' })
+  await opened.promise
+  const prompt = 'The user allowed your earlier call after its deadline had passed'
+  await sand.turns.send(chat, { prompt, origin: 'wake', clientRequestId: 'notice' })
+  await sand.turns.send(chat, { prompt, origin: 'user', clientRequestId: 'question' })
+  released.resolve('open')
+  await running
+  await sand.turns.run(chat, 'Check again', { origin: 'cli' })
+
+  const session = chat.id
+  const messages = await sand.ask(historyRead, { session })
+  expect(messages.items.map(item => item.text)).toEqual([failure, prompt, prompt, 'Ready.', 'Check again', 'Done.'])
+  const requests = await sand.ask(historyRead, { session, view: 'requests' })
+  expect(requests.items).toEqual([messages.items[2]!, messages.items[4]!])
+})
+
 test('archiving a running thread stops its turn first', async () => {
   const base = await start([[{ type: 'hold' }]])
   const sent = await sand.ask(threadStart, { ...base, prompt: 'go' })

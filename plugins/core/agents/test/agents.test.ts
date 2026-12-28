@@ -293,7 +293,8 @@ test('rolls child spend into parent while preserving spentOwn and enforces budge
 })
 
 test('signs settled agent-to-agent messages with sender context while leaving user messages plain', async () => {
-  const { ask, askAs, sessions } = await start(undefined, [[{ type: 'text', text: 'On it.' }], [{ type: 'text', text: 'Done.' }]])
+  const replies = ['On it.', 'Done.', 'Sent.'].map(text => [{ type: 'text' as const, text }])
+  const { ask, askAs, sessions } = await start(undefined, replies)
 
   const lead = await ask(agentCreate, { role: 'bot', name: 'Apollo' })
   const worker = await ask(agentCreate, { role: 'sub', parent: lead.id, name: 'QA' })
@@ -305,14 +306,18 @@ test('signs settled agent-to-agent messages with sender context while leaving us
   const direct = await ask(agentSend, { agentId: worker.id, prompt: 'Status?' })
   await ask(agentWait, { agentId: worker.id, turn: direct.turn })
 
-  const userMessages = sessions
-    .require(worker.id)
-    .entries()
+  const outside = askAs({ device: 'worker', kind: 'agent' })
+  const sent = await outside(agentSend, { agentId: worker.id, prompt: 'Share the report' })
+  await ask(agentWait, { agentId: worker.id, turn: sent.turn })
+
+  const entries = sessions.require(worker.id).entries()
+  expect(entries.flatMap(entry => entry.promptOrigin ?? [])).toEqual(['agent', 'user', 'mcp'])
+  const userMessages = entries
     .filter(entry => entry.type === 'message')
     .map(entry => entry.data as Message)
     .filter(message => message.role === 'user')
 
-  expect(userMessages).toHaveLength(2)
+  expect(userMessages).toHaveLength(3)
 
   const [fromLead, fromUser] = userMessages
   const contextBlock = fromLead!.content.find(block => block.type === 'context')
