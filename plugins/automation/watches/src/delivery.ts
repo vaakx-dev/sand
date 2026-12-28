@@ -45,7 +45,11 @@ export const createDelivery = (book: Book, handlers: Map<string, Handler>, { deb
   const settle = (id: string, done: Attempt) => {
     const found = book.get(id)
     if (!found) return
-    const { watch, queue, sending = empty, wakes, ...rest } = found
+    const { watch, queue, sending, wakes, ...rest } = found
+    if (!sending) {
+      if (queue.changes.length) soon(id)
+      return
+    }
     if (done.kind === 'failed') {
       book.put({ ...rest, wakes, watch: { ...watch, error: done.error }, queue: joined(sending, queue) })
       return later(id, retry_ms)

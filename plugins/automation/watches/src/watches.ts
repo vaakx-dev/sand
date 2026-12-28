@@ -62,7 +62,7 @@ export const createWatches = (ctx: Context, book: Book, timings: Timings): Watch
 
   const launch = async (watch: Watch) => {
     const kind = kinds.get(watch.kind)
-    if (!kind || instances.has(watch.id)) return
+    if (!kind || watch.paused || instances.has(watch.id)) return
     const instance: Instance = { kind: kind.name, controller: new AbortController() }
     instances.set(watch.id, instance)
     const { signal } = instance.controller
@@ -73,6 +73,7 @@ export const createWatches = (ctx: Context, book: Book, timings: Timings): Watch
       instance.stop = started.stop
       book.update(watch.id, stored => (sameInfo(stored.watch.info, started.info) ? stored : { ...stored, watch: { ...stored.watch, info: started.info } }))
     } catch (error) {
+      if (signal.aborted) return
       halt(watch.id)
       throw error
     }
@@ -139,6 +140,21 @@ export const createWatches = (ctx: Context, book: Book, timings: Timings): Watch
       if (!stored) throw new Error('Watch not found')
       const watch = { ...stored.watch, label, data }
       book.put({ ...stored, watch })
+      return watch
+    },
+    pause(id, paused) {
+      const stored = book.get(id)
+      if (!stored) throw new Error('Watch not found')
+      if (Boolean(stored.watch.paused) === paused) return stored.watch
+      const watch = { ...stored.watch, paused }
+      if (paused) {
+        halt(id)
+        delivery.forget(id)
+        book.put({ ...stored, watch, queue: empty, sending: undefined })
+      } else {
+        book.put({ ...stored, watch })
+        void resume(watch)
+      }
       return watch
     },
     remove: drop,

@@ -11,17 +11,13 @@ interface ScheduleServiceDeps {
   schedules(): Schedules | undefined
   watches(): Watches | undefined
   runWatch(watch: WatchScheduleItem): Promise<void>
-  onWatchChange(agentId: string): void
 }
 
 interface UnifiedSchedules extends AgentSchedules {
-  isWatchPaused(watchId: string): boolean
   forgetAgent(agentId: string): void
 }
 
-function createScheduleService({ schedules, watches, runWatch, onWatchChange }: ScheduleServiceDeps): UnifiedSchedules {
-  const pausedWatches = new Set<string>()
-
+function createScheduleService({ schedules, watches, runWatch }: ScheduleServiceDeps): UnifiedSchedules {
   function requireSchedules() {
     const found = schedules()
     if (!found) throw failure('invalid_request', 'Schedules are not loaded')
@@ -38,8 +34,7 @@ function createScheduleService({ schedules, watches, runWatch, onWatchChange }: 
     const routineItems = schedules()?.list(ROUTINE_OWNER, agentId).map(routineItemOf) ?? []
     const watchService = watches()
     const kinds = watchService?.kinds() ?? []
-    const watchItems =
-      watchService?.list(WATCH_OWNER, agentId).map(watch => watchItemOf(watch, kinds, pausedWatches.has(watch.id))) ?? []
+    const watchItems = watchService?.list(WATCH_OWNER, agentId).map(watch => watchItemOf(watch, kinds)) ?? []
     return [...routineItems, ...watchItems].sort((first, second) => first.created - second.created)
   }
 
@@ -79,7 +74,7 @@ function createScheduleService({ schedules, watches, runWatch, onWatchChange }: 
       filter: filterOf(input),
       pace: paceOf(input.watchKind, input),
     })
-    return watchItemOf(created, store.kinds(), false)
+    return watchItemOf(created, store.kinds())
   }
 
   async function update({ id, name, instructions, repeat, at }: ScheduleUpdateInput): Promise<ScheduleItem> {
@@ -98,8 +93,8 @@ function createScheduleService({ schedules, watches, runWatch, onWatchChange }: 
     const watch = store?.get(id)
     if (!store || watch?.owner !== WATCH_OWNER) throw failure('not_found', `No schedule ${id}`)
     if (repeat || at) throw failure('invalid_request', 'A watch has no timed schedule')
-    const { fresh } = watchItemOf(watch, store.kinds(), pausedWatches.has(id))
-    return watchItemOf(store.update(id, name, { instructions, fresh }), store.kinds(), pausedWatches.has(id))
+    const { fresh } = watchItemOf(watch, store.kinds())
+    return watchItemOf(store.update(id, name, { instructions, fresh }), store.kinds())
   }
 
   async function run(id: string) {
@@ -108,7 +103,7 @@ function createScheduleService({ schedules, watches, runWatch, onWatchChange }: 
     const store = watches()
     const watch = store?.get(id)
     if (!store || watch?.owner !== WATCH_OWNER) throw failure('not_found', `No schedule ${id}`)
-    await runWatch(watchItemOf(watch, store.kinds(), pausedWatches.has(id)))
+    await runWatch(watchItemOf(watch, store.kinds()))
   }
 
   async function pause(id: string, paused: boolean): Promise<ScheduleItem> {
@@ -119,10 +114,7 @@ function createScheduleService({ schedules, watches, runWatch, onWatchChange }: 
     const watchStore = watches()
     const watch = watchStore?.get(id)
     if (watch?.owner === WATCH_OWNER && watchStore) {
-      if (paused) pausedWatches.add(id)
-      else pausedWatches.delete(id)
-      onWatchChange(watch.subject)
-      return watchItemOf(watch, watchStore.kinds(), paused)
+      return watchItemOf(watchStore.pause(id, paused), watchStore.kinds())
     }
     throw failure('not_found', `No schedule ${id}`)
   }
@@ -134,7 +126,6 @@ function createScheduleService({ schedules, watches, runWatch, onWatchChange }: 
     }
     const watchStore = watches()
     if (watchStore?.get(id)?.owner === WATCH_OWNER) {
-      pausedWatches.delete(id)
       return watchStore.remove(id)
     }
     throw failure('not_found', `No schedule ${id}`)
@@ -169,10 +160,7 @@ function createScheduleService({ schedules, watches, runWatch, onWatchChange }: 
     }
     const watchStore = watches()
     if (watchStore) {
-      for (const item of watchStore.list(WATCH_OWNER, agentId)) {
-        pausedWatches.delete(item.id)
-        watchStore.remove(item.id)
-      }
+      for (const item of watchStore.list(WATCH_OWNER, agentId)) watchStore.remove(item.id)
     }
   }
 
@@ -185,7 +173,6 @@ function createScheduleService({ schedules, watches, runWatch, onWatchChange }: 
     remove,
     retry,
     watchKinds,
-    isWatchPaused: watchId => pausedWatches.has(watchId),
     forgetAgent,
   }
 }

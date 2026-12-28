@@ -77,14 +77,9 @@ export default definePlugin({
   apply(ctx) {
     const agent = (agentId: string) => ctx.get(agents)?.get(agentId)
 
-    const broadcast = (agentId: string) => {
-      ctx.get(server)?.broadcast(schedulesChangeWire, [agentId, service.list(agentId)])
-    }
-
     const service = createScheduleService({
       schedules: () => ctx.schedules,
       watches: () => ctx.get(watches),
-      onWatchChange: broadcast,
       async runWatch(watch) {
         const session = ctx.sessions.open(watch.agentId)
         if (!session) throw failure('not_found', 'This watch has no chat')
@@ -131,7 +126,6 @@ export default definePlugin({
           turns: ctx.turns,
           agent,
           chat: agentId => ctx.sessions.open(agentId),
-          isPaused: watchId => service.isWatchPaused(watchId),
         }),
       )
     })

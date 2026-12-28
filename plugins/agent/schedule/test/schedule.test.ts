@@ -115,6 +115,11 @@ function createFakeStores() {
     get: id => watchMap.get(id),
     list: (owner, subject) =>
       [...watchMap.values()].filter(item => item.owner === owner && (subject === undefined || item.subject === subject)),
+    pause(id, paused) {
+      const updated = { ...watchMap.get(id)!, paused }
+      watchMap.set(id, updated)
+      return updated
+    },
     remove: id => watchMap.delete(id),
     kinds: () => kinds,
     kind: () => () => {},
@@ -158,12 +163,10 @@ function stubAgent(id: string, overrides: Partial<AgentSummary> = {}): AgentSumm
 
 test('createScheduleService unifies routine and watch add, list, pause, retry, remove, and forgetAgent', async () => {
   const { schedules, watches } = createFakeStores()
-  const changed: string[] = []
   const service = createScheduleService({
     runWatch: async () => {},
     schedules: () => schedules,
     watches: () => watches,
-    onWatchChange: agentId => changed.push(agentId),
   })
 
   const routine = await service.add({
@@ -201,8 +204,7 @@ test('createScheduleService unifies routine and watch add, list, pause, retry, r
 
   const pausedWatch = await service.pause(watch.id, true)
   expect(pausedWatch.paused).toBe(true)
-  expect(service.isWatchPaused(watch.id)).toBe(true)
-  expect(changed).toEqual(['bot-1'])
+  expect(service.list('bot-1')).toContainEqual(pausedWatch)
 
   const retried = await service.retry(routine.id)
   expect(retried.id).toBe(routine.id)
@@ -215,7 +217,7 @@ test('createScheduleService unifies routine and watch add, list, pause, retry, r
 
   service.forgetAgent('bot-1')
   expect(service.list('bot-1')).toEqual([])
-  expect(service.isWatchPaused(watch.id)).toBe(false)
+  expect(watches.get(watch.id)).toBeUndefined()
 })
 
 test('createScheduleService rejects self-watch and mutual bot-state watch loops', async () => {
@@ -224,7 +226,6 @@ test('createScheduleService rejects self-watch and mutual bot-state watch loops'
     runWatch: async () => {},
     schedules: () => schedules,
     watches: () => watches,
-    onWatchChange: () => {},
   })
 
   await expect(
@@ -311,7 +312,7 @@ test('fireRoutine skips paused agents, runs due routines, and notifies on comple
   expect(told).toEqual([{ agent: active, moment: { kind: 'routine', title: 'Health', text: 'All green' } }])
 })
 
-test('wakeAgent skips paused watches, rejects paused agents, and completes active wakeups', async () => {
+test('wakeAgent rejects paused agents and completes active wakeups', async () => {
   const sent: SendInput[] = []
   const active = stubAgent('bot-1', { name: 'Ops' })
   const paused = stubAgent('bot-2', { name: 'Sleepy', paused: true })
@@ -325,12 +326,10 @@ test('wakeAgent skips paused watches, rejects paused agents, and completes activ
     follow: async () => ({ id: 'turn-2', status: 'completed' }) as unknown as TurnInfo,
   } as unknown as Turns
 
-  const pausedIds = new Set<string>(['w-paused'])
   const handler = wakeAgent({
     turns,
     agent: id => byId.get(id),
     chat: id => ({ id } as unknown as Session),
-    isPaused: id => pausedIds.has(id),
   })
 
   const makeWatch = (id: string, subject: string): Watch => ({
@@ -348,9 +347,6 @@ test('wakeAgent skips paused watches, rejects paused agents, and completes activ
   const changes = [{ at: Date.now(), from: 'files', summary: 'modified' }]
   const signal = new AbortController().signal
 
-  expect(await handler(makeWatch('w-paused', 'bot-1'), changes, signal)).toBe('done')
-  expect(sent).toHaveLength(0)
-
   await expect(handler(makeWatch('w-2', 'bot-2'), changes, signal)).rejects.toThrow(/Sleepy is paused/)
 
   expect(await handler(makeWatch('w-1', 'bot-1'), changes, signal)).toBe('done')
@@ -361,7 +357,7 @@ test('wakeAgent skips paused watches, rejects paused agents, and completes activ
 
 test('split schedule tools support compact/verbose list filtering, on-demand watch kinds, add, and manage', async () => {
   const { schedules, watches } = createFakeStores()
-  const service = createScheduleService({ runWatch: async () => {}, schedules: () => schedules, watches: () => watches, onWatchChange: () => {} })
+  const service = createScheduleService({ runWatch: async () => {}, schedules: () => schedules, watches: () => watches })
   const call = (async (method: unknown, input: Record<string, unknown>) => {
     if (method === scheduleList) return service.list(input.agentId as string | undefined)
     if (method === scheduleWatchKinds) return service.watchKinds()
@@ -426,7 +422,6 @@ test('manual runs use the revised instructions without losing checks, filters, z
   const service = createScheduleService({
     schedules: () => schedules,
     watches: () => watches,
-    onWatchChange: () => {},
     runWatch: async item => { runs.push(item.instructions) },
   })
   schedules.run = id => { runs.push(id) }

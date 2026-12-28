@@ -56,6 +56,7 @@ export interface Watch {
   filter?: Filter
   pace?: Pace
   target: string
+  paused?: boolean
   info?: Record<string, string>
   created: number
   changed?: number
@@ -83,6 +84,7 @@ export interface Watches {
   handle(owner: string, handler: Handler): Dispose
   create(spec: NewWatch): Promise<Watch>
   update(id: string, label: string, data: unknown): Watch
+  pause(id: string, paused: boolean): Watch
   remove(id: string): boolean
   get(id: string): Watch | undefined
   list(owner: string, subject?: string): Watch[]
