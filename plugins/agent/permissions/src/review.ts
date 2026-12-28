@@ -1,5 +1,5 @@
-import { type Message, notificationTag, textOf, type ToolCallBlock } from '@sand/chats/contract'
-import type { Conversation } from '@sand/engine/contract'
+import { isHumanOrigin, type Message, promptText, type ToolCallBlock, typedByPerson } from '@sand/chats/contract'
+import { type Conversation, freshEntry } from '@sand/engine/contract'
 import type { Ask } from '@sand/ask/contract'
 import type { Act } from '@sand/tools/contract'
 import { z } from 'zod'
@@ -29,19 +29,20 @@ Reply as JSON: {"allow": true or false, "reason": "one short sentence a person c
 
 const verdict = z.object({ allow: z.boolean(), reason: z.string() })
 
-const signed = (message: Message) =>
-  message.content.some(block => block.type === 'context' && block.records.some(record => (record.data as { sent?: unknown } | undefined)?.sent === true))
-
-const fromUser = (message: Message) => message.role === 'user' && !signed(message) && !textOf(message.content).trimStart().startsWith(`<${notificationTag}>`)
-
-const userWords = (conversation: Conversation) =>
-  conversation
-    .path()
-    .flatMap(entry => (entry.type === 'message' ? [entry.data as Message] : []))
-    .filter(fromUser)
-    .map(message => textOf(message.content).slice(0, MOST_MESSAGE_CHARS))
-    .filter(text => text.trim())
-    .slice(-MOST_MESSAGES)
+function userWords(conversation: Conversation) {
+  const path = conversation.pathSince?.(null, [freshEntry]) ?? conversation.path()
+  const words: string[] = []
+  for (let index = path.length - 1; index >= 0 && words.length < MOST_MESSAGES; index--) {
+    const entry = path[index]!
+    if (entry.type === freshEntry) break
+    if (entry.type !== 'message' || !isHumanOrigin(entry.promptOrigin)) continue
+    const message = entry.data as Message
+    if (!typedByPerson(message)) continue
+    const text = promptText(message).slice(0, MOST_MESSAGE_CHARS)
+    if (text.trim()) words.push(text)
+  }
+  return words.reverse()
+}
 
 const promptOf = ({ conversation, call, act }: ReviewRequest) => {
   const words = userWords(conversation)
