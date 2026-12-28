@@ -73,9 +73,9 @@ function createSend(ctx: EngineContext, { stores, holds, announce }: Owned, { op
     })
 
   return async (session: Session, { settings, ...input }: SendInput): Promise<SendResult> => {
-    if (settings) ctx.modelSettings.change(session, settings)
     const earlier = stores.receipts.get(session.id, input.clientRequestId)
     if (earlier) return earlier
+    if (settings) ctx.modelSettings.change(session, settings)
     recover(new Set([session.id]))
     const waiting = waitingOf(input)
     const held = await holds.check(session, waiting.origin, 'send')

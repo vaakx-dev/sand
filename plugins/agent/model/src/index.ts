@@ -25,12 +25,7 @@ export default definePlugin({
       state: choices.state,
       pick: picks.pick,
       change: choices.change,
-      match({ purpose, ...asked }, near) {
-        const patch = matchSettings(asked, current(), near)
-        if (!purpose || patch.model !== undefined) return patch
-        const defaults = picks.configured(purpose === 'worker' ? 'subagent' : purpose)
-        return { ...defaults, ...patch }
-      },
+      match: (asked, near) => matchSettings(asked, current(), near),
     })
     ctx.on(turnEnd, session => choices.settle(session))
     ctx.watch(server, found => (found ? serveSettings(ctx, found, choices, picks) : undefined))

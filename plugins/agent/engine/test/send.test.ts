@@ -1,5 +1,6 @@
 import type { Session } from '@sand/chats/contract'
 import { startSand, type Sand } from '@sand/harness'
+import { modelSettings } from '@sand/model/contract'
 import type { Source } from '@sand/replay/contract'
 import type { SendResult } from '@sand/engine/contract'
 import { afterEach, expect, test } from 'bun:test'
@@ -82,7 +83,7 @@ test('an interrupt holds the user steers the turn had not taken and runs the res
 }, 10_000)
 
 test('a first send picks the chat its model, and the same request id twice starts one turn', async () => {
-  sand = await startSand([{ id: 'fake', models: ['m'], replies: [[said('Hi.')]] }])
+  sand = await startSand([{ id: 'fake', models: ['m', 'other'], replies: [[said('Hi.')]] }])
   const chat = sand.sessions.thread(sand.home)
   const input = { prompt: 'hello', clientRequestId: 'once', settings: { model: 'fake/m' } }
 
@@ -91,6 +92,10 @@ test('a first send picks the chat its model, and the same request id twice start
   expect(again).toEqual(first)
   expect(sand.turns.get(turnOf(first))).toMatchObject({ selection: { model: 'fake/m' } })
   await idle(chat)
+  const models = sand.app.get(modelSettings)!
+  models.change(chat, { model: 'fake/other' })
+  expect(await sand.turns.send(chat, input)).toEqual(first)
+  expect(models.effective(chat).model).toBe('fake/other')
   expect(chat.messages()).toEqual([
     { role: 'user', content: [said('hello')] },
     { role: 'assistant', content: [said('Hi.')] },

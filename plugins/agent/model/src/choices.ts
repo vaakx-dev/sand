@@ -2,11 +2,11 @@ import { accountPool } from '@sand/account-pool/contract'
 import { llm } from '@sand/accounts/contract'
 import type { Session } from '@sand/chats/contract'
 import { turns } from '@sand/engine/contract'
-import { type EffectiveSettings, modelSettingsChange, modelSource, type Selection, type SessionSettings, type SettingsPatch, type SettingsState, type Use } from './contract'
+import { type EffectiveSettings, modelSettingsChange, modelSource, type Selection, type SettingsPatch, type SettingsState, type SubagentPurpose, type Use } from './contract'
 import type { Context } from 'drydock'
 import { resolve } from './effective'
 import type { UsePicks } from './picks'
-import { clean, same, settingsOf, writeSettings } from './settings'
+import { clean, same, settingsOf, type StoredSettings, writeSettings } from './settings'
 
 const frozen = ({ effort: _, ...settings }: EffectiveSettings, { model, effort, speed }: Selection): EffectiveSettings => ({
   ...settings,
@@ -16,9 +16,9 @@ const frozen = ({ effort: _, ...settings }: EffectiveSettings, { model, effort, 
 })
 
 export const createChoices = (ctx: Context, picks: UsePicks) => {
-  const pending = new Map<string, SessionSettings>()
+  const pending = new Map<string, StoredSettings>()
 
-  const resolved = (settings: SessionSettings, use: Use = 'default') => resolve(settings, picks.pick(use), ctx.get(llm))
+  const resolved = ({ preset, ...settings }: StoredSettings, use: Use = 'default') => resolve(settings, preset ? {} : picks.pick(use), ctx.get(llm))
 
   const running = (session: Session) => ctx.get(turns)?.current(session)?.selection
 
@@ -40,15 +40,20 @@ export const createChoices = (ctx: Context, picks: UsePicks) => {
     return model ? { source: ctx.get(accountPool)?.source(session, model) ?? modelSource(model), model, ...(effort && { effort }), speed } : undefined
   }
 
-  const change = (session: Session, patch: SettingsPatch) => {
-    if (!Object.keys(patch).length) return
+  const change = (session: Session, patch: SettingsPatch, purpose?: SubagentPurpose) => {
+    const defaults = purpose && patch.model === undefined ? picks.configured(purpose === 'worker' ? 'subagent' : purpose) : undefined
+    if (!defaults && !Object.keys(patch).length) return
     const current = settingsOf(session)
-    if (!running(session)) {
+    const active = running(session)
+    const { preset, ...base } = (active && pending.get(session.id)) || current
+    const next: StoredSettings = clean({ ...base, ...defaults, ...patch })
+    if (defaults) next.preset = purpose
+    else if (preset && next.model === base.model) next.preset = preset
+    if (!active) {
       pending.delete(session.id)
-      writeSettings(session, clean({ ...current, ...patch }))
+      writeSettings(session, next)
       return
     }
-    const next = clean({ ...(pending.get(session.id) ?? current), ...patch })
     if (same(next, current)) pending.delete(session.id)
     else pending.set(session.id, next)
     ctx.emit(modelSettingsChange, session)

@@ -78,8 +78,10 @@ export const createStart = (ctx: OrchestratorContext, receipts: Receipts, starte
   }
 
   const open = async (input: StartInput, adopt?: Adopt) => {
+    const settings = matchSettings(ctx, input)
     const session = await (input.quick ? quickThread(input) : inFolder(input))
     if (input.title) ctx.sessions.rename(session.id, input.title)
+    ctx.modelSettings.change(session, settings, input.subagent ? input.subagent.purpose ?? 'worker' : undefined)
     adopt?.(session)
     receipts.put(input.clientRequestId, session.id)
     return session
@@ -123,13 +125,12 @@ export const createStart = (ctx: OrchestratorContext, receipts: Receipts, starte
   return async (input: StartInput, adopt?: Adopt): Promise<Sent> => {
     const { subagent } = input
     if (subagent?.pc) return startOn(subagent.pc, input, subagent)
-    const settings = matchSettings(ctx, input, subagent ? subagent.purpose ?? 'worker' : undefined)
     const prompt = signedHere(input)
     const session = await threadFor(input, subagent ? giveLimits(subagent.limits) : adopt)
     const starter = input.from
     const first = starter !== undefined && starters.put(session.id, starter, input.subagent ? 'subagent' : 'thread')
     if (first && input.subagent) ctx.emit(subagentStarted, session.id, starter)
-    const sent = await ctx.turns.send(session, { prompt, label: input.label, origin: input.origin, clientRequestId: input.clientRequestId, settings })
+    const sent = await ctx.turns.send(session, { prompt, label: input.label, origin: input.origin, clientRequestId: input.clientRequestId })
     if (input.subagent && starter) {
       const requestId = sent.disposition === 'queued' ? sent.pending : input.clientRequestId
       const turnId = sent.disposition === 'queued' ? undefined : sent.turn

@@ -58,8 +58,8 @@ export interface ModelSettings {
   select(session: Session): Selection | undefined
   state(session?: Session): SettingsState
   pick(use: Use): SessionSettings
-  change(session: Session, patch: SettingsPatch): void
-  match(asked: Asked & { purpose?: SubagentPurpose }, near?: string): SettingsPatch
+  change(session: Session, patch: SettingsPatch, purpose?: SubagentPurpose): void
+  match(asked: Asked, near?: string): SettingsPatch
 }
 
 export type Asked = { [K in keyof SessionSettings]?: (K extends 'speed' ? Speed : string) | null }
