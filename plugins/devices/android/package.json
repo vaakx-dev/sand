@@ -40,7 +40,6 @@
     "@sand/process-tree": "workspace:*",
     "@sand/project": "workspace:*",
     "@sand/reactive": "workspace:*",
-    "@sand/skills": "workspace:*",
     "@sand/toasts": "workspace:*",
     "@sand/tools": "workspace:*",
     "@sand/transfers": "workspace:*",
