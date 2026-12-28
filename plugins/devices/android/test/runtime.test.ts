@@ -1,6 +1,5 @@
 import { createHandlers, type Caller, type Request as WireRequest } from '@sand/host-hub/contract'
 import { hostChannel, type HostChannel } from '@sand/host-runtimes/contract'
-import { skills, type Skills } from '@sand/skills/contract'
 import { tools, type Tool, type ToolContext, type ToolGroup, type Tools } from '@sand/tools/contract'
 import { describe, expect, test } from 'bun:test'
 import { createApp, service } from 'drydock'
@@ -349,11 +348,10 @@ describe('android runtime tools', () => {
     expect(harness.calls[4]?.id).toBe('android.logs.clear')
   })
 
-  test('runtime plugin registers tool group, 5 tools, and bundled skill directory', async () => {
+  test('runtime plugin registers the Android tool group and its five tools', async () => {
     const app = createApp()
     const registeredGroups: ToolGroup[] = []
     const registeredTools: Tool[] = []
-    const registeredSkills: string[] = []
 
     const fakeTools = {
       group(item: ToolGroup) {
@@ -366,17 +364,8 @@ describe('android runtime tools', () => {
       },
     } as unknown as Tools
 
-    const fakeSkills: Skills = {
-      list: async () => [],
-      register(dir) {
-        registeredSkills.push(dir)
-        return () => {}
-      },
-    }
-
     const mediaStore = service<{ put(bytes: Uint8Array, mediaType: string): StoredImage }>('media')
     app.provide(tools, fakeTools)
-    app.provide(skills, fakeSkills)
     app.provide(mediaStore, { put: (bytes: Uint8Array, mediaType: string) => ({ hash: 'h', size: bytes.byteLength, mediaType }) })
     app.provide(hostChannel, {
       call: () => Promise.reject(new Error('unused')),
@@ -395,8 +384,6 @@ describe('android runtime tools', () => {
       'android_app',
       'android_logs',
     ])
-    expect(registeredSkills).toHaveLength(1)
-    expect(await Bun.file(`${registeredSkills[0]}/SKILL.md`).exists()).toBe(true)
 
     await app.dispose()
   })
