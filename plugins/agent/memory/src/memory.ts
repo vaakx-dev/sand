@@ -1,5 +1,6 @@
 import type { Agents } from '@sand/agents/contract'
 import type { Conversation } from '@sand/engine/contract'
+import type { ReportRule } from '@sand/prompt/contract'
 import type { ToolContext } from '@sand/tools/contract'
 import { keyedSerial } from '@sand/util'
 import { assertMemoryRole, type Entry, hasMemory, type Memory, type MemoryChange, type MemoryEntries, type MemorySaveInput, type Origin } from './contract'
@@ -165,10 +166,10 @@ function createMemory({ store, agents, changed }: MemoryOptions) {
     },
   }
 
-  const brief = async (conversation: Conversation) => {
+  const brief = async (conversation: Conversation, report?: ReportRule) => {
     const agent = memoryAgent(conversation)
     if (!agent) return undefined
-    return memorySection(await present(agent.id), Date.now())
+    return memorySection(await present(agent.id), Date.now(), report)
   }
 
   const revision = (conversation: Conversation, turn: string) => {

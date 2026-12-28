@@ -4,6 +4,8 @@ import type { Conversation, SystemPrompt } from '@sand/engine/contract'
 import { event, service } from 'drydock'
 import { replaceIntro, roleFromSession, roleIntro, type RoleContext } from './roles'
 
+type ReportRule = (text: string, source: string) => void
+
 interface ContextBuilder {
   prepare(session: Session): Promise<SystemPrompt>
   system(session: Session, model: string): Promise<string>
@@ -11,7 +13,7 @@ interface ContextBuilder {
 }
 
 const context = service<ContextBuilder>('context')
-const promptSections = event<(sections: string[], conversation: Conversation) => string[] | Promise<string[]>>('prompt.sections')
+const promptSections = event<(sections: string[], conversation: Conversation, report?: ReportRule) => string[] | Promise<string[]>>('prompt.sections')
 const promptBase = event<(parts: string[], session: Session) => string[] | Promise<string[]>>('prompt.base')
 
-export { context, promptBase, promptSections, replaceIntro, roleFromSession, roleIntro, type ContextBuilder, type RoleContext }
+export { context, promptBase, promptSections, replaceIntro, roleFromSession, roleIntro, type ContextBuilder, type ReportRule, type RoleContext }
