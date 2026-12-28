@@ -147,7 +147,12 @@ function wakeAgent({ turns, agent, chat }: WatchWaking): Handler {
       fresh,
       label: watch.label,
       clientRequestId,
-    })
+    }, signal)
+    if (sent.disposition === 'queued') {
+      const withdraw = () => turns.withdraw(session, sent.pending)
+      if (signal.aborted) withdraw()
+      else signal.addEventListener('abort', withdraw, { once: true })
+    }
     return handledOf(await turns.follow(session, sent, signal), waiting)
   }
 }

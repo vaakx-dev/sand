@@ -168,7 +168,7 @@ interface Step {
 }
 
 interface Turns {
-  send(session: Session, input: SendInput): Promise<SendResult>
+  send(session: Session, input: SendInput, signal?: AbortSignal): Promise<SendResult>
   run(session: Session, prompt: Prompt, options?: RunOptions): Promise<TurnResult>
   interrupt(session: Session, turn?: string): boolean
   stop(session: string, interruption: Interruption): boolean

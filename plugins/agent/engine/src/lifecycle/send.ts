@@ -1,6 +1,6 @@
-import { type Prompt, promptContent, promptLabel, type Session } from '@sand/chats/contract'
+import { promptLabel, type Session } from '@sand/chats/contract'
 import type { EngineContext } from '../context'
-import type { PendingItem, Priority, SendInput, SendResult, TurnInfo } from '../contract'
+import type { PendingItem, SendInput, SendResult, TurnInfo } from '../contract'
 import type { Owned } from '../owned'
 import type { Drive } from './run'
 import type { Opener, Opening, Started } from './start'
@@ -21,12 +21,6 @@ interface SendDeps {
   ready(): boolean
 }
 
-const COALESCED = new Set<Priority>(['watch'])
-
-const LABEL_JOINER = ' · '
-
-const merged = (first: Prompt, second: Prompt): Prompt => [...promptContent(first), ...promptContent(second)]
-
 const waitingOf = ({ clientRequestId, prompt, label, origin = 'user', priority = 'user', fresh = false }: SendInput): Waiting => ({
   clientRequestId,
   prompt,
@@ -39,18 +33,6 @@ const waitingOf = ({ clientRequestId, prompt, label, origin = 'user', priority =
 const steers = ({ priority, fresh }: Waiting, running: TurnInfo | undefined, held: boolean) => running !== undefined && !held && priority === 'user' && !fresh
 
 function createSend(ctx: EngineContext, { stores, holds, announce }: Owned, { opener, drive, dispatch, recover, ready }: SendDeps) {
-  const joined = (session: Session, waiting: Waiting) => {
-    const alike = waiting.origin !== 'job' && COALESCED.has(waiting.priority) ? stores.pending.alike(session.id, waiting) : undefined
-    if (!alike) return undefined
-    stores.pending.revise(session.id, alike.id, { prompt: merged(alike.prompt, waiting.prompt), label: `${alike.label}${LABEL_JOINER}${waiting.label}` })
-    return alike.id
-  }
-
-  const queued = (session: Session, waiting: Waiting, kind: PendingItem['kind']) => {
-    const alike = kind === 'queue' ? joined(session, waiting) : undefined
-    return alike ?? stores.pending.add(session.id, { kind, ...waiting }).id
-  }
-
   const route = (session: Session, waiting: Waiting, opening: Opening | undefined, held: boolean): Routed => {
     const running = stores.turns.current(session.id, true)
     if (!running && opening) {
@@ -58,7 +40,7 @@ function createSend(ctx: EngineContext, { stores, holds, announce }: Owned, { op
       return { kind: 'started', started, result: { disposition: 'started', turn: started.info.id } }
     }
     const kind = steers(waiting, running, held) ? 'steer' : 'queue'
-    const pending = queued(session, waiting, kind)
+    const pending = stores.pending.add(session.id, { kind, ...waiting }).id
     const disposition = kind === 'steer' ? 'steered' : 'queued'
     return { kind: 'pending', running, result: { disposition, pending, ...(running && { turn: running.id }) } }
   }
@@ -72,7 +54,7 @@ function createSend(ctx: EngineContext, { stores, holds, announce }: Owned, { op
       return routed
     })
 
-  return async (session: Session, { settings, ...input }: SendInput): Promise<SendResult> => {
+  return async (session: Session, { settings, ...input }: SendInput, signal?: AbortSignal): Promise<SendResult> => {
     const earlier = stores.receipts.get(session.id, input.clientRequestId)
     if (earlier) return earlier
     if (settings) ctx.modelSettings.change(session, settings)
@@ -80,6 +62,7 @@ function createSend(ctx: EngineContext, { stores, holds, announce }: Owned, { op
     const waiting = waitingOf(input)
     const held = await holds.check(session, waiting.origin, 'send')
     const opening = held || !ready() || stores.turns.current(session.id, true) ? undefined : await opener.prepare(session, waiting)
+    signal?.throwIfAborted()
     const routed = store(session, waiting, opening, held)
     if (routed.kind === 'started') drive.start(routed.started)
     if (routed.kind === 'pending') {
