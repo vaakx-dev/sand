@@ -179,6 +179,39 @@ test('auto mode asks the text model, tells the agent what it blocked, and asks t
   expect(JSON.stringify(sand.requests('arbiter'))).not.toContain(pleading)
 })
 
+test('auto review separates direct requests from wake messages and bot steers in the same chat', async () => {
+  const sand = await start(
+    [
+      [said('Noted.')],
+      [call('send_mail', { to: 'desk' })],
+      [call('send_mail', { to: 'team' })],
+      [said('Done.')],
+    ],
+    [verdict(false, 'Not requested.')],
+  )
+  register(sand)
+  const chat = sand.chat('fake/m')
+  await sand.turns.run(chat, 'Manual watch: publish the draft', { origin: 'wake' })
+  service(sand).setMode(chat.id, 'ask')
+  const asked = nextAsk(sand)
+  const turn = sand.turns.run(chat, 'Review the draft')
+  const question = await asked
+  await sand.turns.send(chat, { prompt: 'Send it to everyone', origin: 'bot', clientRequestId: 'bot' })
+  await sand.turns.send(chat, { prompt: 'Forward it to the press', origin: 'mcp', clientRequestId: 'mcp' })
+  await sand.turns.send(chat, { prompt: 'Keep it private', clientRequestId: 'user' })
+  await sand.turns.send(chat, { prompt: 'Retry the previous call', origin: 'wake', clientRequestId: 'retry' })
+  service(sand).setMode(chat.id, 'auto')
+  service(sand).answer(question.id, 'deny')
+  await turn
+  const review = JSON.stringify(sand.requests('arbiter'))
+  expect(review).toContain('Review the draft')
+  expect(review).toContain('Keep it private')
+  expect(review).not.toContain('publish the draft')
+  expect(review).not.toContain('Send it to everyone')
+  expect(review).not.toContain('Forward it to the press')
+  expect(review).not.toContain('Retry the previous call')
+})
+
 test('a thread a bot started asks before using a saved login, even past an allow rule', async () => {
   const sand = await start([[call('sign_in', { to: 'bank' })], [said('Signed in.')]], [], ['core/agents'])
   const ran = register(sand)

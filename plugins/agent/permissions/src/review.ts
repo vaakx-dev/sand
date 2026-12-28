@@ -1,4 +1,4 @@
-import { type Message, notificationTag, textOf, type ToolCallBlock } from '@sand/chats/contract'
+import { isHumanOrigin, type Message, notificationTag, textOf, type ToolCallBlock } from '@sand/chats/contract'
 import type { Conversation } from '@sand/engine/contract'
 import type { Ask } from '@sand/ask/contract'
 import type { Act } from '@sand/tools/contract'
@@ -37,7 +37,7 @@ const fromUser = (message: Message) => message.role === 'user' && !signed(messag
 const userWords = (conversation: Conversation) =>
   conversation
     .path()
-    .flatMap(entry => (entry.type === 'message' ? [entry.data as Message] : []))
+    .flatMap(entry => (entry.type === 'message' && isHumanOrigin(entry.promptOrigin) ? [entry.data as Message] : []))
     .filter(fromUser)
     .map(message => textOf(message.content).slice(0, MOST_MESSAGE_CHARS))
     .filter(text => text.trim())
