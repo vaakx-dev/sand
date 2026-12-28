@@ -108,19 +108,18 @@ const getInput = z.object({
   agentId: z.string().trim().optional().describe('Target agent id (defaults to yourself)'),
 })
 
+const agentMessage = z
+  .string()
+  .min(1)
+  .describe('Delegate the outcome, not an implementation plan. For corrections, explain what failed and how to reproduce it.')
+
 const createInput = z
   .object({
     role: agentRoleSchema(z).describe('Agent role: thread, bot, or sub'),
     purpose: z.enum(subagentPurposes).optional().describe('Subagents only. Use reviewer for independent review, otherwise worker. Omit model to use the configured choice.'),
     parent: z.string().min(1).optional().describe('Parent agent id (defaults to caller for subagents)'),
     ...mutableFields,
-    prompt: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        'Optional first message to send. Include only the goal, done criteria, and facts that change execution; omit unrelated chat history and closed discussions.',
-      ),
+    prompt: agentMessage.optional(),
     files: filesInput(z),
     label: z.string().trim().min(1).optional().describe('Short label for the turn'),
     fresh: z.boolean().optional().describe('Run with earlier chat omitted'),
@@ -135,10 +134,7 @@ const createInput = z
 
 const sendInput = z.object({
   agentId: z.string().min(1).describe('Target agent id'),
-  prompt: z
-    .string()
-    .min(1)
-    .describe('Message to send. Include only the goal, done criteria, and facts that change execution; omit unrelated chat history and closed discussions.'),
+  prompt: agentMessage,
   notify: notifySchema,
   files: filesInput(z),
   label: z.string().trim().min(1).optional().describe('Short label for the turn'),
@@ -431,7 +427,7 @@ const agentGetTool: McpTool<typeof getInput> = {
 const agentCreateTool: McpTool<typeof createInput> = {
   name: 'agent_create',
   description:
-    'Create a thread, bot, or subagent, optionally sending its first prompt. Always pass notify explicitly when prompt is provided (no default: false, true, or target agent ids).',
+    'Create a thread, bot, or subagent. Set cwd for project work; otherwise the agent may start in an empty folder. With a prompt, always pass notify explicitly (false, true, or target agent ids).',
   input: createInput,
   agents: topLevelRoles,
   access: 'operate',
