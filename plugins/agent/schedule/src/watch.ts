@@ -11,7 +11,6 @@ interface WatchWaking {
   turns: Turns
   agent(agentId: string): AgentSummary | undefined
   chat(agentId: string): Session | undefined
-  isPaused(watchId: string): boolean
 }
 
 interface LoopCheck {
@@ -65,7 +64,7 @@ function checkWatchLoop(watches: Watches, { subject, watchKind, input }: LoopChe
   if (mutual) throw failure('invalid_request', MUTUAL_WATCH)
 }
 
-function watchItemOf(watch: Watch, kinds: Kind[], paused: boolean): WatchScheduleItem {
+function watchItemOf(watch: Watch, kinds: Kind[]): WatchScheduleItem {
   const { id, subject, label, kind, target, filter, pace, info, created, changed, error } = watch
   return {
     kind: 'watch',
@@ -75,7 +74,7 @@ function watchItemOf(watch: Watch, kinds: Kind[], paused: boolean): WatchSchedul
     watchKind: kind,
     watchKindLabel: kinds.find(found => found.name === kind)?.label ?? kind,
     target,
-    paused,
+    paused: watch.paused ?? false,
     created,
     ...watchDataOf(watch),
     ...(filter && { filter }),
@@ -113,7 +112,7 @@ function handledOf(turn: TurnInfo | undefined, waiting: () => string | undefined
   if (!turn) {
     const reason = waiting()
     if (reason) throw new Error(reason)
-    return 'kept'
+    return 'done'
   }
   switch (turn.status) {
     case 'completed':
@@ -122,6 +121,7 @@ function handledOf(turn: TurnInfo | undefined, waiting: () => string | undefined
     case 'lost':
       throw new Error(turn.error ?? FAILED)
     case 'interrupted': {
+      if (turn.stopReason === 'interrupted' && !turn.error) return 'done'
       const reason = waiting()
       if (reason) throw new Error(reason)
       return 'kept'
@@ -131,9 +131,8 @@ function handledOf(turn: TurnInfo | undefined, waiting: () => string | undefined
   }
 }
 
-function wakeAgent({ turns, agent, chat, isPaused }: WatchWaking): Handler {
+function wakeAgent({ turns, agent, chat }: WatchWaking): Handler {
   return async (watch, changes, signal) => {
-    if (isPaused(watch.id)) return 'done'
     const waiting = () => waitReason(agent(watch.subject))
     const reason = waiting()
     if (reason) throw new Error(reason)
@@ -148,7 +147,12 @@ function wakeAgent({ turns, agent, chat, isPaused }: WatchWaking): Handler {
       fresh,
       label: watch.label,
       clientRequestId,
-    })
+    }, signal)
+    if (sent.disposition === 'queued') {
+      const withdraw = () => turns.withdraw(session, sent.pending)
+      if (signal.aborted) withdraw()
+      else signal.addEventListener('abort', withdraw, { once: true })
+    }
     return handledOf(await turns.follow(session, sent, signal), waiting)
   }
 }

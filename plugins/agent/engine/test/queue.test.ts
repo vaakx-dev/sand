@@ -83,11 +83,13 @@ test('background sends wait for the running turn and start by priority, watch wa
     await sand.turns.send(chat, { prompt: 'lead says', origin: 'bot', priority: 'lead', clientRequestId: 'lead' }),
   ]
   expect(sent.map(result => result.disposition)).toEqual(['queued', 'queued', 'queued', 'queued', 'queued'])
-  expect(sent[3]).toEqual(sent[1]!)
+  const [, first, , second] = sent
+  if (first?.disposition !== 'queued' || second?.disposition !== 'queued') throw new Error('Expected queued watches')
+  expect(first.pending).not.toBe(second.pending)
   expect(await sand.turns.send(chat, { prompt: 'also this', clientRequestId: 'user' })).toMatchObject({ disposition: 'steered' })
 
   const pending = sand.turns.pending(chat).map(item => item.clientRequestId)
-  expect(pending.sort()).toEqual(['ask', 'lead', 'routine', 'user', 'watch-1'])
+  expect(pending.sort()).toEqual(['ask', 'lead', 'routine', 'user', 'watch-1', 'watch-2'])
 
   release()
   await idle(chat)
@@ -95,6 +97,9 @@ test('background sends wait for the running turn and start by priority, watch wa
   expect(chat.path().flatMap(entry => entry.clientRequestId ?? [])).toEqual(['go', 'user', 'lead', 'ask', 'watch-1', 'routine'])
 
   expect(turnTexts(chat)).toEqual([['go', 'also this'], ['lead says'], ['sibling asks'], ['watch one', 'watch two'], ['routine due']])
+  const turn = await sand.turns.follow(chat, first)
+  expect(turn?.status).toBe('completed')
+  expect(await sand.turns.follow(chat, second)).toEqual(turn)
   const [watched, routine] = sand.requests('fake').slice(4).map(sentTexts)
   expect(watched).toEqual(expect.arrayContaining(['watch one', 'watch two']))
   expect(watched).not.toContain('go')

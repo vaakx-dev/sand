@@ -17,8 +17,6 @@ interface Row {
 
 export type NewPending = Pick<PendingItem, 'clientRequestId' | 'kind' | 'prompt' | 'label' | 'origin' | 'priority' | 'fresh'>
 
-type Revision = Pick<PendingItem, 'prompt' | 'label'>
-
 export type Holding = 'user' | 'none'
 
 const AGING_MS = 10 * 60_000
@@ -55,6 +53,7 @@ const scoped = 'conversation = $conversation'
 const waitingSql = `kind = 'queue' and held = 0`
 
 function batchable(item: PendingItem) {
+  if (item.origin === 'wake' && item.priority === 'watch') return true
   return item.origin === 'job' && !item.fresh && (typeof item.prompt === 'string' || item.prompt.every(block => block.type === 'text'))
 }
 
@@ -68,10 +67,6 @@ export const createPendingStore = (db: Database) => {
   const ordered = db.query<Row, { conversation: string; now: number; agingMs: number }>(
     `select * from pending where ${scoped} and kind = 'queue' order by rank - ($now - at) / $agingMs, at, id`,
   )
-  const alike = db.query<Row, Record<string, string | number>>(
-    `select * from pending where ${scoped} and ${waitingSql} and origin = $origin and rank = $rank and fresh = $fresh order by at, id limit 1`,
-  )
-  const revised = db.query(`update pending set prompt = $prompt, label = $label where ${scoped} and id = $id`)
   const found = db.query(`select 1 from pending where ${scoped} and id = $id`)
   const heldNow = db.query(`select 1 from pending where ${scoped} and id = $id and held = 1`)
   const removed = db.query(`delete from pending where ${scoped} and id = $id`)
@@ -88,7 +83,7 @@ export const createPendingStore = (db: Database) => {
       const item = itemOf(row)
       const first = batch[0]
       const join = batchable(item)
-      if (first && (!join || first.priority !== item.priority)) break
+      if (first && (!join || first.origin !== item.origin || first.priority !== item.priority || first.fresh !== item.fresh)) break
       batch.push(item)
       if (!join) break
     }
@@ -112,12 +107,6 @@ export const createPendingStore = (db: Database) => {
     list: (conversation: string) => listed.all({ conversation }).map(itemOf),
     steers: (conversation: string) => steers.all({ conversation }).map(itemOf),
     next,
-    alike(conversation: string, { origin, priority, fresh }: Pick<PendingItem, 'origin' | 'priority' | 'fresh'>) {
-      const row = alike.get({ conversation, origin, rank: rankOf(priority), fresh: Number(fresh) })
-      return row ? itemOf(row) : undefined
-    },
-    revise: (conversation: string, id: string, { prompt, label }: Revision) =>
-      void revised.run({ conversation, id, prompt: JSON.stringify(prompt), label }),
     has: (conversation: string, id: string) => found.get({ conversation, id }) !== null,
     held: (conversation: string, id: string) => heldNow.get({ conversation, id }) !== null,
     remove: (conversation: string, id: string) => removed.run({ conversation, id }).changes > 0,

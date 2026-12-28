@@ -14,11 +14,11 @@ type Attempt = { kind: 'handled'; handled: Handled } | { kind: 'failed'; error: 
 
 export const createDelivery = (book: Book, handlers: Map<string, Handler>, { debounce_ms, retry_ms }: Timings, drained: (id: string) => void) => {
   const timers = new Map<string, Timer>()
-  const running = new Set<string>()
-  const stopped = new AbortController()
+  const running = new Map<string, AbortController>()
+  let stopped = false
 
   const later = (id: string, ms: number) => {
-    if (timers.has(id) || running.has(id) || stopped.signal.aborted) return
+    if (timers.has(id) || running.has(id) || stopped) return
     timers.set(
       id,
       setTimeout(() => {
@@ -28,9 +28,9 @@ export const createDelivery = (book: Book, handlers: Map<string, Handler>, { deb
     )
   }
 
-  const attempt = async ({ watch, queue }: Stored, handler: Handler): Promise<Attempt> => {
+  const attempt = async ({ watch, queue }: Stored, handler: Handler, signal: AbortSignal): Promise<Attempt> => {
     try {
-      return { kind: 'handled', handled: await handler(watch, batchOf(queue, watch.target), stopped.signal) }
+      return { kind: 'handled', handled: await handler(watch, batchOf(queue, watch.target), signal) }
     } catch (error) {
       return { kind: 'failed', error: errorMessage(error) }
     }
@@ -61,11 +61,13 @@ export const createDelivery = (book: Book, handlers: Map<string, Handler>, { deb
     const stored = book.get(id)
     const handler = stored && handlers.get(stored.watch.owner)
     if (!stored?.queue.changes.length || !handler) return
-    running.add(id)
+    const controller = new AbortController()
+    running.set(id, controller)
     book.put({ ...stored, queue: empty, sending: stored.queue })
-    const done = await attempt(stored, handler)
+    const done = await attempt(stored, handler, controller.signal)
+    if (controller.signal.aborted) return
     running.delete(id)
-    if (!stopped.signal.aborted) settle(id, done)
+    settle(id, done)
   }
 
   return {
@@ -77,9 +79,13 @@ export const createDelivery = (book: Book, handlers: Map<string, Handler>, { deb
     forget(id: string) {
       clearTimeout(timers.get(id))
       timers.delete(id)
+      running.get(id)?.abort()
+      running.delete(id)
     },
     stop() {
-      stopped.abort()
+      stopped = true
+      for (const controller of running.values()) controller.abort()
+      running.clear()
       for (const timer of timers.values()) clearTimeout(timer)
       timers.clear()
     },
