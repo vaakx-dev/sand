@@ -49,7 +49,7 @@ export interface Timeouts {
   limit: number
 }
 
-interface RunOptions extends SpawnOptions, Timeouts {
+export interface RunOptions extends SpawnOptions, Timeouts {
   signal: AbortSignal
   onText?: (text: string) => void
 }
@@ -73,6 +73,7 @@ const watchdog = ({ silence, limit }: Timeouts, stop: (reason: Exclude<Stop, 're
 }
 
 export const run = async (argv: string[], { signal, silence, limit, onText, ...options }: RunOptions) => {
+  const started = performance.now()
   const { child, killTree } = spawn(argv, 'ignore', { priority: 'below-normal', ...options })
   let stopped: Stop | undefined
   let repeating: string | undefined
@@ -109,6 +110,7 @@ export const run = async (argv: string[], { signal, silence, limit, onText, ...o
   watch.clear()
   signal.removeEventListener('abort', abort)
 
+  if (options.killOnClose) await killTree()
   await drain(streams)
-  return { code, stopped, repeated, stdout: unixNewlines(stdout.text()), stderr: unixNewlines(stderr.text()) }
+  return { code, stopped, repeated, elapsedMs: performance.now() - started, stdout: unixNewlines(stdout.text()), stderr: unixNewlines(stderr.text()) }
 }

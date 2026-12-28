@@ -4,7 +4,7 @@ import { type Caller, hub, type WireEvent } from '@sand/host-hub/contract'
 import { runtimes } from '@sand/host-runtimes/contract'
 import { joinDisposers } from '@sand/util'
 import { definePlugin } from 'drydock'
-import { commandExit, commandOutput, commandsHeld, commandsKept, commandStart, commandStarted, commandStop } from '../contract'
+import { commandExit, commandOutput, commandPlace, commandsHeld, commandsKept, commandStart, commandStarted, commandStop } from '../contract'
 import { Link } from './link'
 
 export default definePlugin({
@@ -29,6 +29,7 @@ export default definePlugin({
 
     ctx.effect(() =>
       joinDisposers(
+        ctx.hub.handle(commandPlace, () => link.place()),
         ctx.hub.handle(commandStart, (launch, caller) => {
           follow(caller)
           return link.start(launch)

@@ -8,6 +8,7 @@ export interface ShellCommand {
   cwd: string
   signal: AbortSignal
   timeoutMs: number
+  resource?: string
   onText?: (text: string) => void
 }
 
@@ -26,11 +27,10 @@ export interface ShellProcess {
 export interface ShellRunner {
   name: string
   run(command: string, options: ShellCommand): Promise<ShellOutcome>
-  start(spec: CommandSpec, onText: (text: string) => void): ShellProcess
-  attach(command: KeptCommand, onText: (text: string) => void): ShellProcess
+  start(spec: CommandSpec, onText: (text: string) => void, onWait?: (message: string) => void): ShellProcess
+  attach(command: KeptCommand, onText: (text: string) => void, onWait?: (message: string) => void): ShellProcess
   follow(found: (command: KeptCommand) => void): Dispose
   outlives(): boolean
-  acquireHeavy(command: string, signal: AbortSignal, onWait?: (message: string) => void): Promise<() => void>
 }
 
 export const SHELL_TOOL = 'shell'

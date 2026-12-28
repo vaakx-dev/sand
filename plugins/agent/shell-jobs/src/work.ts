@@ -1,9 +1,9 @@
 import { type Job, jobNote, jobOutput, type JobWork } from '@sand/jobs/contract'
 import type { OutputTail } from '@sand/command-keeper/contract'
-import { shellReady, type ShellProcess, type ShellRunner } from '@sand/shell/contract'
+import { shellReady, type ShellProcess } from '@sand/shell/contract'
 import type { Context } from 'drydock'
 
-type Launch = (job: Job, onText: (text: string) => void) => ShellProcess
+type Launch = (job: Job, onText: (text: string) => void, onWait: (message: string) => void) => ShellProcess
 
 const reported = 4_000
 const noteEvery = 1_000
@@ -22,18 +22,6 @@ export const whenReady =
     return work(signal, job)
   }
 
-export const withinHeavySlot =
-  (ctx: Context, runner: ShellRunner, work: JobWork): JobWork =>
-  async (signal, job) => {
-    const release = await runner.acquireHeavy(job.command, signal, text => ctx.emit(jobNote, { id: job.id, label: job.label, text }))
-    try {
-      signal.throwIfAborted()
-      return await work(signal, job)
-    } finally {
-      release()
-    }
-  }
-
 export const commandWork =
   (ctx: Context, output: OutputTail, launch: Launch): JobWork =>
   async (signal, job) => {
@@ -47,15 +35,16 @@ export const commandWork =
       output.write(text)
       ctx.emit(jobOutput, job.id, text)
       if (!signal.aborted) timer ??= setTimeout(note, noteEvery)
-    })
+    }, text => ctx.emit(jobNote, { id: job.id, label: job.label, text }))
     const kill = () => {
       clearTimeout(timer)
       running.kill().catch(error => ctx.report(error))
     }
     signal.addEventListener('abort', kill, { once: true })
-    const code = await running.exited
-    signal.removeEventListener('abort', kill)
-    clearTimeout(timer)
+    const code = await running.exited.finally(() => {
+      signal.removeEventListener('abort', kill)
+      clearTimeout(timer)
+    })
     const result = `${output.last(reported) || '(no output)'}\n[exit code ${code}]`
     if (code !== 0) throw new Error(result)
     return result

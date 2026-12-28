@@ -1,4 +1,7 @@
 import { start } from '@sand/process-tree'
+import { errorMessage } from '@sand/util'
+import type { RunForeground } from './foreground'
+import { heavyCommand, Slots } from './slots'
 import type { CommandSpec, KeptCommand, Launch } from './contract'
 import { outputTail, type OutputTail } from './output'
 
@@ -28,11 +31,6 @@ const createOutputBatcher = (emit: (text: string) => void) => {
       timer ??= setTimeout(flush, OUTPUT_FLUSH_MS)
     },
     flush,
-    stop() {
-      clearTimeout(timer)
-      timer = undefined
-      buffered = ''
-    },
   }
 }
 
@@ -44,65 +42,114 @@ interface KeeperHooks {
 
 interface Held {
   spec: CommandSpec
-  pid: number
   started: number
   output: OutputTail
-  stopBatch(): void
-  kill(): Promise<void>
+  controller: AbortController
+  waiting?: string
+  process?: Pick<ReturnType<typeof start>, 'pid' | 'kill'>
 }
 
-const keptOf = ({ spec, pid, started, output }: Held): KeptCommand => ({ ...spec, pid, started, output: output.snapshot() })
+function keptOf({ spec, process, started, output, waiting }: Held): KeptCommand {
+  return { ...spec, pid: process?.pid, started, output: output.snapshot(), waiting }
+}
 
 export class Keeper {
   readonly #held = new Map<string, Held>()
   readonly #hooks: KeeperHooks
+  readonly #slots = new Slots()
 
   constructor(hooks: KeeperHooks) {
     this.#hooks = hooks
   }
 
-  start({ argv, verbatim, ...spec }: Launch) {
-    const output = outputTail()
+  foreground: RunForeground = async ({ signal, onWait, ...demand }, run) => {
+    const release = await this.#slots.acquire({ ...demand, foreground: true }, signal, onWait)
+    try {
+      signal.throwIfAborted()
+      return await run(signal)
+    } finally {
+      release()
+    }
+  }
+
+  adopt({ started, pid, output: snapshot, ...spec }: KeptCommand, kill: () => Promise<void>) {
+    if (!pid) throw new Error('Cannot adopt a command without a process')
+    const output = outputTail(snapshot)
+    const held = { spec, started, output, controller: new AbortController(), process: { pid, kill } }
+    const release = this.#slots.adopt(heavyCommand(spec.command))
+    this.#held.set(spec.id, held)
+    return {
+      write: (text: string) => {
+        output.write(text)
+        this.#hooks.output(spec.id, text)
+      },
+      exit: (code: number) => {
+        this.#held.delete(spec.id)
+        release()
+        this.#hooks.exit(keptOf(held), code)
+      },
+    }
+  }
+
+  start({ argv, verbatim, capacity, ...spec }: Launch) {
+    if (this.#held.has(spec.id)) throw new Error(`Command ${spec.id} is already running`)
+    const held: Held = { spec, started: Date.now(), output: outputTail(), controller: new AbortController() }
+    this.#held.set(spec.id, held)
+    const demand = { capacity, heavy: heavyCommand(spec.command), resource: spec.resource, foreground: false }
+    const { signal } = held.controller
+    const admission = this.#slots.acquire(demand, signal, message => {
+      held.waiting = message
+      this.#hooks.started(keptOf(held))
+    })
+    void this.#run(held, admission, argv, verbatim)
+  }
+
+  async #run(held: Held, admission: Promise<() => void>, argv: string[], verbatim: boolean) {
+    const { spec, output, controller } = held
     const batcher = createOutputBatcher(text => this.#hooks.output(spec.id, text))
-    const running = start(
-      argv,
-      text => {
+    let release: (() => void) | undefined
+    let code = -1
+    try {
+      release = await admission
+      controller.signal.throwIfAborted()
+      delete held.waiting
+      const running = start(argv, text => {
         output.write(text)
         batcher.push(text)
-      },
-      { cwd: spec.cwd, verbatim, env: AGENT_ENV, priority: 'below-normal' },
-    )
-    const held: Held = { spec, pid: running.pid, started: Date.now(), output, stopBatch: batcher.stop, kill: running.kill }
-    this.#held.set(spec.id, held)
-    void running.exited.then(code => {
-      batcher.flush()
+      }, { cwd: spec.cwd, verbatim, env: AGENT_ENV, priority: 'below-normal' })
+      held.process = running
+      this.#hooks.started(keptOf(held))
+      code = await running.exited
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        const message = errorMessage(error)
+        output.write(message)
+        batcher.push(message)
+      }
+    } finally {
       this.#held.delete(spec.id)
+      release?.()
+      batcher.flush()
       this.#hooks.exit(keptOf(held), code)
-    })
-    this.#hooks.started(keptOf(held))
-    return running.pid
+    }
   }
 
   kept() {
     return [...this.#held.values()].map(keptOf)
   }
 
-  holds() {
-    return this.#held.size > 0
+  active() {
+    return [...this.#held.keys()]
   }
 
   async stop(id: string) {
     const held = this.#held.get(id)
-    held?.stopBatch()
-    await held?.kill()
+    if (!held) return
+    held.controller.abort()
+    await held.process?.kill()
   }
 
   async close() {
-    await Promise.all(
-      [...this.#held.values()].map(held => {
-        held.stopBatch()
-        return held.kill()
-      }),
-    )
+    await Promise.all([...this.#held.keys()].map(id => this.stop(id)))
   }
 }

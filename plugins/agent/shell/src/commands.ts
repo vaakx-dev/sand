@@ -1,6 +1,7 @@
 import {
   commandExit,
   commandOutput,
+  commandPlace,
   commandsHeld,
   commandsKept,
   commandStart,
@@ -8,9 +9,11 @@ import {
   commandStop,
   type CommandHooks,
   type CommandSpec,
+  foregroundLease,
   Keeper,
   type KeptCommand,
   type Launch,
+  type RunForeground,
 } from '@sand/command-keeper/contract'
 import type { HostChannel } from '@sand/host-runtimes/contract'
 import { joinDisposers } from '@sand/util'
@@ -18,7 +21,8 @@ import type { Dispose } from 'drydock'
 import type { ShellProcess } from './contract'
 
 interface Keeping {
-  start(launch: Launch): Promise<number>
+  foreground: RunForeground
+  start(launch: Launch): Promise<void>
   kept(): Promise<KeptCommand[]>
   stop(id: string): Promise<void>
   outlives(): boolean
@@ -29,6 +33,8 @@ export type OpenKeeping = (hooks: CommandHooks) => Keeping
 
 interface Followed {
   onText(text: string): void
+  onWait?: (message: string) => void
+  waiting?: boolean
   exited: PromiseWithResolvers<number>
   untrack?: Dispose
 }
@@ -44,6 +50,7 @@ export const hostKeeping =
   hooks => {
     let held = false
     return {
+      foreground: async (request, run) => foregroundLease(await channel.call(commandPlace, {}), request, run),
       start: launch => channel.call(commandStart, launch),
       kept: () => channel.call(commandsKept, {}),
       stop: id => channel.call(commandStop, { id }),
@@ -62,6 +69,7 @@ export const hostKeeping =
 export const localKeeping: OpenKeeping = hooks => {
   const keeper = new Keeper({ ...hooks, exit: ({ id }, code) => hooks.exit(id, code) })
   return {
+    foreground: keeper.foreground,
     start: async launch => keeper.start(launch),
     kept: async () => keeper.kept(),
     stop: id => keeper.stop(id),
@@ -81,16 +89,27 @@ export const createCommands = ({ keeping: open, track, report }: CommandsOptions
     command?.exited.resolve(code)
   }
 
+  function update(current: Followed, command: KeptCommand) {
+    if (current.waiting || command.waiting) current.onWait?.(command.waiting ?? '')
+    current.waiting = !!command.waiting
+    if (command.pid && !current.untrack) current.untrack = track(command, command.pid)
+  }
+
   const keeping = open({
     started: command => {
-      if (!followed.has(command.id)) for (const found of finders) found(command)
+      const current = followed.get(command.id)
+      if (!current) {
+        for (const found of finders) found(command)
+        return
+      }
+      update(current, command)
     },
     output: (id, text) => followed.get(id)?.onText(text),
     exit: ended,
   })
 
-  const follow = (id: string, onText: (text: string) => void) => {
-    const command: Followed = { onText, exited: Promise.withResolvers<number>() }
+  const follow = (id: string, onText: (text: string) => void, onWait?: (message: string) => void) => {
+    const command: Followed = { onText, onWait, exited: Promise.withResolvers<number>() }
     followed.set(id, command)
     return command
   }
@@ -98,23 +117,19 @@ export const createCommands = ({ keeping: open, track, report }: CommandsOptions
   const processOf = (id: string, command: Followed): ShellProcess => ({ exited: command.exited.promise, kill: () => keeping.stop(id) })
 
   return {
-    start(launch: Launch, onText: (text: string) => void) {
-      const command = follow(launch.id, onText)
-      keeping.start(launch).then(
-        pid => {
-          if (followed.has(launch.id)) command.untrack = track(launch, pid)
-        },
-        (error: unknown) => {
-          followed.delete(launch.id)
-          command.exited.reject(error)
-        },
-      )
+    foreground: keeping.foreground,
+    start(launch: Launch, onText: (text: string) => void, onWait?: (message: string) => void) {
+      const command = follow(launch.id, onText, onWait)
+      keeping.start(launch).catch((error: unknown) => {
+        followed.delete(launch.id)
+        command.exited.reject(error)
+      })
       return processOf(launch.id, command)
     },
-    attach(kept: KeptCommand, onText: (text: string) => void) {
-      const command = follow(kept.id, onText)
-      if (kept.code === undefined) command.untrack = track(kept, kept.pid)
-      else ended(kept.id, kept.code)
+    attach(kept: KeptCommand, onText: (text: string) => void, onWait?: (message: string) => void) {
+      const command = follow(kept.id, onText, onWait)
+      if (kept.code !== undefined) ended(kept.id, kept.code)
+      else update(command, kept)
       return processOf(kept.id, command)
     },
     follow(found: (command: KeptCommand) => void) {

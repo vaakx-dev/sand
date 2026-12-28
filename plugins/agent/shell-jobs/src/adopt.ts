@@ -24,7 +24,7 @@ export const adoptCommands = (ctx: Context, { jobs, runner, sessions }: Adopting
       command: command.command,
       cwd: command.cwd,
       ...(command.origin && { origin: command.origin }),
-      work: commandWork(ctx, output, (_, onText) => runner.attach(command, onText)),
+      work: commandWork(ctx, output, (_, onText, onWait) => runner.attach(command, onText, onWait)),
       outlives: runner.outlives,
       read: output.read,
       output: output.last,

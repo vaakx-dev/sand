@@ -3,11 +3,13 @@ import { createServer, type Socket } from 'node:net'
 import { errorMessage } from '@sand/util'
 import type { KeptCommand, Launch } from '../contract'
 import { Keeper } from '../keeper'
-import { type Order, type Place, readOrders, type Report, send } from '../wire'
+import { type Order, type Place, placeOf, readOrders, type Report, send } from '../wire'
+import { adoptPrevious } from './upgrade'
 
 const RESTART_WAIT_MS = 10 * 60_000
 
 export class Server {
+  readonly #home: string
   readonly #place: Place
   readonly #done: () => void
   readonly #token = crypto.randomUUID()
@@ -18,16 +20,20 @@ export class Server {
     output: (id, text) => this.#tell({ type: 'output', id, text }),
     exit: (last, code) => this.#exited(last, code),
   })
+  readonly #foreground = new Set<Socket>()
   #client: Socket | undefined
-  #restarting = false
+  #restarting = true
+  #quitting = false
   #waiting: Timer | undefined
 
-  constructor(place: Place, done: () => void) {
-    this.#place = place
+  constructor(home: string, done: () => void) {
+    this.#home = home
+    this.#place = placeOf(home)
     this.#done = done
   }
 
   async listen() {
+    await adoptPrevious(this.#home, this.#keeper, this.#ended)
     if (process.platform !== 'win32') await rm(this.#place.path, { force: true })
     await writeFile(this.#place.tokenFile, this.#token, { mode: 0o600 })
     const listening = Promise.withResolvers<void>()
@@ -44,10 +50,36 @@ export class Server {
     socket.on('error', () => {})
     socket.on('close', () => this.#left(socket))
     readOrders(socket, order => {
+      if (this.#foreground.has(socket)) return void socket.destroy()
+      if (order?.type === 'acquire' && order.token === this.#token) return this.#acquire(socket, order)
       if (socket === this.#client && order) return this.#obey(order)
       if (order?.type === 'hello' && order.token === this.#token) return this.#welcome(socket)
       socket.destroy()
     })
+  }
+
+  async #acquire(socket: Socket, { id, capacity, heavy, resource }: Extract<Order, { type: 'acquire' }>) {
+    const controller = new AbortController()
+    const closed = Promise.withResolvers<void>()
+    socket.once('close', () => {
+      controller.abort()
+      closed.resolve()
+    })
+    this.#foreground.add(socket)
+    this.#tell({ type: 'foreground', opened: id, count: this.#foreground.size })
+    const onWait = (message: string) => send(socket, { type: 'waiting', message })
+    try {
+      await this.#keeper.foreground({ capacity, heavy, resource, signal: controller.signal, onWait }, () => {
+        send(socket, { type: 'granted' })
+        return closed.promise
+      })
+    } catch (error) {
+      if (!controller.signal.aborted) socket.destroy(new Error(errorMessage(error)))
+    } finally {
+      this.#foreground.delete(socket)
+      this.#tell({ type: 'foreground', count: this.#foreground.size })
+      this.#settle()
+    }
   }
 
   #welcome(socket: Socket) {
@@ -55,7 +87,7 @@ export class Server {
     this.#client = socket
     this.#restarting = false
     clearTimeout(this.#waiting)
-    send(socket, { type: 'welcome' })
+    send(socket, { type: 'welcome', foreground: this.#foreground.size, active: this.#keeper.active() })
   }
 
   #obey(order: Order) {
@@ -97,12 +129,15 @@ export class Server {
 
   #settle() {
     if (this.#client) return
-    if (this.#restarting && (this.#keeper.holds() || this.#ended.length)) return
+    if (this.#restarting && (this.#foreground.size || this.#keeper.active().length || this.#ended.length)) return
     void this.#quit()
   }
 
   async #quit() {
+    if (this.#quitting) return
+    this.#quitting = true
     this.#server.close()
+    for (const socket of this.#foreground) socket.destroy()
     await Promise.all([this.#keeper.close(), rm(this.#place.tokenFile, { force: true })])
     this.#done()
   }

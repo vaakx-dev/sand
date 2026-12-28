@@ -1,6 +1,12 @@
-import { request, schema, type, wireEvent } from '@sand/host-hub/contract'
+import { request, type, wireEvent } from '@sand/host-hub/contract'
+import { launchInput } from './input'
 import type { OutputSnapshot } from './output'
+import type { Capacity } from './slots'
+import type { Ticket } from './wire'
 
+export { foregroundLease, type RunForeground } from './foreground'
+export { type Capacity, defaultSlots, heavyCommand } from './slots'
+export { resourceInput } from './input'
 export { Keeper } from './keeper'
 export { outputTail, type OutputSnapshot, type OutputTail } from './output'
 
@@ -11,15 +17,18 @@ export interface CommandSpec {
   conversation: string
   label: string
   origin?: string
+  resource?: string
 }
 
 export interface Launch extends CommandSpec {
+  capacity: Capacity
   argv: string[]
   verbatim: boolean
 }
 
 export interface KeptCommand extends CommandSpec {
-  pid: number
+  pid?: number
+  waiting?: string
   started: number
   output: OutputSnapshot
   code?: number
@@ -31,18 +40,9 @@ export interface CommandHooks {
   exit(id: string, code: number): void
 }
 
-export const launchInput = schema(z => z.object({
-  id: z.string().min(1),
-  command: z.string(),
-  cwd: z.string(),
-  conversation: z.string(),
-  label: z.string(),
-  origin: z.string().optional(),
-  argv: z.array(z.string()).min(1),
-  verbatim: z.boolean(),
-}))
+export const commandPlace = request('shell.command.place', { input: z => z.object({}), output: type<Ticket>(), callers: 'runtime' })
 
-export const commandStart = request('shell.command.start', { input: launchInput, output: type<number>(), callers: 'runtime' })
+export const commandStart = request('shell.command.start', { input: launchInput, output: type<void>(), callers: 'runtime' })
 
 export const commandsKept = request('shell.commands.kept', { input: z => z.object({}), output: type<KeptCommand[]>(), callers: 'runtime' })
 
