@@ -1,7 +1,7 @@
 import type { Socket } from 'node:net'
 import { constants, homedir, setPriority } from 'node:os'
 import { join } from 'node:path'
-import type { CommandHooks, KeptCommand, Launch } from '../contract'
+import type { Capacity, CommandHooks, KeptCommand, Launch } from '../contract'
 import { connectKeeper, type Place, placeOf, type Report, send } from '../wire'
 
 const KEEPER_MAIN = join(import.meta.dir, '..', 'keeper', 'main.ts')
@@ -39,6 +39,7 @@ export class Link {
   readonly #running = new Set<string>()
   readonly #starting = new Map<string, PromiseWithResolvers<void> & { sent: boolean }>()
   readonly #listing: PromiseWithResolvers<KeptCommand[]>[] = []
+  #capacity?: Capacity
   #idle?: Timer
   #foreground = 0
   readonly #opening = new Map<string, Timer>()
@@ -49,6 +50,11 @@ export class Link {
     this.#home = home
     this.#place = placeOf(home)
     this.#hooks = hooks
+  }
+
+  configure(capacity: Capacity) {
+    this.#capacity = capacity
+    if (this.#socket) send(this.#socket, { type: 'capacity', capacity })
   }
 
   async place() {
@@ -121,12 +127,14 @@ export class Link {
   }
 
   async #dial() {
-    const socket = await connectKeeper(this.#place, report => this.#take(report))
+    const capacity = this.#capacity
+    const socket = await connectKeeper(this.#place, report => this.#take(report), capacity)
     if (!socket) {
       this.#connection = undefined
       return undefined
     }
     this.#socket = socket
+    if (this.#capacity && capacity !== this.#capacity) this.configure(this.#capacity)
     socket.on('close', () => this.#lost(socket))
     return socket
   }

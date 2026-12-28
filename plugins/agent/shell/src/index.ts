@@ -62,11 +62,12 @@ export default definePlugin({
     ]
     ctx.watch(hostChannel, channel => {
       const commands = createCommands({
+        capacity,
         keeping: channel ? hostKeeping(channel) : localKeeping,
         track: ({ conversation, command }, pid) => trackFor(conversation, command)(pid),
         report: error => ctx.report(error),
       })
-      const runner = shellRunnerOf(shell, commands, capacity)
+      const runner = shellRunnerOf(shell, commands)
       const register = ctx.watch(logins, found => {
         const options = { limits: config, logins: found, foreground: runner.foreground, trackFor, jobs }
         return joinDisposers(...shells.map(entry => ctx.tools.register(shellTool(ctx, { ...entry, ...options }))))

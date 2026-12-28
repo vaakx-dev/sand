@@ -4,6 +4,7 @@ import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { KeptCommand } from './contract'
+import type { Capacity } from './slots'
 import { capacityInput, launchInput, resourceInput } from './input'
 
 export interface Place {
@@ -17,7 +18,7 @@ export interface Ticket extends Place {
 
 const VERSION = 2
 
-const kept: z.ZodType<KeptCommand> = launchInput(z).omit({ capacity: true, argv: true, verbatim: true }).extend({
+const kept: z.ZodType<KeptCommand> = launchInput(z).omit({ argv: true, verbatim: true }).extend({
   pid: z.number().optional(),
   waiting: z.string().optional(),
   started: z.number(),
@@ -26,8 +27,9 @@ const kept: z.ZodType<KeptCommand> = launchInput(z).omit({ capacity: true, argv:
 })
 
 const order = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('acquire'), id: z.string(), token: z.string(), capacity: capacityInput(z), heavy: z.boolean(), resource: resourceInput(z) }),
-  z.object({ type: z.literal('hello'), token: z.string() }),
+  z.object({ type: z.literal('acquire'), id: z.string(), token: z.string(), heavy: z.boolean(), resource: resourceInput(z) }),
+  z.object({ type: z.literal('hello'), token: z.string(), capacity: capacityInput(z).optional() }),
+  z.object({ type: z.literal('capacity'), capacity: capacityInput(z) }),
   z.object({ type: z.literal('start'), launch: launchInput(z) }),
   z.object({ type: z.literal('kept') }),
   z.object({ type: z.literal('stop'), id: z.string() }),
@@ -81,9 +83,9 @@ export const readReports = (socket: Socket, take: (report: Report | undefined) =
 
 export const send = (socket: Socket, message: Order | Report) => void socket.write(`${JSON.stringify(message)}\n`)
 
-const knock = (path: string, token: string, take: (report: Report) => void) =>
+const knock = (path: string, token: string, take: (report: Report) => void, capacity?: Capacity) =>
   new Promise<Socket | undefined>(resolve => {
-    const socket = connect(path, () => send(socket, { type: 'hello', token }))
+    const socket = connect(path, () => send(socket, { type: 'hello', token, capacity }))
     const refused = () => resolve(undefined)
     socket.once('error', refused)
     socket.once('close', refused)
@@ -97,8 +99,8 @@ const knock = (path: string, token: string, take: (report: Report) => void) =>
     })
   })
 
-export async function connectKeeper(place: Place, take: (report: Report) => void) {
+export async function connectKeeper(place: Place, take: (report: Report) => void, capacity?: Capacity) {
   const token = await readFile(place.tokenFile, 'utf8').catch(() => undefined)
-  if (token) return knock(place.path, token, take)
+  if (token) return knock(place.path, token, take, capacity)
   return undefined
 }

@@ -1,7 +1,7 @@
 import { start } from '@sand/process-tree'
 import { errorMessage } from '@sand/util'
 import type { RunForeground } from './foreground'
-import { heavyCommand, Slots } from './slots'
+import { type Capacity, heavyCommand, Slots } from './slots'
 import type { CommandSpec, KeptCommand, Launch } from './contract'
 import { outputTail, type OutputTail } from './output'
 
@@ -56,10 +56,15 @@ function keptOf({ spec, process, started, output, waiting }: Held): KeptCommand 
 export class Keeper {
   readonly #held = new Map<string, Held>()
   readonly #hooks: KeeperHooks
-  readonly #slots = new Slots()
+  readonly #slots: Slots
 
-  constructor(hooks: KeeperHooks) {
+  constructor(hooks: KeeperHooks, capacity?: Capacity) {
     this.#hooks = hooks
+    this.#slots = new Slots(capacity)
+  }
+
+  configure(capacity: Capacity) {
+    this.#slots.configure(capacity)
   }
 
   foreground: RunForeground = async ({ signal, onWait, ...demand }, run) => {
@@ -91,11 +96,11 @@ export class Keeper {
     }
   }
 
-  start({ argv, verbatim, capacity, ...spec }: Launch) {
+  start({ argv, verbatim, ...spec }: Launch) {
     if (this.#held.has(spec.id)) throw new Error(`Command ${spec.id} is already running`)
     const held: Held = { spec, started: Date.now(), output: outputTail(), controller: new AbortController() }
     this.#held.set(spec.id, held)
-    const demand = { capacity, heavy: heavyCommand(spec.command), resource: spec.resource, foreground: false }
+    const demand = { heavy: heavyCommand(spec.command), resource: spec.resource, foreground: false }
     const { signal } = held.controller
     const admission = this.#slots.acquire(demand, signal, message => {
       held.waiting = message

@@ -3,6 +3,7 @@ import { createServer, type Socket } from 'node:net'
 import { errorMessage } from '@sand/util'
 import type { KeptCommand, Launch } from '../contract'
 import { Keeper } from '../keeper'
+import type { Capacity } from '../slots'
 import { type Order, type Place, placeOf, readOrders, type Report, send } from '../wire'
 import { adoptPrevious } from './upgrade'
 
@@ -53,12 +54,12 @@ export class Server {
       if (this.#foreground.has(socket)) return void socket.destroy()
       if (order?.type === 'acquire' && order.token === this.#token) return this.#acquire(socket, order)
       if (socket === this.#client && order) return this.#obey(order)
-      if (order?.type === 'hello' && order.token === this.#token) return this.#welcome(socket)
+      if (order?.type === 'hello' && order.token === this.#token) return this.#welcome(socket, order.capacity)
       socket.destroy()
     })
   }
 
-  async #acquire(socket: Socket, { id, capacity, heavy, resource }: Extract<Order, { type: 'acquire' }>) {
+  async #acquire(socket: Socket, { id, heavy, resource }: Extract<Order, { type: 'acquire' }>) {
     const controller = new AbortController()
     const closed = Promise.withResolvers<void>()
     socket.once('close', () => {
@@ -69,7 +70,7 @@ export class Server {
     this.#tell({ type: 'foreground', opened: id, count: this.#foreground.size })
     const onWait = (message: string) => send(socket, { type: 'waiting', message })
     try {
-      await this.#keeper.foreground({ capacity, heavy, resource, signal: controller.signal, onWait }, () => {
+      await this.#keeper.foreground({ heavy, resource, signal: controller.signal, onWait }, () => {
         send(socket, { type: 'granted' })
         return closed.promise
       })
@@ -82,7 +83,8 @@ export class Server {
     }
   }
 
-  #welcome(socket: Socket) {
+  #welcome(socket: Socket, capacity?: Capacity) {
+    if (capacity) this.#keeper.configure(capacity)
     this.#client?.destroy()
     this.#client = socket
     this.#restarting = false
@@ -92,6 +94,8 @@ export class Server {
 
   #obey(order: Order) {
     switch (order.type) {
+      case 'capacity':
+        return this.#keeper.configure(order.capacity)
       case 'start':
         return this.#start(order.launch)
       case 'kept':

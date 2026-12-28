@@ -1,7 +1,6 @@
 import { request, type, wireEvent } from '@sand/host-hub/contract'
-import { launchInput } from './input'
+import { capacityInput, launchInput } from './input'
 import type { OutputSnapshot } from './output'
-import type { Capacity } from './slots'
 import type { Ticket } from './wire'
 
 export { foregroundLease, type RunForeground } from './foreground'
@@ -21,7 +20,6 @@ export interface CommandSpec {
 }
 
 export interface Launch extends CommandSpec {
-  capacity: Capacity
   argv: string[]
   verbatim: boolean
 }
@@ -39,6 +37,8 @@ export interface CommandHooks {
   output(id: string, text: string): void
   exit(id: string, code: number): void
 }
+
+export const commandCapacity = request('shell.command.capacity', { input: capacityInput, output: type<void>(), callers: 'runtime' })
 
 export const commandPlace = request('shell.command.place', { input: z => z.object({}), output: type<Ticket>(), callers: 'runtime' })
 

@@ -1,4 +1,6 @@
 import {
+  type Capacity,
+  commandCapacity,
   commandExit,
   commandOutput,
   commandPlace,
@@ -29,7 +31,7 @@ interface Keeping {
   close: Dispose
 }
 
-export type OpenKeeping = (hooks: CommandHooks) => Keeping
+export type OpenKeeping = (hooks: CommandHooks, capacity: Capacity, report: CommandsOptions['report']) => Keeping
 
 interface Followed {
   onText(text: string): void
@@ -40,6 +42,7 @@ interface Followed {
 }
 
 interface CommandsOptions {
+  capacity: Capacity
   keeping: OpenKeeping
   track(command: CommandSpec, pid: number): Dispose | undefined
   report(error: unknown): void
@@ -47,13 +50,18 @@ interface CommandsOptions {
 
 export const hostKeeping =
   (channel: HostChannel): OpenKeeping =>
-  hooks => {
+  (hooks, capacity, report) => {
+    const configured = channel.call(commandCapacity, capacity)
+    configured.catch(report)
     let held = false
     return {
-      foreground: async (request, run) => foregroundLease(await channel.call(commandPlace, {}), request, run),
-      start: launch => channel.call(commandStart, launch),
-      kept: () => channel.call(commandsKept, {}),
-      stop: id => channel.call(commandStop, { id }),
+      foreground: async (request, run) => {
+        await configured
+        return foregroundLease(await channel.call(commandPlace, {}), request, run)
+      },
+      start: launch => configured.then(() => channel.call(commandStart, launch)),
+      kept: () => configured.then(() => channel.call(commandsKept, {})),
+      stop: id => configured.then(() => channel.call(commandStop, { id })),
       outlives: () => held,
       close: joinDisposers(
         channel.on(commandStarted, hooks.started),
@@ -66,8 +74,8 @@ export const hostKeeping =
     }
   }
 
-export const localKeeping: OpenKeeping = hooks => {
-  const keeper = new Keeper({ ...hooks, exit: ({ id }, code) => hooks.exit(id, code) })
+export const localKeeping: OpenKeeping = (hooks, capacity) => {
+  const keeper = new Keeper({ ...hooks, exit: ({ id }, code) => hooks.exit(id, code) }, capacity)
   return {
     foreground: keeper.foreground,
     start: async launch => keeper.start(launch),
@@ -78,7 +86,7 @@ export const localKeeping: OpenKeeping = hooks => {
   }
 }
 
-export const createCommands = ({ keeping: open, track, report }: CommandsOptions) => {
+export const createCommands = ({ capacity, keeping: open, track, report }: CommandsOptions) => {
   const followed = new Map<string, Followed>()
   const finders = new Set<(command: KeptCommand) => void>()
 
@@ -106,7 +114,7 @@ export const createCommands = ({ keeping: open, track, report }: CommandsOptions
     },
     output: (id, text) => followed.get(id)?.onText(text),
     exit: ended,
-  })
+  }, capacity, report)
 
   const follow = (id: string, onText: (text: string) => void, onWait?: (message: string) => void) => {
     const command: Followed = { onText, onWait, exited: Promise.withResolvers<number>() }

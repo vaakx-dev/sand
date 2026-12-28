@@ -4,7 +4,6 @@ interface Capacity {
 }
 
 interface Demand {
-  capacity: Capacity
   heavy: boolean
   resource?: string
 }
@@ -36,7 +35,28 @@ class Slots {
   #resources = new Set<string>()
   #queue = new Set<Waiter>()
 
-  #blocked({ capacity, heavy, foreground, resource }: Claim) {
+  #capacity?: Capacity
+
+  constructor(capacity?: Capacity) {
+    this.#capacity = capacity
+  }
+
+  configure(capacity: Capacity) {
+    this.#capacity = capacity
+    this.#admit()
+  }
+
+  #admit() {
+    for (const waiter of this.#queue) {
+      if (this.#blocked(waiter.claim)) continue
+      this.#queue.delete(waiter)
+      waiter.grant(this.#hold(waiter.claim))
+    }
+  }
+
+  #blocked({ heavy, foreground, resource }: Claim) {
+    const capacity = this.#capacity
+    if (!capacity) return 'Waiting for shell capacity settings…'
     if (resource && this.#resources.has(resource)) return `Waiting for exclusive use of ${resource}…`
     if (heavy && this.#heavy >= Math.min(capacity.heavy, capacity.concurrent)) return `Waiting for a heavy command slot (${this.#heavy} running)…`
     if (foreground && this.#general >= capacity.concurrent) return `Waiting for a shell slot (${this.#general} running)…`
@@ -47,7 +67,7 @@ class Slots {
     return this.#hold({ heavy, foreground: false })
   }
 
-  #hold({ heavy, foreground, resource }: Omit<Claim, 'capacity'>) {
+  #hold({ heavy, foreground, resource }: Claim) {
     if (heavy) this.#heavy++
     if (foreground) this.#general++
     if (resource) this.#resources.add(resource)
@@ -58,11 +78,7 @@ class Slots {
       if (heavy) this.#heavy--
       if (foreground) this.#general--
       if (resource) this.#resources.delete(resource)
-      for (const waiter of this.#queue) {
-        if (this.#blocked(waiter.claim)) continue
-        this.#queue.delete(waiter)
-        waiter.grant(this.#hold(waiter.claim))
-      }
+      this.#admit()
     }
   }
 

@@ -37,8 +37,8 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true })
 })
 
-const start = async () => {
-  const sand = await startSand([{ id: 'fake', models: ['m'], replies: [] }], { home, host, plugins: PLUGINS, options: { shell: { max_heavy_concurrent: 1 }, 'dev-servers': { every_ms: 100 } } })
+const start = async (heavy = 1) => {
+  const sand = await startSand([{ id: 'fake', models: ['m'], replies: [] }], { home, host, plugins: PLUGINS, options: { shell: { max_heavy_concurrent: heavy }, 'dev-servers': { every_ms: 100 } } })
   running.push(sand)
   return sand
 }
@@ -161,4 +161,34 @@ test('a foreground lease survives a swap; queued jobs can be adopted, cancelled 
   expect(await use(fresh, carried, 'job_wait', { id: restarted })).toContain('remounted')
   expect(await use(fresh, carried, 'job_read', { id: queued })).not.toContain('should-not-run')
   await stopRuntime(old)
+}, WAIT_MS)
+
+test('lowering and raising capacity on reload re-evaluates existing waiters without stopping running jobs', async () => {
+  const old = await start(2)
+  const thread = old.chat('fake/m')
+  const build = (name: string, resource?: string) => background(old, thread, `echo 'cargo build ${name}'; ${watchFileCommand(join(home, name))}`, resource)
+  const first = await build('first')
+  const second = await build('second')
+  await use(old, thread, 'job_wait', { id: first, until: 'cargo build first' })
+  await use(old, thread, 'job_wait', { id: second, until: 'cargo build second' })
+  const third = await build('third', 'board')
+  const waiting = (sand: Sand) => sand.app.get(backgroundJobs)!.list(thread.id).some(job => job.id === third && job.note?.includes('heavy command slot'))
+  expect(await until(() => waiting(old))).toBe(true)
+
+  const lower = await start(1)
+  await stopRuntime(old)
+  expect(await until(() => waiting(lower))).toBe(true)
+  const carried = lower.sessions.require(thread.id)
+  await Bun.write(join(home, 'first'), '')
+  await use(lower, carried, 'job_wait', { id: first })
+  const blocked = Promise.withResolvers<string>()
+  const probe = use(lower, carried, 'shell', { command: 'echo available', resource: 'board' }, blocked.resolve)
+  expect(await Promise.race([blocked.promise, probe])).toContain('available')
+
+  const higher = await start(2)
+  await stopRuntime(lower)
+  const jobs = () => higher.app.get(backgroundJobs)!.list(thread.id)
+  expect(await until(() => jobs().some(job => job.id === third))).toBe(true)
+  expect(await use(higher, higher.sessions.require(thread.id), 'job_wait', { id: third, until: 'cargo build third' })).toContain('cargo build third')
+  expect(jobs().find(job => job.id === second)?.status).toBe('running')
 }, WAIT_MS)

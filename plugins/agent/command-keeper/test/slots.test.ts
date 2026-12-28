@@ -4,10 +4,10 @@ import { defaultSlots, heavyCommand, Slots } from '../src/slots'
 
 test('default slots scale with available CPUs and leave room for light commands', async () => {
   expect(defaultSlots(1)).toEqual({ concurrent: 3, heavy: 1 })
-  const slots = new Slots()
+  const slots = new Slots(defaultSlots(16))
   const signal = new AbortController().signal
   const notices: string[] = []
-  const acquire = (command: string) => slots.acquire({ capacity: defaultSlots(16), foreground: true, heavy: heavyCommand(command) }, signal, message => notices.push(message))
+  const acquire = (command: string) => slots.acquire({ foreground: true, heavy: heavyCommand(command) }, signal, message => notices.push(message))
   const heavy = await Promise.all(Array.from({ length: 8 }, () => acquire('bun test')))
   const waiting = acquire('cargo test')
   const light = await acquire('git status')
@@ -19,8 +19,8 @@ test('default slots scale with available CPUs and leave room for light commands'
 })
 
 test('caps concurrent holders, hands off in FIFO order, and ignores duplicate release', async () => {
-  const slots = new Slots()
-  const claim = { capacity: { concurrent: 2, heavy: 1 }, foreground: true, heavy: false }
+  const slots = new Slots({ concurrent: 2, heavy: 1 })
+  const claim = { foreground: true, heavy: false }
   const signal = new AbortController().signal
   const order: string[] = []
   const waited: string[] = []
@@ -57,8 +57,8 @@ test('caps concurrent holders, hands off in FIFO order, and ignores duplicate re
 })
 
 test('aborted waiter rejects and does not leak a slot', async () => {
-  const slots = new Slots()
-  const claim = { capacity: { concurrent: 1, heavy: 1 }, foreground: true, heavy: false }
+  const slots = new Slots({ concurrent: 1, heavy: 1 })
+  const claim = { foreground: true, heavy: false }
   const held = await slots.acquire(claim, new AbortController().signal)
 
   const cancelled = new AbortController()
@@ -83,8 +83,8 @@ test('classifies heavy build/test/typecheck commands without catching light comm
 })
 
 test('queues heavy commands at the heavy limit without blocking light commands', async () => {
-  const slots = new Slots()
-  const heavy = { capacity: { concurrent: 4, heavy: 2 }, foreground: true, heavy: true }
+  const slots = new Slots({ concurrent: 4, heavy: 2 })
+  const heavy = { foreground: true, heavy: true }
   const signal = new AbortController().signal
   const notices: string[] = []
 
@@ -111,8 +111,8 @@ test('queues heavy commands at the heavy limit without blocking light commands',
 })
 
 test('background work shares the heavy limit with foreground commands and skips light commands', async () => {
-  const slots = new Slots()
-  const heavy = { capacity: { concurrent: 4, heavy: 2 }, foreground: true, heavy: true }
+  const slots = new Slots({ concurrent: 4, heavy: 2 })
+  const heavy = { foreground: true, heavy: true }
   const signal = new AbortController().signal
   const notices: string[] = []
 
@@ -141,8 +141,8 @@ test('background work shares the heavy limit with foreground commands and skips 
 })
 
 test('a blocked request holds no partial capacity and other resources can proceed', async () => {
-  const slots = new Slots()
-  const claim = { capacity: { concurrent: 1, heavy: 1 }, foreground: true, heavy: true, resource: 'board' }
+  const slots = new Slots({ concurrent: 1, heavy: 1 })
+  const claim = { foreground: true, heavy: true, resource: 'board' }
   const signal = new AbortController().signal
   const release = await slots.acquire({ ...claim, foreground: false, heavy: false }, signal)
   const queued = slots.acquire(claim, signal)
@@ -155,15 +155,14 @@ test('a blocked request holds no partial capacity and other resources can procee
 
 test('a failed spawn frees the heavy and named leases for the next command', async () => {
   const finished = Promise.withResolvers<number>()
-  const keeper = new Keeper({ started() {}, output() {}, exit: (_, code) => finished.resolve(code) })
-  const capacity = { concurrent: 1, heavy: 1 }
+  const keeper = new Keeper({ started() {}, output() {}, exit: (_, code) => finished.resolve(code) }, { concurrent: 1, heavy: 1 })
   const resource = 'compiler'
   const command = 'cargo test'
   keeper.start({
-    id: 'build', conversation: 'project', label: command, command, capacity, resource,
+    id: 'build', conversation: 'project', label: command, command, resource,
     argv: ['sand-does-not-exist-executable'], verbatim: false, cwd: process.cwd(),
   })
   expect(await finished.promise).not.toBe(0)
   const signal = new AbortController().signal
-  expect(await keeper.foreground({ heavy: true, capacity, resource, signal }, async () => 'resumed')).toBe('resumed')
+  expect(await keeper.foreground({ heavy: true, resource, signal }, async () => 'resumed')).toBe('resumed')
 })

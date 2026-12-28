@@ -14,7 +14,6 @@ export const launchInput = schema(z => z.object({
   label: z.string(),
   origin: z.string().optional(),
   resource: resourceInput(z),
-  capacity: capacityInput(z),
   argv: z.array(z.string()).min(1),
   verbatim: z.boolean(),
 }))
