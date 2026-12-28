@@ -41,8 +41,8 @@ export default definePlugin({
     })
 
     ctx.provide(memory, engine.memory)
-    ctx.on(promptSections, async (sections, conversation) => {
-      const section = await engine.brief(conversation)
+    ctx.on(promptSections, async (sections, conversation, report) => {
+      const section = await engine.brief(conversation, report)
       return section ? [...sections, section] : sections
     })
     ctx.on(briefRevision, (revision, conversation, turn) => {

@@ -7,7 +7,9 @@ import { definePlugin } from 'drydock'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { context, promptBase, promptSections } from './contract'
-import { createInstructions } from './instructions'
+import { trackCorrections } from './corrections'
+import { Guidance } from './guidance'
+import { createInstructions, type InstructionFile } from './instructions'
 import { roleFromSession, roleIntro } from './roles'
 import { compose } from './system'
 
@@ -49,21 +51,26 @@ export default definePlugin({
     })
 
     const written = createInstructions(ctx.tools, ctx.paths, config.instructions)
+    trackCorrections(ctx)
     async function prepare(session: Session): Promise<SystemPrompt> {
       const agent = registry?.get(session.id)
       const role = agent?.role ?? roleFromSession(session)
       const name = agent?.name ?? (session.title || undefined)
       const intro = roleIntro(role, { name })
       const shared = (await SHARED_FILE).trimEnd()
-      const [extra, project] = await Promise.all([limitNotes(session, limits), written.project(session.cwd, session.project, role)])
-      const revision = Bun.SHA256.hash(JSON.stringify([intro, extra, shared, project, written.additional, session.cwd]), 'hex')
+      const files: InstructionFile[] = [{ source: 'Shared', text: shared }]
+      const [extra, project] = await Promise.all([limitNotes(session, limits), written.project(session.cwd, session.project, role, files)])
+      if (written.additional) files.push({ source: 'Additional', text: written.additional })
+      const revision = Bun.SHA256.hash(JSON.stringify([intro, extra, files, session.cwd]), 'hex')
       return {
         revision,
         async render(model) {
           const peers = folderPeers(agent, registry)
-          const sections = await ctx.waterfall(promptSections, [], session)
+          const review = new Guidance()
+          for (const { source, text } of files) review.file(source, text)
+          const sections = await ctx.waterfall(promptSections, [], session, review.rule.bind(review))
           const base = await ctx.waterfall(promptBase, [intro, ...peers, ...extra, shared, ...sections], session)
-          return compose(written, session, model, base, [project])
+          return compose(written, session, model, base, [project, review.summary()])
         },
       }
     }

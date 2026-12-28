@@ -5,9 +5,14 @@ import type { Tools } from '@sand/tools/contract'
 import { realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path'
 
+interface InstructionFile {
+  source: string
+  text: string
+}
+
 interface Instructions {
   environment(conversation: Conversation, model: string): string
-  project(cwd: string, project?: string | null, role?: AgentRole): Promise<string>
+  project(cwd: string, project?: string | null, role?: AgentRole, files?: InstructionFile[]): Promise<string>
   additional: string | undefined
 }
 
@@ -80,37 +85,40 @@ function section(title: string, parts: string[]): string {
   return parts.length ? [`# ${title} instructions`, ...parts].join('\n\n') : ''
 }
 
-async function project(paths: Paths, root: string, cwd: string, role?: AgentRole): Promise<string> {
+async function project(paths: Paths, root: string, cwd: string, role?: AgentRole, files?: InstructionFile[]): Promise<string> {
   const seen = new Set<string>()
-  const read = async (path: string, heading: string) => {
+  const read = async (path: string, heading: string, source: string) => {
     if (seen.has(pathKey(path))) return ''
     const file = Bun.file(path)
     if (!(await file.exists())) return ''
     const key = dedupeKey(path)
     if (seen.has(key)) return ''
     seen.add(key)
-    const text = (await file.text()).trim()
-    return text ? `## ${heading}\n\n${text}` : ''
+    const contents = await file.text()
+    const text = contents.trim()
+    if (!text) return ''
+    files?.push({ source, text: contents })
+    return `## ${heading}\n\n${text}`
   }
 
   const global: string[] = []
   const bases = globalFiles(paths)
   for (const path of bases) {
-    const base = await read(path, basename(path))
+    const base = await read(path, basename(path), `Global ${basename(path)}`)
     if (!base) continue
     global.push(base)
     break
   }
   for (const path of bases) seen.add(pathKey(path))
   for (const name of roleFileNames(role, 'global')) {
-    const rules = await read(resolve(paths.home, name), name)
+    const rules = await read(resolve(paths.home, name), name, `Global ${name}`)
     if (rules) global.push(rules)
   }
   const local: string[] = []
   const names = [...PROJECT_BASE_FILES, ...roleFileNames(role, 'project')]
-  for (const dir of ancestorsBetween(root, cwd)) {
+  for (const [depth, dir] of ancestorsBetween(root, cwd).entries()) {
     for (const name of names) {
-      const rules = await read(resolve(dir, name), name)
+      const rules = await read(resolve(dir, name), name, `Project (level ${depth + 1}) ${name}`)
       if (rules) local.push(rules)
     }
   }
@@ -120,9 +128,9 @@ async function project(paths: Paths, root: string, cwd: string, role?: AgentRole
 function createInstructions(tools: Tools, paths: Paths, additional?: string): Instructions {
   return {
     environment: (conversation, model) => environment(conversation.cwd, tools.notes(conversation), model),
-    project: (cwd, projectName, role) => project(paths, paths.projectFolder(cwd, projectName), cwd, role),
+    project: (cwd, projectName, role, files) => project(paths, paths.projectFolder(cwd, projectName), cwd, role, files),
     additional,
   }
 }
 
-export { createInstructions, type Instructions }
+export { createInstructions, type InstructionFile, type Instructions }

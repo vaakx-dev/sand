@@ -1,11 +1,12 @@
 import { sectionLength } from '@sand/compaction/contract'
+import type { ReportRule } from '@sand/prompt/contract'
 import type { Entry, EntryKind, Health } from './contract'
 import { settled } from './entry'
 import { KIND_TITLES, lineOf, ofKind } from './markdown'
 
 interface Group {
   heading: string
-  lines: string[]
+  lines: { entry: Entry; text: string }[]
 }
 
 const PROMPT_LIMIT = 10_000
@@ -17,22 +18,26 @@ const HEADING =
 const SECTION_END = /\n<\/memory>/
 
 function groupsOf(entries: Entry[], now: number): Group[] {
-  return OWN_KINDS.map(kind => ({ heading: `${KIND_TITLES[kind]}:`, lines: ofKind(entries, kind).map(entry => lineOf(entry, now)) })).filter(group => group.lines.length)
+  return OWN_KINDS.map(kind => ({
+    heading: `${KIND_TITLES[kind]}:`,
+    lines: ofKind(entries, kind).map(entry => ({ entry, text: lineOf(entry, now) })),
+  })).filter(group => group.lines.length)
 }
 
 function ownGroups(entries: Entry[], now: number): Group[] {
   return groupsOf(entries.filter(settled), now)
 }
 
-function fitted(groups: Group[], room: number): { kept: string[]; omitted: number } {
+function fitted(groups: Group[], room: number, report?: ReportRule): { kept: string[]; omitted: number } {
   const kept: string[] = []
   let used = 0
   let shown = 0
   for (const { heading, lines } of groups) {
     let headed = false
-    for (const line of lines) {
+    for (const { entry, text: line } of lines) {
       const added = (headed ? 0 : heading.length + 1) + line.length + 1
       if (used + added > room) continue
+      if (entry.kind === 'rule') report?.(entry.text, `^${entry.id}`)
       kept.push(...(headed ? [line] : [heading, line]))
       used += added
       headed = true
@@ -44,7 +49,7 @@ function fitted(groups: Group[], room: number): { kept: string[]; omitted: numbe
 }
 
 function ownChars(entries: Entry[], now: number): number {
-  return ownGroups(entries, now).reduce((sum, group) => sum + group.lines.join('\n').length, 0)
+  return ownGroups(entries, now).reduce((sum, group) => sum + group.lines.map(line => line.text).join('\n').length, 0)
 }
 
 function overBudget(entries: Entry[], now: number): boolean {
@@ -66,10 +71,10 @@ function footerOf(entries: Entry[], now: number, omitted: number): string[] {
   ].filter((line): line is string => Boolean(line))
 }
 
-function memorySection(entries: Entry[], now: number): string {
+function memorySection(entries: Entry[], now: number, report?: ReportRule): string {
   const head = `${HEADING}<memory>\n`
   const tail = '\n</memory>'
-  const { kept, omitted } = fitted(ownGroups(entries, now), PROMPT_LIMIT - head.length - tail.length - FOOTER_ROOM)
+  const { kept, omitted } = fitted(ownGroups(entries, now), PROMPT_LIMIT - head.length - tail.length - FOOTER_ROOM, report)
   const body = [...kept, ...footerOf(entries, now, omitted)].join('\n') || 'Nothing saved yet.'
   return `${head}${body}${tail}`
 }
