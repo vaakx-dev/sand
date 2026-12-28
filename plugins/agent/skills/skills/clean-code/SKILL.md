@@ -20,7 +20,7 @@ These come before every other rule in this skill.
 - **Never bolt one system onto another.** If two systems don't fit, change their shapes until they do. No adapters, shims or glue code that only exist to make them talk.
 - **Replace, don't add.** When new code does what old code did, move every caller to the new code and delete the old system in the same change.
 - **These rules beat the code around them.** Never copy a pattern from existing code that breaks these rules. When your change touches code that breaks them, rewrite that code to meet them in the same change.
-- **No bad tests.** Load the verify skill before writing or changing a test, and delete the bad tests you find.
+- **No bad tests.** Apply the verify skill before writing or changing a test, and delete the bad tests you find.
 
 ## Scope
 

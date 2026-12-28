@@ -6,17 +6,17 @@ import { skillBlock } from './expand'
 
 const input = z.object({ name: z.string().describe('Name of the skill to load') })
 
-const intro = "Load a skill before doing a task it covers. The result includes the skill's folder for any files it references."
+const loadingRule = 'Use the skill tool only when the full instructions are missing from context or outdated.'
 
 export const skillsSection = (list: Skill[]) => `## Skills
 
-Load a skill with the \`skill\` tool before doing a task it covers. The result includes the skill's folder for any files it references.
+Apply relevant skills before their tasks. Reuse skill instructions already in context across turns. ${loadingRule} A listing or summary alone is not the full skill.
 
 ${list.map(skill => `- ${skill.name}: ${skill.description}`).join('\n')}`
 
 export const skillTool = (skillsOf: (conversation: Conversation) => Promise<Skill[]>): Tool<typeof input> => ({
   name: 'skill',
-  description: intro,
+  description: `${loadingRule} Returns the instructions and their folder for resolving file references.`,
   input,
   effect: 'read',
   async run({ name }, { conversation }) {

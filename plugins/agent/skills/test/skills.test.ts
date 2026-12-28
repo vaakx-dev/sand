@@ -14,8 +14,10 @@ const said = (text: string) => ({ type: 'text', text }) as const
 
 const noBuiltins = { skills: { builtins: false } }
 
-const start = async () => {
-  sand = await startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies: [[said('ok')], [said('ok')]] }], {
+const start = async (load?: string) => {
+  const call = { type: 'call', id: 'load', name: 'skill', input: { name: load } } as const
+  const replies = [...(load ? [[call]] : []), [said('ok')], [said('ok')]]
+  sand = await startSand([{ id: 'fake', api: 'anthropic', models: ['m'], replies }], {
     plugins: ['core/watch', 'core/agents', 'agent/skills'],
     options: noBuiltins,
   })
@@ -54,6 +56,15 @@ test('threads and bots both list the skills a plugin registers after start in th
   expect(systemText(fromBot)).toContain('- verify: Check that a change works')
   expect(skillTool(thread)?.description).not.toContain('- verify:')
   expect(skillTool(fromBot)?.description).toEqual(skillTool(thread)!.description)
+})
+
+test('a follow-up keeps one copy of the skill loaded in the previous turn', async () => {
+  await start('verify')
+  const { chat } = await botChat()
+  await sand.turns.run(chat, 'Check the edit')
+  await sand.turns.run(chat, 'Check the next edit')
+  const followUp = JSON.parse(sand.requests('fake').at(-1)!)
+  expect(JSON.stringify(followUp.messages).match(/Run it\./g)).toHaveLength(1)
 })
 
 test('omits the Skills section and skill tool when no skills are available', async () => {
