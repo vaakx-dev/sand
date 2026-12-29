@@ -1,6 +1,6 @@
-import { lengthError } from '@sand/util'
+import { head, lengthError, oneLine } from '@sand/util'
 import type { Effort, Speed } from '@sand/accounts/contract'
-import { promptInput, type Prompt, type Session } from '@sand/chats/contract'
+import { linkLabels, promptContent, promptInput, saidText, type Prompt, type Session } from '@sand/chats/contract'
 import type { Conversation, SendResult, WaitReason, WaitUntil } from '@sand/engine/contract'
 import { helloField, request, schema, type, wireEvent } from '@sand/host-hub/contract'
 import { capKeys, type CapKey, type Caps, type Hold, type Limit, stopsWork } from './metering/meter'
@@ -165,7 +165,14 @@ const agentCaps = capKeys
 const RECENT_CHILDREN_LIMIT = 4
 const MAX_AGENT_HOPS = 10
 
-const agentNameSchema = schema(z => z.string().trim().min(1).max(60, { error: lengthError }))
+const MAX_NAME_LENGTH = 60
+
+function subagentName(prompt: Prompt, label?: string) {
+  const task = label || saidText({ role: 'user', content: promptContent(prompt) })
+  return head(oneLine(linkLabels(task)), MAX_NAME_LENGTH).trimEnd()
+}
+
+const agentNameSchema = schema(z => z.string().trim().min(1).max(MAX_NAME_LENGTH, { error: lengthError }))
 const agentRoleSchema = schema(z => z.enum(agentRoles, { error: issue => issue.input === undefined ? 'Required. Choose thread, bot, or sub.' : undefined }))
 const topLevelRoleSchema = schema(z => z.enum(topLevelRoles))
 const childRoleSchema = schema(z => z.enum(childRoles))
@@ -364,6 +371,7 @@ export {
   agentRemove,
   agentRemoveWire,
   agentNameSchema,
+  subagentName,
   agentRoleSchema,
   agentRoles,
   agentSend,

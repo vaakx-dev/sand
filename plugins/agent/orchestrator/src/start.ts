@@ -1,4 +1,4 @@
-import { agentLimits, type AgentMeta } from '@sand/agents/contract'
+import { agentLimits, type AgentMeta, subagentName } from '@sand/agents/contract'
 import type { Session } from '@sand/chats/contract'
 import { worktrees } from '@sand/worktrees/contract'
 import { existsSync } from 'node:fs'
@@ -122,8 +122,9 @@ export const createStart = (ctx: OrchestratorContext, receipts: Receipts, starte
 
   const signedHere = ({ prompt, from }: StartInput) => (from?.pc ? prompt : owners.sign(prompt, from?.id))
 
-  return async (input: StartInput, adopt?: Adopt): Promise<Sent> => {
-    const { subagent } = input
+  return async (request: StartInput, adopt?: Adopt): Promise<Sent> => {
+    const { subagent } = request
+    const input = subagent && !request.title ? { ...request, title: subagentName(request.prompt, request.label) } : request
     if (subagent?.pc) return startOn(subagent.pc, input, subagent)
     const prompt = signedHere(input)
     const session = await threadFor(input, subagent ? giveLimits(subagent.limits) : adopt)

@@ -17,6 +17,7 @@ import {
   botColorSchema,
   computerSchema,
   isChildRole,
+  subagentName,
   topLevelRoles,
 } from '@sand/agents/contract'
 import { filesInput, promptWithFiles } from '@sand/attachments/contract'
@@ -295,6 +296,7 @@ async function createAgent(input: CreateInput, context: McpToolContext) {
     ...(input.purpose && { purpose: input.purpose }),
     ...(parent && { parent }),
   }
+  if (isChildRole(input.role) && !payload.name && input.prompt) payload.name = subagentName(input.prompt, input.label) || undefined
   const created = await context.call(agentCreate, payload)
   if (input.prompt === undefined) return `Created agent ${agentLine(created)}`
   const sent = await sendToAgent({ ...input, agentId: created.id, prompt: input.prompt, notify: required(input.notify, 'notify') }, context)
@@ -427,7 +429,7 @@ const agentGetTool: McpTool<typeof getInput> = {
 const agentCreateTool: McpTool<typeof createInput> = {
   name: 'agent_create',
   description:
-    'Create a thread, bot, or subagent. Set cwd for project work; otherwise the agent may start in an empty folder. With a prompt, always pass notify explicitly (false, true, or target agent ids).',
+    'Create a thread, bot, or subagent. Give subagents a short task-specific name. Set cwd for project work; otherwise the agent may start in an empty folder. With a prompt, always pass notify explicitly (false, true, or target agent ids).',
   input: createInput,
   agents: topLevelRoles,
   access: 'operate',
