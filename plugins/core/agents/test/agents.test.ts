@@ -292,6 +292,19 @@ test('rolls child spend into parent while preserving spentOwn and enforces budge
   await expect(ask(agentSend, { agentId: worker.id, prompt: 'continue' })).rejects.toThrow()
 })
 
+test('an unnamed subagent keeps the first turn label across follow-ups', async () => {
+  const replies = ['On it.', 'Done.'].map(text => [{ type: 'text' as const, text }])
+  const { ask, sessions } = await start(undefined, replies)
+  const lead = await ask(agentCreate, { role: 'bot', name: 'Lead' })
+  const { id } = await ask(agentCreate, { role: 'sub', parent: lead.id })
+  const first = await ask(agentSend, { agentId: id, label: 'Build review', prompt: 'Check the build' })
+  await ask(agentWait, { agentId: id, turn: first.turn })
+  const next = await ask(agentSend, { agentId: id, label: 'Follow-up', prompt: 'Any problems?' })
+  await ask(agentWait, { agentId: id, turn: next.turn })
+  expect(await ask(agentGet, { agentId: id })).toMatchObject({ name: 'Build review', initial: 'B' })
+  expect(sessions.require(id).title).toBe('Build review')
+})
+
 test('signs settled agent-to-agent messages with sender context while leaving user messages plain', async () => {
   const replies = ['On it.', 'Done.', 'Sent.'].map(text => [{ type: 'text' as const, text }])
   const { ask, askAs, sessions } = await start(undefined, replies)

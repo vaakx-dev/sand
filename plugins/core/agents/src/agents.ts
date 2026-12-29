@@ -31,6 +31,7 @@ import {
   freshColor,
   isChildRole,
   stopsWork,
+  subagentName,
 } from './contract'
 import { readHeads } from './heads'
 import { ChildIndex, FamilyIndex } from './projection'
@@ -988,6 +989,10 @@ async function createAgents(ctx: Context, { ledger, root, llm, sessions, turns, 
       const from = options?.from
       if (from && from !== agentId && !service.canMessage(from, agentId)) {
         throw new Error(`Agent ${from} cannot message ${agentId}`)
+      }
+      if (summary.role === 'sub' && !summary.name) {
+        const name = subagentName(prompt, options?.label)
+        if (name) service.update(agentId, { name })
       }
       const sender = from ? summaries.get(from) : undefined
       const delivered = from ? signedPrompt(prompt, { kind: 'thread', id: from, label: sender?.name || sessions.open(from)?.title || 'Agent' }) : prompt

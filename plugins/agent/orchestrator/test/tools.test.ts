@@ -114,6 +114,7 @@ test('a reviewer starts with its own defaults and a retry keeps later choices', 
   expect(selected.effort).toBeUndefined()
   expect(selected.speed).toBe('normal')
   const child = sand.sessions.require(sent.thread)
+  expect(child.title).toBe('Check the build')
   models.change(child, { model: 'fake/m', effort: 'low', speed: 'normal' })
   expect(await start(request)).toEqual(sent)
   expect(models.effective(child).chosen).toEqual({ model: 'fake/m', effort: 'low', speed: 'normal' })

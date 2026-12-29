@@ -1,4 +1,4 @@
-import { type Message, type Session, textOf } from '@sand/chats/contract'
+import { type Message, notificationField, type Session, textOf } from '@sand/chats/contract'
 import { serverCommand, startSand, type Sand } from '@sand/harness'
 import { until } from '@sand/harness/until'
 import type { Reply, Source } from '@sand/replay/contract'
@@ -36,6 +36,19 @@ const use = (session: Session, name: string, input: Record<string, unknown>) => 
   const call = { type: 'tool_call' as const, id: `${name}-${Bun.randomUUIDv7()}`, name, input }
   return relay({ cwd: session.cwd, signal: new AbortController().signal, messaged: new AbortController().signal, conversation: session, call, turn: 'test', progress() {}, wait: () => () => {} }, name, input)
 }
+
+test('a bot receives the task name when its unnamed subagent finishes', async () => {
+  sand = await start([source('parent', [said('Noted.')]), source('worker', [said('Done.')])])
+  const bot = sand.agent({ role: 'bot', name: 'Lead', model: 'parent/m' })
+  const chat = sand.sessions.require(bot.id)
+  await use(chat, 'agent_create', { role: 'sub', prompt: 'Review the release notes', model: 'worker/m', notify: true })
+
+  const report = await until(() => prompts(chat).find(text => notificationField(text, 'thread')))
+  const id = notificationField(report, 'thread')
+  expect(notificationField(report, 'label')).toBe('Review the release notes')
+  expect(sand.agents.get(id)?.name).toBe('Review the release notes')
+  expect(sand.sessions.require(id).title).toBe('Review the release notes')
+})
 
 const background = async (session: Session, command: string) => {
   const [, job] = /^Started (\S+)\./.exec(await use(session, 'run_background', { command, label: 'Slow' })) ?? []
