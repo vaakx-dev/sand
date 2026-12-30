@@ -1,9 +1,7 @@
-import { type Job, jobNote, jobOutput, type JobWork } from '@sand/jobs/contract'
-import type { OutputTail } from '@sand/command-keeper/contract'
-import { shellReady, type ShellProcess } from '@sand/shell/contract'
+import { jobNote, jobOutput, type JobWork } from '@sand/jobs/contract'
+import { type CommandSpec, outputTail, type OutputSnapshot } from '@sand/command-keeper/contract'
+import type { ShellProcess } from '@sand/shell/contract'
 import type { Context } from 'drydock'
-
-type Launch = (job: Job, onText: (text: string) => void, onWait: (message: string) => void) => ShellProcess
 
 const reported = 4_000
 const noteEvery = 1_000
@@ -14,38 +12,32 @@ const lastLine = (text: string) =>
     .findLast(line => line.trim())
     ?.trim() ?? ''
 
-export const whenReady =
-  (ctx: Context, work: JobWork): JobWork =>
-  async (signal, job) => {
-    await ctx.waterfall(shellReady, job.cwd, signal, text => ctx.emit(jobNote, { id: job.id, label: job.label, text }))
-    signal.throwIfAborted()
-    return work(signal, job)
+export function commandWork(ctx: Context, { id, label }: CommandSpec, snapshot?: OutputSnapshot) {
+  const output = outputTail(snapshot)
+  let timer: Timer | undefined
+  const note = () => {
+    timer = undefined
+    const text = lastLine(output.last(500))
+    if (text) ctx.emit(jobNote, { id, label, text })
   }
-
-export const commandWork =
-  (ctx: Context, output: OutputTail, launch: Launch): JobWork =>
-  async (signal, job) => {
-    let timer: Timer | undefined
-    const note = () => {
-      timer = undefined
-      const text = lastLine(output.last(500))
-      if (text) ctx.emit(jobNote, { id: job.id, label: job.label, text })
-    }
-    const running = launch(job, text => {
-      output.write(text)
-      ctx.emit(jobOutput, job.id, text)
-      if (!signal.aborted) timer ??= setTimeout(note, noteEvery)
-    }, text => ctx.emit(jobNote, { id: job.id, label: job.label, text }))
-    const kill = () => {
-      clearTimeout(timer)
-      running.kill().catch(error => ctx.report(error))
-    }
-    signal.addEventListener('abort', kill, { once: true })
-    const code = await running.exited.finally(() => {
-      signal.removeEventListener('abort', kill)
-      clearTimeout(timer)
-    })
-    const result = `${output.last(reported) || '(no output)'}\n[exit code ${code}]`
-    if (code !== 0) throw new Error(result)
-    return result
+  function onText(text: string) {
+    output.write(text)
+    ctx.emit(jobOutput, id, text)
+    timer ??= setTimeout(note, noteEvery)
   }
+  function work(running: ShellProcess): JobWork {
+    return async signal => {
+      const kill = () => void running.kill().catch(error => ctx.report(error))
+      signal.addEventListener('abort', kill, { once: true })
+      if (signal.aborted) kill()
+      const code = await running.exited.finally(() => {
+        signal.removeEventListener('abort', kill)
+        clearTimeout(timer)
+      })
+      const result = `${output.last(reported) || '(no output)'}\n[exit code ${code}]`
+      if (code !== 0) throw new Error(result)
+      return result
+    }
+  }
+  return { onText, work, read: output.read, output: output.last }
+}

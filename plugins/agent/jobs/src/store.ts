@@ -2,7 +2,7 @@ import { sessionRemove, type Session } from '@sand/chats/contract'
 import { runtimeDrain } from '@sand/host-runtimes/contract'
 import { errorMessage, untilAborted } from '@sand/util'
 import type { JobsContext } from './context'
-import { jobEnd, jobNote, jobStart, type Job, type JobSpec, type JobStatus, type JobWork } from './contract'
+import { jobEnd, jobNote, jobStart, newJobId, type Job, type JobSpec, type JobStatus, type JobWork } from './contract'
 import type { Delivery } from './deliver'
 import { notification } from './notice'
 
@@ -111,7 +111,7 @@ export const createStore = (ctx: JobsContext, delivery: Delivery) => {
 
   const start = (spec: JobSpec) => {
     const job: Job = {
-      id: spec.id ?? `job_${Bun.randomUUIDv7().slice(-8)}`,
+      id: spec.id ?? newJobId(),
       label: spec.label,
       command: spec.command,
       cwd: spec.cwd,

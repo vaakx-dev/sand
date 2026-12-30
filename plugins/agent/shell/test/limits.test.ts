@@ -1,6 +1,10 @@
 import { textOf, type ToolResultBlock } from '@sand/chats/contract'
-import { startSand, type Sand } from '@sand/harness'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { startSand, type Sand, watchFileCommand } from '@sand/harness'
 import { afterEach, expect, test } from 'bun:test'
+import { shellRunner } from '../src/contract'
 
 const QUIET_SILENCE_MS = 1_000
 const REPEATING_SILENCE_MS = 2_000
@@ -78,4 +82,41 @@ test('a silent command, or one that only repeats an error about different files,
   expect(output('chatty')).toMatch(/passed [a-z]+[\s\S]*stopped: still running after/)
   const pid = Number(/pid (\d+)/.exec(output('chatty'))?.[1])
   expect(alive(pid)).toBe(false)
+}, TEST_TIMEOUT_MS)
+
+test('independent commands in a turn start even when earlier builds cannot finish first', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'sand-build-'))
+  const gate = join(home, 'release').replaceAll('\\', '/')
+  const commands = ['cargo build', 'bun test', 'gradle test', 'cargo check', 'go test', 'make'].map(name =>
+    `echo '${name}'; ${watchFileCommand(gate)}; echo finished`,
+  )
+  commands.push(`echo unlock > "${gate}"`)
+  try {
+    sand = await startSand([{ id: 'fake', models: ['m'], replies: [
+      commands.map((command, index) => ({ type: 'call' as const, id: String(index), name: 'shell', input: { command } })),
+      [{ type: 'text', text: 'Done' }],
+    ] }], { plugins: ['agent/shell'], options: { shell: { limit_ms: LIMIT_MS } } })
+    const chat = sand.chat('fake/m')
+    await sand.turns.send(chat, { prompt: 'Build', clientRequestId: 'build' })
+    await until(() => !sand.turns.current(chat))
+    const outputs = chat.path().flatMap(entry => entry.type === 'message' ? (entry.data as { content: ToolResultBlock[] }).content : [])
+      .filter(block => block.type === 'tool_result').map(block => textOf(block.content))
+    expect(outputs.filter(output => output.includes('finished') && output.includes('exit code 0'))).toHaveLength(6)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+}, TEST_TIMEOUT_MS)
+
+test('a successful foreground command leaves no child process behind', async () => {
+  sand = await startSand([{ id: 'fake', models: ['m'], replies: [] }], { plugins: ['agent/shell'] })
+  const script = "const child = Bun.spawn([process.execPath, '-e', 'setInterval(() => {}, 1000)'], { stdio: ['ignore', 'ignore', 'ignore'] }); console.log(child.pid); child.unref()"
+  const result = await sand.app.get(shellRunner)!.run(`bun -e "${script}"`, { cwd: process.cwd(), signal: new AbortController().signal, timeoutMs: LIMIT_MS })
+  expect(result.code).toBe(0)
+  const pid = Number(result.stdout.trim())
+  expect(pid).toBeGreaterThan(0)
+  try {
+    await until(() => !alive(pid))
+  } finally {
+    if (alive(pid)) process.kill(pid, 'SIGKILL')
+  }
 }, TEST_TIMEOUT_MS)

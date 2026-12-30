@@ -1,11 +1,11 @@
-import { resourceInput } from '@sand/command-keeper/contract'
+import { resourceInput, resourceRules } from '@sand/command-keeper/contract'
 import type { Job } from '@sand/jobs/contract'
 import type { Logins } from '@sand/logins/contract'
 import type { Tool } from '@sand/tools/contract'
 import { duration, elide, oneLine } from '@sand/util'
 import type { Context } from 'drydock'
 import { z } from 'zod'
-import { commandAct, shellReady } from './contract'
+import { commandAct, shellRefusal } from './contract'
 import type { Shell } from './detect'
 import { liveTail } from './live'
 import { loginEnv, loginsAct, loginsField } from './logins'
@@ -89,8 +89,9 @@ export const shellTool = (ctx: Context, { spec, shell, limits, logins, foregroun
   const redact = logins ? (text: string) => logins.redact(text) : unchanged
   return {
     ...spec,
-    description: `${spec.description} ${rules(limits)} For GitHub Actions workflow and release runs or PR checks, use pr_checks instead of polling.`,
+    description: `${spec.description} ${resourceRules} ${rules(limits)} For GitHub Actions workflow and release runs or PR checks, use pr_checks instead of polling.`,
     input: inputOf(limits, logins !== undefined),
+    parallel: 'immediate',
     needs: ['pc'],
     act: ({ command, logins: wanted }) => (logins && wanted ? loginsAct(wanted, command) : commandAct(command)),
     timeoutMs: limits.limit_ms + stopGrace,
@@ -98,7 +99,8 @@ export const shellTool = (ctx: Context, { spec, shell, limits, logins, foregroun
     async run({ command, resource, silence_ms: silence = limits.silence_ms, logins: wanted }, context) {
       const sleepError = sleepPollingError(command, jobs(context.conversation.id))
       if (sleepError) throw new Error(sleepError)
-      await ctx.waterfall(shellReady, context.cwd, context.signal, context.progress)
+      const refusal = await ctx.bail(shellRefusal, context.cwd)
+      if (refusal) throw new Error(refusal)
       context.signal.throwIfAborted()
       const env = logins && wanted ? { ...AGENT_ENV, ...(await loginEnv(logins, wanted, context.conversation)) } : AGENT_ENV
       const timeouts = { silence, limit: limits.limit_ms }
@@ -108,7 +110,7 @@ export const shellTool = (ctx: Context, { spec, shell, limits, logins, foregroun
           ...timeouts,
           cwd: context.cwd,
           resource,
-          onWait: context.progress,
+          owner: `${spec.name} call ${context.call.id} in ${context.conversation.id}`,
           env,
           track: trackFor(context.conversation.id, command),
           signal: context.signal,

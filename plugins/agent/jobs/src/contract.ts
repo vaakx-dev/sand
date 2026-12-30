@@ -3,6 +3,8 @@ import type { Session } from '@sand/chats/contract'
 import { helloField, request, type, wireEvent } from '@sand/host-hub/contract'
 import { event, service } from 'drydock'
 
+export const newJobId = () => `job_${Bun.randomUUIDv7().slice(-8)}`
+
 export type JobStatus = 'running' | 'done' | 'failed' | 'cancelled'
 
 export interface Job {
@@ -30,6 +32,7 @@ export interface JobSpec {
   cwd: string
   origin?: string
   work: JobWork
+  stopped?: Promise<unknown>
   outlives(): boolean
   read(cursor?: number): string | Promise<string>
   output(length: number): string

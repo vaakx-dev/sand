@@ -51,7 +51,7 @@ export interface Tool<S extends ZodType = ZodType> {
   environment?: string
   group?: string
   always?: readonly ConversationRole[]
-  parallel?: boolean
+  parallel?: boolean | 'immediate'
   timeoutMs?: number
   input: S
   needs?: Need[]
@@ -126,7 +126,7 @@ export interface Tools {
   specs(messages: Message[], conversation: Conversation): ToolSpec[]
   notes(conversation: Conversation): string[]
   names(conversation: Conversation): string[]
-  parallel(call: ToolCallBlock, conversation: Conversation): boolean
+  parallel(call: ToolCallBlock, conversation: Conversation): Tool['parallel']
   effect(call: ToolCallBlock, conversation: Conversation): Effect | undefined
   run(call: ToolCallBlock, context: Omit<ToolContext, 'call'>): Promise<ToolResultBlock>
 }

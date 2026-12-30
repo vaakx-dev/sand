@@ -3,7 +3,6 @@ import { createServer, type Socket } from 'node:net'
 import { errorMessage } from '@sand/util'
 import type { KeptCommand, Launch } from '../contract'
 import { Keeper } from '../keeper'
-import type { Capacity } from '../slots'
 import { type Order, type Place, placeOf, readOrders, type Report, send } from '../wire'
 import { adoptPrevious } from './upgrade'
 
@@ -21,11 +20,11 @@ export class Server {
     output: (id, text) => this.#tell({ type: 'output', id, text }),
     exit: (last, code) => this.#exited(last, code),
   })
-  readonly #foreground = new Set<Socket>()
+  readonly #foreground = new Map<Socket, () => void>()
   #client: Socket | undefined
   #restarting = true
   #quitting = false
-  #waiting: Timer | undefined
+  #restartTimer: Timer | undefined
 
   constructor(home: string, done: () => void) {
     this.#home = home
@@ -51,51 +50,49 @@ export class Server {
     socket.on('error', () => {})
     socket.on('close', () => this.#left(socket))
     readOrders(socket, order => {
-      if (this.#foreground.has(socket)) return void socket.destroy()
+      const release = this.#foreground.get(socket)
+      if (release) return order?.type === 'release' ? release() : void socket.destroy()
       if (order?.type === 'acquire' && order.token === this.#token) return this.#acquire(socket, order)
       if (socket === this.#client && order) return this.#obey(order)
-      if (order?.type === 'hello' && order.token === this.#token) return this.#welcome(socket, order.capacity)
+      if (order?.type === 'hello' && order.token === this.#token) return this.#welcome(socket)
       socket.destroy()
     })
   }
 
-  async #acquire(socket: Socket, { id, heavy, resource }: Extract<Order, { type: 'acquire' }>) {
+  async #acquire(socket: Socket, { id, owner, resource }: Extract<Order, { type: 'acquire' }>) {
     const controller = new AbortController()
     const closed = Promise.withResolvers<void>()
     socket.once('close', () => {
       controller.abort()
       closed.resolve()
     })
-    this.#foreground.add(socket)
+    this.#foreground.set(socket, closed.resolve)
     this.#tell({ type: 'foreground', opened: id, count: this.#foreground.size })
-    const onWait = (message: string) => send(socket, { type: 'waiting', message })
     try {
-      await this.#keeper.foreground({ heavy, resource, signal: controller.signal, onWait }, () => {
+      await this.#keeper.foreground({ owner, resource, signal: controller.signal }, () => {
         send(socket, { type: 'granted' })
         return closed.promise
       })
     } catch (error) {
-      if (!controller.signal.aborted) socket.destroy(new Error(errorMessage(error)))
+      if (!controller.signal.aborted) send(socket, { type: 'failed', id, error: errorMessage(error) })
     } finally {
+      socket.end()
       this.#foreground.delete(socket)
       this.#tell({ type: 'foreground', count: this.#foreground.size })
       this.#settle()
     }
   }
 
-  #welcome(socket: Socket, capacity?: Capacity) {
-    if (capacity) this.#keeper.configure(capacity)
+  #welcome(socket: Socket) {
     this.#client?.destroy()
     this.#client = socket
     this.#restarting = false
-    clearTimeout(this.#waiting)
+    clearTimeout(this.#restartTimer)
     send(socket, { type: 'welcome', foreground: this.#foreground.size, active: this.#keeper.active() })
   }
 
   #obey(order: Order) {
     switch (order.type) {
-      case 'capacity':
-        return this.#keeper.configure(order.capacity)
       case 'start':
         return this.#start(order.launch)
       case 'kept':
@@ -127,7 +124,7 @@ export class Server {
   #left(socket: Socket) {
     if (socket !== this.#client) return
     this.#client = undefined
-    if (this.#restarting) this.#waiting = setTimeout(() => void this.#quit(), RESTART_WAIT_MS)
+    if (this.#restarting) this.#restartTimer = setTimeout(() => void this.#quit(), RESTART_WAIT_MS)
     this.#settle()
   }
 
@@ -141,7 +138,7 @@ export class Server {
     if (this.#quitting) return
     this.#quitting = true
     this.#server.close()
-    for (const socket of this.#foreground) socket.destroy()
+    for (const socket of this.#foreground.keys()) socket.destroy()
     await Promise.all([this.#keeper.close(), rm(this.#place.tokenFile, { force: true })])
     this.#done()
   }

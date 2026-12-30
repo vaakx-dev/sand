@@ -61,10 +61,11 @@ function listJobs(
   return lines.join('\n')
 }
 
-function stopJob(store: Store, conversationId: string, job: string) {
+async function stopJob(store: Store, conversationId: string, job: string) {
   const entry = store.own(conversationId, job)
   if (entry.job.status !== 'running') return `${job} already ${entry.job.status}.`
   store.stop(entry.job)
+  await entry.spec.stopped
   return `Stopped ${job}.`
 }
 

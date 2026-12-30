@@ -1,5 +1,7 @@
 import { type Session, textOf } from '@sand/chats/contract'
 import { serverCommand, startSand } from '@sand/harness'
+import { backgroundJobs } from '@sand/jobs/contract'
+import { shellRefusal } from '@sand/shell/contract'
 import { tools } from '@sand/tools/contract'
 import { afterEach, expect, test } from 'bun:test'
 
@@ -77,4 +79,18 @@ test('job tools are always loaded alongside run_background, hints reference job_
   const stopped = await runTool(thread, 'job_stop', { id: jobId! })
   expect(stopped.isError).toBeFalsy()
   expect(textOf(stopped.content)).toBe(`Stopped ${jobId}.`)
+})
+
+test('a failed worktree setup refuses both launches before creating a job', async () => {
+  sand = await startSand([{ id: 'parent', models: ['m'], replies: [] }], {
+    plugins: ['agent/jobs', 'agent/shell', 'agent/shell-jobs'],
+  })
+  const thread = sand.chat('parent/m')
+  sand.app.on(shellRefusal, () => 'Setup failed')
+  for (const name of ['shell', 'run_background']) {
+    const result = await runTool(thread, name, { command: 'echo unsafe' })
+    expect(result.isError).toBe(true)
+    expect(textOf(result.content)).toContain('Setup failed')
+  }
+  expect(sand.app.get(backgroundJobs)!.list(thread.id)).toEqual([])
 })

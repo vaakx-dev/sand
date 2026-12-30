@@ -1,9 +1,9 @@
 import { schema } from '@sand/host-hub/contract'
 
-export const capacityInput = schema(z => z.object({ concurrent: z.number().int().positive(), heavy: z.number().int().positive() }))
+export const resourceRules = 'Commands start immediately in parallel. Use resource only for exclusive benchmarks or hardware; a busy resource fails immediately instead of waiting.'
 
 export const resourceInput = schema(z => z.string().trim().min(1).max(200).optional().describe(
-  'Exclusive resource name. Use the same name for commands that must not overlap on this Sand home, such as a shared build directory.',
+  'Exclusive lock name shared across this Sand home. ' + resourceRules,
 ))
 
 export const launchInput = schema(z => z.object({

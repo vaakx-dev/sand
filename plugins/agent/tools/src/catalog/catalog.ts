@@ -229,7 +229,7 @@ export const createCatalog = (
     specs,
     notes,
     names,
-    parallel: (call, conversation) => resolve(call.name, conversation)?.parallel === true,
+    parallel: (call, conversation) => resolve(call.name, conversation)?.parallel,
     effect,
     run: (call, context) => {
       const tool = resolve(call.name, context.conversation)
