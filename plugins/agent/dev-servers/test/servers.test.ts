@@ -24,8 +24,8 @@ const freePort = () => {
   return port
 }
 
-const shell = async (session: Session, command: string) => {
-  const call = { type: 'tool_call', id: `shell-${Bun.randomUUIDv7()}`, name: 'shell', input: { command } } as const
+const background = async (session: Session, command: string) => {
+  const call = { type: 'tool_call', id: `background-${Bun.randomUUIDv7()}`, name: 'run_background', input: { command } } as const
   const result = await sand.app.get(tools)!.run(call, { cwd: session.cwd, signal: new AbortController().signal, conversation: session, turn: 'test', progress: () => {}, wait: () => () => {}, messaged: new AbortController().signal })
   return textOf(result.content)
 }
@@ -45,9 +45,9 @@ const answers = (port: number) =>
     () => false,
   )
 
-test("a web server a shell call leaves running is listed for its thread until Stop ends it, and a non-web listener isn't", async () => {
+test("a background web server is listed for its thread until Stop ends it, and a non-web listener isn't", async () => {
   sand = await startSand([{ id: 'replay', models: ['m'], replies: [], api: 'anthropic' }], {
-    plugins: ['core/watch', 'agent/processes', 'agent/shell', 'agent/dev-servers'],
+    plugins: ['core/watch', 'agent/processes', 'agent/jobs', 'agent/shell', 'agent/shell-jobs', 'agent/dev-servers'],
     options: { 'dev-servers': { every_ms: 100 } },
   })
   const thread = sand.chat('replay/m')
@@ -56,7 +56,7 @@ test("a web server a shell call leaves running is listed for its thread until St
   await Bun.write(script, servers)
   const [page, raw] = [freePort(), freePort()]
 
-  await shell(thread, `"${process.execPath.replaceAll('\\', '/')}" "${script.replaceAll('\\', '/')}" ${page} ${raw} > /dev/null 2>&1 &`)
+  expect(await background(thread, `"${process.execPath.replaceAll('\\', '/')}" "${script.replaceAll('\\', '/')}" ${page} ${raw}`)).toStartWith('Started job_')
 
   expect(await listedWithin(thread, ports => ports.includes(page))).toEqual([page])
   expect(await sand.ask(devServerList, { session: other.id })).toEqual([])

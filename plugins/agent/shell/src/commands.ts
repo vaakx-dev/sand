@@ -1,6 +1,4 @@
 import {
-  type Capacity,
-  commandCapacity,
   commandExit,
   commandOutput,
   commandPlace,
@@ -31,18 +29,15 @@ interface Keeping {
   close: Dispose
 }
 
-export type OpenKeeping = (hooks: CommandHooks, capacity: Capacity, report: CommandsOptions['report']) => Keeping
+export type OpenKeeping = (hooks: CommandHooks) => Keeping
 
 interface Followed {
   onText(text: string): void
-  onWait?: (message: string) => void
-  waiting?: boolean
   exited: PromiseWithResolvers<number>
   untrack?: Dispose
 }
 
 interface CommandsOptions {
-  capacity: Capacity
   keeping: OpenKeeping
   track(command: CommandSpec, pid: number): Dispose | undefined
   report(error: unknown): void
@@ -50,18 +45,13 @@ interface CommandsOptions {
 
 export const hostKeeping =
   (channel: HostChannel): OpenKeeping =>
-  (hooks, capacity, report) => {
-    const configured = channel.call(commandCapacity, capacity)
-    configured.catch(report)
+  hooks => {
     let held = false
     return {
-      foreground: async (request, run) => {
-        await configured
-        return foregroundLease(await channel.call(commandPlace, {}), request, run)
-      },
-      start: launch => configured.then(() => channel.call(commandStart, launch)),
-      kept: () => configured.then(() => channel.call(commandsKept, {})),
-      stop: id => configured.then(() => channel.call(commandStop, { id })),
+      foreground: async (request, run) => foregroundLease(await channel.call(commandPlace, {}), request, run),
+      start: launch => channel.call(commandStart, launch),
+      kept: () => channel.call(commandsKept, {}),
+      stop: id => channel.call(commandStop, { id }),
       outlives: () => held,
       close: joinDisposers(
         channel.on(commandStarted, hooks.started),
@@ -74,8 +64,8 @@ export const hostKeeping =
     }
   }
 
-export const localKeeping: OpenKeeping = (hooks, capacity) => {
-  const keeper = new Keeper({ ...hooks, exit: ({ id }, code) => hooks.exit(id, code) }, capacity)
+export const localKeeping: OpenKeeping = hooks => {
+  const keeper = new Keeper({ ...hooks, exit: ({ id }, code) => hooks.exit(id, code) })
   return {
     foreground: keeper.foreground,
     start: async launch => keeper.start(launch),
@@ -86,7 +76,7 @@ export const localKeeping: OpenKeeping = (hooks, capacity) => {
   }
 }
 
-export const createCommands = ({ capacity, keeping: open, track, report }: CommandsOptions) => {
+export const createCommands = ({ keeping: open, track, report }: CommandsOptions) => {
   const followed = new Map<string, Followed>()
   const finders = new Set<(command: KeptCommand) => void>()
 
@@ -98,8 +88,6 @@ export const createCommands = ({ capacity, keeping: open, track, report }: Comma
   }
 
   function update(current: Followed, command: KeptCommand) {
-    if (current.waiting || command.waiting) current.onWait?.(command.waiting ?? '')
-    current.waiting = !!command.waiting
     if (command.pid && !current.untrack) current.untrack = track(command, command.pid)
   }
 
@@ -114,10 +102,10 @@ export const createCommands = ({ capacity, keeping: open, track, report }: Comma
     },
     output: (id, text) => followed.get(id)?.onText(text),
     exit: ended,
-  }, capacity, report)
+  })
 
-  const follow = (id: string, onText: (text: string) => void, onWait?: (message: string) => void) => {
-    const command: Followed = { onText, onWait, exited: Promise.withResolvers<number>() }
+  const follow = (id: string, onText: (text: string) => void) => {
+    const command: Followed = { onText, exited: Promise.withResolvers<number>() }
     followed.set(id, command)
     return command
   }
@@ -126,16 +114,25 @@ export const createCommands = ({ capacity, keeping: open, track, report }: Comma
 
   return {
     foreground: keeping.foreground,
-    start(launch: Launch, onText: (text: string) => void, onWait?: (message: string) => void) {
-      const command = follow(launch.id, onText, onWait)
-      keeping.start(launch).catch((error: unknown) => {
+    async start(launch: Launch, onText: (text: string) => void, signal: AbortSignal) {
+      signal.throwIfAborted()
+      const command = follow(launch.id, onText)
+      const cancel = () => void keeping.stop(launch.id).catch(report)
+      signal.addEventListener('abort', cancel, { once: true })
+      try {
+        await keeping.start(launch)
+        signal.throwIfAborted()
+        return processOf(launch.id, command)
+      } catch (error) {
         followed.delete(launch.id)
-        command.exited.reject(error)
-      })
-      return processOf(launch.id, command)
+        command.untrack?.()
+        throw error
+      } finally {
+        signal.removeEventListener('abort', cancel)
+      }
     },
-    attach(kept: KeptCommand, onText: (text: string) => void, onWait?: (message: string) => void) {
-      const command = follow(kept.id, onText, onWait)
+    attach(kept: KeptCommand, onText: (text: string) => void) {
+      const command = follow(kept.id, onText)
       if (kept.code !== undefined) ended(kept.id, kept.code)
       else update(command, kept)
       return processOf(kept.id, command)

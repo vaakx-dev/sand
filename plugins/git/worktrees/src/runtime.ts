@@ -4,7 +4,7 @@ import { gitRunner } from '@sand/git-runner/contract'
 import { paths } from '@sand/paths/contract'
 import { projectFiles } from '@sand/project/contract'
 import { type Server, server } from '@sand/server/contract'
-import { shellReady, shellRunner } from '@sand/shell/contract'
+import { shellRefusal, shellRunner } from '@sand/shell/contract'
 import { ask } from '@sand/ask/contract'
 import { tools } from '@sand/tools/contract'
 import { turnEnd, turnPrompt, turnStart, turns } from '@sand/engine/contract'
@@ -85,7 +85,7 @@ export default definePlugin({
     ctx.provide(worktrees, { thread: input => threadIn(deps, input), move: moves.move })
     ctx.on(turnEnd, (session, result) => moves.ended(session, result))
     ctx.watch(tools, found => (found ? registerTools(found, deps, survey) : undefined))
-    ctx.on(shellReady, (cwd, signal, progress) => setups.ready(cwd, signal, () => progress('Waiting for the worktree setup to finish…')).catch(report))
+    ctx.on(shellRefusal, cwd => setups.refusal(cwd).catch(errorMessage))
     const parking = createParking(deps)
     ctx.on(sessionArchive, parking.archived)
     ctx.on(turnPrompt, (_content, session) => parking.resume(session).catch(report), { priority: 100 })

@@ -37,8 +37,8 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true })
 })
 
-const start = async (heavy = 1) => {
-  const sand = await startSand([{ id: 'fake', models: ['m'], replies: [] }], { home, host, plugins: PLUGINS, options: { shell: { max_heavy_concurrent: heavy }, 'dev-servers': { every_ms: 100 } } })
+const start = async () => {
+  const sand = await startSand([{ id: 'fake', models: ['m'], replies: [] }], { home, host, plugins: PLUGINS, options: { 'dev-servers': { every_ms: 100 } } })
   running.push(sand)
   return sand
 }
@@ -87,7 +87,7 @@ test('background commands outlive a plugin reload: the fresh runtime lists, read
   await Promise.all([Bun.write(serverScript!, server), Bun.write(launcherScript!, launcher)])
   const port = freePort()
   const site = await background(old, thread, `"${unixPath(process.execPath)}" "${launcherScript}" "${serverScript}" ${port}`)
-  const build = await background(old, thread, `echo compiling; ${watchFileCommand(built!)}; echo linked`)
+  const build = await background(old, thread, `echo compiling; ${watchFileCommand(built!)}; echo linked`, 'board')
   await use(old, thread, 'job_wait', { ids: [build], until: 'compiling' })
   expect(await until(() => answers(port))).toBe(true)
 
@@ -110,85 +110,56 @@ test('background commands outlive a plugin reload: the fresh runtime lists, read
       if (job.id === build) resolve(`${job.status}: ${output}`)
     }),
   )
+  const probe = () => use(fresh, carried, 'shell', { command: 'echo usable', resource: 'board' })
+  expect(await probe()).toContain(build)
   await Bun.write(built!, '')
   expect(await ended).toStartWith('done: compiling\nlinked\n')
+  expect(await probe()).toContain('usable')
   expect(await until(() => notified(fresh, carried, build))).toBe(true)
 
   await use(fresh, carried, 'job_stop', { id: site })
   expect(await until(async () => !(await answers(port)))).toBe(true)
 })
 
-test('an adopted heavy job still holds capacity until it exits', async () => {
+test('a foreground lock rejects another runtime immediately and is released on cancellation', async () => {
   const old = await start()
   const thread = old.chat('fake/m')
-  const finish = join(home, 'finish')
-  const build = await background(old, thread, `echo 'cargo build'; ${watchFileCommand(finish)}`)
-  await use(old, thread, 'job_wait', { ids: [build], until: 'cargo build' })
-  const fresh = await start()
-  await stopRuntime(old)
-  const carried = fresh.sessions.require(thread.id)
-  expect(await until(() => fresh.app.get(backgroundJobs)!.list(thread.id).some(job => job.id === build))).toBe(true)
-
-  const waiting = Promise.withResolvers<string>()
-  const next = use(fresh, carried, 'shell', { command: 'echo "cargo test"' }, waiting.resolve)
-  expect(await Promise.race([waiting.promise, next])).toContain('Waiting for a heavy command slot')
-  expect(await use(fresh, carried, 'shell', { command: 'echo light' })).toContain('light')
-  await Bun.write(finish, '')
-  expect(await next).toContain('cargo test')
-}, WAIT_MS)
-
-test('a foreground lease survives a swap; queued jobs can be adopted, cancelled and restarted', async () => {
-  const old = await start()
-  const thread = old.chat('fake/m')
-  const finish = join(home, 'release')
   const started = Promise.withResolvers<string>()
   const controller = new AbortController()
   const resource = 'test-board'
-  const first = use(old, thread, 'shell', { command: `echo mounted; ${watchFileCommand(finish)}`, resource }, started.resolve, controller.signal)
+  const first = use(old, thread, 'shell', { command: `echo mounted; ${watchFileCommand(join(home, 'release'))}`, resource }, started.resolve, controller.signal)
   expect(await Promise.race([started.promise, first])).toBe('mounted')
-  const queued = await background(old, thread, 'echo should-not-run', resource)
-  const waiting = (sand: Sand, id: string) => sand.app.get(backgroundJobs)!.list(thread.id).some(job => job.id === id && job.note?.includes(resource))
-  expect(await until(() => waiting(old, queued))).toBe(true)
   const fresh = await start()
   const carried = fresh.sessions.require(thread.id)
-  expect(await until(() => waiting(fresh, queued))).toBe(true)
-  await use(fresh, carried, 'job_stop', { id: queued })
-  const restarted = await background(fresh, carried, 'echo remounted', resource)
-  expect(await until(() => waiting(fresh, restarted))).toBe(true)
+  const busy = await use(fresh, carried, 'run_background', { command: 'echo blocked', resource })
+  expect(busy).toContain(resource)
+  expect(busy).toContain(thread.id)
+  expect(busy).toMatch(/busy: held by shell call .* for \d+s/)
+  expect(fresh.app.get(backgroundJobs)!.list(thread.id)).toHaveLength(0)
   expect(await use(fresh, carried, 'shell', { command: 'echo unrelated', resource: 'other-board' })).toContain('unrelated')
   controller.abort()
   await first
-  expect(await use(fresh, carried, 'job_wait', { id: restarted })).toContain('remounted')
-  expect(await use(fresh, carried, 'job_read', { id: queued })).not.toContain('should-not-run')
   await stopRuntime(old)
+  const next = await background(fresh, carried, 'echo remounted', resource)
+  expect(await use(fresh, carried, 'job_wait', { id: next })).toContain('remounted')
 }, WAIT_MS)
 
-test('lowering and raising capacity on reload re-evaluates existing waiters without stopping running jobs', async () => {
-  const old = await start(2)
-  const thread = old.chat('fake/m')
-  const build = (name: string, resource?: string) => background(old, thread, `echo 'cargo build ${name}'; ${watchFileCommand(join(home, name))}`, resource)
-  const first = await build('first')
-  const second = await build('second')
-  await use(old, thread, 'job_wait', { id: first, until: 'cargo build first' })
-  await use(old, thread, 'job_wait', { id: second, until: 'cargo build second' })
-  const third = await build('third', 'board')
-  const waiting = (sand: Sand) => sand.app.get(backgroundJobs)!.list(thread.id).some(job => job.id === third && job.note?.includes('heavy command slot'))
-  expect(await until(() => waiting(old))).toBe(true)
-
-  const lower = await start(1)
-  await stopRuntime(old)
-  expect(await until(() => waiting(lower))).toBe(true)
-  const carried = lower.sessions.require(thread.id)
-  await Bun.write(join(home, 'first'), '')
-  await use(lower, carried, 'job_wait', { id: first })
-  const blocked = Promise.withResolvers<string>()
-  const probe = use(lower, carried, 'shell', { command: 'echo available', resource: 'board' }, blocked.resolve)
-  expect(await Promise.race([blocked.promise, probe])).toContain('available')
-
-  const higher = await start(2)
-  await stopRuntime(lower)
-  const jobs = () => higher.app.get(backgroundJobs)!.list(thread.id)
-  expect(await until(() => jobs().some(job => job.id === third))).toBe(true)
-  expect(await use(higher, higher.sessions.require(thread.id), 'job_wait', { id: third, until: 'cargo build third' })).toContain('cargo build third')
-  expect(jobs().find(job => job.id === second)?.status).toBe('running')
+test('parallel background launches have one winner per resource and independent builds start before it exits', async () => {
+  const sand = await start()
+  const thread = sand.chat('fake/m')
+  const resource = 'board'
+  const run = () => use(sand, thread, 'run_background', { label: 'Flash firmware', command: watchFileCommand(join(home, 'release')), resource })
+  const results = await Promise.all([run(), run()])
+  const [winner] = sand.app.get(backgroundJobs)!.list(thread.id)
+  expect(winner?.status).toBe('running')
+  expect(results.filter(text => text.startsWith('Started'))).toHaveLength(1)
+  expect(results.find(text => text.includes('busy'))).toContain(`${winner!.id} (Flash firmware)`)
+  const builds = await Promise.all(['cargo build', 'bun test', 'gradle test'].map(name =>
+    background(sand, thread, `echo '${name}'; ${watchFileCommand(join(home, 'build'))}`),
+  ))
+  for (const id of builds) expect(await use(sand, thread, 'job_wait', { id, until: 'cargo build|bun test|gradle test' })).toMatch(/cargo build|bun test|gradle test/)
+  expect(await use(sand, thread, 'shell', { command: 'echo "cargo check"' })).toContain('cargo check')
+  expect(sand.app.get(backgroundJobs)!.list(thread.id).map(job => job.status)).toEqual(Array(4).fill('running'))
+  await Bun.write(join(home, 'build'), '')
+  await use(sand, thread, 'job_stop', { id: winner!.id })
 }, WAIT_MS)

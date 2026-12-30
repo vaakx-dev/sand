@@ -74,7 +74,7 @@ const watchdog = ({ silence, limit }: Timeouts, stop: (reason: Exclude<Stop, 're
 
 export const run = async (argv: string[], { signal, silence, limit, onText, ...options }: RunOptions) => {
   const started = performance.now()
-  const { child, killTree } = spawn(argv, 'ignore', { priority: 'below-normal', ...options })
+  const { child, killTree } = spawn(argv, 'ignore', { priority: 'below-normal', ...options, killOnClose: true })
   let stopped: Stop | undefined
   let repeating: string | undefined
   let repeated: string | undefined
@@ -110,7 +110,7 @@ export const run = async (argv: string[], { signal, silence, limit, onText, ...o
   watch.clear()
   signal.removeEventListener('abort', abort)
 
-  if (options.killOnClose) await killTree()
+  await killTree()
   await drain(streams)
   return { code, stopped, repeated, elapsedMs: performance.now() - started, stdout: unixNewlines(stdout.text()), stderr: unixNewlines(stderr.text()) }
 }

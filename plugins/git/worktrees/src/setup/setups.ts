@@ -11,7 +11,6 @@ import { configStep, planSteps } from './plan'
 import { createPublisher } from './publish'
 import { createRuns } from './runs'
 import { settle, shownSetup } from './state'
-import { createWaiters } from './waiters'
 
 export interface SetupDeps {
   store: RecordStore
@@ -25,7 +24,6 @@ export type Setups = ReturnType<typeof createSetups>
 export const createSetups = ({ store, shell, send, report }: SetupDeps) => {
   const runs = createRuns(report)
   const publisher = createPublisher(send)
-  const waiters = createWaiters()
 
   const changed = async (record: WorktreeRecord) => {
     const setup = record.setup
@@ -34,7 +32,6 @@ export const createSetups = ({ store, shell, send, report }: SetupDeps) => {
     publisher.cancel(record)
     await store.save().catch(report)
     publisher.now(record)
-    if (setup.done || setup.failed) waiters.wake(pathKey(record.path))
   }
 
   const perform = async (record: WorktreeRecord, step: PlannedStep, signal: AbortSignal): Promise<StepOutcome> => {
@@ -108,21 +105,19 @@ export const createSetups = ({ store, shell, send, report }: SetupDeps) => {
       else if (again) await retry(record)
       return state(record.path)
     },
-    async ready(cwd: string, signal: AbortSignal, waiting: () => void) {
+    async refusal(cwd: string) {
       await store.ready()
-      const record = store.containing(cwd)
-      if (!record?.setup || record.setup.done || record.setup.failed) return
-      waiting()
-      await waiters.wait(pathKey(record.path), signal)
+      const setup = store.containing(cwd)?.setup
+      if (!setup || setup.done) return undefined
+      if (setup.failed) return 'Worktree setup failed. Retry or skip setup before running commands.'
+      return 'Worktree setup is still running. Retry when setup finishes.'
     },
     async forget(path: string) {
       await runs.stop(pathKey(path))
-      waiters.wake(pathKey(path))
     },
     close() {
       runs.abortAll()
       publisher.close()
-      waiters.wakeAll()
     },
   }
 }

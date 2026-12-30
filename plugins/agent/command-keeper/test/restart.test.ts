@@ -37,7 +37,7 @@ afterEach(async () => {
 const start = async () => {
   const host = await startHost(home, ['agent/command-keeper'])
   hosts.push(host)
-  const sand = await startSand([{ id: 'fake', models: ['m'], replies: [] }], { home, host, plugins: PLUGINS, options: { shell: { max_heavy_concurrent: 1 } } })
+  const sand = await startSand([{ id: 'fake', models: ['m'], replies: [] }], { home, host, plugins: PLUGINS })
   running.push(sand)
   return { host, sand }
 }
@@ -61,7 +61,7 @@ const use = async (sand: Sand, session: Session, name: string, input: Record<str
   return textOf(result.content)
 }
 
-const background = async (sand: Sand, session: Session, command: string) => /^Started (\S+)\./.exec(await use(sand, session, 'run_background', { command }))?.[1] ?? ''
+const background = async (sand: Sand, session: Session, command: string, resource?: string) => /^Started (\S+)\./.exec(await use(sand, session, 'run_background', { command, resource }))?.[1] ?? ''
 
 const until = async (met: () => boolean | Promise<boolean>) => {
   const deadline = Date.now() + WAIT_MS
@@ -157,22 +157,17 @@ test('stopping sand stops its background commands, and the keeper leaves with th
   expect(await until(() => !existsSync(placeOf(home).tokenFile))).toBe(true)
 })
 
-test('a host restart keeps both the running heavy lease and its queued successor', async () => {
+test('a restarted host rejects a busy resource until the adopted job stops', async () => {
   const old = await start()
   const thread = old.sand.chat('fake/m')
-  const first = await background(old.sand, thread, `echo 'cargo build'; ${watchFileCommand(join(home, 'build'))}`)
-  await use(old.sand, thread, 'job_wait', { id: first, until: 'cargo build' })
-  const next = await background(old.sand, thread, 'echo "cargo test"')
-  const waiting = (sand: Sand) => sand.app.get(backgroundJobs)!.list(thread.id).some(job => job.id === next && job.note?.includes('heavy command slot'))
-  expect(await until(() => waiting(old.sand))).toBe(true)
+  const resource = 'board'
+  const first = await background(old.sand, thread, watchFileCommand(join(home, 'finish')), resource)
+  expect(first).toStartWith('job_')
   await restart(old)
   const fresh = await start()
   const carried = fresh.sand.sessions.require(thread.id)
-  expect(await until(() => waiting(fresh.sand))).toBe(true)
-  const notice = Promise.withResolvers<string>()
-  const last = use(fresh.sand, carried, 'shell', { command: 'echo "cargo check"' }, notice.resolve)
-  expect(await Promise.race([notice.promise, last])).toContain('heavy command slot')
-  await use(fresh.sand, carried, 'job_stop', { id: first })
-  expect(await use(fresh.sand, carried, 'job_wait', { id: next })).toContain('cargo test')
-  expect(await last).toContain('cargo check')
+  const probe = () => use(fresh.sand, carried, 'shell', { command: 'echo connected', resource })
+  expect(await probe()).toContain(first)
+  expect(await use(fresh.sand, carried, 'job_stop', { id: first })).toContain('Stopped')
+  expect(await probe()).toContain('connected')
 }, WAIT_MS)

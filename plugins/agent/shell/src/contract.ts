@@ -27,8 +27,8 @@ export interface ShellProcess {
 export interface ShellRunner {
   name: string
   run(command: string, options: ShellCommand): Promise<ShellOutcome>
-  start(spec: CommandSpec, onText: (text: string) => void, onWait?: (message: string) => void): ShellProcess
-  attach(command: KeptCommand, onText: (text: string) => void, onWait?: (message: string) => void): ShellProcess
+  start(spec: CommandSpec, onText: (text: string) => void, signal: AbortSignal): Promise<ShellProcess>
+  attach(command: KeptCommand, onText: (text: string) => void): ShellProcess
   follow(found: (command: KeptCommand) => void): Dispose
   outlives(): boolean
 }
@@ -39,4 +39,4 @@ export const commandAct = (command: string): Act => ({ effect: 'run', summary: c
 
 export const shellRunner = service<ShellRunner>('shellRunner')
 
-export const shellReady = event<(cwd: string, signal: AbortSignal, progress: (text: string) => void) => Promise<void> | void>('shell.ready')
+export const shellRefusal = event<(cwd: string) => Promise<string | undefined> | string | undefined>('shell.refusal')
