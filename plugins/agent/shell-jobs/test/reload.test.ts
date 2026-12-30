@@ -161,5 +161,7 @@ test('parallel background launches have one winner per resource and independent 
   expect(await use(sand, thread, 'shell', { command: 'echo "cargo check"' })).toContain('cargo check')
   expect(sand.app.get(backgroundJobs)!.list(thread.id).map(job => job.status)).toEqual(Array(4).fill('running'))
   await Bun.write(join(home, 'build'), '')
+  await use(sand, thread, 'job_wait', { ids: builds })
   await use(sand, thread, 'job_stop', { id: winner!.id })
+  expect(sand.app.get(backgroundJobs)!.list(thread.id).filter(job => job.status === 'done')).toHaveLength(builds.length)
 }, WAIT_MS)
